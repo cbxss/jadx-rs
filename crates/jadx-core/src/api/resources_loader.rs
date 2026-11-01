@@ -74,7 +74,9 @@ pub struct ResourcesLoadCx<'a> {
 	pub args: &'a JadxArgs,
 	pub zip_reader: &'a ZipReader,
 	pub closeable_list: &'a mut JList<Box<dyn Closeable>>,
-	pub custom_resources_loaders: &'a JList<Shared<dyn CustomResourcesLoader>>,
+	/// Java `decompiler.getCustomResourcesLoaders()` — the decompiler's `Shared` list handle, read
+	/// through short guards so a loader that registers more loaders does not conflict.
+	pub custom_resources_loaders: &'a Shared<JList<Shared<dyn CustomResourcesLoader>>>,
 }
 
 impl ResourcesLoader {
@@ -381,8 +383,9 @@ impl ResourcesLoader {
 		}
 
 		// Try to load the resources with a custom loader first
-		// Handles cloned out so a loader that calls back into `default_load_file` gets `cx` mutably.
-		let loaders: Vec<Shared<dyn CustomResourcesLoader>> = cx.custom_resources_loaders.to_vec();
+		// Handles cloned out under a short guard (dropped before the loop) so a loader that calls back
+		// into `default_load_file` gets `cx` mutably and one that registers more loaders does not conflict.
+		let loaders: Vec<Shared<dyn CustomResourcesLoader>> = cx.custom_resources_loaders.get_ref().to_vec();
 		for loader in &loaders {
 			if loader.get().load(self, cx, list, file) {
 				tracing::debug!("Custom loader used for {}", file.get_absolute_path());

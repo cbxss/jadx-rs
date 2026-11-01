@@ -1,23 +1,23 @@
 class	kind	source	extends_chain	scope	rust	equality	implementors	override
-jadx.api.plugins.input.ICodeLoader	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/ICodeLoader.java		value		identity	EmptyCodeLoader,MergeCodeLoader,DexLoadResult	
-jadx.api.plugins.input.JadxCodeInput	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/JadxCodeInput.java		value		identity		
+jadx.api.plugins.input.ICodeLoader	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/ICodeLoader.java		value		identity	EmptyCodeLoader,MergeCodeLoader,DexLoadResult,JavaLoadResult	
+jadx.api.plugins.input.JadxCodeInput	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/JadxCodeInput.java		value		identity	XApkCustomInput	
 jadx.api.plugins.input.data.AccessFlags	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/AccessFlags.java		value		identity		
 jadx.api.plugins.input.data.AccessFlagsScope	enum	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/AccessFlagsScope.java		value		enum(identity-hash)		
 jadx.api.plugins.input.data.ICallSite	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICallSite.java		value		identity	CallSite	
 jadx.api.plugins.input.data.ICatch	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICatch.java		value		identity	CatchData	
-jadx.api.plugins.input.data.IClassData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IClassData.java		value		identity	DexClassData	
-jadx.api.plugins.input.data.ICodeReader	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICodeReader.java		value		identity	DexCodeReader	
+jadx.api.plugins.input.data.IClassData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IClassData.java		value		identity	DexClassData,JavaClassData	
+jadx.api.plugins.input.data.ICodeReader	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICodeReader.java		value		identity	DexCodeReader,JavaCodeReader	
 jadx.api.plugins.input.data.IDebugInfo	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IDebugInfo.java		value		identity	DebugInfo	
-jadx.api.plugins.input.data.IFieldData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldData.java		value		identity	DexFieldData	
-jadx.api.plugins.input.data.IFieldRef	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldRef.java		value		identity	JadxFieldRef,DexFieldData	
-jadx.api.plugins.input.data.ILocalVar	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ILocalVar.java		value		identity	DexLocalVar	
-jadx.api.plugins.input.data.IMethodData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodData.java		value		identity	DexMethodData	
+jadx.api.plugins.input.data.IFieldData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldData.java		value		identity	DexFieldData,JavaFieldData	
+jadx.api.plugins.input.data.IFieldRef	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldRef.java		value		identity	JadxFieldRef,DexFieldData,JavaFieldData	
+jadx.api.plugins.input.data.ILocalVar	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ILocalVar.java		value		identity|java	DexLocalVar,JavaLocalVar	
+jadx.api.plugins.input.data.IMethodData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodData.java		value		identity	DexMethodData,JavaMethodData	
 jadx.api.plugins.input.data.IMethodHandle	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodHandle.java		value		identity	FieldRefHandle,MethodRefHandle	
-jadx.api.plugins.input.data.IMethodProto	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodProto.java		value		identity|java	DexMethodProto,DexMethodRef	
-jadx.api.plugins.input.data.IMethodRef	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodRef.java		value		identity	DexMethodRef	
+jadx.api.plugins.input.data.IMethodProto	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodProto.java		value		identity|java	DexMethodProto,JavaMethodProto,DexMethodRef,JavaMethodRef	
+jadx.api.plugins.input.data.IMethodRef	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodRef.java		value		identity	DexMethodRef,JavaMethodRef	
 jadx.api.plugins.input.data.IResourceData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IResourceData.java		value		identity		
 jadx.api.plugins.input.data.ISeqConsumer	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ISeqConsumer.java		value		identity	ListConsumer	
-jadx.api.plugins.input.data.ITry	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ITry.java		value		identity	TryData	
+jadx.api.plugins.input.data.ITry	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ITry.java		value		identity|java	TryData,JavaTryData	
 jadx.api.plugins.input.data.MethodHandleType	enum	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/MethodHandleType.java		value		enum(identity-hash)		
 jadx.api.plugins.input.data.annotations.AnnotationVisibility	enum	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/AnnotationVisibility.java		value		enum(identity-hash)		
 jadx.api.plugins.input.data.annotations.EncodedType	enum	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/EncodedType.java		value		enum(identity-hash)		
@@ -25,9 +25,9 @@ jadx.api.plugins.input.data.annotations.EncodedValue	class	jadx-plugins/jadx-inp
 jadx.api.plugins.input.data.annotations.IAnnotation	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/IAnnotation.java		value		identity	JadxAnnotation	
 jadx.api.plugins.input.data.annotations.JadxAnnotation	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/JadxAnnotation.java		value		identity		
 jadx.api.plugins.input.data.attributes.IJadxAttrType	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttrType.java		value	AttrTypeKey	identity	JadxAttrType,AType	
-jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr	AttrRef<IJadxAttribute>	identity|java	PinnedAttribute,AttrList,ClassTypeVarsAttr,CodeFeaturesAttr,DeclareVariablesAttr,DecompileModeOverrideAttr,EdgeInsnAttr,EnumClassAttr,EnumMapAttr,ExcSplitCrossAttr,ForceReturnAttr,GenericInfoAttr,InlinedAttr,JadxCommentsAttr,LocalVarsDebugInfoAttr,LoopLabelAttr,MethodTypeVarsAttr,PhiListAttr,RegDebugInfoAttr,RegionRefAttr,RenameReasonAttr,SpecialEdgeAttr,TmpEdgeAttr,CatchAttr,ExcHandlerAttr,TryCatchBlockAttr,DebugModAttr,EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,ClspMethod,SimpleMethodDetails,MethodNode,MutableMethodDetails	
+jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr	AttrRef<IJadxAttribute>	identity|java	PinnedAttribute,AttrList,ClassTypeVarsAttr,CodeFeaturesAttr,DeclareVariablesAttr,DecompileModeOverrideAttr,EdgeInsnAttr,EnumClassAttr,EnumMapAttr,ExcSplitCrossAttr,ForceReturnAttr,GenericInfoAttr,InlinedAttr,JadxCommentsAttr,LocalVarsDebugInfoAttr,LoopLabelAttr,MethodTypeVarsAttr,PhiListAttr,RegDebugInfoAttr,RegionRefAttr,RenameReasonAttr,SpecialEdgeAttr,TmpEdgeAttr,CatchAttr,ExcHandlerAttr,TryCatchBlockAttr,DebugModAttr,EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,ClspMethod,SimpleMethodDetails,MethodNode,MutableMethodDetails,JavaAnnotationDefaultAttr,JavaExceptionsAttr,JavaInnerClsAttr,JavaMethodParametersAttr,JavaSignatureAttr,JavaSourceFileAttr	
 jadx.api.plugins.input.data.attributes.JadxAttrType	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/JadxAttrType.java		value	AttrTypeKey	identity		
-jadx.api.plugins.input.data.attributes.PinnedAttribute	abstract class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/PinnedAttribute.java		pinned-attr	AttrRef<PinnedAttribute>	identity|java	EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr	
+jadx.api.plugins.input.data.attributes.PinnedAttribute	abstract class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/PinnedAttribute.java		pinned-attr	AttrRef<PinnedAttribute>	identity|java	EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,JavaAnnotationDefaultAttr,JavaExceptionsAttr,JavaInnerClsAttr,JavaMethodParametersAttr,JavaSignatureAttr,JavaSourceFileAttr	
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationDefaultAttr>	identity		
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultClassAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationDefaultClassAttr>	identity		
 jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationMethodParamsAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationMethodParamsAttr>	identity		
@@ -50,11 +50,11 @@ jadx.api.plugins.input.data.impl.ListConsumer	class	jadx-plugins/jadx-input-api/
 jadx.api.plugins.input.data.impl.MergeCodeLoader	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/MergeCodeLoader.java		value		identity		
 jadx.api.plugins.input.data.impl.MethodRefHandle	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/MethodRefHandle.java		value		identity		
 jadx.api.plugins.input.data.impl.TryData	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/TryData.java		value		identity		
-jadx.api.plugins.input.insns.InsnData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/InsnData.java		value		identity	DexInsnData	
+jadx.api.plugins.input.insns.InsnData	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/InsnData.java		value		identity	DexInsnData,JavaInsnData	
 jadx.api.plugins.input.insns.InsnIndexType	enum	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/InsnIndexType.java		value		enum(identity-hash)		
 jadx.api.plugins.input.insns.Opcode	enum	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/Opcode.java		value		enum(identity-hash)		
 jadx.api.plugins.input.insns.custom.IArrayPayload	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/IArrayPayload.java		value		identity	DexArrayPayload	
-jadx.api.plugins.input.insns.custom.ICustomPayload	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/ICustomPayload.java		value		identity	CallSite,DexMethodRef,DexArrayPayload,SwitchPayload	
+jadx.api.plugins.input.insns.custom.ICustomPayload	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/ICustomPayload.java		value		identity	CallSite,DexMethodRef,JavaMethodRef,DexArrayPayload,SwitchPayload	
 jadx.api.plugins.input.insns.custom.ISwitchPayload	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/ISwitchPayload.java		value		identity	SwitchPayload	
 jadx.api.plugins.input.insns.custom.impl.SwitchPayload	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/impl/SwitchPayload.java		value		identity		
 jadx.zip.IZipEntry	interface	jadx-commons/jadx-zip/src/main/java/jadx/zip/IZipEntry.java		value		identity	FallbackZipEntry,JadxZipEntry	
@@ -188,8 +188,8 @@ jadx.api.metadata.annotations.VarRef	abstract class	jadx-core/src/main/java/jadx
 jadx.api.metadata.annotations.VarRef.FixedVarRef	class	jadx-core/src/main/java/jadx/api/metadata/annotations/VarRef.java	VarRef	value		identity		
 jadx.api.metadata.annotations.VarRef.RelatedVarRef	class	jadx-core/src/main/java/jadx/api/metadata/annotations/VarRef.java	VarRef	value		identity		
 jadx.api.metadata.impl.CodeMetadataStorage	class	jadx-core/src/main/java/jadx/api/metadata/impl/CodeMetadataStorage.java		value		identity		
-jadx.api.plugins.CustomResourcesLoader	interface	jadx-core/src/main/java/jadx/api/plugins/CustomResourcesLoader.java		value		identity		
-jadx.api.plugins.JadxPlugin	interface	jadx-core/src/main/java/jadx/api/plugins/JadxPlugin.java		value		identity	DexInputPlugin	
+jadx.api.plugins.CustomResourcesLoader	interface	jadx-core/src/main/java/jadx/api/plugins/CustomResourcesLoader.java		value		identity	XApkCustomInput	
+jadx.api.plugins.JadxPlugin	interface	jadx-core/src/main/java/jadx/api/plugins/JadxPlugin.java		value		identity	DexInputPlugin,JavaInputPlugin,XApkInputPlugin	
 jadx.api.plugins.JadxPluginContext	interface	jadx-core/src/main/java/jadx/api/plugins/JadxPluginContext.java		value		java	PluginContext	
 jadx.api.plugins.JadxPluginInfo	class	jadx-core/src/main/java/jadx/api/plugins/JadxPluginInfo.java		value		identity		
 jadx.api.plugins.JadxPluginInfoBuilder	class	jadx-core/src/main/java/jadx/api/plugins/JadxPluginInfoBuilder.java		value		identity		
@@ -815,3 +815,71 @@ jadx.cli.config.JadxConfigAdapter	class	jadx-cli/src/main/java/jadx/cli/config/J
 jadx.cli.config.JadxConfigExclude	annotation	jadx-cli/src/main/java/jadx/cli/config/JadxConfigExclude.java		value		identity		
 jadx.cli.plugins.JadxFilesGetter	class	jadx-cli/src/main/java/jadx/cli/plugins/JadxFilesGetter.java		value		identity		
 jadx.cli.tools.ConvertArscFile	class	jadx-cli/src/main/java/jadx/cli/tools/ConvertArscFile.java		value		identity		
+jadx.plugins.input.java.JavaClassReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/JavaClassReader.java		value		identity		
+jadx.plugins.input.java.JavaInputLoader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/JavaInputLoader.java		value		identity		
+jadx.plugins.input.java.JavaInputPlugin	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/JavaInputPlugin.java		value		identity		
+jadx.plugins.input.java.JavaLoadResult	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/JavaLoadResult.java		value		identity		
+jadx.plugins.input.java.data.ClassOffsets	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/ClassOffsets.java		value		identity		
+jadx.plugins.input.java.data.ConstPoolReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/ConstPoolReader.java		value		identity		
+jadx.plugins.input.java.data.ConstantType	enum	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/ConstantType.java		value		enum(identity-hash)		
+jadx.plugins.input.java.data.DataReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/DataReader.java		value		identity		
+jadx.plugins.input.java.data.JavaClassData	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/JavaClassData.java		value		identity		
+jadx.plugins.input.java.data.JavaFieldData	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/JavaFieldData.java		value		identity		
+jadx.plugins.input.java.data.JavaMethodData	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/JavaMethodData.java		value		identity		
+jadx.plugins.input.java.data.JavaMethodProto	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/JavaMethodProto.java		value		identity		
+jadx.plugins.input.java.data.JavaMethodRef	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/JavaMethodRef.java	JavaMethodProto	value		identity		
+jadx.plugins.input.java.data.attributes.AttributesReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/AttributesReader.java		value		identity		
+jadx.plugins.input.java.data.attributes.EncodedValueReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/EncodedValueReader.java		value		identity		
+jadx.plugins.input.java.data.attributes.IJavaAttribute	interface	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/IJavaAttribute.java		value		identity	LineNumberTableAttr,LocalVarTypesAttr,LocalVarsAttr,CodeAttr,ConstValueAttr,IgnoredAttr,JavaAnnotationDefaultAttr,JavaAnnotationsAttr,JavaBootstrapMethodsAttr,JavaExceptionsAttr,JavaInnerClsAttr,JavaMethodParametersAttr,JavaParamAnnsAttr,JavaSignatureAttr,JavaSourceFileAttr,StackMapTableAttr	
+jadx.plugins.input.java.data.attributes.IJavaAttributeReader	interface	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/IJavaAttributeReader.java		value		identity	StackMapTableReader	
+jadx.plugins.input.java.data.attributes.JavaAttrStorage	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/JavaAttrStorage.java		value		identity		
+jadx.plugins.input.java.data.attributes.JavaAttrType	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/JavaAttrType.java		value		java		
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/debuginfo/JavaLocalVar.java		value		java		
+jadx.plugins.input.java.data.attributes.debuginfo.LineNumberTableAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/debuginfo/LineNumberTableAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.debuginfo.LocalVarTypesAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/debuginfo/LocalVarTypesAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.debuginfo.LocalVarsAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/debuginfo/LocalVarsAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.stack.StackFrame	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/stack/StackFrame.java		value		identity		
+jadx.plugins.input.java.data.attributes.stack.StackFrameType	enum	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/stack/StackFrameType.java		value		enum(identity-hash)		
+jadx.plugins.input.java.data.attributes.stack.StackMapTableReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/stack/StackMapTableReader.java		value		identity		
+jadx.plugins.input.java.data.attributes.stack.StackMapTableReader.FrameContext	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/stack/StackMapTableReader.java		value		identity		
+jadx.plugins.input.java.data.attributes.stack.StackValueType	enum	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/stack/StackValueType.java		value		enum(identity-hash)		
+jadx.plugins.input.java.data.attributes.stack.TypeInfoReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/stack/TypeInfoReader.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.CodeAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/CodeAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.ConstValueAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/ConstValueAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.IgnoredAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/IgnoredAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.JavaAnnotationDefaultAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaAnnotationDefaultAttr.java	AnnotationDefaultAttr > PinnedAttribute	pinned-attr	AttrRef<JavaAnnotationDefaultAttr>	identity		
+jadx.plugins.input.java.data.attributes.types.JavaAnnotationsAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaAnnotationsAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.JavaBootstrapMethodsAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaBootstrapMethodsAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.JavaExceptionsAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaExceptionsAttr.java	ExceptionsAttr > PinnedAttribute	pinned-attr	AttrRef<JavaExceptionsAttr>	identity		
+jadx.plugins.input.java.data.attributes.types.JavaInnerClsAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaInnerClsAttr.java	InnerClassesAttr > PinnedAttribute	pinned-attr	AttrRef<JavaInnerClsAttr>	identity		
+jadx.plugins.input.java.data.attributes.types.JavaMethodParametersAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaMethodParametersAttr.java	MethodParametersAttr > PinnedAttribute	pinned-attr	AttrRef<JavaMethodParametersAttr>	identity		
+jadx.plugins.input.java.data.attributes.types.JavaParamAnnsAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaParamAnnsAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.JavaSignatureAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaSignatureAttr.java	SignatureAttr > PinnedAttribute	pinned-attr	AttrRef<JavaSignatureAttr>	identity		
+jadx.plugins.input.java.data.attributes.types.JavaSourceFileAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/JavaSourceFileAttr.java	SourceFileAttr > PinnedAttribute	pinned-attr	AttrRef<JavaSourceFileAttr>	identity		
+jadx.plugins.input.java.data.attributes.types.StackMapTableAttr	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/StackMapTableAttr.java		value		identity		
+jadx.plugins.input.java.data.attributes.types.data.RawBootstrapMethod	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/attributes/types/data/RawBootstrapMethod.java		value		identity		
+jadx.plugins.input.java.data.code.ArrayType	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/ArrayType.java		value		identity		
+jadx.plugins.input.java.data.code.CodeDecodeState	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/CodeDecodeState.java		value		identity		
+jadx.plugins.input.java.data.code.JavaCodeReader	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/JavaCodeReader.java		value		identity		
+jadx.plugins.input.java.data.code.JavaInsnData	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/JavaInsnData.java		value		identity		
+jadx.plugins.input.java.data.code.JavaInsnInfo	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/JavaInsnInfo.java		value		identity		
+jadx.plugins.input.java.data.code.JavaInsnsRegister	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/JavaInsnsRegister.java		value		identity		
+jadx.plugins.input.java.data.code.StackState	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/StackState.java		value		identity		
+jadx.plugins.input.java.data.code.decoders.IJavaInsnDecoder	interface	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/decoders/IJavaInsnDecoder.java		value		identity	InvokeDecoder,LoadConstDecoder,LookupSwitchDecoder,TableSwitchDecoder,WideDecoder	
+jadx.plugins.input.java.data.code.decoders.InvokeDecoder	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/decoders/InvokeDecoder.java		value		identity		
+jadx.plugins.input.java.data.code.decoders.LoadConstDecoder	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/decoders/LoadConstDecoder.java		value		identity		
+jadx.plugins.input.java.data.code.decoders.LookupSwitchDecoder	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/decoders/LookupSwitchDecoder.java		value		identity		
+jadx.plugins.input.java.data.code.decoders.TableSwitchDecoder	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/decoders/TableSwitchDecoder.java		value		identity		
+jadx.plugins.input.java.data.code.decoders.WideDecoder	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/decoders/WideDecoder.java		value		identity		
+jadx.plugins.input.java.data.code.trycatch.JavaSingleCatch	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/trycatch/JavaSingleCatch.java		value		identity		
+jadx.plugins.input.java.data.code.trycatch.JavaTryData	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/trycatch/JavaTryData.java		value		java		
+jadx.plugins.input.java.utils.DescriptorParser	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/utils/DescriptorParser.java		value		identity		
+jadx.plugins.input.java.utils.DisasmUtils	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/utils/DisasmUtils.java		value		identity		
+jadx.plugins.input.java.utils.JavaClassParseException	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/utils/JavaClassParseException.java		value		identity		
+jadx.plugins.input.java.utils.ModifiedUTF8Decoder	class	jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/utils/ModifiedUTF8Decoder.java		value		identity		
+jadx.plugins.input.xapk.XApkCustomInput	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/XApkCustomInput.java		value		identity		
+jadx.plugins.input.xapk.XApkInputPlugin	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/XApkInputPlugin.java		value		identity		
+jadx.plugins.input.xapk.XApkLoader	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/XApkLoader.java		value		identity		
+jadx.plugins.input.xapk.data.SplitApk	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/data/SplitApk.java		value		identity		
+jadx.plugins.input.xapk.data.XApkData	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/data/XApkData.java		value		identity		
+jadx.plugins.input.xapk.data.XApkManifest	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/data/XApkManifest.java		value		identity		

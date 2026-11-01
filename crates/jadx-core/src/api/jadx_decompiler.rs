@@ -121,10 +121,12 @@ zip_reader: Shared<ZipReader>,
 
 	decompile_scheduler: Box<dyn IDecompileScheduler>,
 	/// Aliased through `getResourcesLoader()` (PluginContext, as `IResourcesLoader`): `Shared` (rule 13h).
-resources_loader: Shared<ResourcesLoader>,
+	resources_loader: Shared<ResourcesLoader>,
 
 	custom_code_loaders: JList<Shared<dyn ICodeLoader>>,
-	custom_resources_loaders: JList<Shared<dyn CustomResourcesLoader>>,
+	/// Written by plugins during `load()` (`PluginContext` → `addCustomResourcesLoader`) while the
+	/// decompiler is borrowed by its caller: a `Shared` cell reachable through `DecompilerRefs`.
+	custom_resources_loaders: Shared<JList<Shared<dyn CustomResourcesLoader>>>,
 	/// Java `Map<JadxPassType, List<JadxPass>>`; list type matches `RootNode.mergePasses`.
 	/// Written by plugins during `load()` (`PluginContext.addPass` → `addCustomPass`) while the
 	/// decompiler is borrowed by its caller: a `Shared` cell reachable through `DecompilerRefs`.
@@ -138,14 +140,15 @@ resources_loader: Shared<ResourcesLoader>,
 
 /// Not a Java type. Handles to the decompiler's reference-valued fields, cloned at construction
 /// for objects that reach them while the decompiler is borrowed (`PluginContext` during
-/// `load()` → plugin `init`). Java's `args`, `zipReader`, `resourcesLoader` and `customPasses` are
-/// `final`; `events` is a cell, so `setEventsImpl` stays visible. Reading through these handles is
+/// `load()` → plugin `init`). Java's `args`, `zipReader`, `resourcesLoader`, `customResourcesLoaders`
+/// and `customPasses` are `final`; `events` is a cell, so `setEventsImpl` stays visible. Reading through these handles is
 /// Java's `decompiler.getX()`.
 #[derive(Clone)]
 pub(crate) struct DecompilerRefs {
 	pub(crate) args: Shared<JadxArgs>,
 	pub(crate) zip_reader: Shared<ZipReader>,
 	pub(crate) resources_loader: Shared<ResourcesLoader>,
+	pub(crate) custom_resources_loaders: Shared<JList<Shared<dyn CustomResourcesLoader>>>,
 	pub(crate) custom_passes: Shared<HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>>,
 	pub(crate) events: Shared<Shared<dyn IJadxEvents>>,
 }
@@ -161,6 +164,19 @@ impl DecompilerRefs {
 pub(crate) fn add_custom_pass_to(custom_passes: &Shared<HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>>, pass: Shared<dyn JadxPass>) {
 	let pass_type: JadxPassType = pass.get_ref().get_pass_type();
 	custom_passes.get().compute_if_absent(pass_type, |_l| Vec::new()).push(pass);
+}
+
+/// Java `JadxDecompiler.addCustomResourcesLoader(CustomResourcesLoader loader)` body, on the shared list.
+pub(crate) fn add_custom_resources_loader_to(
+	custom_resources_loaders: &Shared<JList<Shared<dyn CustomResourcesLoader>>>,
+	loader: Shared<dyn CustomResourcesLoader>,
+) {
+	let mut list = custom_resources_loaders.get();
+	// JAVA: customResourcesLoaders.contains(loader) — CustomResourcesLoader has identity equality
+	if list.iter().any(|l| l.ptr_eq(&loader)) {
+		return;
+	}
+	list.add(loader);
 }
 
 impl JadxDecompiler {
@@ -180,12 +196,14 @@ impl JadxDecompiler {
 			let zip_reader = Shared::new(ZipReader::new_i_jadx_zip_security(args.get_security().upcast(|a| a as _)));
 			let args = Shared::new(args);
 			let resources_loader = Shared::new(ResourcesLoader::new(this.clone()));
+			let custom_resources_loaders = Shared::new(JList::new());
 			let custom_passes = Shared::new(HashMap::new());
 			let events: Shared<Shared<dyn IJadxEvents>> = Shared::new(Shared::new(JadxEventsImpl::new()).upcast(|a| a as _));
 			let refs = DecompilerRefs {
 				args: args.clone(),
 				zip_reader: zip_reader.clone(),
 				resources_loader: resources_loader.clone(),
+				custom_resources_loaders: custom_resources_loaders.clone(),
 				custom_passes: custom_passes.clone(),
 				events: events.clone(),
 			};
@@ -204,7 +222,7 @@ impl JadxDecompiler {
 				decompile_scheduler: Box::new(DecompilerScheduler::new()),
 				resources_loader,
 				custom_code_loaders: JList::new(),
-				custom_resources_loaders: JList::new(),
+				custom_resources_loaders,
 				custom_passes,
 				closeable_list: JList::new(),
 				events,
@@ -314,7 +332,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		self.reset();
 		close_all(&mut self.loaded_inputs, |c| c.get().close(), |c| c.get_ref().to_jstring());
 		close_all(&mut self.custom_code_loaders, |c| c.get().close(), |c| c.get_ref().to_jstring());
-		close_all(&mut self.custom_resources_loaders, |c| c.get().close(), |c| c.get_ref().to_jstring());
+		close_all(&mut *self.custom_resources_loaders.get(), |c| c.get().close(), |c| c.get_ref().to_jstring());
 		close_all(&mut self.closeable_list, |c| c.close(), |c| c.to_jstring());
 		let files_getter = self.args.get_ref().get_files_getter();
 		file_utils::delete_dir_if_exists(&files_getter.get().get_temp_dir());
@@ -1081,21 +1099,17 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 
 	/// Java `public void addCustomResourcesLoader(CustomResourcesLoader loader)`.
 	pub fn add_custom_resources_loader(&mut self, loader: Shared<dyn CustomResourcesLoader>) {
-		// JAVA: customResourcesLoaders.contains(loader) — CustomResourcesLoader has identity equality
-		if self.custom_resources_loaders.iter().any(|l| l.ptr_eq(&loader)) {
-			return;
-		}
-		self.custom_resources_loaders.add(loader);
+		add_custom_resources_loader_to(&self.custom_resources_loaders, loader);
 	}
 
 	/// Java `public List<CustomResourcesLoader> getCustomResourcesLoaders()`.
-	pub fn get_custom_resources_loaders(&self) -> &JList<Shared<dyn CustomResourcesLoader>> {
-		&self.custom_resources_loaders
+	pub fn get_custom_resources_loaders(&self) -> SharedRef<'_, JList<Shared<dyn CustomResourcesLoader>>> {
+		self.custom_resources_loaders.get_ref()
 	}
 
 	/// `&mut` twin of `get_custom_resources_loaders`.
-	pub fn get_custom_resources_loaders_mut(&mut self) -> &mut JList<Shared<dyn CustomResourcesLoader>> {
-		&mut self.custom_resources_loaders
+	pub fn get_custom_resources_loaders_mut(&self) -> SharedMut<'_, JList<Shared<dyn CustomResourcesLoader>>> {
+		self.custom_resources_loaders.get()
 	}
 
 	/// Java `public void addCustomPass(JadxPass pass)`.

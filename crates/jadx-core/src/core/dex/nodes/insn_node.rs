@@ -278,6 +278,15 @@ impl InsnNode {
 		}
 	}
 
+	/// Read-only view of the subclass variant (no Java counterpart). This stands in for Java
+	/// `instanceof` checks (e.g. Kotlin `is IndexInsnNode` / `is InvokeNode` in plugins), which
+	/// cannot read the crate-internal `MethodBody.insns` from outside jadx-core.
+	/// NOTE (guide gap): accessor added for out-of-crate plugin code; PORTING.md has no rule yet
+	/// for exposing `InsnNodeKind` to other crates.
+	pub fn get_kind<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a InsnNodeKind {
+		&cx.body().insns[this].kind
+	}
+
 	/// Java `public InsnType getType()`.
 	pub fn get_type(cx: &Ctx<'_>, this: InsnId) -> InsnType {
 		cx.body().insns[this].insn_type

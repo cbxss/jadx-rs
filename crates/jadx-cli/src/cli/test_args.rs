@@ -216,6 +216,9 @@ fn list(v: &str) -> Vec<String> {
 	inner.split(", ").map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
 }
 
+/// Plugin ids registered by main.rs that are not on Java's jadx-core test classpath.
+const TEST_CLASSPATH_ABSENT_PLUGINS: &[&str] = &["kotlin-metadata", "kotlin-smap", "xapk-input", "apkm-input", "apks-input"];
+
 /// Applies the parsed fields onto `args`.
 pub fn apply(fields: &[(String, String)], args: &mut JadxArgs) {
 	for (k, v) in fields {
@@ -304,6 +307,14 @@ pub fn apply(fields: &[(String, String)], args: &mut JadxArgs) {
 			_ => {}
 		}
 	}
+	// Java's tests run with jadx-core's test classpath, which has only the dex, smali, java-convert,
+	// java-input and raung input plugins (jadx-core/build.gradle.kts); main.rs registers every plugin
+	// of jadx-cli's classpath, so the ones the tests don't have are disabled here.
+	let mut disabled = args.get_disabled_plugins().clone();
+	for id in TEST_CLASSPATH_ABSENT_PLUGINS {
+		disabled.add(JStr::from(*id));
+	}
+	args.set_disabled_plugins(disabled);
 }
 
 // ---- test-mode run (Java `IntegrationTest.loadFiles` + `JadxCLI.runSave`, plus the bridge extras) ----

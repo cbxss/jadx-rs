@@ -52,14 +52,18 @@ pub trait JadxPass {
 	/// `Shared<dyn JadxPreparePass>` list, so the cast is on the handle: `this` is the handle that
 	/// holds `self`. Default `None` (Java: not an instance; the caller throws
 	/// `ClassCastException`). Implementors override with
-	/// `this.downcast::<Self>(|a| a as &dyn Any).map(|s| s.upcast(|a| a as _))`.
+	/// `this.downcast::<Self>(|_| &()).map(|s| s.upcast(|a| a as _))`.
+	/// `Shared::downcast` never calls its `as_any` closure (the type check uses the type recorded
+	/// at `Shared::new`), and `dyn JadxPass` has no `Any` supertrait to coerce to, so a dummy
+	/// `&()` stands in for it.
 	fn as_prepare_pass(&self, this: &Shared<dyn JadxPass>) -> Option<Shared<dyn JadxPreparePass>> {
 		let _ = this;
 		None
 	}
 
 	/// Java cast `(JadxDecompilePass) p` (`RootNode.mergePasses`). Same scheme as
-	/// `as_prepare_pass`: default `None`, implementors override with a handle downcast + upcast.
+	/// `as_prepare_pass`: default `None`, implementors override with
+	/// `this.downcast::<Self>(|_| &()).map(|s| s.upcast(|a| a as _))`.
 	fn as_decompile_pass(&self, this: &Shared<dyn JadxPass>) -> Option<Shared<dyn JadxDecompilePass>> {
 		let _ = this;
 		None

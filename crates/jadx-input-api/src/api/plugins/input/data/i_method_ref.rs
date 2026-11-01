@@ -9,9 +9,10 @@ use crate::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 /// Java `public interface IMethodRef extends IMethodProto, ICustomPayload`.
 ///
 /// Interface with open implementors (PORTING.md: interface with open impls -> `trait`).
-/// `extends` maps to supertraits. TYPES.tsv: scope `value`, equality `identity`; implementor
-/// `DexMethodRef` (`jadx.plugins.input.dex.sections.DexMethodRef`). Other Java implementors
-/// (`JavaMethodRef`, `CachedMethodRef`) are outside the Rust scope listed in TYPES.tsv.
+/// `extends` maps to supertraits. TYPES.tsv: scope `value`, equality `identity`; implementors
+/// `DexMethodRef` (`jadx.plugins.input.dex.sections.DexMethodRef`) and `JavaMethodRef`
+/// (`jadx.plugins.input.java.data.JavaMethodRef`). The other Java implementor (`CachedMethodRef`)
+/// is outside the Rust scope listed in TYPES.tsv.
 ///
 /// No fields and no constants. None of the members is overloaded in OVERLOADS.tsv, so each keeps
 /// its plain snake_case name. No `cx`/`root` is needed: these are input-API data accessors.
@@ -31,8 +32,8 @@ use crate::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 /// `toString()`). The implementor's `to_jstring` carries `DexMethodRef.toString()`, including its
 /// unloaded branch (`name == null` -> `Integer.toHexString(uniqId)`).
 ///
-/// Equality: `IMethodRef` has identity equality, which lives in the implementor (`DexMethodRef`
-/// does not override `equals`/`hashCode`). No in-scope caller keys on `IMethodRef`
+/// Equality: `IMethodRef` has identity equality, which lives in the implementors (neither
+/// `DexMethodRef` nor `JavaMethodRef` overrides `equals`/`hashCode`). No in-scope caller keys on `IMethodRef`
 /// (`UsageFileAdapter` is jadx-gui, out of scope).
 /// Supertrait `JavaObject` per PORTING.md "Identity hash and class names" (erased values, rule 17a
 /// pattern as in `IJadxAttribute`): `AnnotationGen.java:194` prints `value.getClass()` of an

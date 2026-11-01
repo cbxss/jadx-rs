@@ -212,15 +212,15 @@ impl InsnData for DexInsnData {
 
 	/// Currently, protoIndex is either being stored at index or target, index for const-method-type,
 	/// target for invoke-polymorphic(/range)
-	fn get_index_as_proto(&self, proto_index: i32) -> Box<dyn IMethodProto> {
+	fn get_index_as_proto(&self, proto_index: i32) -> Option<Box<dyn IMethodProto>> {
 		let method_proto = self.external_reader.get().get_method_proto(proto_index);
-		Box::new(method_proto)
+		Some(Box::new(method_proto))
 	}
 
 	/// Java `public IMethodHandle getIndexAsMethodHandle()`.
-	fn get_index_as_method_handle(&self) -> Shared<dyn IMethodHandle> {
+	fn get_index_as_method_handle(&self) -> Option<Shared<dyn IMethodHandle>> {
 		// Java: `return externalReader.getMethodHandle(index);`
-		self.external_reader.get().get_method_handle(self.index)
+		Some(self.external_reader.get().get_method_handle(self.index))
 	}
 
 	/// Java `@Nullable public ICustomPayload getPayload()`.

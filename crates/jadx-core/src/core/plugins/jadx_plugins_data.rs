@@ -1,8 +1,5 @@
 // Ported from jadx-core/src/main/java/jadx/core/plugins/JadxPluginsData.java
 
-use std::any::Any;
-use std::marker::PhantomData;
-
 use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::plugins::data::i_jadx_plugins::IJadxPlugins;
 use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
@@ -79,15 +76,16 @@ impl IJadxPlugins for JadxPluginsData {
 		throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
 	}
 
-	/// Java `<P extends JadxPlugin> P getInstance(Class<P> pluginCls)`.
+	/// Java `<P extends JadxPlugin> P getInstance(Class<P> pluginCls)` (dyn-callable body; the generic
+	/// trait default `get_instance` builds the class test and does the `(P)` cast).
 	///
-	/// `p.getPluginInstance().getClass().equals(pluginCls)` is an exact class match, which is what
-	/// `Shared::downcast::<P>` checks (`is::<P>()`); the Java `(P)` cast is then guaranteed by the
-	/// filter, so the first match is the one returned.
-	fn get_instance<P: JadxPlugin + Any>(&self, plugin_cls: PhantomData<P>) -> Shared<P>
-	where
-		Self: Sized,
-	{
+	/// `is_plugin_cls` is the exact class match `p.getPluginInstance().getClass().equals(pluginCls)`;
+	/// the first match is returned (`findFirst()`).
+	fn get_instance_dyn(
+		&self,
+		is_plugin_cls: &dyn Fn(&Shared<dyn JadxPlugin>) -> bool,
+		plugin_cls_name: &'static str,
+	) -> Shared<dyn JadxPlugin> {
 		let manager_handle = self.plugin_manager.upgrade();
 		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
@@ -95,10 +93,8 @@ impl IJadxPlugins for JadxPluginsData {
 			// from a plugin's `init`).
 			let instance = p.plugin_instance().clone();
 			// JAVA: .filter(p -> p.getPluginInstance().getClass().equals(pluginCls)).map(p -> (P) ...)
-			// `Shared::downcast` checks the recorded type id and never calls the `as_any` closure, so no
-			// `JadxPlugin: Any` supertrait is needed.
-			if let Some(found) = instance.downcast::<P>(|_| unreachable!("Shared::downcast does not call as_any")) {
-				return found;
+			if is_plugin_cls(&instance) {
+				return instance;
 			}
 		}
 		// JAVA: .orElseThrow(() -> new JadxRuntimeException("Plugin class '" + pluginCls + "' not found"))
@@ -107,7 +103,7 @@ impl IJadxPlugins for JadxPluginsData {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Plugin class '")
 			.append_str("class ")
-			.append_str(std::any::type_name::<P>())
+			.append_str(plugin_cls_name)
 			.append_str("' not found");
 		throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
 	}

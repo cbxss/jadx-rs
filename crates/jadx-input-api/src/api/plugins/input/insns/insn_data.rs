@@ -25,10 +25,11 @@ use crate::api::plugins::input::insns::opcode::Opcode;
 /// Representation of the reference-typed returns follows the sibling input-API interfaces:
 /// - identity interfaces with an empty Rust column (`ICallSite`, `IFieldRef`, `IMethodRef`,
 ///   `IMethodHandle`, `ICustomPayload`) are held as `Shared<dyn ..>` (PORTING.md resolved
-///   question 9); a Java `null` is `Option<..>`, which applies only to `getPayload()`
-///   (`DexInsnData.payload` is `@Nullable` in OWNERSHIP.tsv).
+///   question 9); a Java `null` is `Option<..>`, which applies to `getPayload()`
+///   (`DexInsnData.payload` is `@Nullable` in OWNERSHIP.tsv) and to `getIndexAsProto()` /
+///   `getIndexAsMethodHandle()` (the Java-input implementor `JavaInsnData` returns `null`).
 /// - `IMethodProto` is `identity|java` and is owned by its holder (`InvokePolymorphicNode.proto`
-///   is `IMethodProto` by value in OWNERSHIP.tsv), so `getIndexAsProto` returns `Box<dyn IMethodProto>`.
+///   is `IMethodProto` by value in OWNERSHIP.tsv), so `getIndexAsProto` returns `Option<Box<dyn IMethodProto>>`.
 ///
 /// `decode()` fills the lazily decoded fields of the implementor, so it takes `&mut self`.
 /// Callers holding a shared instance reach it through the owner.
@@ -94,11 +95,13 @@ pub trait InsnData {
 	/// Java `ICallSite getIndexAsCallSite()`.
 	fn get_index_as_call_site(&self) -> Shared<dyn ICallSite>;
 
-	/// Java `IMethodProto getIndexAsProto(int protoIndex)`.
-	fn get_index_as_proto(&self, proto_index: i32) -> Box<dyn IMethodProto>;
+	/// Java `IMethodProto getIndexAsProto(int protoIndex)`: `None` where the implementor returns
+	/// Java `null` (`JavaInsnData`); callers dereference with an NPE `expect` where Java does.
+	fn get_index_as_proto(&self, proto_index: i32) -> Option<Box<dyn IMethodProto>>;
 
-	/// Java `IMethodHandle getIndexAsMethodHandle()`.
-	fn get_index_as_method_handle(&self) -> Shared<dyn IMethodHandle>;
+	/// Java `IMethodHandle getIndexAsMethodHandle()`: `None` where the implementor returns
+	/// Java `null` (`JavaInsnData`).
+	fn get_index_as_method_handle(&self) -> Option<Shared<dyn IMethodHandle>>;
 
 	/// Java `ICustomPayload getPayload()`: `None` for instructions without a payload (Java `null`).
 	fn get_payload(&self) -> Option<Shared<dyn ICustomPayload>>;

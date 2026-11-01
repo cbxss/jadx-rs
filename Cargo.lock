@@ -115,6 +115,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "jadx-apkm-input"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-dex-input",
+ "jadx-input-api",
+ "jadx-java",
+ "jadx-zip",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-apks-input"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-dex-input",
+ "jadx-input-api",
+ "jadx-java",
+ "jadx-zip",
+ "tracing",
+]
+
+[[package]]
 name = "jadx-app-commons"
 version = "0.1.0"
 dependencies = [
@@ -126,11 +150,17 @@ dependencies = [
 name = "jadx-cli"
 version = "0.1.0"
 dependencies = [
+ "jadx-apkm-input",
+ "jadx-apks-input",
  "jadx-app-commons",
  "jadx-core",
  "jadx-dex-input",
  "jadx-input-api",
  "jadx-java",
+ "jadx-java-input",
+ "jadx-kotlin-metadata",
+ "jadx-kotlin-source-debug-extension",
+ "jadx-xapk-input",
  "jadx-zip",
  "tracing",
 ]
@@ -173,6 +203,49 @@ dependencies = [
  "indexmap",
  "miniz_oxide",
  "roxmltree",
+]
+
+[[package]]
+name = "jadx-java-input"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-input-api",
+ "jadx-java",
+ "jadx-zip",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-kotlin-metadata"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-input-api",
+ "jadx-java",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-kotlin-source-debug-extension"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-input-api",
+ "jadx-java",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-xapk-input"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-dex-input",
+ "jadx-input-api",
+ "jadx-java",
+ "jadx-zip",
+ "tracing",
 ]
 
 [[package]]

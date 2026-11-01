@@ -13,7 +13,7 @@ use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 /// Java `public abstract class LineAttrNode extends AttrNode implements ILineAttributeNode`.
 pub struct LineAttrNode {
 	/// Java `extends AttrNode` (embedded base; `IAttributeNode` is forwarded through it).
-	pub(crate) attr_node: AttrNode,
+	pub attr_node: AttrNode,
 	/// Java `private int sourceLine;` (implicit default 0).
 	source_line: i32,
 	/// Java `private int defPosition;` (implicit default 0).

@@ -35,7 +35,7 @@ use crate::java::{JList, JStr, JStrBuilder};
 /// Java `public class FieldNode extends NotificationAttrNode implements ICodeNode, IFieldInfoRef`.
 pub struct FieldNode {
 	/// Java `extends NotificationAttrNode` (embedded base).
-	pub(crate) notification_attr_node: NotificationAttrNode,
+	pub notification_attr_node: NotificationAttrNode,
 
 	/// Java `private final ClassNode parentClass;`
 	pub(crate) parent_class: ClassId,
@@ -315,3 +315,15 @@ impl ILineAttributeNode for FieldNode {
 // FieldNode extends NotificationAttrNode extends LineAttrNode extends AttrNode: inherits
 // AttrNode's IAttributeNode.
 forward_attribute_node!(FieldNode, notification_attr_node, line_attr_node, attr_node);
+
+/// Java upcast `FieldNode` -> `AttrNode` (e.g. `RenameReasonAttr.forNode(fld)`), reachable
+/// from plugin crates.
+impl FieldNode {
+	pub fn attr_node(&self) -> &crate::core::dex::attributes::attr_node::AttrNode {
+		&self.notification_attr_node.line_attr_node.attr_node
+	}
+
+	pub fn attr_node_mut(&mut self) -> &mut crate::core::dex::attributes::attr_node::AttrNode {
+		&mut self.notification_attr_node.line_attr_node.attr_node
+	}
+}

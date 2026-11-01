@@ -16,12 +16,12 @@ jadx.api.plugins.input.data.attributes.types.InnerClsInfo	name	String		final	@Nu
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	accessFlags	int		final		borrowed?	value		i32			
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	list	List<Info>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Info>	value		
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	accFlags	int		final		borrowed?	value		i32			
-jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	name	String		final	@Nullable	borrowed?	value		Option<JStr>			
+jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	name	String		final		borrowed?	value		JStr			
 jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	String		final		borrowed?	pinned-attr	PinnedAttribute	JStr			
-jadx.api.plugins.input.data.attributes.types.SourceFileAttr	fileName	String		final		borrowed?	pinned-attr	PinnedAttribute	JStr			
+jadx.api.plugins.input.data.attributes.types.SourceFileAttr	fileName	String		final		borrowed?	pinned-attr	PinnedAttribute	Option<JStr>			real null: JavaSourceFileAttr.reader() `new JavaSourceFileAttr(constPool.getUtf8(reader.readU2()))` (JavaSourceFileAttr.java:14), ConstPoolReader.getUtf8(0) returns null (ConstPoolReader.java:159-160)
 jadx.api.plugins.input.data.impl.CallSite	values	List<EncodedValue>		final		borrowed?	value		Vec<EncodedValue>	pinned-attr		
 jadx.api.plugins.input.data.impl.CatchData	handlers	int[]		final		borrowed?	value		Box<[i32]>			
-jadx.api.plugins.input.data.impl.CatchData	types	String[]		final		borrowed?	value		Box<[JStr]>			
+jadx.api.plugins.input.data.impl.CatchData	types	String[]		final		borrowed?	value		Box<[Option<JStr>]>			
 jadx.api.plugins.input.data.impl.CatchData	allHandler	int		final		borrowed?	value		i32			
 jadx.api.plugins.input.data.impl.DebugInfo	sourceLineMap	Map<Integer,Integer>		final		borrowed?	value		java_util::HashMap<i32, i32>			
 jadx.api.plugins.input.data.impl.DebugInfo	localVars	List<ILocalVar>		final		borrowed?	value		Vec<ILocalVar>	value		
@@ -1500,3 +1500,137 @@ jadx.cli.config.JadxConfigAdapter	configCls	Class<T>		final		borrowed?	value		Cl
 jadx.cli.config.JadxConfigAdapter	defaultConfigFileName	String		final			value		JStr			
 jadx.cli.config.JadxConfigAdapter	gson	Gson		final			value		Gson			
 jadx.cli.config.JadxConfigAdapter	configPath	Path			default null (not set in every constructor)		value		Option<Path>			
+jadx.plugins.input.java.JavaClassReader	id	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.JavaClassReader	fileName	String		final		borrowed?	value		JStr			
+jadx.plugins.input.java.JavaClassReader	data	byte[]		final		borrowed?	value		Box<[i8]>			
+jadx.plugins.input.java.JavaInputLoader	zipReader	ZipReader		final		borrowed?	value		ZipReader	value		
+jadx.plugins.input.java.JavaInputLoader	tempPath	Path		final		borrowed?	value		Path			
+jadx.plugins.input.java.JavaInputLoader	classUniqId	int					value		i32			
+jadx.plugins.input.java.JavaLoadResult	readers	List<JavaClassReader>		final		borrowed?	value		Vec<JavaClassReader>	value		
+jadx.plugins.input.java.JavaLoadResult	closeable	Closeable		final	@Nullable	borrowed?	value		Option<Closeable>			
+jadx.plugins.input.java.data.ClassOffsets	constPoolOffsets	int[]		final			value		Box<[i32]>			
+jadx.plugins.input.java.data.ClassOffsets	constPoolEnd	int		final			value		i32			
+jadx.plugins.input.java.data.ClassOffsets	interfacesEnd	int		final			value		i32			
+jadx.plugins.input.java.data.ClassOffsets	attributesOffset	int		final			value		i32			
+jadx.plugins.input.java.data.ConstPoolReader	clsReader	JavaClassReader		final		borrowed?	value		JavaClassReader	value		
+jadx.plugins.input.java.data.ConstPoolReader	clsData	JavaClassData		final		borrowed?	value		JavaClassData	value		
+jadx.plugins.input.java.data.ConstPoolReader	data	DataReader		final		borrowed?	value		DataReader	value		
+jadx.plugins.input.java.data.ConstPoolReader	offsets	ClassOffsets		final		borrowed?	value		ClassOffsets	value		
+jadx.plugins.input.java.data.ConstantType	tag	byte		final			value		i8			
+jadx.plugins.input.java.data.ConstantType	dataSize	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.DataReader	data	byte[]		final		borrowed?	value		Box<[i8]>			
+jadx.plugins.input.java.data.DataReader	offset	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.JavaClassData	clsReader	JavaClassReader		final		borrowed?	value		JavaClassReader	value		
+jadx.plugins.input.java.data.JavaClassData	data	DataReader	DataReader	final		owned	value		DataReader	value		
+jadx.plugins.input.java.data.JavaClassData	offsets	ClassOffsets	ClassOffsets	final		owned	value		ClassOffsets	value		
+jadx.plugins.input.java.data.JavaClassData	constPoolReader	ConstPoolReader	ConstPoolReader	final		owned	value		ConstPoolReader	value		
+jadx.plugins.input.java.data.JavaClassData	attributesReader	AttributesReader	AttributesReader	final		owned	value		AttributesReader	value		
+jadx.plugins.input.java.data.JavaFieldData	name	String			default null (not set in every constructor)	borrowed?	value		Option<JStr>			
+jadx.plugins.input.java.data.JavaFieldData	parentClassType	String			default null (not set in every constructor)	borrowed?	value		Option<JStr>			
+jadx.plugins.input.java.data.JavaFieldData	type	String			default null (not set in every constructor)	borrowed?	value		Option<JStr>			
+jadx.plugins.input.java.data.JavaFieldData	accessFlags	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.JavaFieldData	attributes	JavaAttrStorage			default null (not set in every constructor)	borrowed?	value		Option<JavaAttrStorage>	value		
+jadx.plugins.input.java.data.JavaMethodData	clsData	JavaClassData		final		borrowed?	value		JavaClassData	value		
+jadx.plugins.input.java.data.JavaMethodData	methodRef	JavaMethodRef		final		borrowed?	value		JavaMethodRef	value		
+jadx.plugins.input.java.data.JavaMethodData	accessFlags	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.JavaMethodData	attributes	JavaAttrStorage			default null (not set in every constructor)	borrowed?	value		Option<JavaAttrStorage>	value		
+jadx.plugins.input.java.data.JavaMethodProto	returnType	String			default null (not set in every constructor)	borrowed?	value		Option<JStr>			
+jadx.plugins.input.java.data.JavaMethodProto	argTypes	List<String>			default null (not set in every constructor)	borrowed?	value		Option<Vec<JStr>>			
+jadx.plugins.input.java.data.JavaMethodRef	uniqId	int					value	JavaMethodProto	i32			
+jadx.plugins.input.java.data.JavaMethodRef	parentClassType	String			default null (not set in every constructor)	borrowed?	value	JavaMethodProto	Option<JStr>			
+jadx.plugins.input.java.data.JavaMethodRef	name	String			default null (not set in every constructor)	borrowed?	value	JavaMethodProto	Option<JStr>			
+jadx.plugins.input.java.data.JavaMethodRef	descr	String			default null (not set in every constructor)	borrowed?	value	JavaMethodProto	Option<JStr>			
+jadx.plugins.input.java.data.attributes.AttributesReader	clsData	JavaClassData		final		borrowed?	value		JavaClassData	value		
+jadx.plugins.input.java.data.attributes.AttributesReader	constPool	ConstPoolReader		final		borrowed?	value		ConstPoolReader	value		
+jadx.plugins.input.java.data.attributes.AttributesReader	attrCache	Map<Integer,JavaAttrType<?>>	HashMap	final		owned	value		java_util::HashMap<i32, JavaAttrType</*?*/>>	value		
+jadx.plugins.input.java.data.attributes.JavaAttrStorage	map	IJavaAttribute[]		final			value		Box<[IJavaAttribute]>	value		
+jadx.plugins.input.java.data.attributes.JavaAttrType	id	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.JavaAttrType	name	String		final		borrowed?	value		JStr			
+jadx.plugins.input.java.data.attributes.JavaAttrType	reader	IJavaAttributeReader		final		borrowed?	value		IJavaAttributeReader	value		
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	regNum	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	name	String		final		borrowed?	value		JStr			
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	type	String		final		borrowed?	value		JStr			
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	sign	String			@Nullable	borrowed?	value		Option<JStr>			
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	startOffset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.debuginfo.JavaLocalVar	endOffset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.debuginfo.LineNumberTableAttr	lineMap	Map<Integer,Integer>		final		borrowed?	value		java_util::HashMap<i32, i32>			
+jadx.plugins.input.java.data.attributes.debuginfo.LocalVarTypesAttr	vars	List<JavaLocalVar>		final		borrowed?	value		Vec<JavaLocalVar>	value		
+jadx.plugins.input.java.data.attributes.debuginfo.LocalVarsAttr	vars	List<JavaLocalVar>		final		borrowed?	value		Vec<JavaLocalVar>	value		
+jadx.plugins.input.java.data.attributes.stack.StackFrame	offset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.stack.StackFrame	type	StackFrameType		final		borrowed?	value		StackFrameType	value		
+jadx.plugins.input.java.data.attributes.stack.StackFrame	stackSize	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.stack.StackFrame	stackValueTypes	StackValueType[]			default null (not set in every constructor)	borrowed?	value		Option<Box<[StackValueType]>>	value		
+jadx.plugins.input.java.data.attributes.stack.StackFrame	localsCount	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.stack.StackFrameType	start	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.stack.StackFrameType	end	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.stack.StackMapTableReader.FrameContext	dataReader	DataReader		final		borrowed?	value		DataReader	value		
+jadx.plugins.input.java.data.attributes.stack.StackMapTableReader.FrameContext	typeData	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.stack.StackMapTableReader.FrameContext	prevFrame	StackFrame		final		borrowed?	value		StackFrame	value		
+jadx.plugins.input.java.data.attributes.stack.StackMapTableReader.FrameContext	frame	StackFrame			default null (not set in every constructor)	borrowed?	value		Option<StackFrame>	value		
+jadx.plugins.input.java.data.attributes.types.CodeAttr	offset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.types.ConstValueAttr	value	EncodedValue		final		borrowed?	value		EncodedValue	pinned-attr		
+jadx.plugins.input.java.data.attributes.types.JavaAnnotationsAttr	list	List<IAnnotation>		final		borrowed?	value		Vec<IAnnotation>	value		
+jadx.plugins.input.java.data.attributes.types.JavaBootstrapMethodsAttr	list	List<RawBootstrapMethod>		final		borrowed?	value		Vec<RawBootstrapMethod>	value		
+jadx.plugins.input.java.data.attributes.types.JavaParamAnnsAttr	list	List<List<IAnnotation>>		final		borrowed?	value		Vec<Vec<IAnnotation>>	value		
+jadx.plugins.input.java.data.attributes.types.StackMapTableAttr	map	Map<Integer,StackFrame>		final		borrowed?	value		java_util::HashMap<i32, StackFrame>	value		
+jadx.plugins.input.java.data.attributes.types.data.RawBootstrapMethod	methodHandleIdx	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.attributes.types.data.RawBootstrapMethod	args	int[]		final		borrowed?	value		Box<[i32]>			
+jadx.plugins.input.java.data.code.CodeDecodeState	clsData	JavaClassData		final		owned	value		Shared<JavaClassData>	value		JavaClassData is held by handle (shared with the class/method data that created the state); const pool reached via SharedRef
+jadx.plugins.input.java.data.code.CodeDecodeState	reader	DataReader		final		borrowed?	value		DataReader	value		
+jadx.plugins.input.java.data.code.CodeDecodeState	maxStack	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.CodeDecodeState	excHandlers	Set<Integer>		final		borrowed?	value		java_util::HashSet<i32>			
+jadx.plugins.input.java.data.code.CodeDecodeState	stackMapTable	StackMapTableAttr		final		owned	value		Shared<StackMapTableAttr>	value		attribute obtained from the shared attribute storage; held by handle
+jadx.plugins.input.java.data.code.CodeDecodeState	jumpStack	Map<Integer,StackState>	HashMap	final		owned	value		java_util::HashMap<i32, StackState>	value		
+jadx.plugins.input.java.data.code.CodeDecodeState	insn	JavaInsnData			default null (not set in every constructor)	owned	value		Option<JavaInsnData>	value		JavaInsnData<->CodeDecodeState cycle: the insn owns the state (JavaInsnData.state); CodeDecodeState.insn is Some only while decode()/skip() runs (insn moved in, then back out)
+jadx.plugins.input.java.data.code.CodeDecodeState	stack	StackState	StackState			owned	value		StackState	value		
+jadx.plugins.input.java.data.code.CodeDecodeState	excHandler	boolean					value		bool			
+jadx.plugins.input.java.data.code.JavaCodeReader	clsData	JavaClassData		final		borrowed?	value		JavaClassData	value		
+jadx.plugins.input.java.data.code.JavaCodeReader	reader	DataReader		final			value		DataReader	value		
+jadx.plugins.input.java.data.code.JavaCodeReader	codeOffset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	state	CodeDecodeState		final		owned	value		Option<Box<CodeDecodeState>>	value		JavaInsnData<->CodeDecodeState cycle: the insn owns the state; the state holds the insn (CodeDecodeState.insn) only for the duration of decode()/skip()
+jadx.plugins.input.java.data.code.JavaInsnData	insnInfo	JavaInsnInfo			null check	borrowed?	value		Option<JavaInsnInfo>	value		
+jadx.plugins.input.java.data.code.JavaInsnData	opcode	Opcode			default null (not set in every constructor)	borrowed?	value		Option<Opcode>	value		
+jadx.plugins.input.java.data.code.JavaInsnData	decoded	boolean				borrowed?	value		bool			
+jadx.plugins.input.java.data.code.JavaInsnData	opcodeUnit	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	payloadSize	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	insnStart	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	offset	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	regsCount	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	argsReg	int[]					value		Box<[i32]>			
+jadx.plugins.input.java.data.code.JavaInsnData	resultReg	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	literal	long				borrowed?	value		i64			
+jadx.plugins.input.java.data.code.JavaInsnData	target	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	index	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnData	payload	ICustomPayload			@Nullable	borrowed?	value		Option<ICustomPayload>	value		
+jadx.plugins.input.java.data.code.JavaInsnInfo	opcode	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnInfo	name	String		final		borrowed?	value		JStr			
+jadx.plugins.input.java.data.code.JavaInsnInfo	payloadSize	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnInfo	regsCount	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.JavaInsnInfo	apiOpcode	Opcode		final		borrowed?	value		Opcode	value		
+jadx.plugins.input.java.data.code.JavaInsnInfo	indexType	InsnIndexType		final		borrowed?	value		InsnIndexType	value		
+jadx.plugins.input.java.data.code.JavaInsnInfo	decoder	IJavaInsnDecoder		final		borrowed?	value		IJavaInsnDecoder	value		
+jadx.plugins.input.java.data.code.StackState	pos	int				borrowed?	value		i32			
+jadx.plugins.input.java.data.code.StackState	stack	StackValueType[]		final		borrowed?	value		Box<[StackValueType]>	value		
+jadx.plugins.input.java.data.code.decoders.InvokeDecoder	payloadSize	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.decoders.InvokeDecoder	apiOpcode	Opcode		final		borrowed?	value		Opcode	value		
+jadx.plugins.input.java.data.code.decoders.LoadConstDecoder	wide	boolean		final		borrowed?	value		bool			
+jadx.plugins.input.java.data.code.trycatch.JavaSingleCatch	handler	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.trycatch.JavaSingleCatch	type	String		final	@Nullable	borrowed?	value		Option<JStr>			
+jadx.plugins.input.java.data.code.trycatch.JavaTryData	startOffset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.trycatch.JavaTryData	endOffset	int		final		borrowed?	value		i32			
+jadx.plugins.input.java.data.code.trycatch.JavaTryData	catchHandler	ICatch			default null (not set in every constructor)	borrowed?	value		Option<ICatch>	value		
+jadx.plugins.input.java.utils.DescriptorParser	desc	String		final		borrowed?	value		JStr			
+jadx.plugins.input.java.utils.DescriptorParser	pos	int					value		i32			
+jadx.plugins.input.xapk.XApkCustomInput	context	JadxPluginContext		final		borrowed?	value		JadxPluginContext	value		
+jadx.plugins.input.xapk.XApkCustomInput	loader	XApkLoader		final		borrowed?	value		XApkLoader	value		
+jadx.plugins.input.xapk.XApkInputPlugin	loader	XApkLoader	XApkLoader		null check	owned	value		Option<XApkLoader>	value		
+jadx.plugins.input.xapk.XApkLoader	context	JadxPluginContext		final		borrowed?	value		JadxPluginContext	value		
+jadx.plugins.input.xapk.XApkLoader	loaded	Map<String,XApkData>	HashMap	final		owned	value		java_util::HashMap<JStr, XApkData>	value		
+jadx.plugins.input.xapk.data.SplitApk	file	String			default null (not set in every constructor)	borrowed?	value		Option<JStr>			
+jadx.plugins.input.xapk.data.SplitApk	id	String			default null (not set in every constructor)	borrowed?	value		Option<JStr>			
+jadx.plugins.input.xapk.data.XApkData	manifest	XApkManifest		final		borrowed?	value		XApkManifest	value		
+jadx.plugins.input.xapk.data.XApkData	tmpDir	Path		final		borrowed?	value		Path			
+jadx.plugins.input.xapk.data.XApkData	files	List<Path>		final		borrowed?	value		Vec<Path>			
+jadx.plugins.input.xapk.data.XApkData	apks	List<Path>		final		borrowed?	value		Vec<Path>			
+jadx.plugins.input.xapk.data.XApkManifest	version	int				borrowed?	value		i32			
+jadx.plugins.input.xapk.data.XApkManifest	splitApks	List<SplitApk>			default null (not set in every constructor)	borrowed?	value		Option<Vec<SplitApk>>	value		

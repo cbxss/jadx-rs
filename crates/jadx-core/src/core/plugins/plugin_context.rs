@@ -9,7 +9,8 @@ use jadx_input_api::api::plugins::input::jadx_code_input::JadxCodeInput;
 use jadx_zip::zip::zip_reader::ZipReader;
 
 use crate::api::jadx_args::JadxArgs;
-use crate::api::jadx_decompiler::{add_custom_pass_to, DecompilerRefs, JadxDecompiler};
+use crate::api::jadx_decompiler::{add_custom_pass_to, add_custom_resources_loader_to, DecompilerRefs, JadxDecompiler};
+use crate::api::plugins::custom_resources_loader::CustomResourcesLoader;
 use crate::api::plugins::data::i_jadx_files::IJadxFiles;
 use crate::api::plugins::data::i_jadx_plugins::IJadxPlugins;
 use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
@@ -209,6 +210,13 @@ impl JadxPluginContext for PluginContext {
 	fn add_pass(&mut self, pass: Shared<dyn JadxPass>) {
 		// JAVA: decompiler.addCustomPass(pass)
 		add_custom_pass_to(&self.decompiler_refs.custom_passes, pass);
+	}
+
+	/// Not a Java member (see the trait doc): Java plugins reach this through
+	/// `getDecompiler().addCustomResourcesLoader(loader)`.
+	fn add_custom_resources_loader(&mut self, loader: Shared<dyn CustomResourcesLoader>) {
+		// JAVA: decompiler.addCustomResourcesLoader(loader)
+		add_custom_resources_loader_to(&self.decompiler_refs.custom_resources_loaders, loader);
 	}
 
 	/// Java `public void addCodeInput(JadxCodeInput codeInput)`.

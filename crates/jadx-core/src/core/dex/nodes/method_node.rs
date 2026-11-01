@@ -156,7 +156,7 @@ impl JavaHash for MethodNodeKey {
 /// Java `public class MethodNode extends NotificationAttrNode ...`.
 pub struct MethodNode {
 	/// Java `extends NotificationAttrNode` (embedded base).
-	pub(crate) notification_attr_node: NotificationAttrNode,
+	pub notification_attr_node: NotificationAttrNode,
 
 	/// Java `private final MethodInfo mthInfo;`
 	pub(crate) mth_info: MethodInfoId,
@@ -1468,6 +1468,18 @@ impl ILineAttributeNode for MethodNode {
 // MethodNode extends NotificationAttrNode extends LineAttrNode extends AttrNode: inherits
 // AttrNode's IAttributeNode.
 forward_attribute_node!(MethodNode, notification_attr_node, line_attr_node, attr_node);
+
+/// Java upcast `MethodNode` -> `AttrNode`, reachable from plugin crates (the base-class fields
+/// are `pub(crate)`).
+impl MethodNode {
+	pub fn attr_node(&self) -> &crate::core::dex::attributes::attr_node::AttrNode {
+		&self.notification_attr_node.line_attr_node.attr_node
+	}
+
+	pub fn attr_node_mut(&mut self) -> &mut crate::core::dex::attributes::attr_node::AttrNode {
+		&mut self.notification_attr_node.line_attr_node.attr_node
+	}
+}
 
 /// `Shared::downcast` witness for `Shared<dyn ICodeMetadata>` (never called).
 fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn Any {

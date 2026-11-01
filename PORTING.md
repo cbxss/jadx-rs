@@ -38,7 +38,9 @@ chased during phase 3 — `cargo check` finds them in phase 4.
   `get_s_var`); constants keep `UPPER_CASE`. **Overloads: use `OVERLOADS.tsv`** (`add(AFlag)` →
   `add_a_flag`); a name not listed there is not overloaded and keeps its plain snake_case name.
   Overloaded constructors: `new_<params>` from the same table; a single constructor is `new`.
-- Scope v1: jadx-input-api, jadx-zip, jadx-dex-input, jadx-core, jadx-cli.
+- Scope v1: jadx-input-api, jadx-zip, jadx-dex-input, jadx-core, jadx-cli; plus the jadx-cli
+  runtime plugins jadx-java-input, jadx-xapk-input, jadx-apkm-input, jadx-apks-input,
+  jadx-kotlin-metadata, jadx-kotlin-source-debug-extension (resolved question 19).
 
 ## Shared core API (frozen — use, never re-invent)
 
@@ -530,6 +532,226 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        `java.lang.Error` subclass is not enough: MarkFinallyVisitor's `catch (Throwable)` would
        still swallow it). The panic then crashes the run, so the test bridge catches broken guard
        discipline.
+19. **Plugins and Kotlin sources.** The jadx-cli runtime plugins are ported like jadx-dex-input:
+    crate `crates/<plugin dir name>` (jadx-java-input, jadx-xapk-input, jadx-apkm-input,
+    jadx-apks-input, jadx-kotlin-metadata, jadx-kotlin-source-debug-extension), Rust path =
+    package path minus `jadx/` (`jadx/plugins/kotlin/smap/model/SMAP.kt` →
+    `crates/jadx-kotlin-source-debug-extension/src/plugins/kotlin/smap/model/smap.rs`, reached as
+    `jadx_kotlin_source_debug_extension::plugins::kotlin::smap::model::smap::SMAP`). `lib.rs` has
+    `register_services()` registering the plugin with `ServiceLoader::<dyn JadxPlugin>` exactly as
+    jadx-dex-input's (Prep left the body commented out; the porter of `<X>InputPlugin` /
+    `<X>Plugin` enables it). Binaries call each crate's `register_services()` once.
+    The Java plugins (java-input, xapk-input) have `TYPES.tsv` / `OWNERSHIP.tsv` /
+    `OVERLOADS.tsv` rows (OwnershipGen `MODULES`). The Kotlin files have none (JavaParser can't
+    read Kotlin): decide types from the Kotlin declaration itself with the rules below — the
+    declared nullability (`T?`) is the table's `nullable` column, `val` = final.
+
+    a. *Files.* One `.kt` file → one Rust file (row in `port-map.tsv`), even with several
+       top-level classes (`KotlinRenameResults.kt`, `SMAP.kt`). Top-level `fun` / `val` /
+       `const val` → module-level `pub fn` / static / const. File-private (`private fun` at top
+       level) → private fn.
+    b. *Classes.* Primary constructor `class X(private val a: A, val b: B)` → struct fields in
+       parameter order, then body properties in declaration order; one constructor → `new`.
+       Property initializers and `init {}` blocks run in textual order inside `new` (Kotlin
+       semantics; `ToStringParser`'s `init` reads `list` which is declared above it). Kotlin
+       properties are accessed through their JVM accessors outside the file: `val name` →
+       `get_name()`, `val isX: Boolean` → `is_x()`, `var` adds `set_<name>()` (`isX` → `set_x()`);
+       `private set` → setter not `pub`. Inside the declaring file use the field directly.
+    c. *`object X` / `companion object`.* `object` → module-level free functions and statics
+       (`KotlinMetadataUtils.getAlias(cls)` → `kotlin_metadata_utils::get_alias(..)`); a unit
+       struct only when the object is used as a value or implements an interface. Companion
+       functions and primitive constants → associated items of the outer struct
+       (`impl KotlinMetadataPlugin { pub fn .. }`, `pub const N: i32`). Rust has no associated
+       statics, so a companion `const val S = "..."` (String) follows the Java `static final
+       String` pattern of the port as a **module-level** `pub static S: LazyLock<JStr>` of the
+       declaring file (exactly like jadx-dex-input's `PLUGIN_ID`; callers write
+       `kotlin_metadata_plugin::PLUGIN_ID`, not `KotlinMetadataPlugin::PLUGIN_ID`).
+       String templates in a `const val` (`"$PLUGIN_ID.fields"`) are built in the
+       `LazyLock`. `@JvmStatic` changes nothing.
+    d. *`data class`.* Struct + Kotlin's generated members by need: `equals` / `hashCode` over
+       the primary-constructor properties in order (`PartialEq`/`Eq`; `JavaHash` = Kotlin's
+       `31 * h + component.hashCode()` fold, starting from the first component's hash, nullable
+       components hash 0). Components whose Java `equals` is info-based (TYPES.tsv equality
+       `java`): `ClassNode` compares `clsInfo` (ClassNode.java:1000), `FieldNode` `fieldInfo`
+       (FieldNode.java:148), `MethodNode` `mthInfo` (MethodNode.java:788). The root keeps one
+       node per info, so the arena ID (`ClassId` / `FieldId` / `MethodId`) compare stands in for
+       that `equals` (and their `hashCode` = the info's hash, through the node's `JavaHash`
+       when a hash is folded). `RegisterArg.equals` compares `regNum` plus
+       `Objects.equals(sVar)` (RegisterArg.java:206): an `ArgId` / handle derive or `ptr_eq`
+       does **not** match it — compare through the ported `RegisterArg` `equals` (regNum + SSA
+       var) and hash with its `hashCode` (`regNum`). `toString` = `X(a=1, b=null)` (only if it reaches
+       a string). `var` components (`ApkmManifest.apkmVersion`) are mutable fields; `copy` /
+       `componentN` → struct update / destructuring (`let MethodRename { mth, alias } = r;`).
+       A data class read by Gson (`ApkmManifest`) implements `Reflect` + `Default` with the
+       Kotlin default values (`apkmVersion = -1`), `@SerializedName` as in the Java DTOs.
+    e. *Nulls.* `T?` → `Option<T>`; `?.` → `map` / `and_then`; `?:` → `unwrap_or` /
+       `let Some(x) = .. else { return .. }` (right side evaluated only on `None`); `!!` →
+       `.expect("NPE: <expr>")`; `requireNotNull(x) { msg }` / `require(c) { msg }` →
+       `ILLEGAL_ARGUMENT_EXCEPTION` with `msg` (default message `"Required value was null."`);
+       `checkNotNull` / `check` / `error(msg)` → `ILLEGAL_STATE_EXCEPTION`. Platform types (Java
+       API results seen from Kotlin) follow the Rust signature of the Java API: `Option` there →
+       Kotlin's null branch is live; non-null there → resolved question 14.
+    f. *Casts.* `x is T` → `matches!` / `is::<T>()`; `x as? T` → `Option` (`if let`); `x as T`
+       failing → `expect("ClassCastException…")`; smart casts → the `if let` binding.
+    g. *`when`.* → `match` when every branch is a constant of the subject, otherwise an
+       `if / else if` chain in branch order (subject evaluated once). `in a..b` / `until` /
+       `!in` → explicit comparisons (`a <= x && x <= b`, `a <= x && x < b`).
+    h. *`lateinit var`* → `Option<T>` field; a read before assignment →
+       `.expect("UninitializedPropertyAccessException: lateinit property <name> has not been initialized")`.
+    i. *Lambdas and inline functions.* Inline collection/scope functions (`forEach`, `map`,
+       `mapNotNull`, `filter`, `let`, `run`, `also`, `apply`, `takeIf`, `takeUnless`, `use`,
+       `buildMap`) are inlined code, not closures, when their body uses a non-local `return`:
+       `return` inside them returns from the enclosing function → write a `for` loop / plain
+       block; `return@forEach` → `continue`; `return@mapNotNull null` → `None` in a
+       `filter_map` closure (or `continue` in a loop); `return@onEach` → skip the element.
+       Receiver evaluated once (`x?.run { .. }` → `if let Some(x) = x { .. }`, `this` → `x`).
+       Destructuring lambda parameters `{ (a, b) -> }` → patterns. Function references
+       (`::visit`, `Utils::cleanObjectName`, `CommonFileUtils::safeDeleteFile`) → the Rust fn.
+       `runCatching { }` → `java_try` (catches every Throwable; guard conflicts still re-raise,
+       resolved question 18g); `.getOrNull()` → `.ok()`; `.onFailure { }` → `if let Err(e)`.
+    j. *Exceptions.* Kotlin has no checked exceptions. A Kotlin override of a Java method keeps
+       the Java signature (`JResult` iff the Java method declares `throws`). Elsewhere a
+       `JResult` from a Java-ported callee that Kotlin lets propagate is rethrown as an unwind:
+       `.unwrap_or_else(|e| exceptions::throw(e))`; a Kotlin `try/catch (e: Exception)` →
+       `java_try` + `is_instance_of(&EXCEPTION)` like Java.
+    k. *Collections* (Kotlin JVM = JDK classes): `listOf` / `emptyList` → `JList::empty_list` /
+       unmodifiable; `mutableListOf` / `arrayListOf` → `JList` (a local that never escapes may be
+       `Vec`); `mutableMapOf` / `linkedMapOf` / `buildMap` / `mapOf(..)` → `java::util::LinkedHashMap`
+       (insertion order); `hashMapOf` → `java::util::HashMap`; `setOf` / `mutableSetOf` →
+       `LinkedHashSet`. Collection operations are **eager per stage** (each `map` / `filter` /
+       `onEach` finishes before the next starts and allocates a list): when a stage has side
+       effects or can throw, collect between stages. `sortedBy` = stable sort; `binarySearch {
+       cmp }` = Kotlin's algorithm (`mid = (low + high) ushr 1`, miss → `-(low + 1)`);
+       `zip` stops at the shorter list; `first()` on empty → `NoSuchElementException`;
+       `getOrNull(i)`, `firstOrNull`, `lastOrNull` → `get(i)` / `first()` / `last()` returning
+       `Option`. Operator conventions: `x in c` / `!in` → `c.contains(x)` (Java `equals`; for
+       `AFlag.DONT_RENAME !in node` the node's `contains(AFlag)`), `a[i]` → `get(i)` / `char_at(i)`,
+       `+=` on a list → `add`.
+    l. *Strings* (Kotlin `String` = `java.lang.String` → `JStr`). `==` → `JStr ==`; templates
+       `"$a${b}"` → `JStrBuilder` with Java `String.valueOf` text (`"null"` for null).
+       Kotlin-only functions keep Kotlin semantics, not their Java look-alikes:
+       `trim()` removes `Char.isWhitespace` (Unicode `Character.isWhitespace || isSpaceChar`),
+       not Java's `<= ' '`; `substringBefore/After(delim)` / `substringBeforeLast/AfterLast` return
+       the whole string when the delimiter is missing; `replaceFirstChar { it.titlecase(Locale.ROOT) }`
+       = `Character.toTitleCase` of the first UTF-16 unit (`java::lang::Character`); `toInt()` =
+       `Integer::parse_int` (`NUMBER_FORMAT_EXCEPTION`); `isEmpty` / `isNotEmpty` = length 0;
+       `replace(a, b)` (String args) = Java `replace`; `startsWith` / `endsWith` / `contains` as Java.
+       Missing helpers go in `jadx_java::java::jstr` as `kt_<name>` free functions (one place),
+       never inline re-implementations.
+    m. *Misc.* Extension functions / properties → free functions with the receiver first
+       (`fun ClassNode.getMetadata()` → `get_metadata(root, cls: ClassId)`; `inline val
+       KmFunction.shortId` → `short_id(f: &KmFunction) -> Option<JStr>`); an extension declared in
+       a companion → associated fn (`KmClassWrapper::get_wrapper(root, cls)`). Kotlin overloads
+       (no `OVERLOADS.tsv` row) are named with OwnershipGen's rule by hand: a zero-parameter
+       variant keeps the plain name, every other gets `_<snake param types>`
+       (`getClassAlias(cls)` → `get_class_alias_class_node`, `getClassAlias(cls, annotation:
+       Metadata)` → `get_class_alias_class_node_metadata`). Overrides of Java interfaces take the
+       `OVERLOADS.tsv` name of the interface (`JadxDecompilePass.visit(MethodNode)` →
+       `visit_method_node`). `Int?`, `Boolean?` → `Option<i32>` / `Option<bool>`; `IntArray` →
+       `Vec<i32>`; `Array<String>` → `Vec<JStr>`; `Pair<A, B>` → `(A, B)`; `IntRange` → `(start,
+       end_exclusive)` used through explicit comparisons. `LogExt`'s `T.LOG` →
+       `tracing` with target = the Rust module of `T` (`module_path!()` there).
+       `kotlin.math.max` → `std::cmp::max` on ints.
+    n. *External libraries of the plugins.*
+       - **kotlin-metadata-jvm 2.3.10** (`kotlin.metadata.*`, `kotlin.Metadata`): only the subset
+         jadx-kotlin-metadata reads, hand-written in
+         `crates/jadx-kotlin-metadata/src/ext/kotlin_metadata/` (re-exported from its `mod.rs`;
+         ported files `use crate::ext::kotlin_metadata::{..}`). Files: `protobuf.rs` (wire-format
+         reader: varint, zigzag, length-delimited, `parseDelimitedFrom`, unknown fields skipped),
+         `bit_encoding.rs` (`BitEncoding.decodeBytes(d1)`: UTF-8 marker `"\u0000"` mode vs 8-to-7
+         bit mode), `proto.rs` (the needed `descriptors.proto` / `jvm_descriptors.proto`
+         messages: `Class`, `Function`, `Property`, `ValueParameter`, `Type`, `TypeTable`,
+         `JvmMethodSignature`, `JvmFieldSignature`, `JvmPropertySignature`, `StringTableTypes`;
+         proto2 defaults incl. `Class.flags = 6`, `Function.flags = 6`, `Property.flags = 518`;
+         2.3.10 reads only `flags`, never `old_flags`), `jvm_name_resolver.rs` (`JvmNameResolver`: records, predefined
+         strings, `INTERNAL_TO_CLASS_ID` / `DESC_TO_CLASS_ID`, substring/replaceChar ops,
+         `getQualifiedClassName`), `flags.rs` (`Flags` bit fields; `IS_DATA`),
+         `jvm.rs` (signatures + `JvmProtoBufUtil.getJvmMethodSignature` /
+         `getJvmFieldSignature` with `ClassMapperLite` default type mapping when `desc` is
+         absent), `km.rs`, `metadata.rs`, `kotlin_class_metadata.rs` (`readLenient`: version
+         check, dispatch on `kind`, eager decoding, error wrapping). Reference: the
+         kotlin-metadata-jvm 2.3.10 jar (`~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-metadata-jvm/2.3.10/`,
+         `javap -c -p`) and the Kotlin repo sources at tag `v2.3.10`; exception messages and
+         default values copied from there. API (implemented later; port against it now):
+         ```rust
+         // metadata.rs — kotlin.Metadata as built by kotlin.metadata.jvm `Metadata(..)`
+         pub struct Metadata {
+             pub kind: i32, pub metadata_version: Vec<i32>, pub data1: Vec<JStr>,
+             pub data2: Vec<JStr>, pub extra_string: JStr, pub package_name: JStr, pub extra_int: i32,
+         }
+         impl Metadata {
+             /// `Metadata(kind=, metadataVersion=, data1=, data2=, extraString=, packageName=, extraInt=)`;
+             /// `None` → the annotation default (k 1, mv [], d1 [], d2 [], xs "", pn "", xi 0).
+             pub fn new(kind: Option<i32>, metadata_version: Option<Vec<i32>>, data1: Option<Vec<JStr>>,
+                 data2: Option<Vec<JStr>>, extra_string: Option<JStr>, package_name: Option<JStr>,
+                 extra_int: Option<i32>) -> Metadata;
+             pub fn get_data2(&self) -> &[JStr]; // `annotation.data2`
+         }
+         // kotlin_class_metadata.rs
+         pub enum KotlinClassMetadata {
+             Class(KotlinClassMetadataClass), FileFacade, SyntheticClass,
+             MultiFileClassFacade, MultiFileClassPart, Unknown,
+         }
+         pub struct KotlinClassMetadataClass { pub km_class: KmClass }
+         impl KotlinClassMetadataClass { pub fn get_km_class(&self) -> &KmClass; }
+         impl KotlinClassMetadata {
+             /// `KotlinClassMetadata.readLenient(m)`; malformed / unsupported data unwinds with
+             /// `ILLEGAL_ARGUMENT_EXCEPTION` and Kotlin's message (and cause) — never `Result`.
+             pub fn read_lenient(annotation_data: Metadata) -> KotlinClassMetadata;
+         }
+         // km.rs — only what the plugin reads; lists in proto order
+         pub struct KmClass {
+             pub flags: i32, pub name: JStr, pub companion_object: Option<JStr>,
+             pub functions: Vec<KmFunction>, pub properties: Vec<KmProperty>,
+         }
+         impl KmClass {
+             pub fn is_data(&self) -> bool;                 // `KmClass.isData`
+             pub fn get_companion_object(&self) -> Option<&JStr>;
+             pub fn get_functions(&self) -> &[KmFunction];
+             pub fn get_properties(&self) -> &[KmProperty];
+         }
+         pub struct KmFunction { pub flags: i32, pub name: JStr,
+             pub value_parameters: Vec<KmValueParameter>, pub signature: Option<JvmMethodSignature> }
+         impl KmFunction {
+             pub fn get_value_parameters(&self) -> &[KmValueParameter];
+             pub fn get_signature(&self) -> Option<&JvmMethodSignature>; // kotlin.metadata.jvm `KmFunction.signature`
+         }
+         pub struct KmProperty { pub flags: i32, pub name: JStr, pub field_signature: Option<JvmFieldSignature> }
+         impl KmProperty {
+             pub fn get_name(&self) -> &JStr;
+             pub fn get_field_signature(&self) -> Option<&JvmFieldSignature>; // `KmProperty.fieldSignature`
+         }
+         pub struct KmValueParameter { pub flags: i32, pub name: JStr }
+         impl KmValueParameter { pub fn get_name(&self) -> &JStr; }
+         // jvm.rs
+         #[derive(Clone, PartialEq, Eq)] pub struct JvmMethodSignature { pub name: JStr, pub descriptor: JStr }
+         impl JvmMethodSignature { pub fn to_jstring(&self) -> JStr; } // name + descriptor
+         #[derive(Clone, PartialEq, Eq)] pub struct JvmFieldSignature { pub name: JStr, pub descriptor: JStr }
+         impl JvmFieldSignature { pub fn to_jstring(&self) -> JStr; }  // name + ':' + descriptor
+         // Also provided by the subset (use when the port needs them):
+         //   KotlinClassMetadata::read_strict(annotation_data: Metadata) -> KotlinClassMetadata
+         //   KmClass::get_name(&self) -> &JStr, KmFunction::get_name(&self) -> &JStr
+         //   Metadata getters (get_kind, get_metadata_version, get_data1, get_extra_string,
+         //     get_package_name, get_extra_int)
+         //   JvmMethodSignature::new(name, descriptor), JvmFieldSignature::new(name, descriptor)
+         //   exception classes: INCONSISTENT_KOTLIN_METADATA_EXCEPTION
+         //     (kotlin.metadata.InconsistentKotlinMetadataException, subclass of IAE),
+         //     protobuf::INVALID_PROTOCOL_BUFFER_EXCEPTION, protobuf::UNINITIALIZED_MESSAGE_EXCEPTION
+         ```
+       - **raung-disasm 0.1.1** (`RaungDisasm.create().executeForBytes(bytes)` in
+         jadx-java-input `DisasmUtils.useRaung`): same decision as baksmali (`DIVERGENCES.md`
+         smali row). Stand-in `crates/jadx-java-input/src/ext/raung_disasm.rs`:
+         `pub struct RaungDisasm; impl RaungDisasm { pub fn create() -> RaungDisasm; pub fn
+         execute_for_bytes(&self, bytes: &[u8]) -> JStr; }`, a local raung-style printer over the
+         jadx-java-input readers (`.class`/`.method`/`.field` directives, JVM mnemonics, resolved
+         constant-pool refs). Text differs from raung (divergence row); only reached through
+         `getDisassembledCode` (the `disasmCode()` test assertions use DEX inputs only). Until written, the
+         body is `todo!("raung-disasm stand-in (PORTING.md 19n)")` and `DisasmUtils.get` calls it.
+         `useSystemJavaP` (dead debug helper, spawns `javap`) is ported with
+         `std::process::Command`.
+       - **Gson** (xapk `XApkManifest`, apkm `ApkmManifest` via `GsonUtils.buildGson()`):
+         `jadx_java::java::ext::gson` ("External libraries" row).
+       - **slf4j** in Kotlin (`LoggerFactory.getLogger(X::class.java)`) → `tracing`, as Java.
 
 ## External libraries
 
@@ -556,6 +778,9 @@ API's names in snake_case. External types have no `TYPES.tsv` row; this table is
 | slf4j `LOG.x(..)` | `tracing::x!`, same text; target = `module_path!()` (Java logger `X.class` → X's Rust module via `port-map.tsv`); `isDebugEnabled()` → `tracing::enabled!(Level::DEBUG)` |
 | logback (`Logger.setLevel`, `logback.xml`) | `jadx_cli::ext::logging` (`set_level_for_target(&'static str, LevelFilter)`, root `""`; format `"{level:<5} - {msg}"`) |
 | `System.getProperty("logback.configurationFile")` | always `None`; keep Java's branch |
+| kotlin-metadata-jvm (`kotlin.metadata.*`, `kotlin.Metadata`) | `jadx_kotlin_metadata::ext::kotlin_metadata` (subset; resolved question 19n) |
+| raung-disasm (`RaungDisasm`) | `jadx_java_input::ext::raung_disasm` stand-in (divergence; resolved question 19n) |
+| Kotlin stdlib (`kotlin.*`, `kotlin.collections.*`, `kotlin.text.*`) | resolved question 19 (std / `java::*`; missing string helpers `java::jstr::kt_*`) |
 | jadx-plugins-tools, jadx-analysis | not in `port-map.tsv`: call sites stay `todo!` |
 
 - **Gson** writer = port of Gson 2.14 `JsonWriter` pretty mode (2-space indent, `": "`, `[]`/`{}`

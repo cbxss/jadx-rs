@@ -178,13 +178,15 @@ fn convert_to_handlers(cx: &mut Ctx<'_>, mth: MethodId, try_data: &Shared<dyn IT
 	let catch_block = try_data.get().get_catch();
 	// Java reads the int[] / String[] once; they are never modified, so copy them out of the guard.
 	let handler_offset_arr: Vec<i32> = catch_block.get().get_handlers().to_vec();
-	let handler_types: Vec<JStr> = catch_block.get().get_types().to_vec();
+	// Elements may be null (Java String[] entry); the NPE fires per handler, below.
+	let handler_types: Vec<Option<JStr>> = catch_block.get().get_types().to_vec();
 
 	let handlers_count = handler_offset_arr.len();
 	let mut list: JList<HandlerId> = JList::with_capacity(handlers_count);
 	for i in 0..handlers_count {
 		let handler_offset = handler_offset_arr[i];
-		let type_: ClassInfoId = class_info::from_name(&mut *cx.root, &handler_types[i]);
+		let handler_type: &JStr = handler_types[i].as_ref().expect("NPE: Utils.cleanObjectName(null)");
+		let type_: ClassInfoId = class_info::from_name(&mut *cx.root, handler_type);
 		let handler = create_handler(cx, mth, handler_offset, Some(type_));
 		utils::add_to_list_collection_t(&mut list, handler);
 	}
