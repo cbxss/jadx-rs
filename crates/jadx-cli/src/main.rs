@@ -2,9 +2,27 @@
 
 use jadx_java::java::JStr;
 
+/// Native stack for the thread running the JVM `main` body (reserved lazily by the OS).
+/// The Java code relies on catching `StackOverflowError` at many sites (DepthTraversal,
+/// ProcessClass, MethodGen.addRegionInsns, ...); a Rust stack overflow aborts the process
+/// instead, so deep recursion gets a large stack (PORTING.md / DIVERGENCES.md: large-stack threads).
+const JAVA_MAIN_STACK: usize = 1 << 30;
+
 fn main() {
 	// Java throws unwind as panics; only non-Java panics keep the default report.
 	jadx_java::java::exceptions::install_panic_hook();
+	// Thread named "main" so Thread.currentThread().getName() matches the JVM main thread.
+	let handle = std::thread::Builder::new()
+		.name("main".into())
+		.stack_size(JAVA_MAIN_STACK)
+		.spawn(real_main)
+		.expect("spawn main thread");
+	if let Err(p) = handle.join() {
+		std::panic::resume_unwind(p);
+	}
+}
+
+fn real_main() {
 	// logback configures itself on first use (logback.xml); install the stand-in first.
 	jadx_cli::ext::logging::init();
 	// ServiceLoader registry: META-INF/services of the plugin jars on Java's classpath.

@@ -11,8 +11,14 @@
 //!   `d_state.clone()`. Java passes `this` from the public constructor; a strong handle cannot be
 //!   upgraded inside `Shared::new_cyclic`, so the object is built first with empty state refs and
 //!   the two `NewBlockTraverserState`s are stored right after (their constructors only store the
-//!   handle, so no Java-visible ordering changes). The resulting path-state <-> state Arc cycle is
-//!   the strong-handle design chosen by traverser_state.rs.
+//!   handle, so no Java-visible ordering changes).
+//! - Teardown (Rust-only, replaces Java's GC): the strong handles form a path-state <-> state Arc
+//!   cycle (path state -> state ref -> `TraverserState.comparator_state` -> path state). Every
+//!   path state built here (public constructor, `produceFromFactories`, `duplicate`) is registered
+//!   with its shared `TraverserGlobalCommonState` (`register_state`); after one comparison the
+//!   caller (MarkFinallyVisitor) calls `TraverserGlobalCommonState::teardown`, which clears both
+//!   state refs of every registered path state and the searched-states cache, breaking every
+//!   cycle so the graph is freed once the results go out of scope.
 //! - `AtomicReference<TraverserState>` → `Shared<Option<Shared<TraverserState>>>`: the getters
 //!   hand the reference object itself to handlers, which `set` it, and the states are compared
 //!   with `==` (`getReferenceForState`, `getGlobalStateFor`).
@@ -61,9 +67,10 @@ use crate::java::util::{HashMap, HashSet, LinkedHashMap};
 /// clone the content, `set(v)` → lock and overwrite).
 pub type TraverserStateRef = Shared<Option<Shared<TraverserState>>>;
 
-/// Java `new HashSet<>(Collection c)`: initial capacity `Math.max((int) (c.size() / .75f) + 1, 16)`.
+/// Java `new HashSet<>(Collection c)` (JDK 25): `HashMap.newHashMap(Math.max(c.size(), 12))`, i.e.
+/// initial capacity `(int) Math.ceil(Math.max(c.size(), 12) / 0.75)`.
 fn copy_capacity(size: usize) -> usize {
-	std::cmp::max(((size as f32) / 0.75f32) as usize + 1, 16)
+	((std::cmp::max(size, 12) as f64) / 0.75f64).ceil() as usize
 }
 
 /// Java `Set<Pair<InsnNode>>` (a `HashSet` of identity-hashed pairs).
@@ -159,7 +166,15 @@ pub fn produce_from_factories(
 		*d.candidate_state_ref.get() = Some(d_candidate_state);
 		*d.finally_state_ref.get() = Some(d_finally_state);
 	}
+	register_with_common_state(&d_state);
 	d_state
+}
+
+/// Rust-only bookkeeping (no Java counterpart): records a newly built path state with its shared
+/// `TraverserGlobalCommonState` so `teardown` can break the path-state <-> state Arc cycle.
+fn register_with_common_state(state: &Shared<TraverserActivePathState>) {
+	let common = state.get_ref().common_global_state.clone();
+	common.get().register_state(state.clone());
 }
 
 /// Tracks the comparison state of a given block.
@@ -186,7 +201,8 @@ impl BlockCompletionMonitor {
 
 	/// Java `private void registerWithBlockInfo(TraverserBlockInfo info, int numberMatched)`.
 	fn register_with_block_info(&mut self, info: &TraverserBlockInfo, number_matched: i32) {
-		if info.get_block() != self.block.block {
+		// JAVA: if (info.getBlock() != block) return;  (a null block returns early)
+		if info.get_block_opt() != Some(self.block.block) {
 			return;
 		}
 		let bot_pointer = info.get_bottom_offset();
@@ -410,9 +426,10 @@ impl TraverserActivePathState {
 				SameInstructionsStrategy::new_kind(SameInstructionsStrategyKind::SameInstructionsStrategyImpl)
 			}
 		};
-		let finally_centrality_state = CentralityState::new(finally_strategy, should_finally_allow_first_block_skip);
+		let finally_centrality_state =
+			Shared::new(CentralityState::new(finally_strategy, should_finally_allow_first_block_skip));
 		let candidate_centrality_state =
-			CentralityState::new(same_instructions_strategy, should_candidate_allow_first_block_skip);
+			Shared::new(CentralityState::new(same_instructions_strategy, should_candidate_allow_first_block_skip));
 
 		let finally_block_info = TraverserBlockInfo::new_block_node(finally_block_terminus);
 		let candidate_block_info = TraverserBlockInfo::new_block_node(candidate_block_terminus);
@@ -452,6 +469,7 @@ impl TraverserActivePathState {
 			// Java: this.candidateStateRef = new AtomicReference<>(candidateState);
 			*t.candidate_state_ref.get() = Some(candidate_state);
 		}
+		register_with_common_state(&this);
 		this
 	}
 
@@ -511,6 +529,7 @@ impl TraverserActivePathState {
 			*d.candidate_state_ref.get() = Some(d_candidate_state);
 			*d.finally_state_ref.get() = Some(d_finally_state);
 		}
+		register_with_common_state(&d_state);
 		d_state
 	}
 

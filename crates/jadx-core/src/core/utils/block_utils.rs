@@ -101,11 +101,12 @@ fn blocks_to_jstring(cx: &Ctx<'_>, blocks: &[BlockId]) -> JStr {
 	sb.build()
 }
 
-/// `new HashSet<>(Collection c)`: initial capacity `max((int) (c.size() / .75f) + 1, 16)`, then
-/// `addAll` in collection order (capacity affects Java's iteration order). Keyed by `BlockKey`
-/// (`BlockNode.hashCode()` == `cid`), so `retainAll` and iteration follow Java's hash order.
+/// `new HashSet<>(Collection c)`: JDK 25 sizes it as `HashMap.newHashMap(Math.max(c.size(), 12))`
+/// (initial capacity `ceil(max(n, 12) / 0.75)`), then `addAll` in collection order (capacity
+/// affects Java's iteration order). Keyed by `BlockKey` (`BlockNode.hashCode()` == `cid`), so
+/// `retainAll` and iteration follow Java's hash order.
 fn hash_set_from(cx: &Ctx<'_>, blocks: &[BlockId]) -> HashSet<BlockKey> {
-	let cap = std::cmp::max(((blocks.len() as f32) / 0.75f32) as usize + 1, 16);
+	let cap = ((std::cmp::max(blocks.len(), 12) as f64) / 0.75f64).ceil() as usize;
 	let mut set = HashSet::with_capacity(cap);
 	for &b in blocks {
 		set.add(BlockKey::of(cx, b));

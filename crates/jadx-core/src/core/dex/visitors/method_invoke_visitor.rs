@@ -70,7 +70,7 @@ impl MethodInvokeVisitor {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		let cx = &mut cx.for_mth(mth);
 		if MethodNode::is_no_code(&*cx.root, mth) {
 			return Ok(());
@@ -635,13 +635,13 @@ impl IDexTreeVisitor for MethodInvokeVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)` override: delegates to the inherent method.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		MethodInvokeVisitor::visit_method_node(self, cx, mth)
 	}
 }

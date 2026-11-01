@@ -87,7 +87,7 @@ impl IDexTreeVisitor for ExtractFieldInit {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		// JAVA: for-each over cls.getInnerClasses(); visiting an inner class does not modify the list.
 		let inner_classes: Vec<ClassId> = ClassNode::get_inner_classes(cx.root, cls).to_vec();
 		for inner in inner_classes {
@@ -101,7 +101,7 @@ impl IDexTreeVisitor for ExtractFieldInit {
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		abstract_visitor::visit_method_node(cx, mth)
 	}
 }

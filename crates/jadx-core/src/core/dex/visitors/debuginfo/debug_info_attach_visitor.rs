@@ -53,7 +53,7 @@ impl DebugInfoAttachVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		match java_try(|| {
 			let debug_info: Option<Box<dyn IDebugInfo>> = MethodNode::get_debug_info(cx.root, mth);
 			if let Some(debug_info) = debug_info {
@@ -85,7 +85,7 @@ impl DebugInfoAttachVisitor {
 	/// `debugInfo` is owned (`MethodNode.getDebugInfo()` builds a fresh object per call), so the
 	/// local vars list is moved out with `IDebugInfo::into_local_vars` after the line mapping was
 	/// used (Java order: source lines, then local vars).
-	fn process_debug_info(&mut self, cx: &mut Ctx<'_>, mth: MethodId, debug_info: Box<dyn IDebugInfo>) {
+	fn process_debug_info(&self, cx: &mut Ctx<'_>, mth: MethodId, debug_info: Box<dyn IDebugInfo>) {
 		// JAVA: InsnNode[] insnArr = mth.getInstructions(); the array itself is not modified by this
 		// visitor (only the instructions it points to), so a snapshot is equivalent.
 		let insn_arr: Option<Vec<Option<InsnId>>> = MethodNode::get_instructions(cx, mth).map(|a| a.to_vec());
@@ -98,7 +98,7 @@ impl DebugInfoAttachVisitor {
 	/// Java `private void attachSourceLines(MethodNode mth, Map<Integer, Integer> lineMapping,
 	/// InsnNode[] insnArr)`. `insn_arr` is `None` where Java's array is null.
 	fn attach_source_lines(
-		&mut self,
+		&self,
 		cx: &mut Ctx<'_>,
 		mth: MethodId,
 		line_mapping: &HashMap<i32, i32>,
@@ -188,7 +188,7 @@ impl DebugInfoAttachVisitor {
 	/// InsnNode[] insnArr)` (OVERLOADS.tsv: `attach_debug_info_method_node_list_insn_node_arr`).
 	/// The list is taken by value: Java stores it by reference in `LocalVarsDebugInfoAttr`.
 	fn attach_debug_info_method_node_list_insn_node_arr(
-		&mut self,
+		&self,
 		cx: &mut Ctx<'_>,
 		mth: MethodId,
 		local_vars: Vec<Box<dyn ILocalVar>>,
@@ -261,7 +261,7 @@ impl DebugInfoAttachVisitor {
 	/// Java passes a null `insn.getResult()`. The same attribute object is attached to every
 	/// matching register (Java aliasing): each gets a clone of the handle.
 	fn attach_debug_info_insn_arg_reg_debug_info_attr_int(
-		&mut self,
+		&self,
 		cx: &mut Ctx<'_>,
 		arg: Option<ArgId>,
 		debug_info_attr: &AttrRef<RegDebugInfoAttr>,
@@ -281,7 +281,7 @@ impl DebugInfoAttachVisitor {
 
 	/// Java `private void setMethodSourceLine(MethodNode mth, InsnNode[] insnArr)`.
 	/// Set method source line from first instruction
-	fn set_method_source_line(&mut self, cx: &mut Ctx<'_>, mth: MethodId, insn_arr: Option<&[Option<InsnId>]>) {
+	fn set_method_source_line(&self, cx: &mut Ctx<'_>, mth: MethodId, insn_arr: Option<&[Option<InsnId>]>) {
 		// Java: for-each over a null array -> NPE, propagated to visit().
 		for insn in insn_arr.expect("NPE: insnArr").iter() {
 			if let Some(insn) = *insn {
@@ -393,13 +393,13 @@ impl IDexTreeVisitor for DebugInfoAttachVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		DebugInfoAttachVisitor::visit_method_node(self, cx, mth)
 	}
 }

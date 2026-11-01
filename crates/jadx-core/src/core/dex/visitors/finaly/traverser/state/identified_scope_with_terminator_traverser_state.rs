@@ -27,7 +27,7 @@ use crate::ir::Shared;
 /// Java `public static TraverserStateFactory<IdentifiedScopeWithTerminatorTraverserState> getFactory(
 /// CentralityState centralityState, List<BlockNode> roots, BlockNode scopeTerminator)`.
 pub fn get_factory(
-	centrality_state: CentralityState,
+	centrality_state: Shared<CentralityState>,
 	roots: Vec<BlockId>,
 	scope_terminator: Option<BlockId>,
 ) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
@@ -37,8 +37,9 @@ pub fn get_factory(
 /// Java `private static final class IdentifiedScopeWithTerminatorStateFactory
 /// extends TraverserStateFactory<IdentifiedScopeWithTerminatorTraverserState>`.
 struct IdentifiedScopeWithTerminatorStateFactory {
-	/// Java `private final CentralityState centralityState;`
-	centrality_state: CentralityState,
+	/// Java `private final CentralityState centralityState;` (TYPES.tsv: `Shared<CentralityState>`,
+	/// aliased into every generated state).
+	centrality_state: Shared<CentralityState>,
 	/// Java `private final List<BlockNode> roots;`
 	roots: Vec<BlockId>,
 	/// Java `private final BlockNode scopeTerminator;` (nullable: built from the @Nullable result of
@@ -50,7 +51,7 @@ impl IdentifiedScopeWithTerminatorStateFactory {
 	/// Java `public IdentifiedScopeWithTerminatorStateFactory(CentralityState centralityState,
 	/// List<BlockNode> roots, BlockNode scopeTerminator)`.
 	pub fn new(
-		centrality_state: CentralityState,
+		centrality_state: Shared<CentralityState>,
 		roots: Vec<BlockId>,
 		scope_terminator: Option<BlockId>,
 	) -> IdentifiedScopeWithTerminatorStateFactory {
@@ -65,11 +66,11 @@ impl TraverserStateFactory for IdentifiedScopeWithTerminatorStateFactory {
 	/// generateInternalState(TraverserActivePathState state)`.
 	fn generate_internal_state(&self, state: Shared<TraverserActivePathState>) -> TraverserState {
 		// Java: return new IdentifiedScopeWithTerminatorTraverserState(state, centralityState, roots, scopeTerminator);
-		// JAVA-ALIAS: the same CentralityState object / roots list is handed to every generated state;
-		// CentralityState is a non-Clone value type here, so each state gets a duplicate()/clone().
+		// JAVA-ALIAS: the same CentralityState object is handed to every generated state (handle clone).
+		// The roots list is never mutated through the state, so a Vec copy is equivalent.
 		IdentifiedScopeWithTerminatorTraverserState::new(
 			state,
-			self.centrality_state.duplicate(),
+			self.centrality_state.clone(),
 			self.roots.clone(),
 			self.scope_terminator,
 		)
@@ -78,8 +79,9 @@ impl TraverserStateFactory for IdentifiedScopeWithTerminatorStateFactory {
 
 /// Subclass data of `TraverserStateKind::IdentifiedScopeWithTerminatorTraverserState`.
 pub struct IdentifiedScopeWithTerminatorTraverserState {
-	/// Java `private final CentralityState centralityState;` (OWNERSHIP.tsv: `Option<CentralityState>`).
-	pub(crate) centrality_state: Option<CentralityState>,
+	/// Java `private final CentralityState centralityState;` (nullable getter; TYPES.tsv:
+	/// `Shared<CentralityState>`, aliased object).
+	pub(crate) centrality_state: Option<Shared<CentralityState>>,
 	/// Java `private final List<BlockNode> roots;`
 	pub(crate) roots: Vec<BlockId>,
 	/// Java `private final BlockNode scopeTerminator;` (nullable, see the factory field).
@@ -91,7 +93,7 @@ impl IdentifiedScopeWithTerminatorTraverserState {
 	/// CentralityState centralityState, List<BlockNode> roots, BlockNode scopeTerminator)`.
 	pub fn new(
 		state: Shared<TraverserActivePathState>,
-		centrality_state: CentralityState,
+		centrality_state: Shared<CentralityState>,
 		roots: Vec<BlockId>,
 		scope_terminator: Option<BlockId>,
 	) -> TraverserState {
@@ -109,13 +111,6 @@ impl IdentifiedScopeWithTerminatorTraverserState {
 
 	fn data(this: &TraverserState) -> &IdentifiedScopeWithTerminatorTraverserState {
 		match &this.kind {
-			TraverserStateKind::IdentifiedScopeWithTerminatorTraverserState(d) => d,
-			_ => panic!("ClassCastException: not an IdentifiedScopeWithTerminatorTraverserState"),
-		}
-	}
-
-	fn data_mut(this: &mut TraverserState) -> &mut IdentifiedScopeWithTerminatorTraverserState {
-		match &mut this.kind {
 			TraverserStateKind::IdentifiedScopeWithTerminatorTraverserState(d) => d,
 			_ => panic!("ClassCastException: not an IdentifiedScopeWithTerminatorTraverserState"),
 		}
@@ -141,13 +136,9 @@ impl IdentifiedScopeWithTerminatorTraverserState {
 	}
 
 	/// Java `@Override protected @Nullable CentralityState getUnderlyingCentralityState()`.
-	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<&CentralityState> {
-		Self::data(this).centrality_state.as_ref()
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState()`: callers mutate the returned state.
-	pub(crate) fn get_underlying_centrality_state_mut(this: &mut TraverserState) -> Option<&mut CentralityState> {
-		Self::data_mut(this).centrality_state.as_mut()
+	/// Returns a handle to the (aliased) object, matching `TraverserState::get_underlying_centrality_state`.
+	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<Shared<CentralityState>> {
+		Self::data(this).centrality_state.clone()
 	}
 
 	/// Java `@Override protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()`.
@@ -166,13 +157,11 @@ impl IdentifiedScopeWithTerminatorTraverserState {
 		comparator_state: Shared<TraverserActivePathState>,
 	) -> TraverserState {
 		let d = Self::data(this);
-		// JAVA: passes the same centralityState object (not a duplicate) to the new state; the field
-		// is a non-Clone value type here, so a `duplicate()` stands in for the shared reference.
+		// JAVA: passes the same centralityState object (not a duplicate) to the new state (handle clone).
 		let centrality_state = d
 			.centrality_state
-			.as_ref()
-			.expect("NPE: IdentifiedScopeWithTerminatorTraverserState.centralityState is null")
-			.duplicate();
+			.clone()
+			.expect("NPE: IdentifiedScopeWithTerminatorTraverserState.centralityState is null");
 		IdentifiedScopeWithTerminatorTraverserState::new(
 			comparator_state,
 			centrality_state,

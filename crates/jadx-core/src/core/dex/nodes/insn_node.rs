@@ -805,6 +805,12 @@ fn wrapped_insn_of(wrap: &InsnWrapArg) -> InsnId {
 		fn parent_insn(&mut self, id: InsnId) -> InsnId {
 			id
 		}
+		fn cond(&mut self, id: crate::ir::CondId) -> crate::ir::CondId {
+			id
+		}
+		fn compare(&mut self, id: crate::ir::CompareId) -> crate::ir::CompareId {
+			id
+		}
 		fn ssa_var(&mut self, id: crate::ir::SsaVarId) -> Option<crate::ir::SsaVarId> {
 			Some(id)
 		}

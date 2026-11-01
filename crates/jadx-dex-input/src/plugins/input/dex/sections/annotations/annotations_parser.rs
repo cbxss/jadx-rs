@@ -1,7 +1,7 @@
 // Ported from jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/annotations/AnnotationsParser.java
 
 use jadx_java::java::exceptions::throw;
-use jadx_java::java::util::HashMap;
+use jadx_java::java::util::{HashMap, LinkedHashMap};
 use jadx_java::java::{JList, JStr, JStrBuilder};
 use jadx_java::shared::Shared;
 
@@ -185,12 +185,8 @@ pub fn read_annotation(in_: &mut SectionReader, ext: &mut SectionReader, read_vi
 	}
 	let type_index = in_.read_uleb128();
 	let size = in_.read_uleb128();
-	// JAVA: `new LinkedHashMap<>(size)` (insertion order); OWNERSHIP.tsv types
-	// `JadxAnnotation.values` as `java_util::HashMap<JStr, EncodedValue>`, so the map built here
-	// follows the table (see guide_gaps: iteration order differs from Java's LinkedHashMap).
-	// The fix is a tools/ownership/overrides.tsv row typing `JadxAnnotation.values` as
-	// `java_util::LinkedHashMap<JStr, EncodedValue>`; then switch this map to LinkedHashMap.
-	let mut values: HashMap<JStr, EncodedValue> = HashMap::with_capacity(size as usize);
+	// JAVA: `new LinkedHashMap<>(size)` (insertion order = dex declaration order).
+	let mut values: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::with_capacity(size as usize);
 	let mut i: i32 = 0;
 	while i < size {
 		let name_idx = in_.read_uleb128();

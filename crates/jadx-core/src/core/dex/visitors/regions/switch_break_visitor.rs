@@ -48,7 +48,7 @@ impl SwitchBreakVisitor {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if code_features_attr::contains(&*cx.root, mth, SWITCH) {
 			run_switch_traverse(cx, mth, Box::new(ExtractCommonBreak::new));
 			run_switch_traverse(cx, mth, Box::new(RemoveUnreachableBreak::new));
@@ -91,11 +91,11 @@ impl IDexTreeVisitor for SwitchBreakVisitor {
 	}
 
 	/// Java `AbstractVisitor.visit(ClassNode)`: `return true` (inherited).
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		SwitchBreakVisitor::visit_method_node(self, cx, mth)
 	}
 }

@@ -307,12 +307,12 @@ impl TypeSearch {
 				var_info.set_current_type(arg_type::UNKNOWN.clone());
 			}
 			let mut types: Vec<ArgType> = candidate_types.into_iter().collect();
-			// JAVA: types.sort(typeCompare.getReversedComparator()) — stable sort
+			// JAVA: types.sort(typeCompare.getReversedComparator()) — Java TimSort (comparator is not a total order)
 			let tc_handle = cx.root.get_type_update().get_type_compare();
 			{
 				let tc = tc_handle.get();
 				let cmp = tc.get_reversed_comparator();
-				types.sort_by(|a, b| cmp(&*cx.root, a, b).cmp(&0));
+				jadx_java::java::tim_sort::sort_by(&mut types, |a, b| cmp(&*cx.root, a, b).cmp(&0));
 			}
 			// JAVA: Collections.unmodifiableList(types)
 			self.state.get_var_info_mut(cx, ssa_var).set_candidate_types(JList::unmodifiable(types));

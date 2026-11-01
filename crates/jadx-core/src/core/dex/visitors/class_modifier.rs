@@ -69,7 +69,7 @@ impl ClassModifier {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		if cx.root.arenas.classes[cls].contains_a_flag(AFlag::PACKAGE_INFO) {
 			return Ok(false);
 		}
@@ -110,12 +110,12 @@ impl IDexTreeVisitor for ClassModifier {
 	}
 
 	/// Java `visit(ClassNode)` override: delegates to the inherent method.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		ClassModifier::visit_class_node(self, cx, cls)
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

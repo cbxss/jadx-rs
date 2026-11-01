@@ -106,12 +106,12 @@ impl PluginContext {
 	/// (`addPass`, `registerOptions`, ...), so the context is locked only for the duration of the
 	/// plugin call, never across `class_loader_wrap`.
 	///
-	/// Guide gap: `JadxPlugin::init(&mut self, &mut dyn JadxPluginContext)` forces this context's
-	/// exclusive guard to be held across the plugin callback. A plugin that reaches this same
-	/// context again during init (Java: `context.plugins().getById(..)` / `getProviding(..)`,
-	/// which lock every resolved context in `JadxPluginsData`) panics with `re-entrant Shared
-	/// access` where Java runs. Fixing it needs rule 13e on the trait side (`&self` + cells, called
-	/// through `get_ref()`) or `JadxPluginsData` comparing a cached plugin id without locking.
+	/// `JadxPlugin::init(&mut self, &mut dyn JadxPluginContext)` holds this context's exclusive
+	/// guard across the plugin callback. `JadxPluginsData` (getById/getProviding/getInstance) only
+	/// reads the plugin id, provides and instance that `PluginContextKey` caches, and never borrows
+	/// a context. So a plugin can call `context.plugins().getById(..)` / `getProviding(..)` /
+	/// `getInstance(..)` from its init() as in Java. Any other path that re-enters this same
+	/// context during init still panics with re-entrant Shared access.
 	pub fn init(this: &Shared<PluginContext>) {
 		let plugin = this.get().plugin.clone();
 		PluginContext::class_loader_wrap(this, || {

@@ -22,11 +22,12 @@ use crate::ir::Shared;
 
 /// Java `public final class UnknownAdvanceStrategyTraverserState extends TraverserState`.
 ///
-/// Subclass data. `centralityState` is `@Nullable` at the getter (OWNERSHIP.tsv gives the field
-/// the Rust type `Option<CentralityState>`); `nextBlocks` is `List<BlockNode>` held as body IDs.
+/// Subclass data. `centralityState` is `@Nullable` at the getter and is the very object the
+/// creator (PredecessorBlockTraverserVisitor) took from the previous state, so it is held as a
+/// `Shared` handle (aliasing preserved); `nextBlocks` is `List<BlockNode>` held as body IDs.
 pub struct UnknownAdvanceStrategyTraverserState {
 	/// Java `private final CentralityState centralityState;`
-	centrality_state: Option<CentralityState>,
+	centrality_state: Option<Shared<CentralityState>>,
 	/// Java `private final List<BlockNode> nextBlocks;`
 	next_blocks: Vec<BlockId>,
 }
@@ -37,7 +38,7 @@ impl UnknownAdvanceStrategyTraverserState {
 	/// constructor, which takes the subclass kind and the base's `comparatorState`.
 	pub fn new(
 		state: Shared<TraverserActivePathState>,
-		centrality_state: CentralityState,
+		centrality_state: Shared<CentralityState>,
 		next_blocks: Vec<BlockId>,
 	) -> TraverserState {
 		TraverserState::new_kind(
@@ -53,14 +54,6 @@ impl UnknownAdvanceStrategyTraverserState {
 	/// subclass by kind.
 	fn data(this: &TraverserState) -> &UnknownAdvanceStrategyTraverserState {
 		let TraverserStateKind::UnknownAdvanceStrategyTraverserState(data) = &this.kind else {
-			unreachable!("UnknownAdvanceStrategyTraverserState override called on another kind");
-		};
-		data
-	}
-
-	/// `_mut` twin of `data`.
-	fn data_mut(this: &mut TraverserState) -> &mut UnknownAdvanceStrategyTraverserState {
-		let TraverserStateKind::UnknownAdvanceStrategyTraverserState(data) = &mut this.kind else {
 			unreachable!("UnknownAdvanceStrategyTraverserState override called on another kind");
 		};
 		data
@@ -87,13 +80,9 @@ impl UnknownAdvanceStrategyTraverserState {
 	}
 
 	/// Java `@Override protected @Nullable CentralityState getUnderlyingCentralityState()`.
-	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<&CentralityState> {
-		Self::data(this).centrality_state.as_ref()
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState` (callers mutate the returned object).
-	pub(crate) fn get_underlying_centrality_state_mut(this: &mut TraverserState) -> Option<&mut CentralityState> {
-		Self::data_mut(this).centrality_state.as_mut()
+	/// Returns a handle to the (aliased) object, matching `TraverserState::get_underlying_centrality_state`.
+	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<Shared<CentralityState>> {
+		Self::data(this).centrality_state.clone()
 	}
 
 	/// Java `@Override protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()`.
@@ -117,11 +106,13 @@ impl UnknownAdvanceStrategyTraverserState {
 		let data = Self::data(this);
 		// JAVA: centralityState.duplicate() on the field; a null field would throw
 		// NullPointerException here, expect() stands in for it.
-		let d_centrality_state = data
-			.centrality_state
-			.as_ref()
-			.expect("NullPointerException: centralityState")
-			.duplicate();
+		let d_centrality_state = Shared::new(
+			data.centrality_state
+				.as_ref()
+				.expect("NullPointerException: centralityState")
+				.get_ref()
+				.duplicate(),
+		);
 		// JAVA: new ArrayList<>(nextBlocks)
 		let d_next_blocks = data.next_blocks.clone();
 		Self::new(comparator_state, d_centrality_state, d_next_blocks)

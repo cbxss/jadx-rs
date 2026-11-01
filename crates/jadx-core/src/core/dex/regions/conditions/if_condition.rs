@@ -571,3 +571,26 @@ fn simplify_cmp_op(cx: &mut Ctx, c: CompareId) -> Option<CondId> {
 
 	None
 }
+
+/// `ir::insn_tree::DetachedCopy`: owned copy of the condition (Java's `TernaryInsn.copy()` shares it).
+/// Sub-conditions go through `m.cond`, the compare through `m.compare`, and attributes are copied.
+impl crate::ir::insn_tree::DetachedCopy for IfCondition {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		let args = if self.args.is_empty() {
+			self.args.clone()
+		} else if self.args.is_immutable() {
+			let mapped: Vec<CondId> = self.args.iter().map(|&c| m.cond(c)).collect();
+			JList::unmodifiable(mapped)
+		} else {
+			let mut copy = self.args.clone();
+			for i in 0..copy.len() {
+				let c = copy[i];
+				*copy.get_mut(i) = m.cond(c);
+			}
+			copy
+		};
+		let mut attr_node = AttrNode::new();
+		attr_node.copy_attributes_from_attr_node(&self.attr_node);
+		IfCondition { attr_node, mode: self.mode, args, compare: self.compare.map(|c| m.compare(c)) }
+	}
+}

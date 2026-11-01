@@ -1203,9 +1203,10 @@ impl MethodNode {
 
 	/// Java `public void setUsed(List<MethodNode> methodsUsed)` (`new HashSet<>(collection)`).
 	pub fn set_used(root: &mut RootNode, this: MethodId, methods_used: &[MethodId]) {
-		// HashSet(Collection): initial capacity max((int) (size / .75f) + 1, 16)
-		let cap = (((methods_used.len() as f32) / 0.75f32) as i32).wrapping_add(1).max(16);
-		let mut set: HashSet<MethodNodeKey> = HashSet::with_capacity(cap as usize);
+		// HashSet(Collection) (JDK 25): HashMap.newHashMap(max(size, 12)),
+		// i.e. new HashMap<>((int) Math.ceil(max(size, 12) / 0.75d))
+		let cap = ((std::cmp::max(methods_used.len(), 12) as f64) / 0.75f64).ceil() as usize;
+		let mut set: HashSet<MethodNodeKey> = HashSet::with_capacity(cap);
 		for &m in methods_used {
 			set.add(MethodNodeKey::of(root, m));
 		}

@@ -73,7 +73,7 @@ impl IDexTreeVisitor for DecompilePassWrapper {
 	}
 
 	/// Java `public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		match java_try(|| Ok(self.decompile_pass.get().visit_class_node(cx, cls))) {
 			Ok(r) => Ok(r),
 			Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&EXCEPTION) => {
@@ -90,7 +90,7 @@ impl IDexTreeVisitor for DecompilePassWrapper {
 	}
 
 	/// Java `public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		match java_try(|| {
 			self.decompile_pass.get().visit_method_node(cx, mth);
 			Ok(())

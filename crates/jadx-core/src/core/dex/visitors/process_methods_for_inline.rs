@@ -46,7 +46,7 @@ impl ProcessMethodsForInline {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		if !self.inline_methods {
 			return Ok(false);
 		}
@@ -82,12 +82,12 @@ impl IDexTreeVisitor for ProcessMethodsForInline {
 	}
 
 	/// Java `visit(ClassNode)` override: delegates to the inherent method.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		ProcessMethodsForInline::visit_class_node(self, cx, cls)
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

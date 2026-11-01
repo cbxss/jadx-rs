@@ -522,7 +522,7 @@ jadx.core.dex.visitors.blocks.PostDominatorTree	class	jadx-core/src/main/java/ja
 jadx.core.dex.visitors.blocks.ResolveJavaJSR	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/ResolveJavaJSR.java		value		identity		
 jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor	class	jadx-core/src/main/java/jadx/core/dex/visitors/debuginfo/DebugInfoApplyVisitor.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.debuginfo.DebugInfoAttachVisitor	class	jadx-core/src/main/java/jadx/core/dex/visitors/debuginfo/DebugInfoAttachVisitor.java	AbstractVisitor	value		identity		
-jadx.core.dex.visitors.finaly.CentralityState	class	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/CentralityState.java		value		identity		
+jadx.core.dex.visitors.finaly.CentralityState	class	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/CentralityState.java		value	Shared<CentralityState>	identity		aliased across sibling traverser states (factories generateInternalState, PredecessorMergeActivePathTraverserHandler.duplicateForPaths/getScopeForBlocks, PredecessorBlockTraverserVisitor, PathEndBlockTraverserVisitor, InstructionBlockComparatorTraverserVisitor) and mutated through aliases; deep copy only where Java calls duplicate()
 jadx.core.dex.visitors.finaly.MarkFinallyVisitor	class	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/MarkFinallyVisitor.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.finaly.MarkFinallyVisitor.TryExtractInfo	class	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/MarkFinallyVisitor.java		value		identity		
 jadx.core.dex.visitors.finaly.SameInstructionsStrategy	abstract class	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/SameInstructionsStrategy.java		value		identity	SameInstructionsStrategyImpl	

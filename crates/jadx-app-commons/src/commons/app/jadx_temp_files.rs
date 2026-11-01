@@ -37,7 +37,8 @@ fn create_temp_root_dir() -> PathBuf {
 	}
 }
 
-/// `Files.createTempDirectory(dir, prefix)`: `<prefix><random unsigned long>`, created atomically.
+/// `Files.createTempDirectory(dir, prefix)`: `<prefix><random unsigned long>`, created atomically,
+/// with owner-only permissions 0700 (rwx------) on POSIX, as in Java's `TempFileHelper`.
 fn create_temp_directory(dir: &Path, prefix: &str) -> JResult<PathBuf> {
 	use std::hash::{BuildHasher, Hasher};
 	loop {
@@ -45,7 +46,15 @@ fn create_temp_directory(dir: &Path, prefix: &str) -> JResult<PathBuf> {
 		h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
 		h.write_u32(std::process::id());
 		let path = dir.join(format!("{prefix}{}", h.finish()));
-		match std::fs::create_dir(&path) {
+		// JAVA: TempFileHelper creates the directory with PosixFilePermissions rwx------ on POSIX.
+		#[cfg(unix)]
+		let res = {
+			use std::os::unix::fs::DirBuilderExt;
+			std::fs::DirBuilder::new().mode(0o700).create(&path)
+		};
+		#[cfg(not(unix))]
+		let res = std::fs::create_dir(&path);
+		match res {
 			Ok(()) => return Ok(path),
 			Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
 			Err(e) => return Err(io_exception(e)),

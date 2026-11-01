@@ -10,22 +10,25 @@
 //! - Every other Java call on the stored insn → `let id = tree.copy_into(cx);` then the ordinary
 //!   body function on `id` (`InsnNode::copy_without_result(cx, tree.copy_into(cx))`).
 //!
-//! Insn and arg IDs inside the tree are tree-local (indices into `insns` / `args`). Other body IDs
-//! (SSA vars, blocks, conditions, ...) are kept as-is and are valid only in the source body at the
-//! source epoch. `copy_into` another body drops `RegisterArg.sVar` (Java's copy points at the
-//! source method's `SSAVar`, which has no ID in the target body; every Java consumer of such a copy
-//! replaces or ignores those registers, see `Attach::ssa_var`); any other kept body ID hits
-//! `todo!("cross-body attr copy: InsnTree ...")`.
+//! Insn, arg, condition and compare IDs inside the tree are tree-local (indices into `insns` /
+//! `args` / `conds` / `compares`). Other body IDs (SSA vars, blocks, switch/array data) are kept
+//! as-is and are valid only in the source body at the source epoch. `copy_into` another body drops
+//! `RegisterArg.sVar` (Java's copy points at the source method's `SSAVar`, which has no ID in the
+//! target body; every Java consumer of such a copy replaces or ignores those registers, see
+//! `Attach::ssa_var`); the then/else blocks of a copied condition's `IfNode` are kept unread (see
+//! `Attach::body_ref`); any other kept body ID hits `todo!("cross-body attr copy: InsnTree ...")`.
 
 use std::collections::HashMap;
 
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::regions::conditions::compare::Compare;
+use crate::core::dex::regions::conditions::if_condition::IfCondition;
 use crate::core::utils::insn_utils;
 use crate::ir::arena::ArenaId;
 use crate::ir::context::{Ctx, JavaToStringRoot};
-use crate::ir::{Arena, ArgId, Epoch, InsnId, MethodId, SsaVarId};
+use crate::ir::{Arena, ArgId, CompareId, CondId, Epoch, InsnId, MethodId, SsaVarId};
 use crate::java::{JStr, JStrBuilder};
 
 /// ID translation used while copying an insn tree between a method body and an `InsnTree`.
@@ -40,10 +43,17 @@ pub trait IdMap {
 	/// A back reference that does not own its target (`InsnArg.parentInsn`). Must point inside the
 	/// copied tree.
 	fn parent_insn(&mut self, id: InsnId) -> InsnId;
+	/// A condition owned by the insn being copied (`TernaryInsn.condition`, `IfCondition.args`):
+	/// copied along with it (Java's copy shares the `IfCondition`; it is immutable, so an owned copy
+	/// reads the same).
+	fn cond(&mut self, id: CondId) -> CondId;
+	/// The `Compare` of a copied `IfCondition` (`IfCondition.compare`): copied along with it, its
+	/// `IfNode` through `insn`.
+	fn compare(&mut self, id: CompareId) -> CompareId;
 	/// `RegisterArg.sVar`: kept as-is (valid only in the source body at the source epoch), or
 	/// `None` when the copy is materialized in another body.
 	fn ssa_var(&mut self, id: SsaVarId) -> Option<SsaVarId>;
-	/// Any other body ID (`BlockId`, `CondId`, ...) a payload keeps as-is: call this once per such
+	/// Any other body ID (`BlockId`, switch/array data, ...) a payload keeps as-is: call this once per such
 	/// field with a short description (`"IfNode.thenBlock"`), then copy the ID unchanged.
 	fn body_ref(&mut self, what: &'static str);
 }
@@ -67,6 +77,10 @@ pub struct InsnTree {
 	pub insns: Arena<InsnId, InsnNode>,
 	/// Tree-local args.
 	pub args: Arena<ArgId, InsnArg>,
+	/// Tree-local conditions (`TernaryInsn.condition` and its sub-conditions).
+	pub conds: Arena<CondId, IfCondition>,
+	/// Tree-local compares of those conditions.
+	pub compares: Arena<CompareId, Compare>,
 	pub root: InsnId,
 }
 
@@ -75,10 +89,16 @@ pub struct InsnTree {
 struct Collect<'s> {
 	src_insns: &'s Arena<InsnId, InsnNode>,
 	src_args: &'s Arena<ArgId, InsnArg>,
+	src_conds: &'s Arena<CondId, IfCondition>,
+	src_compares: &'s Arena<CompareId, Compare>,
 	insn_order: Vec<InsnId>,
 	arg_order: Vec<ArgId>,
+	cond_order: Vec<CondId>,
+	compare_order: Vec<CompareId>,
 	insn_map: HashMap<InsnId, InsnId>,
 	arg_map: HashMap<ArgId, ArgId>,
+	cond_map: HashMap<CondId, CondId>,
+	compare_map: HashMap<CompareId, CompareId>,
 	/// Tree-local insn whose payload is being walked (owner of the args it reaches).
 	current_insn: Option<InsnId>,
 	/// First tree-local insn that owns each source arg (`result` / `arguments` / ...).
@@ -120,6 +140,30 @@ impl IdMap for Collect<'_> {
 		id
 	}
 
+	fn cond(&mut self, id: CondId) -> CondId {
+		if let Some(&local) = self.cond_map.get(&id) {
+			return local;
+		}
+		let local = CondId::from_index(self.cond_order.len());
+		self.cond_map.insert(id, local);
+		self.cond_order.push(id);
+		let src = self.src_conds;
+		let _ = src[id].detached_copy(self);
+		local
+	}
+
+	fn compare(&mut self, id: CompareId) -> CompareId {
+		if let Some(&local) = self.compare_map.get(&id) {
+			return local;
+		}
+		let local = CompareId::from_index(self.compare_order.len());
+		self.compare_map.insert(id, local);
+		self.compare_order.push(id);
+		let src = self.src_compares;
+		let _ = src[id].detached_copy(self);
+		local
+	}
+
 	fn ssa_var(&mut self, id: SsaVarId) -> Option<SsaVarId> {
 		Some(id)
 	}
@@ -131,6 +175,8 @@ impl IdMap for Collect<'_> {
 struct Detach<'m> {
 	insn_map: &'m HashMap<InsnId, InsnId>,
 	arg_map: &'m HashMap<ArgId, ArgId>,
+	cond_map: &'m HashMap<CondId, CondId>,
+	compare_map: &'m HashMap<CompareId, CompareId>,
 	arg_owner: &'m HashMap<ArgId, InsnId>,
 	/// Source arg being copied (set by `copy_from` before each arg copy).
 	current_arg: Option<ArgId>,
@@ -143,6 +189,14 @@ impl IdMap for Detach<'_> {
 
 	fn arg(&mut self, id: ArgId) -> ArgId {
 		self.arg_map[&id]
+	}
+
+	fn cond(&mut self, id: CondId) -> CondId {
+		self.cond_map[&id]
+	}
+
+	fn compare(&mut self, id: CompareId) -> CompareId {
+		self.compare_map[&id]
 	}
 
 	fn parent_insn(&mut self, id: InsnId) -> InsnId {
@@ -169,7 +223,11 @@ impl IdMap for Detach<'_> {
 struct Attach {
 	insn_base: usize,
 	arg_base: usize,
+	cond_base: usize,
+	compare_base: usize,
 	same_body: bool,
+	/// Set while copying the `IfNode` of a copied `Compare` (see `body_ref`).
+	in_compare_insn: bool,
 }
 
 impl IdMap for Attach {
@@ -183,6 +241,14 @@ impl IdMap for Attach {
 
 	fn parent_insn(&mut self, id: InsnId) -> InsnId {
 		InsnId::from_index(self.insn_base + id.index())
+	}
+
+	fn cond(&mut self, id: CondId) -> CondId {
+		CondId::from_index(self.cond_base + id.index())
+	}
+
+	fn compare(&mut self, id: CompareId) -> CompareId {
+		CompareId::from_index(self.compare_base + id.index())
 	}
 
 	fn ssa_var(&mut self, id: SsaVarId) -> Option<SsaVarId> {
@@ -201,10 +267,15 @@ impl IdMap for Attach {
 
 	fn body_ref(&mut self, what: &'static str) {
 		if !self.same_body {
+			if self.in_compare_insn {
+				// JAVA: the IfNode of a ternary condition copied with a stored insn (shared in Java)
+				// keeps the source method's then/else blocks; condition codegen (ConditionGen) never
+				// reads them. The kept BlockIds are not valid in this body.
+				return;
+			}
 			todo!(
 				"cross-body attr copy: InsnTree {what}: Java shares the source body's object (block, \
-				 condition, switch/array data) with the copy; it has no ID in the target body, and no \
-				 Java path that stores such an insn and uses it in another method was found"
+				 switch/array data) with the copy; it has no ID in the target body"
 			);
 		}
 	}
@@ -219,16 +290,31 @@ impl InsnTree {
 		let mut collect = Collect {
 			src_insns: &body.insns,
 			src_args: &body.args,
+			src_conds: &body.conds,
+			src_compares: &body.compares,
 			insn_order: Vec::new(),
 			arg_order: Vec::new(),
+			cond_order: Vec::new(),
+			compare_order: Vec::new(),
 			insn_map: HashMap::new(),
 			arg_map: HashMap::new(),
+			cond_map: HashMap::new(),
+			compare_map: HashMap::new(),
 			current_insn: None,
 			arg_owner: HashMap::new(),
 		};
 		let root = collect.insn(insn);
-		let Collect { insn_order, arg_order, insn_map, arg_map, arg_owner, .. } = collect;
-		let mut detach = Detach { insn_map: &insn_map, arg_map: &arg_map, arg_owner: &arg_owner, current_arg: None };
+		let Collect {
+			insn_order, arg_order, cond_order, compare_order, insn_map, arg_map, cond_map, compare_map, arg_owner, ..
+		} = collect;
+		let mut detach = Detach {
+			insn_map: &insn_map,
+			arg_map: &arg_map,
+			cond_map: &cond_map,
+			compare_map: &compare_map,
+			arg_owner: &arg_owner,
+			current_arg: None,
+		};
 		let mut insns = Arena::new();
 		for id in insn_order {
 			let copy = body.insns[id].detached_copy(&mut detach);
@@ -240,7 +326,18 @@ impl InsnTree {
 			let copy = body.args[id].detached_copy(&mut detach);
 			args.alloc(copy);
 		}
-		InsnTree { src_mth, src_epoch: body.epoch, insns, args, root }
+		detach.current_arg = None;
+		let mut conds = Arena::new();
+		for id in cond_order {
+			let copy = body.conds[id].detached_copy(&mut detach);
+			conds.alloc(copy);
+		}
+		let mut compares = Arena::new();
+		for id in compare_order {
+			let copy = body.compares[id].detached_copy(&mut detach);
+			compares.alloc(copy);
+		}
+		InsnTree { src_mth, src_epoch: body.epoch, insns, args, conds, compares, root }
 	}
 
 	/// Materializes the stored insn in `cx.mth`'s body (fresh IDs, appended) and returns the root's
@@ -249,9 +346,30 @@ impl InsnTree {
 	/// `cx.mth` is the source method at the same epoch.
 	pub fn copy_into(&self, cx: &mut Ctx<'_>) -> InsnId {
 		let same_body = cx.mth == Some(self.src_mth) && cx.body().epoch == self.src_epoch;
-		let mut attach = Attach { insn_base: cx.body().insns.len(), arg_base: cx.body().args.len(), same_body };
-		let insns: Vec<InsnNode> = self.insns.ids().map(|id| self.insns[id].detached_copy(&mut attach)).collect();
+		let body = cx.body();
+		let mut attach = Attach {
+			insn_base: body.insns.len(),
+			arg_base: body.args.len(),
+			cond_base: body.conds.len(),
+			compare_base: body.compares.len(),
+			same_body,
+			in_compare_insn: false,
+		};
+		let compare_insns = self.compare_insns();
+		let insns: Vec<InsnNode> = self
+			.insns
+			.ids()
+			.map(|id| {
+				attach.in_compare_insn = compare_insns.contains(&id);
+				let copy = self.insns[id].detached_copy(&mut attach);
+				attach.in_compare_insn = false;
+				copy
+			})
+			.collect();
 		let args: Vec<InsnArg> = self.args.ids().map(|id| self.args[id].detached_copy(&mut attach)).collect();
+		let conds: Vec<IfCondition> = self.conds.ids().map(|id| self.conds[id].detached_copy(&mut attach)).collect();
+		let compares: Vec<Compare> =
+			self.compares.ids().map(|id| self.compares[id].detached_copy(&mut attach)).collect();
 		let root = attach.insn(self.root);
 		let body = cx.body_mut();
 		for insn in insns {
@@ -260,7 +378,46 @@ impl InsnTree {
 		for arg in args {
 			body.args.alloc(arg);
 		}
+		for cond in conds {
+			body.conds.alloc(cond);
+		}
+		for compare in compares {
+			body.compares.alloc(compare);
+		}
 		root
+	}
+
+	/// Tree-local `IfNode`s held by the tree's compares (`Compare.insn` is private to
+	/// `compare.rs`; read through its `DetachedCopy`).
+	fn compare_insns(&self) -> Vec<InsnId> {
+		struct Recorder(Vec<InsnId>);
+		impl IdMap for Recorder {
+			fn insn(&mut self, id: InsnId) -> InsnId {
+				self.0.push(id);
+				id
+			}
+			fn arg(&mut self, id: ArgId) -> ArgId {
+				id
+			}
+			fn parent_insn(&mut self, id: InsnId) -> InsnId {
+				id
+			}
+			fn cond(&mut self, id: CondId) -> CondId {
+				id
+			}
+			fn compare(&mut self, id: CompareId) -> CompareId {
+				id
+			}
+			fn ssa_var(&mut self, id: SsaVarId) -> Option<SsaVarId> {
+				Some(id)
+			}
+			fn body_ref(&mut self, _what: &'static str) {}
+		}
+		let mut rec = Recorder(Vec::new());
+		for id in self.compares.ids() {
+			let _ = self.compares[id].detached_copy(&mut rec);
+		}
+		rec.0
 	}
 
 	/// Plain field reads of the stored insn (`getType()`, `instanceof ConstructorInsn`).

@@ -44,15 +44,16 @@ impl IJadxPlugins for JadxPluginsData {
 	/// Java `JadxPluginRuntimeData getById(String pluginId)`.
 	fn get_by_id(&self, plugin_id: JStr) -> Shared<dyn JadxPluginRuntimeData> {
 		// JAVA: pluginManager.getResolvedPluginContexts().stream() -- the manager guard is held for the
-		// whole scan; the body never calls back into the manager.
+		// whole scan; the body never calls back into the manager and never borrows a context.
 		let manager_handle = self.plugin_manager.upgrade();
 		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
-			let context = p.context();
 			// JAVA: p.getPluginId().equals(pluginId)
-			if context.get().get_plugin_id() == plugin_id {
+			// The key caches the (final) plugin id, so the context is never borrowed: a plugin may call
+			// this from its own `init`, while its context is exclusively held by `PluginContext::init`.
+			if p.plugin_id() == &plugin_id {
 				// `.findFirst()`: the `PluginContext` handle itself (same object as in the manager).
-				return context.clone().upcast(|a| a as _);
+				return p.context().clone().upcast(|a| a as _);
 			}
 		}
 		// JAVA: .orElseThrow(() -> new JadxRuntimeException("Plugin with id '" + pluginId + "' not found"))
@@ -66,10 +67,10 @@ impl IJadxPlugins for JadxPluginsData {
 		let manager_handle = self.plugin_manager.upgrade();
 		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
-			let context = p.context();
 			// JAVA: p.getPluginInfo().getProvides().equals(provideId)
-			if context.get().get_plugin_info().get_provides() == &provide_id {
-				return context.clone().upcast(|a| a as _);
+			// Cached (final) `provides` on the key: no context borrow (re-entry from a plugin's `init`).
+			if p.provides() == &provide_id {
+				return p.context().clone().upcast(|a| a as _);
 			}
 		}
 		// JAVA: .orElseThrow(() -> new JadxRuntimeException("Plugin providing '" + provideId + "' not found"))
@@ -90,7 +91,9 @@ impl IJadxPlugins for JadxPluginsData {
 		let manager_handle = self.plugin_manager.upgrade();
 		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
-			let instance = p.context().get().get_plugin_instance();
+			// JAVA: p.getPluginInstance() -- cached (final) on the key: no context borrow (re-entry
+			// from a plugin's `init`).
+			let instance = p.plugin_instance().clone();
 			// JAVA: .filter(p -> p.getPluginInstance().getClass().equals(pluginCls)).map(p -> (P) ...)
 			// `Shared::downcast` checks the recorded type id and never calls the `as_any` closure, so no
 			// `JadxPlugin: Any` supertrait is needed.

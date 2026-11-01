@@ -66,7 +66,7 @@ impl FixAccessModifiers {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		if self.respect_access_modifiers {
 			return Ok(true);
 		}
@@ -76,7 +76,7 @@ impl FixAccessModifiers {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		if self.respect_access_modifiers || cx.root.arenas.methods[mth].contains_a_flag(AFlag::DONT_GENERATE) {
 			return;
 		}
@@ -231,12 +231,12 @@ impl IDexTreeVisitor for FixAccessModifiers {
 	}
 
 	/// Java `visit(ClassNode)` override: delegates to the inherent method.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		FixAccessModifiers::visit_class_node(self, cx, cls)
 	}
 
 	/// Java `visit(MethodNode)` override (declared without `throws`).
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		FixAccessModifiers::visit_method_node(self, cx, mth);
 		Ok(())
 	}

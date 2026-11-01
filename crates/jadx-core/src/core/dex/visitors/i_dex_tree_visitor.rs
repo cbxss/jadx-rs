@@ -25,8 +25,22 @@ pub trait IDexTreeVisitor: JavaObject {
 
 	/// Java `boolean visit(ClassNode cls) throws JadxException`: visit class. Returns `false` to
 	/// disable child methods and inner classes traversal.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool>;
+	///
+	/// `&self` (rule 13e): Java re-enters the same visitor object when a pass is run again while an
+	/// outer visit of it is still on the stack, so a visit must not need exclusive access.
+	/// Implementors keep state written during a visit in `Cell`/`RefCell` fields.
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool>;
 
 	/// Java `void visit(MethodNode mth) throws JadxException`: visit method.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()>;
+	///
+	/// `&self` for the same re-entry reason as `visit_class_node` (rule 13e).
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()>;
+
+	/// Pass re-entry (no Java counterpart): a stateless pass returns a fresh instance, used when
+	/// this pass is visited again while an outer frame still holds its exclusive `Shared` guard
+	/// (Java re-enters the same object). Passes with state return None, which keeps the re-entrant
+	/// panic.
+	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
+		None
+	}
 }

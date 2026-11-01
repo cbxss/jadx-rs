@@ -952,7 +952,7 @@ fn sort_handlers(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &[TryBlockId]) {
 				let type_compare = type_compare.get_ref();
 				let comparator = type_compare.get_reversed_comparator();
 				let mut types: Vec<ClassInfoId> = ExceptionHandler::get_catch_types(cxr, handler).to_vec();
-				types.sort_by(|first, second| compare_by_type_and_name(root, &comparator, *first, *second).cmp(&0));
+				jadx_java::java::tim_sort::sort_by(&mut types, |first, second| compare_by_type_and_name(root, &comparator, *first, *second).cmp(&0));
 				types
 			};
 			*ExceptionHandler::get_catch_types_mut(cx, handler) = sorted;
@@ -964,11 +964,8 @@ fn sort_handlers(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &[TryBlockId]) {
 			let type_compare = type_compare.get_ref();
 			let comparator = type_compare.get_reversed_comparator();
 			let mut list: Vec<HandlerId> = TryCatchBlockAttr::get_handlers(cxr, try_block).to_vec();
-			// JAVA-DIVERGENCE: this comparator is not a total order (two catch-all handlers -> 1 both
-			// ways). Java's TimSort and Rust's stable sort_by compare different pairs, so the result
-			// order, whether "Same handlers in try block" fires, and (Rust >= 1.81, long lists) a
-			// total-order panic can differ from Java; reported in guide_gaps (needs a TimSort port).
-			list.sort_by(|first, second| {
+			// JAVA: tryBlock.getHandlers().sort(...) -- List.sort (TimSort), ported in java::tim_sort.
+			jadx_java::java::tim_sort::sort_by(&mut list, |first, second| {
 				let (first, second) = (*first, *second);
 				if ExceptionHandler::java_equals(cxr, first, second) {
 					jthrow!(

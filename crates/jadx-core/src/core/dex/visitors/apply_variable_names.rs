@@ -118,11 +118,11 @@ impl IDexTreeVisitor for ApplyVariableNames {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		Ok(true)
 	}
 
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		// Java has a single `mth` object; scope the context to it so `cx.body()` is `mth`'s body.
 		let cx = &mut cx.for_mth(mth);
 		// JAVA: for-each over mth.getSVars(); the body does not modify the list.

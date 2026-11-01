@@ -15,16 +15,16 @@ use crate::api::plugins::input::data::attributes::pinned_attribute::PinnedAttrib
 /// PORTING.md "nested classes stay in it").
 ///
 /// Value class (TYPES.tsv: scope `value`, equality `identity`); no `equals`/`hashCode` override,
-/// so no `PartialEq` is derived. Fields per OWNERSHIP.tsv: both `final`, non-null: `int accFlags`
-/// -> `i32`, `String name` -> `JStr`.
+/// so no `PartialEq` is derived. Fields: both `final`; `int accFlags` -> `i32`, `String name` ->
+/// `Option<JStr>` (nullable: class-file `MethodParameters` entries may have no name, index 0).
 pub struct Info {
 	acc_flags: i32,
-	name: JStr,
+	name: Option<JStr>,
 }
 
 impl Info {
 	/// Java `public Info(int accFlags, String name)`. Single constructor, so the name is `new`.
-	pub fn new(acc_flags: i32, name: JStr) -> Info {
+	pub fn new(acc_flags: i32, name: Option<JStr>) -> Info {
 		Info { acc_flags, name }
 	}
 
@@ -34,15 +34,23 @@ impl Info {
 	}
 
 	/// Java `public String getName()`.
-	pub fn get_name(&self) -> &JStr {
-		&self.name
+	pub fn get_name(&self) -> Option<&JStr> {
+		self.name.as_ref()
 	}
 
 	/// Java `public String toString()`: `AccessFlags.format(accFlags, AccessFlagsScope.METHOD) + name`.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append(&access_flags::format(self.acc_flags, AccessFlagsScope::METHOD));
-		sb.append(&self.name);
+		// JAVA: String concatenation renders a null `name` as "null".
+		match &self.name {
+			Some(n) => {
+				sb.append(n);
+			}
+			None => {
+				sb.append_str("null");
+			}
+		}
 		sb.build()
 	}
 }

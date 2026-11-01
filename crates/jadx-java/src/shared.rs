@@ -91,6 +91,15 @@ impl<T: ?Sized> Shared<T> {
 		SharedMut { cell }
 	}
 
+	/// Exclusive access, or None if any guard on this object is alive.
+	pub fn try_get(&self) -> Option<SharedMut<'_, T>> {
+		let cell = &*self.0;
+		if cell.borrow.compare_exchange(0, -1, Ordering::Acquire, Ordering::Relaxed).is_err() {
+			return None;
+		}
+		Some(SharedMut { cell })
+	}
+
 	/// Shared access; may nest with other `get_ref` guards. Panics if a `get` guard is alive.
 	pub fn get_ref(&self) -> SharedRef<'_, T> {
 		let cell = &*self.0;

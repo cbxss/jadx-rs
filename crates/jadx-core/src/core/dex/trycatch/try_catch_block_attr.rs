@@ -330,10 +330,11 @@ impl TryCatchBlockAttr {
 		explored_trys: &mut JList<TryBlockId>,
 	) {
 		let merged_handlers: JList<HandlerId> = Self::get_merged_handlers(cx, this);
-		// Java `new HashSet<>(getBlocks())`: `new HashMap<>(Math.max((int) (c.size() / .75f) + 1, 16))`
+		// Java `new HashSet<>(getBlocks())` (JDK 25): `HashMap.newHashMap(Math.max(c.size(), 12))`,
+		// i.e. `new HashMap<>((int) Math.ceil(max(n, 12) / 0.75))`
 		let n = Self::get_blocks(cx, this).len();
 		let mut search_blocks: java_util::HashSet<BlockKey> =
-			java_util::HashSet::with_capacity((((n as f32) / 0.75f32) as usize + 1).max(16));
+			java_util::HashSet::with_capacity(((std::cmp::max(n, 12) as f64) / 0.75f64).ceil() as usize);
 		for &b in Self::get_blocks(cx, this).iter() {
 			search_blocks.add(BlockKey::of(cx, b));
 		}

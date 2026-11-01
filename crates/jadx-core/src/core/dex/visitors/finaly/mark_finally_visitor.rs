@@ -36,6 +36,7 @@ use crate::core::dex::trycatch::try_edge::TryEdge;
 use crate::core::dex::trycatch::try_edge_scope_group_map::TryEdgeScopeGroupMap;
 use crate::core::dex::visitors::finaly::same_instructions_strategy_impl::SameInstructionsStrategyImpl;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::TraverserActivePathState;
+use crate::core::dex::visitors::finaly::traverser::state::traverser_global_common_state;
 use crate::core::dex::visitors::finaly::traverser::traverser_controller::TraverserController;
 use crate::core::dex::visitors::finaly::traverser::traverser_exception::TRAVERSER_EXCEPTION;
 use crate::core::dex::visitors::finaly::try_catch_edge_block_map::{self, TryCatchEdgeBlockMap};
@@ -152,12 +153,12 @@ impl IDexTreeVisitor for MarkFinallyVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		Ok(true)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
 		if MethodNode::is_no_code(&*cx.root, mth) || MethodNode::is_no_exception_handlers(cx, mth) {
 			return Ok(());
@@ -580,14 +581,21 @@ fn find_common_insns(
 				&handler_blocks,
 			);
 		let controller = TraverserController::new();
+		// Rust-only: the global common state caches path states that point back at it (Rc cycle);
+		// `teardown` breaks the cycle once this search is done. No Java counterpart (GC).
+		let common = comparator_state.get_ref().get_global_common_state();
 		let path_results: JList<Shared<TraverserActivePathState>> = match controller.process(cx, comparator_state) {
 			Ok(path_results) => path_results,
 			Err(e) if e.is_instance_of(&TRAVERSER_EXCEPTION) => {
 				tracing::error!(error = %e, "Could not search for finally duplicate instructions in path");
+				traverser_global_common_state::teardown(&common);
 				return None;
 			}
 			// `process` declares only `throws TraverserException`
-			Err(e) => throw(e),
+			Err(e) => {
+				traverser_global_common_state::teardown(&common);
+				throw(e)
+			}
 		};
 		let mut complete_finally: HashSet<BlockKey> = HashSet::new();
 		let mut complete_candidate: HashSet<BlockKey> = HashSet::new();
@@ -616,6 +624,7 @@ fn find_common_insns(
 				complete_candidate.add(b);
 			}
 		}
+		traverser_global_common_state::teardown(&common);
 		match try_info.complete_finally_blocks.as_mut() {
 			None => {
 				try_info.complete_finally_blocks = Some(complete_finally);
@@ -685,8 +694,10 @@ fn undo_finally_visitor(cx: &mut Ctx<'_>, mth: MethodId) {
 	//     mth.addError("Undo finally extract failed", e);
 	// }
 	// `ProcessClass::process_method_until_visitor` runs on `mth.root().getProcessClasses()`.
-	// Runtime caveat (pass re-entry, see process_class.rs struct doc): this runs while the outer
-	// `process()` holds this pass's exclusive guard.
+	// This runs while the outer `process()` holds this pass's exclusive guard. That is safe:
+	// `process_method_until_visitor` finds the pass by its cached name (no guard borrow), and with
+	// `include_visitor == false` it only runs the passes before this one, so this pass's handle
+	// is never touched. The catch below therefore fires only on real reload failures (as in Java).
 	match java_try(|| {
 		ProcessClass::process_method_until_visitor(cx, mth, &JStr::from("MarkFinallyVisitor"), false);
 		Ok(())

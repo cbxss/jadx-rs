@@ -123,13 +123,13 @@ impl IDexTreeVisitor for ModVisitor {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		self.replace_const_in_annotations(&mut *cx.root, cls);
 		Ok(true)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)` (no checked exception; wrapped in `Ok`).
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_no_code(&*cx.root, mth) {
 			return Ok(());
 		}
@@ -451,7 +451,7 @@ impl ModVisitor {
 	/// { entry.setValue(replaceConstValue(parentCls, entry.getValue())); }`.
 	/// Mutates the annotation's internal map through `get_values_mut` (resolved question 1).
 	/// guide_gaps / cross-file: `IAnnotation` (and `JadxAnnotation`) need the `_mut` twin
-	/// `fn get_values_mut(&mut self) -> &mut HashMap<JStr, EncodedValue>` for `entry.setValue`.
+	/// `fn get_values_mut(&mut self) -> &mut LinkedHashMap<JStr, EncodedValue>` for `entry.setValue`.
 	fn replace_annotation_values(&self, root: &mut RootNode, parent_cls: ClassId, annotation: &Shared<dyn IAnnotation>) {
 		let mut guard = annotation.get();
 		for (_key, value) in guard.get_values_mut().iter_mut() {

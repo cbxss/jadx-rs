@@ -121,12 +121,12 @@ impl IDexTreeVisitor for DumpRawVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		dump_raw_method_node_string(cx, mth, &self.desc);
 		Ok(())
 	}
@@ -162,12 +162,12 @@ impl IDexTreeVisitor for DumpRawFilterVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)` (no `throws`; the trait wraps it).
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if (self.filter)(cx.root, mth) {
 			dump_raw_method_node_string(cx, mth, &self.desc);
 		}
@@ -280,12 +280,12 @@ impl IDexTreeVisitor for PrintRegionsVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		print_regions_method_node_boolean(cx, mth, true);
 		Ok(())
 	}

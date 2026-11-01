@@ -101,7 +101,8 @@ pub struct JadxCLIArgs {
 	/// + "\n 'simple' - simplified instructions (linear, with goto's)"
 	/// + "\n 'fallback' - raw instructions without modifications",
 	/// converter = DecompilationModeConverter.class)`
-	pub decompilation_mode: DecompilationMode,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub decompilation_mode: Option<DecompilationMode>,
 
 	/// `@Parameter(names = { "--show-bad-code" }, description = "show inconsistent code (incorrectly decompiled)")`
 	pub show_inconsistent_code: bool,
@@ -154,7 +155,8 @@ pub struct JadxCLIArgs {
 	/// + "\n 'read-and-autosave-every-change' - read and autosave after every change"
 	/// + "\n 'read-and-autosave-before-closing' - read and autosave before exiting the app or closing the project"
 	/// + "\n 'ignore' - don't read or save (can be used to skip loading mapping files referenced in the project file)")`
-	pub user_renames_mappings_mode: UserRenamesMappingsMode,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub user_renames_mappings_mode: Option<UserRenamesMappingsMode>,
 
 	/// `@Parameter(names = { "--deobf" }, description = "activate deobfuscation")`
 	pub deobfuscation_on: bool,
@@ -179,7 +181,8 @@ pub struct JadxCLIArgs {
 	/// + "\n 'read-or-save' - read if found, save otherwise (don't overwrite)"
 	/// + "\n 'overwrite' - don't read, always save" + "\n 'ignore' - don't read and don't save",
 	/// converter = DeobfuscationMapFileModeConverter.class)`
-	pub generated_renames_mapping_file_mode: GeneratedRenamesMappingFileMode,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub generated_renames_mapping_file_mode: Option<GeneratedRenamesMappingFileMode>,
 
 	/// `@SuppressWarnings("DeprecatedIsStillUsed") @Parameter(names = { "--deobf-use-sourcename" },
 	/// description = "use source file name as class name alias." + "\nDEPRECATED, use
@@ -189,7 +192,8 @@ pub struct JadxCLIArgs {
 	/// `@Parameter(names = { "--deobf-res-name-source" }, description = "better name source for resources:"
 	/// + "\n 'auto' - automatically select best name (default)" + "\n 'resources' - use resources names"
 	/// + "\n 'code' - use R class fields names", converter = ResourceNameSourceConverter.class)`
-	pub resource_name_source: ResourceNameSource,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub resource_name_source: Option<ResourceNameSource>,
 
 	/// `@Parameter(names = { "--use-source-name-as-class-name-alias" }, description = "use source name as class name alias:"
 	/// + "\n 'always' - always use source name if it's available"
@@ -203,7 +207,8 @@ pub struct JadxCLIArgs {
 
 	/// `@Parameter(names = { "--use-kotlin-methods-for-var-names" }, description = "use kotlin intrinsic methods
 	/// to rename variables, values: disable, apply, apply-and-hide", converter = UseKotlinMethodsForVarNamesConverter.class)`
-	pub use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub use_kotlin_methods_for_var_names: Option<UseKotlinMethodsForVarNames>,
 
 	/// `@Parameter(names = { "--use-headers-for-detect-resource-extensions" }, description = "Use headers for
 	/// detect resource extensions if resource obfuscated")`
@@ -220,7 +225,8 @@ pub struct JadxCLIArgs {
 	/// `@Parameter(names = { "--integer-format" }, description = "how integers are displayed:"
 	/// + "\n 'auto' - automatically select (default)" + "\n 'decimal' - use decimal"
 	/// + "\n 'hexadecimal' - use hexadecimal", converter = IntegerFormatConverter.class)`
-	pub integer_format: IntegerFormat,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub integer_format: Option<IntegerFormat>,
 
 	/// `@Parameter(names = { "--type-update-limit" }, description = "type update limit count (per one instruction)")`
 	pub type_updates_limit_count: i32,
@@ -236,7 +242,8 @@ pub struct JadxCLIArgs {
 
 	/// `@Parameter(names = { "--call-graph" }, description = "save app call graph in format: 'dot' or 'json'",
 	/// converter = CallGraphSaveModeConverter.class)`
-	pub call_graph_save_mode: CallGraphSaveMode,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub call_graph_save_mode: Option<CallGraphSaveMode>,
 
 	/// `@Parameter(names = { "-f", "--fallback" }, description = "set '--decompilation-mode' to 'fallback' (deprecated)")`
 	pub fallback_mode: bool,
@@ -246,11 +253,13 @@ pub struct JadxCLIArgs {
 
 	/// `@Parameter(names = { "--comments-level" }, description = "set code comments level, values: error, warn,
 	/// info, debug, user-only, none", converter = CommentsLevelConverter.class)`
-	pub comments_level: CommentsLevel,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub comments_level: Option<CommentsLevel>,
 
 	/// `@Parameter(names = { "--log-level" }, description = "set log level, values: quiet, progress, error,
 	/// warn, info, debug", converter = LogLevelConverter.class)`
-	pub log_level: LogLevelEnum,
+	// JAVA: nullable reference (Gson stores null for an unknown/null enum value).
+	pub log_level: Option<LogLevelEnum>,
 
 	/// `@JadxConfigExclude @Parameter(names = { "-v", "--verbose" }, description = "verbose output (set --log-level to DEBUG)")`
 	pub verbose: bool,
@@ -314,7 +323,7 @@ impl JadxCLIArgs {
 			output_format: JStr::from("java"),
 			export_as_gradle_project: false,
 			export_gradle_type: None,
-			decompilation_mode: DecompilationMode::AUTO,
+			decompilation_mode: Some(DecompilationMode::AUTO),
 			show_inconsistent_code: false,
 			skip_xml_pretty_print: false,
 			use_imports: true,
@@ -330,31 +339,31 @@ impl JadxCLIArgs {
 			escape_unicode: false,
 			respect_bytecode_access_modifiers: false,
 			user_renames_mappings_path: None,
-			user_renames_mappings_mode: user_renames_mappings_mode::get_default(),
+			user_renames_mappings_mode: Some(user_renames_mappings_mode::get_default()),
 			deobfuscation_on: false,
 			deobfuscation_min_length: 3,
 			deobfuscation_max_length: 64,
 			deobfuscation_whitelist_str: deobf_whitelist::DEFAULT_STR.clone(),
 			generated_renames_mapping_file: None,
-			generated_renames_mapping_file_mode: generated_renames_mapping_file_mode::get_default(),
+			generated_renames_mapping_file_mode: Some(generated_renames_mapping_file_mode::get_default()),
 			deobfuscation_use_source_name_as_alias: None,
-			resource_name_source: ResourceNameSource::AUTO,
+			resource_name_source: Some(ResourceNameSource::AUTO),
 			use_source_name_as_class_name_alias: None,
 			source_name_repeat_limit: 10,
-			use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames::APPLY,
+			use_kotlin_methods_for_var_names: Some(UseKotlinMethodsForVarNames::APPLY),
 			use_headers_for_detect_resource_extensions: false,
 			// EnumSet.allOf(RenameEnum.class)
 			rename_flags: rename_enum_all_of(),
-			integer_format: IntegerFormat::AUTO,
+			integer_format: Some(IntegerFormat::AUTO),
 			type_updates_limit_count: 10,
 			fs_case_sensitive: false,
 			cfg_output: false,
 			raw_cfg_output: false,
-			call_graph_save_mode: CallGraphSaveMode::NONE,
+			call_graph_save_mode: Some(CallGraphSaveMode::NONE),
 			fallback_mode: false,
 			use_dx: false,
-			comments_level: CommentsLevel::INFO,
-			log_level: LogLevelEnum::PROGRESS,
+			comments_level: Some(CommentsLevel::INFO),
+			log_level: Some(LogLevelEnum::PROGRESS),
 			verbose: false,
 			quiet: false,
 			disable_plugins: JStr::from(""),
@@ -437,10 +446,13 @@ impl JadxCLIArgs {
 		args.set_threads_count(self.threads_count);
 		args.set_skip_sources(self.skip_sources);
 		args.set_skip_resources(self.skip_resources);
+		// JAVA: the CLI enum fields are nullable (a config with an unknown enum value loads as null)
+		// and JadxArgs stores the null; JadxArgs's enum fields are non-null here, so the NPE Java
+		// raises at the first dereference is raised at the store instead.
 		if self.fallback_mode {
 			args.set_decompilation_mode(DecompilationMode::FALLBACK);
 		} else {
-			args.set_decompilation_mode(self.decompilation_mode);
+			args.set_decompilation_mode(self.decompilation_mode.expect("NPE: JadxCLIArgs.java:476: decompilationMode"));
 		}
 		args.set_show_inconsistent_code(self.show_inconsistent_code);
 		args.set_cfg_output(self.cfg_output);
@@ -449,11 +461,15 @@ impl JadxCLIArgs {
 		if let Some(user_renames_mappings_path) = &self.user_renames_mappings_path {
 			args.set_user_renames_mappings_path(Some(user_renames_mappings_path.clone()));
 		}
-		args.set_user_renames_mappings_mode(self.user_renames_mappings_mode);
+		args.set_user_renames_mappings_mode(
+			self.user_renames_mappings_mode.expect("NPE: JadxCLIArgs.java:485: userRenamesMappingsMode"),
+		);
 		args.set_deobfuscation_on(self.deobfuscation_on);
 		// JAVA: FileUtils.toFile(generatedRenamesMappingFile) is null when the option is unset.
 		args.set_generated_renames_mapping_file(file_utils::to_file(self.generated_renames_mapping_file.as_ref()));
-		args.set_generated_renames_mapping_file_mode(self.generated_renames_mapping_file_mode);
+		args.set_generated_renames_mapping_file_mode(
+			self.generated_renames_mapping_file_mode.expect("NPE: JadxCLIArgs.java:488: generatedRenamesMappingFileMode"),
+		);
 		args.set_deobfuscation_min_length(self.deobfuscation_min_length);
 		args.set_deobfuscation_max_length(self.deobfuscation_max_length);
 		// JAVA: Arrays.asList(split) is a fixed-size list (add/remove throw UOE); the shared core has
@@ -462,8 +478,10 @@ impl JadxCLIArgs {
 		args.set_use_source_name_as_class_name_alias(self.get_use_source_name_as_class_name_alias());
 		args.set_use_headers_for_detect_resource_extensions(self.use_headers_for_detect_resource_extensions);
 		args.set_source_name_repeat_limit(self.source_name_repeat_limit);
-		args.set_use_kotlin_methods_for_var_names(self.use_kotlin_methods_for_var_names);
-		args.set_resource_name_source(self.resource_name_source);
+		args.set_use_kotlin_methods_for_var_names(
+			self.use_kotlin_methods_for_var_names.expect("NPE: JadxCLIArgs.java:495: useKotlinMethodsForVarNames"),
+		);
+		args.set_resource_name_source(self.resource_name_source.expect("NPE: JadxCLIArgs.java:496: resourceNameSource"));
 		args.set_escape_unicode(self.escape_unicode);
 		args.set_respect_bytecode_acc_modifiers(self.respect_bytecode_access_modifiers);
 		args.set_export_gradle_type(self.export_gradle_type);
@@ -482,8 +500,8 @@ impl JadxCLIArgs {
 		args.set_restore_switch_over_string(self.restore_switch_over_string);
 		args.set_rename_flags(self.build_enum_set_for_rename_flags());
 		args.set_fs_case_sensitive(self.fs_case_sensitive);
-		args.set_comments_level(self.comments_level);
-		args.set_integer_format(self.integer_format);
+		args.set_comments_level(self.comments_level.expect("NPE: JadxCLIArgs.java:515: commentsLevel"));
+		args.set_integer_format(self.integer_format.expect("NPE: JadxCLIArgs.java:516: integerFormat"));
 		args.set_type_updates_limit_count(self.type_updates_limit_count);
 		args.set_use_dx_input(self.use_dx);
 		// JAVA: the map object itself is shared with JadxArgs (aliasing); no Java caller mutates
@@ -568,11 +586,11 @@ impl JadxCLIArgs {
 		self.use_dx = use_dx;
 	}
 
-	pub fn get_decompilation_mode(&self) -> DecompilationMode {
+	pub fn get_decompilation_mode(&self) -> Option<DecompilationMode> {
 		self.decompilation_mode
 	}
 
-	pub fn set_decompilation_mode(&mut self, decompilation_mode: DecompilationMode) {
+	pub fn set_decompilation_mode(&mut self, decompilation_mode: Option<DecompilationMode>) {
 		self.decompilation_mode = decompilation_mode;
 	}
 
@@ -664,11 +682,11 @@ impl JadxCLIArgs {
 		self.user_renames_mappings_path = user_renames_mappings_path;
 	}
 
-	pub fn get_user_renames_mappings_mode(&self) -> UserRenamesMappingsMode {
+	pub fn get_user_renames_mappings_mode(&self) -> Option<UserRenamesMappingsMode> {
 		self.user_renames_mappings_mode
 	}
 
-	pub fn set_user_renames_mappings_mode(&mut self, user_renames_mappings_mode: UserRenamesMappingsMode) {
+	pub fn set_user_renames_mappings_mode(&mut self, user_renames_mappings_mode: Option<UserRenamesMappingsMode>) {
 		self.user_renames_mappings_mode = user_renames_mappings_mode;
 	}
 
@@ -712,13 +730,13 @@ impl JadxCLIArgs {
 		self.generated_renames_mapping_file = generated_renames_mapping_file;
 	}
 
-	pub fn get_generated_renames_mapping_file_mode(&self) -> GeneratedRenamesMappingFileMode {
+	pub fn get_generated_renames_mapping_file_mode(&self) -> Option<GeneratedRenamesMappingFileMode> {
 		self.generated_renames_mapping_file_mode
 	}
 
 	pub fn set_generated_renames_mapping_file_mode(
 		&mut self,
-		generated_renames_mapping_file_mode: GeneratedRenamesMappingFileMode,
+		generated_renames_mapping_file_mode: Option<GeneratedRenamesMappingFileMode>,
 	) {
 		self.generated_renames_mapping_file_mode = generated_renames_mapping_file_mode;
 	}
@@ -761,27 +779,27 @@ impl JadxCLIArgs {
 		self.deobfuscation_use_source_name_as_alias = deobfuscation_use_source_name_as_alias;
 	}
 
-	pub fn get_resource_name_source(&self) -> ResourceNameSource {
+	pub fn get_resource_name_source(&self) -> Option<ResourceNameSource> {
 		self.resource_name_source
 	}
 
-	pub fn set_resource_name_source(&mut self, resource_name_source: ResourceNameSource) {
+	pub fn set_resource_name_source(&mut self, resource_name_source: Option<ResourceNameSource>) {
 		self.resource_name_source = resource_name_source;
 	}
 
-	pub fn get_use_kotlin_methods_for_var_names(&self) -> UseKotlinMethodsForVarNames {
+	pub fn get_use_kotlin_methods_for_var_names(&self) -> Option<UseKotlinMethodsForVarNames> {
 		self.use_kotlin_methods_for_var_names
 	}
 
-	pub fn set_use_kotlin_methods_for_var_names(&mut self, use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames) {
+	pub fn set_use_kotlin_methods_for_var_names(&mut self, use_kotlin_methods_for_var_names: Option<UseKotlinMethodsForVarNames>) {
 		self.use_kotlin_methods_for_var_names = use_kotlin_methods_for_var_names;
 	}
 
-	pub fn get_integer_format(&self) -> IntegerFormat {
+	pub fn get_integer_format(&self) -> Option<IntegerFormat> {
 		self.integer_format
 	}
 
-	pub fn set_integer_format(&mut self, integer_format: IntegerFormat) {
+	pub fn set_integer_format(&mut self, integer_format: Option<IntegerFormat>) {
 		self.integer_format = integer_format;
 	}
 
@@ -817,11 +835,11 @@ impl JadxCLIArgs {
 		self.raw_cfg_output = raw_cfg_output;
 	}
 
-	pub fn get_call_graph_save_mode(&self) -> CallGraphSaveMode {
+	pub fn get_call_graph_save_mode(&self) -> Option<CallGraphSaveMode> {
 		self.call_graph_save_mode
 	}
 
-	pub fn set_call_graph_save_mode(&mut self, call_graph_save_mode: CallGraphSaveMode) {
+	pub fn set_call_graph_save_mode(&mut self, call_graph_save_mode: Option<CallGraphSaveMode>) {
 		self.call_graph_save_mode = call_graph_save_mode;
 	}
 
@@ -885,19 +903,19 @@ impl JadxCLIArgs {
 		self.use_headers_for_detect_resource_extensions = use_headers_for_detect_resource_extensions;
 	}
 
-	pub fn get_comments_level(&self) -> CommentsLevel {
+	pub fn get_comments_level(&self) -> Option<CommentsLevel> {
 		self.comments_level
 	}
 
-	pub fn set_comments_level(&mut self, comments_level: CommentsLevel) {
+	pub fn set_comments_level(&mut self, comments_level: Option<CommentsLevel>) {
 		self.comments_level = comments_level;
 	}
 
-	pub fn get_log_level(&self) -> LogLevelEnum {
+	pub fn get_log_level(&self) -> Option<LogLevelEnum> {
 		self.log_level
 	}
 
-	pub fn set_log_level(&mut self, log_level: LogLevelEnum) {
+	pub fn set_log_level(&mut self, log_level: Option<LogLevelEnum>) {
 		self.log_level = log_level;
 	}
 
@@ -2116,7 +2134,7 @@ impl JCommanderObject for JadxCLIArgs {
 			"outputFormat" => JValue::Str(self.output_format.clone()),
 			"exportAsGradleProject" => JValue::Bool(self.export_as_gradle_project),
 			"exportGradleType" => opt_enum_jvalue(self.export_gradle_type),
-			"decompilationMode" => enum_jvalue(self.decompilation_mode),
+			"decompilationMode" => opt_enum_jvalue(self.decompilation_mode),
 			"showInconsistentCode" => JValue::Bool(self.show_inconsistent_code),
 			"skipXmlPrettyPrint" => JValue::Bool(self.skip_xml_pretty_print),
 			"useImports" => JValue::Bool(self.use_imports),
@@ -2132,30 +2150,30 @@ impl JCommanderObject for JadxCLIArgs {
 			"escapeUnicode" => JValue::Bool(self.escape_unicode),
 			"respectBytecodeAccessModifiers" => JValue::Bool(self.respect_bytecode_access_modifiers),
 			"userRenamesMappingsPath" => self.user_renames_mappings_path.as_ref().map_or(JValue::Null, |p| JValue::Str(JStr::from(p.to_string_lossy().into_owned()))),
-			"userRenamesMappingsMode" => enum_jvalue(self.user_renames_mappings_mode),
+			"userRenamesMappingsMode" => opt_enum_jvalue(self.user_renames_mappings_mode),
 			"deobfuscationOn" => JValue::Bool(self.deobfuscation_on),
 			"deobfuscationMinLength" => JValue::Int(self.deobfuscation_min_length),
 			"deobfuscationMaxLength" => JValue::Int(self.deobfuscation_max_length),
 			"deobfuscationWhitelistStr" => JValue::Str(self.deobfuscation_whitelist_str.clone()),
 			"generatedRenamesMappingFile" => opt_str_jvalue(&self.generated_renames_mapping_file),
-			"generatedRenamesMappingFileMode" => enum_jvalue(self.generated_renames_mapping_file_mode),
+			"generatedRenamesMappingFileMode" => opt_enum_jvalue(self.generated_renames_mapping_file_mode),
 			"deobfuscationUseSourceNameAsAlias" => self.deobfuscation_use_source_name_as_alias.map_or(JValue::Null, JValue::Bool),
-			"resourceNameSource" => enum_jvalue(self.resource_name_source),
+			"resourceNameSource" => opt_enum_jvalue(self.resource_name_source),
 			"useSourceNameAsClassNameAlias" => opt_enum_jvalue(self.use_source_name_as_class_name_alias),
 			"sourceNameRepeatLimit" => JValue::Int(self.source_name_repeat_limit),
-			"useKotlinMethodsForVarNames" => enum_jvalue(self.use_kotlin_methods_for_var_names),
+			"useKotlinMethodsForVarNames" => opt_enum_jvalue(self.use_kotlin_methods_for_var_names),
 			"useHeadersForDetectResourceExtensions" => JValue::Bool(self.use_headers_for_detect_resource_extensions),
 			"renameFlags" => JValue::List(self.rename_flags.iter().map(enum_jvalue).collect()),
-			"integerFormat" => enum_jvalue(self.integer_format),
+			"integerFormat" => opt_enum_jvalue(self.integer_format),
 			"typeUpdatesLimitCount" => JValue::Int(self.type_updates_limit_count),
 			"fsCaseSensitive" => JValue::Bool(self.fs_case_sensitive),
 			"cfgOutput" => JValue::Bool(self.cfg_output),
 			"rawCfgOutput" => JValue::Bool(self.raw_cfg_output),
-			"callGraphSaveMode" => enum_jvalue(self.call_graph_save_mode),
+			"callGraphSaveMode" => opt_enum_jvalue(self.call_graph_save_mode),
 			"fallbackMode" => JValue::Bool(self.fallback_mode),
 			"useDx" => JValue::Bool(self.use_dx),
-			"commentsLevel" => enum_jvalue(self.comments_level),
-			"logLevel" => enum_jvalue(self.log_level),
+			"commentsLevel" => opt_enum_jvalue(self.comments_level),
+			"logLevel" => opt_enum_jvalue(self.log_level),
 			"verbose" => JValue::Bool(self.verbose),
 			"quiet" => JValue::Bool(self.quiet),
 			"disablePlugins" => JValue::Str(self.disable_plugins.clone()),
@@ -2186,7 +2204,7 @@ impl JCommanderObject for JadxCLIArgs {
 			"outputFormat" => self.output_format = jvalue_opt_str(v).expect("NPE: String field set to null"),
 			"exportAsGradleProject" => self.export_as_gradle_project = jvalue_bool(v),
 			"exportGradleType" => self.export_gradle_type = jvalue_opt_enum(v),
-			"decompilationMode" => self.decompilation_mode = jvalue_enum(v),
+			"decompilationMode" => self.decompilation_mode = jvalue_opt_enum(v),
 			"showInconsistentCode" => self.show_inconsistent_code = jvalue_bool(v),
 			"skipXmlPrettyPrint" => self.skip_xml_pretty_print = jvalue_bool(v),
 			"useImports" => self.use_imports = jvalue_bool(v),
@@ -2202,18 +2220,18 @@ impl JCommanderObject for JadxCLIArgs {
 			"escapeUnicode" => self.escape_unicode = jvalue_bool(v),
 			"respectBytecodeAccessModifiers" => self.respect_bytecode_access_modifiers = jvalue_bool(v),
 			"userRenamesMappingsPath" => self.user_renames_mappings_path = jvalue_opt_str(v).map(|s| PathBuf::from(s.to_string_lossy())),
-			"userRenamesMappingsMode" => self.user_renames_mappings_mode = jvalue_enum(v),
+			"userRenamesMappingsMode" => self.user_renames_mappings_mode = jvalue_opt_enum(v),
 			"deobfuscationOn" => self.deobfuscation_on = jvalue_bool(v),
 			"deobfuscationMinLength" => self.deobfuscation_min_length = jvalue_int(v),
 			"deobfuscationMaxLength" => self.deobfuscation_max_length = jvalue_int(v),
 			"deobfuscationWhitelistStr" => self.deobfuscation_whitelist_str = jvalue_opt_str(v).expect("NPE: String field set to null"),
 			"generatedRenamesMappingFile" => self.generated_renames_mapping_file = jvalue_opt_str(v),
-			"generatedRenamesMappingFileMode" => self.generated_renames_mapping_file_mode = jvalue_enum(v),
+			"generatedRenamesMappingFileMode" => self.generated_renames_mapping_file_mode = jvalue_opt_enum(v),
 			"deobfuscationUseSourceNameAsAlias" => self.deobfuscation_use_source_name_as_alias = jvalue_opt_bool(v),
-			"resourceNameSource" => self.resource_name_source = jvalue_enum(v),
+			"resourceNameSource" => self.resource_name_source = jvalue_opt_enum(v),
 			"useSourceNameAsClassNameAlias" => self.use_source_name_as_class_name_alias = jvalue_opt_enum(v),
 			"sourceNameRepeatLimit" => self.source_name_repeat_limit = jvalue_int(v),
-			"useKotlinMethodsForVarNames" => self.use_kotlin_methods_for_var_names = jvalue_enum(v),
+			"useKotlinMethodsForVarNames" => self.use_kotlin_methods_for_var_names = jvalue_opt_enum(v),
 			"useHeadersForDetectResourceExtensions" => self.use_headers_for_detect_resource_extensions = jvalue_bool(v),
 			"renameFlags" => self.rename_flags = match v {
 				JValue::List(items) => {
@@ -2225,16 +2243,16 @@ impl JCommanderObject for JadxCLIArgs {
 				}
 				other => unreachable!("Set field set to {:?}", other),
 			},
-			"integerFormat" => self.integer_format = jvalue_enum(v),
+			"integerFormat" => self.integer_format = jvalue_opt_enum(v),
 			"typeUpdatesLimitCount" => self.type_updates_limit_count = jvalue_int(v),
 			"fsCaseSensitive" => self.fs_case_sensitive = jvalue_bool(v),
 			"cfgOutput" => self.cfg_output = jvalue_bool(v),
 			"rawCfgOutput" => self.raw_cfg_output = jvalue_bool(v),
-			"callGraphSaveMode" => self.call_graph_save_mode = jvalue_enum(v),
+			"callGraphSaveMode" => self.call_graph_save_mode = jvalue_opt_enum(v),
 			"fallbackMode" => self.fallback_mode = jvalue_bool(v),
 			"useDx" => self.use_dx = jvalue_bool(v),
-			"commentsLevel" => self.comments_level = jvalue_enum(v),
-			"logLevel" => self.log_level = jvalue_enum(v),
+			"commentsLevel" => self.comments_level = jvalue_opt_enum(v),
+			"logLevel" => self.log_level = jvalue_opt_enum(v),
 			"verbose" => self.verbose = jvalue_bool(v),
 			"quiet" => self.quiet = jvalue_bool(v),
 			"disablePlugins" => self.disable_plugins = jvalue_opt_str(v).expect("NPE: String field set to null"),
@@ -2307,11 +2325,6 @@ fn enum_name_to_string<E: EnumName>(e: E) -> JStr {
 	JStr::from(e.enum_name())
 }
 
-/// Store into a non-null Rust enum field: Java would store the `null`.
-fn gson_enum_field<E: EnumName>(v: JValue, to_string: fn(E) -> JStr) -> E {
-	gson_read_enum(v, to_string).expect("NPE: JSON null read into a non-null enum field")
-}
-
 impl Reflect for JadxCLIArgs {
 	/// `getDeclaredFields()` order (no superclass fields besides `Object`'s); `LOG` is static.
 	fn get_fields(&self) -> Vec<JField> {
@@ -2353,7 +2366,7 @@ impl Reflect for JadxCLIArgs {
 			"outputFormat" => gson::assign(&mut self.output_format, v),
 			"exportAsGradleProject" => gson::assign(&mut self.export_as_gradle_project, v),
 			"exportGradleType" => self.export_gradle_type = gson_read_enum(v, |e: ExportGradleType| e.to_jstring()),
-			"decompilationMode" => self.decompilation_mode = gson_enum_field(v, enum_name_to_string),
+			"decompilationMode" => self.decompilation_mode = gson_read_enum(v, enum_name_to_string),
 			"showInconsistentCode" => gson::assign(&mut self.show_inconsistent_code, v),
 			"skipXmlPrettyPrint" => gson::assign(&mut self.skip_xml_pretty_print, v),
 			"useImports" => gson::assign(&mut self.use_imports, v),
@@ -2376,23 +2389,23 @@ impl Reflect for JadxCLIArgs {
 					"Interfaces can't be instantiated! Register an InstanceCreator or a TypeAdapter for this type. Interface name: java.nio.file.Path",
 				)),
 			},
-			"userRenamesMappingsMode" => self.user_renames_mappings_mode = gson_enum_field(v, enum_name_to_string),
+			"userRenamesMappingsMode" => self.user_renames_mappings_mode = gson_read_enum(v, enum_name_to_string),
 			"deobfuscationOn" => gson::assign(&mut self.deobfuscation_on, v),
 			"deobfuscationMinLength" => gson::assign(&mut self.deobfuscation_min_length, v),
 			"deobfuscationMaxLength" => gson::assign(&mut self.deobfuscation_max_length, v),
 			"deobfuscationWhitelistStr" => gson::assign(&mut self.deobfuscation_whitelist_str, v),
 			"generatedRenamesMappingFile" => gson::assign(&mut self.generated_renames_mapping_file, v),
 			"generatedRenamesMappingFileMode" => {
-				self.generated_renames_mapping_file_mode = gson_enum_field(v, enum_name_to_string)
+				self.generated_renames_mapping_file_mode = gson_read_enum(v, enum_name_to_string)
 			}
 			"deobfuscationUseSourceNameAsAlias" => gson::assign(&mut self.deobfuscation_use_source_name_as_alias, v),
-			"resourceNameSource" => self.resource_name_source = gson_enum_field(v, enum_name_to_string),
+			"resourceNameSource" => self.resource_name_source = gson_read_enum(v, enum_name_to_string),
 			"useSourceNameAsClassNameAlias" => {
 				self.use_source_name_as_class_name_alias = gson_read_enum(v, enum_name_to_string)
 			}
 			"sourceNameRepeatLimit" => gson::assign(&mut self.source_name_repeat_limit, v),
 			"useKotlinMethodsForVarNames" => {
-				self.use_kotlin_methods_for_var_names = gson_enum_field(v, enum_name_to_string)
+				self.use_kotlin_methods_for_var_names = gson_read_enum(v, enum_name_to_string)
 			}
 			"useHeadersForDetectResourceExtensions" => {
 				gson::assign(&mut self.use_headers_for_detect_resource_extensions, v)
@@ -2410,16 +2423,16 @@ impl Reflect for JadxCLIArgs {
 					self.rename_flags = set;
 				}
 			},
-			"integerFormat" => self.integer_format = gson_enum_field(v, enum_name_to_string),
+			"integerFormat" => self.integer_format = gson_read_enum(v, enum_name_to_string),
 			"typeUpdatesLimitCount" => gson::assign(&mut self.type_updates_limit_count, v),
 			"fsCaseSensitive" => gson::assign(&mut self.fs_case_sensitive, v),
 			"cfgOutput" => gson::assign(&mut self.cfg_output, v),
 			"rawCfgOutput" => gson::assign(&mut self.raw_cfg_output, v),
-			"callGraphSaveMode" => self.call_graph_save_mode = gson_enum_field(v, enum_name_to_string),
+			"callGraphSaveMode" => self.call_graph_save_mode = gson_read_enum(v, enum_name_to_string),
 			"fallbackMode" => gson::assign(&mut self.fallback_mode, v),
 			"useDx" => gson::assign(&mut self.use_dx, v),
-			"commentsLevel" => self.comments_level = gson_enum_field(v, enum_name_to_string),
-			"logLevel" => self.log_level = gson_enum_field(v, enum_name_to_string),
+			"commentsLevel" => self.comments_level = gson_read_enum(v, enum_name_to_string),
+			"logLevel" => self.log_level = gson_read_enum(v, enum_name_to_string),
 			"verbose" => gson::assign(&mut self.verbose, v),
 			"quiet" => gson::assign(&mut self.quiet, v),
 			"disablePlugins" => gson::assign(&mut self.disable_plugins, v),

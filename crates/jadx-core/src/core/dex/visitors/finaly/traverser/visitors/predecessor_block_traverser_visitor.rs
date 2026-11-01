@@ -38,12 +38,11 @@ impl PredecessorBlockTraverserVisitor {
 	/// `visit` wraps the returned fresh state in a new `Shared`.
 	///
 	/// JAVA: `centralityState` is the very object held by `getState()` and is handed on to the
-	/// returned state. `CentralityState` is held by value per state, so an owned copy
-	/// (`duplicate()` copies every field) is moved into the returned state; the visitor's state is
-	/// replaced by the returned one at the caller.
+	/// returned state (no duplicate()); the `Shared` handle is passed on so both alias it
+	/// (TYPES.tsv: `Shared<CentralityState>`).
 	pub(crate) fn visit(cx: &Ctx<'_>, this: &AbstractBlockTraverserVisitor, block: BlockId) -> TraverserState {
 		let current_state: Shared<TraverserState> = this.get_state();
-		let centrality_state: CentralityState = current_state.get_ref().get_centrality_state().duplicate();
+		let centrality_state: Shared<CentralityState> = current_state.get_ref().get_centrality_state();
 		let global_state: Shared<GlobalTraverserSourceState> = TraverserState::get_global_state(&current_state);
 
 		let predecessors: &[BlockId] = BlockNode::get_predecessors(cx, block);

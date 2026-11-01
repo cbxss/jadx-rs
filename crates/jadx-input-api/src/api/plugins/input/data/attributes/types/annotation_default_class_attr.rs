@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use jadx_java::java::util::HashMap;
+use jadx_java::java::util::LinkedHashMap;
 use jadx_java::java::{JStr, JStrBuilder};
 
 use crate::api::plugins::input::data::annotations::encoded_value::EncodedValue;
@@ -14,12 +14,13 @@ use crate::api::plugins::input::data::attributes::pinned_attribute::PinnedAttrib
 /// Java `public class AnnotationDefaultClassAttr extends PinnedAttribute`.
 ///
 /// Class with one `private final Map<String, EncodedValue> values` (OWNERSHIP.tsv: `Map<String,
-/// EncodedValue>`, Rust `java_util::HashMap<JStr, EncodedValue>`, so `java::util::HashMap`). The map
+/// EncodedValue>`, Rust `java_util::LinkedHashMap<JStr, EncodedValue>`, so `java::util::LinkedHashMap`;
+/// the map comes from `defAnnotation.getValues()`, a `LinkedHashMap` built by AnnotationsParser). The map
 /// is non-null, so it is not `Option`. The superclass `PinnedAttribute` has no fields, so it adds
 /// nothing to the struct. Stored as `AttrRef<AnnotationDefaultClassAttr>` (TYPES.tsv: equality
 /// `identity`, no `equals`/`hashCode` override, so no `PartialEq` is derived).
 pub struct AnnotationDefaultClassAttr {
-	values: HashMap<JStr, EncodedValue>,
+	values: LinkedHashMap<JStr, EncodedValue>,
 }
 
 jadx_java::java_object!(AnnotationDefaultClassAttr, "jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr");
@@ -28,20 +29,20 @@ impl AnnotationDefaultClassAttr {
 	/// Java `public AnnotationDefaultClassAttr(Map<String, EncodedValue> values)`. Single
 	/// constructor, so the name is `new`. The map is taken by value, as the Java field is only
 	/// assigned from the parameter.
-	pub fn new(values: HashMap<JStr, EncodedValue>) -> AnnotationDefaultClassAttr {
+	pub fn new(values: LinkedHashMap<JStr, EncodedValue>) -> AnnotationDefaultClassAttr {
 		AnnotationDefaultClassAttr { values }
 	}
 
 	/// Java `public Map<String, EncodedValue> getValues()`: the internal map (live view), returned
 	/// by reference (PORTING.md "getter returning an internal list").
-	pub fn get_values(&self) -> &HashMap<JStr, EncodedValue> {
+	pub fn get_values(&self) -> &LinkedHashMap<JStr, EncodedValue> {
 		&self.values
 	}
 
 	/// Java `public String toString()`: `"ANNOTATION_DEFAULT_CLASS: " + values`, where `values` is
 	/// concatenated through `AbstractMap.toString()`: `"{" + key=value entries joined by ", " +
-	/// "}"`, with `"{}"` for an empty map. Entries iterate in `java::util::HashMap` order, as
-	/// Java's do. Keys are `String`s and values are non-null `EncodedValue`s (the dex input never
+	/// "}"`, with `"{}"` for an empty map. Entries iterate in insertion order, as Java's
+	/// `LinkedHashMap` does. Keys are `String`s and values are non-null `EncodedValue`s (the dex input never
 	/// puts a null value), so each entry's `toString` is used directly, with no `"null"` branch.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();

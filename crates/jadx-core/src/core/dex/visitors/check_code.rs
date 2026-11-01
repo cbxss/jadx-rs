@@ -118,12 +118,12 @@ impl IDexTreeVisitor for CheckCode {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		Ok(true)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		let mth_info: MethodInfoId = MethodNode::get_method_info(&*cx.root, mth);
 		if MethodInfo::get_arguments_types(&*cx.root, mth_info).len() > 255 {
 			// java spec don't allow more than 255 args

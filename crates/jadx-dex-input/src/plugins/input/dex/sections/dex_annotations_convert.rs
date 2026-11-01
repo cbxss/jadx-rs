@@ -74,8 +74,14 @@ fn convert_system_annotations(
 	let ann_class_str = ann_class.to_string();
 	match ann_class_str.as_str() {
 		"Ldalvik/annotation/Signature;" => {
-			let attr: AttrRef<SignatureAttr> = Shared::new(SignatureAttr::new(extract_signature(annotation)));
-			attributes.add(attr.upcast(|a| a as _));
+			// JAVA: attributes.add(new SignatureAttr(extractSignature(annotation))) — extractSignature
+			// returns null for a single ENCODED_NULL part. `SignatureAttr` cannot hold null, so the
+			// attribute is not added in that case; Java consumers read `attr.getSignature()` as null,
+			// the same result as a missing attribute (`get(SIGNATURE) == null`).
+			if let Some(signature) = extract_signature(annotation) {
+				let attr: AttrRef<SignatureAttr> = Shared::new(SignatureAttr::new(signature));
+				attributes.add(attr.upcast(|a| a as _));
+			}
 		}
 
 		"Ldalvik/annotation/InnerClass;" => {
@@ -148,6 +154,11 @@ fn convert_system_annotations(
 						.iter()
 						.map(|ev| match ev.get_value() {
 							EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
+							// JAVA: an ENCODED_NULL element becomes a null list entry. `ExceptionsAttr`
+							// holds non-null strings, so this diverges: the throw below is caught by the
+							// handler and the attribute is dropped with a warning (Java consumers would
+							// NPE on the null entry later anyway).
+							EncodedVal::Null => panic!("NullPointerException: null exception name in Throws"),
 							_ => panic!("ClassCastException: value is not String"),
 						})
 						.collect();
@@ -176,8 +187,10 @@ fn convert_system_annotations(
 					let mut list: Vec<method_parameters_attr::Info> = Vec::with_capacity(size);
 					for i in 0..size {
 						// JAVA: (String) names.get(i).getValue()
-						let name: JStr = match names[i].get_value() {
-							EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
+						// ENCODED_NULL -> null name (legal for unnamed/synthetic parameters).
+						let name: Option<JStr> = match names[i].get_value() {
+							EncodedVal::Null => None,
+							EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
 							_ => panic!("ClassCastException: value is not String"),
 						};
 						// JAVA: (int) accFlags.get(i).getValue()
@@ -208,8 +221,9 @@ fn convert_system_annotations(
 	}
 }
 
-/// Java `private static String extractSignature(IAnnotation annotation)`.
-fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> JStr {
+/// Java `private static String extractSignature(IAnnotation annotation)`. Returns `None` where
+/// Java returns null (a single ENCODED_NULL part).
+fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> Option<JStr> {
 	// JAVA: (List<EncodedValue>) annotation.getDefaultValue().getValue() — NPE if no default value.
 	let default_value: EncodedValue = annotation.get().get_default_value().cloned().expect("NPE: getDefaultValue() is null");
 	let values: &Vec<EncodedValue> = match default_value.get_value() {
@@ -217,8 +231,10 @@ fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> JStr {
 		_ => panic!("ClassCastException: value is not List<EncodedValue>"),
 	};
 	if values.len() == 1 {
+		// JAVA: return (String) values.get(0).getValue();
 		return match values[0].get_value() {
-			EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
+			EncodedVal::Null => None,
+			EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
 			_ => panic!("ClassCastException: value is not String"),
 		};
 	}
@@ -228,8 +244,12 @@ fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> JStr {
 			EncodedVal::String(s) | EncodedVal::Type(s) => {
 				sb.append(s);
 			}
+			// JAVA: sb.append((String) null) appends "null".
+			EncodedVal::Null => {
+				sb.append_str("null");
+			}
 			_ => panic!("ClassCastException: value is not String"),
 		}
 	}
-	sb.build()
+	Some(sb.build())
 }

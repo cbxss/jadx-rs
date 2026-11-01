@@ -22,7 +22,7 @@ use crate::ir::Shared;
 
 /// Java `public static TraverserStateFactory<NewBlockTraverserState> getFactory(CentralityState, TraverserBlockInfo)`.
 pub fn get_factory(
-	centrality_state: CentralityState,
+	centrality_state: Shared<CentralityState>,
 	block_insn_info: TraverserBlockInfo,
 ) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
 	Box::new(NewBlockStateFactory::new(centrality_state, block_insn_info))
@@ -31,15 +31,19 @@ pub fn get_factory(
 /// Java `private static class NewBlockStateFactory extends TraverserStateFactory<NewBlockTraverserState>`.
 /// `T` is `TraverserState` (every state is one Rust type); trait form, see `traverser_state_factory.rs`.
 pub(crate) struct NewBlockStateFactory {
-	/// Java `private final CentralityState centralityState;`
-	centrality_state: CentralityState,
+	/// Java `private final CentralityState centralityState;` (TYPES.tsv: `Shared<CentralityState>`,
+	/// aliased across the states this factory generates).
+	centrality_state: Shared<CentralityState>,
 	/// Java `private final TraverserBlockInfo blockInsnInfo;`
 	block_insn_info: TraverserBlockInfo,
 }
 
 impl NewBlockStateFactory {
 	/// Java `public NewBlockStateFactory(CentralityState, TraverserBlockInfo)`.
-	pub(crate) fn new(centrality_state: CentralityState, block_insn_info: TraverserBlockInfo) -> NewBlockStateFactory {
+	pub(crate) fn new(
+		centrality_state: Shared<CentralityState>,
+		block_insn_info: TraverserBlockInfo,
+	) -> NewBlockStateFactory {
 		NewBlockStateFactory {
 			centrality_state,
 			block_insn_info,
@@ -53,20 +57,21 @@ impl TraverserStateFactory for NewBlockStateFactory {
 	/// Java `public NewBlockTraverserState generateInternalState(TraverserActivePathState state)` (override).
 	// JAVA: the TraverserActivePathState reference is stored as the new state's comparatorState
 	// (base field is Shared<TraverserActivePathState>).
-	// JAVA-ALIAS: Java hands the same CentralityState / TraverserBlockInfo objects to every state this
-	// factory generates. OWNERSHIP.tsv gives both value type (not Shared), and CentralityState is not
-	// Clone, so each generated state gets a copy (duplicate() / clone()). Known gap: aliasing between
-	// the factory's objects and the generated state is lost.
+	// JAVA: Java hands the same CentralityState object to every state this factory generates; the
+	// Shared handle is cloned, so all of them alias it (TYPES.tsv: CentralityState is Shared).
+	// JAVA-ALIAS: TraverserBlockInfo is a value type per OWNERSHIP.tsv, so each generated state gets a
+	// clone of it. Known gap: aliasing between the factory's TraverserBlockInfo and the state is lost.
 	fn generate_internal_state(&self, state: Shared<TraverserActivePathState>) -> TraverserState {
 		// JAVA: return new NewBlockTraverserState(state, centralityState, blockInsnInfo);
-		NewBlockTraverserState::new(state, self.centrality_state.duplicate(), self.block_insn_info.clone())
+		NewBlockTraverserState::new(state, self.centrality_state.clone(), self.block_insn_info.clone())
 	}
 }
 
 /// Java `public final class NewBlockTraverserState extends TraverserState`: subclass data.
-/// `centralityState` (`final`, `@Nullable` getter) and `blockInsnInfo` (`@Nullable`) per OWNERSHIP.tsv.
+/// `centralityState` (`final`, `@Nullable` getter; `Shared` per TYPES.tsv) and `blockInsnInfo`
+/// (`@Nullable`) per OWNERSHIP.tsv.
 pub struct NewBlockTraverserState {
-	pub(crate) centrality_state: Option<CentralityState>,
+	pub(crate) centrality_state: Option<Shared<CentralityState>>,
 	pub(crate) block_insn_info: Option<TraverserBlockInfo>,
 }
 
@@ -75,7 +80,7 @@ impl NewBlockTraverserState {
 	/// `super(state)`.
 	pub fn new(
 		state: Shared<TraverserActivePathState>,
-		centrality_state: CentralityState,
+		centrality_state: Shared<CentralityState>,
 		block_insn_info: TraverserBlockInfo,
 	) -> TraverserState {
 		TraverserState::new_kind(
@@ -128,13 +133,9 @@ impl NewBlockTraverserState {
 	}
 
 	/// Java `protected @Nullable CentralityState getUnderlyingCentralityState()` (override).
-	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<&CentralityState> {
-		Self::data(this).centrality_state.as_ref()
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState()`: callers mutate the returned state.
-	pub(crate) fn get_underlying_centrality_state_mut(this: &mut TraverserState) -> Option<&mut CentralityState> {
-		Self::data_mut(this).centrality_state.as_mut()
+	/// Returns a clone of the `Shared` handle (PORTING.md rule g): the same object as the field.
+	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<Shared<CentralityState>> {
+		Self::data(this).centrality_state.clone()
 	}
 
 	/// Java `protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()` (override).
@@ -158,12 +159,13 @@ impl NewBlockTraverserState {
 			.centrality_state
 			.as_ref()
 			.expect("NullPointerException: NewBlockTraverserState.centralityState")
+			.get_ref()
 			.duplicate();
 		let d_block_insn_info = data
 			.block_insn_info
 			.as_ref()
 			.expect("NullPointerException: NewBlockTraverserState.blockInsnInfo")
 			.duplicate();
-		NewBlockTraverserState::new(comparator_state, d_centrality_state, d_block_insn_info)
+		NewBlockTraverserState::new(comparator_state, Shared::new(d_centrality_state), d_block_insn_info)
 	}
 }

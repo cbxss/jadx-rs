@@ -95,13 +95,13 @@ impl IDexTreeVisitor for UsageInfoVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

@@ -83,13 +83,13 @@ impl IDexTreeVisitor for FixSwitchOverEnum {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		init_cls_enum_map(cx, cls);
 		Ok(true)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_no_code(&*cx.root, mth) {
 			return Ok(());
 		}
@@ -290,9 +290,9 @@ fn map_to_cases(cx: &Ctx<'_>, sw_insn: InsnId, fields: &[EnumField]) -> Option<V
 
 /// `KeyValueMap.get(Object key)` with a switch key: only `Integer` keys are ever stored, so any
 /// other key class returns `null`.
-fn value_map_get(map_attr: &AttrRef<EnumMapAttr>, field: FieldId, key: &SwitchKey) -> Option<FieldId> {
+fn value_map_get(root: &RootNode, map_attr: &AttrRef<EnumMapAttr>, field: FieldId, key: &SwitchKey) -> Option<FieldId> {
 	let guard = map_attr.get();
-	let value_map = guard.get_map(field).expect("NPE: valueMap (checked by getEnumMap)");
+	let value_map = guard.get_map(root, field).expect("NPE: valueMap (checked by getEnumMap)");
 	match key {
 		SwitchKey::Int(i) => value_map.get(&JavaBoxed::Integer(*i)),
 		SwitchKey::Str(s) => value_map.get(&JavaBoxed::String(s.clone())),
@@ -320,7 +320,7 @@ fn process_remapped_enum_switch(cx: &mut Ctx<'_>, _mth: MethodId, insn: InsnId, 
 	let mut i: i32 = 0;
 	while i < case_count {
 		let key: SwitchKey = SwitchInsn::get_key(cx, insn, i);
-		let new_key: Option<FieldId> = value_map_get(&value_map, enum_map_field, &key);
+		let new_key: Option<FieldId> = value_map_get(&*cx.root, &value_map, enum_map_field, &key);
 		if new_key.is_none() {
 			return false;
 		}
@@ -328,7 +328,7 @@ fn process_remapped_enum_switch(cx: &mut Ctx<'_>, _mth: MethodId, insn: InsnId, 
 	}
 	if execute_replace(cx, insn, arg, inv_arg, &mut |cx, i| {
 		let key = SwitchInsn::get_key(cx, insn, i);
-		value_map_get(&value_map, enum_map_field, &key).map(|f| SwitchKey::Field(FieldInfoRef::FieldNode(f)))
+		value_map_get(&*cx.root, &value_map, enum_map_field, &key).map(|f| SwitchKey::Field(FieldInfoRef::FieldNode(f)))
 	}) {
 		cx.root.arenas.fields[enum_map_field].add_a_flag(AFlag::DONT_GENERATE);
 		let parent: ClassId = FieldNode::get_parent_class(&*cx.root, enum_map_field);
@@ -377,7 +377,7 @@ fn get_enum_map(root: &RootNode, field: FieldId) -> Option<AttrRef<EnumMapAttr>>
 	let Some(map_attr) = map_attr else {
 		return None;
 	};
-	let has_map = map_attr.get().get_map(field).is_some();
+	let has_map = map_attr.get().get_map(root, field).is_some();
 	if has_map {
 		Some(map_attr)
 	} else {
@@ -416,7 +416,7 @@ fn add_to_enum_map(cx: &mut Ctx<'_>, map_attr: &mut EnumMapAttr, aput_insn: Insn
 	};
 	// JAVA: (int) long — narrowing keeps the low 32 bits.
 	let literal: i32 = LiteralArg::get_literal(cx, lit_arg) as i32;
-	map_attr.add(field, literal, field_node);
+	map_attr.add(&*cx.root, field, literal, field_node);
 }
 
 /// Java `private static @Nullable EnumMapInfo checkEnumMapAccess(RootNode root, InsnNode checkInsn)`.

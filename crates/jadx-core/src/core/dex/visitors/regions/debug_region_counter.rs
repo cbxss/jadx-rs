@@ -38,7 +38,7 @@ impl DebugRegionCounter {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		let mut visitor = RegionCounterVisitor::new();
 		depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut visitor);
 		let cx: &Ctx<'_> = &*cx;
@@ -82,13 +82,13 @@ impl IDexTreeVisitor for DebugRegionCounter {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		DebugRegionCounter::visit_method_node(self, cx, mth)
 	}
 }

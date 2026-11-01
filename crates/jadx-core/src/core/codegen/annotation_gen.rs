@@ -142,9 +142,7 @@ impl<'a> AnnotationGen<'a> {
 
 		// Snapshot of `a.getValues()` in the map's iteration order: the annotation guard is not held
 		// across the nested writes (nested annotations are other `Shared` objects; nothing mutates).
-		// Java's map is a `LinkedHashMap` (AnnotationsParser.java:147, JavaAnnotationsAttr.java:51), so
-		// parameters print in declaration order; `IAnnotation::get_values` is typed as `HashMap`
-		// (OWNERSHIP.tsv JadxAnnotation.values) — table gap, this loop follows whatever map it returns.
+		// Java's map is a LinkedHashMap (AnnotationsParser.java:147): parameters print in declaration order.
 		let vl: Vec<(JStr, EncodedValue)> = a.get_ref().get_values().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
 		if !vl.is_empty() {
 			code.add_char(b'(' as u16);

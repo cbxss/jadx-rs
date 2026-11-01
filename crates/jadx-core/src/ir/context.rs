@@ -301,10 +301,10 @@ pub struct Ctx<'a> {
 	pub unit: &'a mut Unit,
 	/// The method whose body is being processed (Java `mth` parameter of passes).
 	pub mth: Option<MethodId>,
-	/// The unit that was current when this unit was re-entered through `with_unit` (it is checked
-	/// out, so `RootNode` no longer holds it). Reached through `with_outer_unit`; Java reads both
-	/// classes' bodies directly.
-	outer_unit: Option<&'a mut Unit>,
+	/// The unit that was current when this unit was re-entered through `with_unit`. That unit is
+	/// parked back in `RootNode` while the re-entered unit runs (as is every unit further up the
+	/// stack), so it is reachable through `with_unit` / `with_outer_unit` at any depth.
+	outer_unit: Option<std::sync::Arc<OuterUnit>>,
 	/// Read-only view override of `mth` for `body()` (see `with_body_view`).
 	view_mth: Cell<Option<MethodId>>,
 }
@@ -351,7 +351,7 @@ impl<'a> Ctx<'a> {
 			root: &mut *self.root,
 			unit: &mut *self.unit,
 			mth,
-			outer_unit: self.outer_unit.as_deref_mut(),
+			outer_unit: self.outer_unit.clone(),
 			view_mth: Cell::new(None),
 		}
 	}
@@ -373,36 +373,113 @@ impl<'a> Ctx<'a> {
 	}
 
 	/// Run `f` with another unit checked out (Java re-entry: `forceProcess`, `ensureProcessed`).
-	/// Checking out the current unit again is a Java deadlock → IllegalStateException.
+	///
+	/// JAVA: `synchronized (cls.getClassInfo())` is re-entrant and releases the monitor when the
+	/// block exits by an exception. So:
+	/// - re-entering the current unit runs `f` on it directly;
+	/// - otherwise the current unit is parked back in `RootNode` while `f` runs (every unit up the
+	///   stack is then reachable through `take_unit` at any depth, e.g. A -> B -> A or A -> B -> C
+	///   reading A), and the requested unit is checked out;
+	/// - both units are restored even when `f` throws; the throw then continues unwinding.
 	pub fn with_unit<R>(&mut self, unit: UnitId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-		let mut other = self.root.take_unit(unit);
-		let r = f(&mut Ctx {
-			root: &mut *self.root,
-			unit: &mut other,
-			mth: None,
-			outer_unit: Some(&mut *self.unit),
-			view_mth: Cell::new(None),
+		if unit == self.unit.id {
+			// JAVA: monitor re-entered by the thread that already holds it.
+			return f(&mut self.reborrow_with_mth(None));
+		}
+		let cur_id: UnitId = self.unit.id;
+		let cur_top: ClassId = self.unit.top;
+		let outer = std::sync::Arc::new(OuterUnit {
+			id: cur_id,
+			bodies: BodyKeys(self.unit.bodies.keys().copied().collect()),
+			parent: self.outer_unit.clone(),
 		});
-		self.root.put_unit(other);
-		r
+		let cur: Unit = std::mem::replace(
+			&mut *self.unit,
+			Unit { id: cur_id, top: cur_top, bodies: crate::java::util::LinkedHashMap::new(), code_vars: Arena::new() },
+		);
+		self.root.put_unit(cur);
+		let root: &mut RootNode = &mut *self.root;
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			let mut other: Unit = root.take_unit(unit);
+			let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				f(&mut Ctx {
+					root: &mut *root,
+					unit: &mut other,
+					mth: None,
+					outer_unit: Some(outer),
+					view_mth: Cell::new(None),
+				})
+			}));
+			root.put_unit(other);
+			match r {
+				Ok(v) => v,
+				Err(payload) => std::panic::resume_unwind(payload),
+			}
+		}));
+		*self.unit = self.root.take_unit(cur_id);
+		match r {
+			Ok(v) => v,
+			Err(payload) => std::panic::resume_unwind(payload),
+		}
 	}
 
-	/// Inside `with_unit`: run `f` on the unit that was current before the re-entry (with this
-	/// unit as its outer unit). `None` when this context was not entered through `with_unit`.
+	/// Inside `with_unit`: run `f` on the unit that was current before the re-entry (it is parked
+	/// in `RootNode`, so this is `with_unit` on it). `None` when this context was not entered
+	/// through `with_unit`.
 	pub fn with_outer_unit<R>(&mut self, f: impl FnOnce(&mut Ctx<'_>) -> R) -> Option<R> {
-		let outer: &mut Unit = self.outer_unit.as_deref_mut()?;
-		Some(f(&mut Ctx {
-			root: &mut *self.root,
-			unit: outer,
-			mth: None,
-			outer_unit: Some(&mut *self.unit),
-			view_mth: Cell::new(None),
-		}))
+		let outer: UnitId = self.outer_unit.as_ref()?.id;
+		Some(self.with_unit(outer, f))
 	}
 
-	/// The unit that was current before `with_unit` re-entered this one, if any.
-	pub fn outer_unit(&self) -> Option<&Unit> {
+	/// The unit that was current before `with_unit` re-entered this one, if any (its id and the
+	/// methods whose bodies it held at re-entry).
+	pub fn outer_unit(&self) -> Option<&OuterUnit> {
 		self.outer_unit.as_deref()
+	}
+
+	/// Run `f` with `unit` as the current unit if it is on this context's re-entry stack (the
+	/// current unit or any unit parked by an enclosing `with_unit`); `None` otherwise. Parked units
+	/// live in `RootNode`, so this is `with_unit` on it (same restore-on-throw behavior).
+	pub fn with_chain_unit<R>(&mut self, unit: UnitId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> Option<R> {
+		let mut in_chain = unit == self.unit.id;
+		let mut o: Option<&OuterUnit> = self.outer_unit.as_deref();
+		while !in_chain {
+			match o {
+				Some(u) => {
+					in_chain = u.id == unit;
+					o = u.parent.as_deref();
+				}
+				None => break,
+			}
+		}
+		if !in_chain {
+			return None;
+		}
+		Some(self.with_unit(unit, f))
+	}
+}
+
+/// Not a Java type: what `Ctx::outer_unit` reports about the unit parked by `Ctx::with_unit`.
+pub struct OuterUnit {
+	pub id: UnitId,
+	pub bodies: BodyKeys,
+	/// The unit parked before this one (next entry further up the re-entry stack), if any.
+	parent: Option<std::sync::Arc<OuterUnit>>,
+}
+
+impl OuterUnit {
+	/// The unit parked before this one on the re-entry stack, if any.
+	pub fn parent(&self) -> Option<&OuterUnit> {
+		self.parent.as_deref()
+	}
+}
+
+/// Not a Java type: the methods whose bodies a parked unit held when it was parked.
+pub struct BodyKeys(std::collections::HashSet<MethodId>);
+
+impl BodyKeys {
+	pub fn contains_key(&self, mth: &MethodId) -> bool {
+		self.0.contains(mth)
 	}
 }
 

@@ -30,17 +30,27 @@ use crate::jthrow;
 /// `JStr::java_cmp` (OWNERSHIP.tsv flag `SORTED_NEEDS_JAVA_CMP`). The same `PluginContext` object
 /// sits in both `allPlugins` and `resolvedPlugins` and is mutated (`setAppContext`, `init`), so the
 /// element is a `Shared<PluginContext>` handle; caching the id also avoids locking two handles (or
-/// the same one twice) inside `cmp`.
+/// the same one twice) inside `cmp`. `getPluginInfo().getProvides()` and the plugin instance (both
+/// `final`) are cached as well, so `JadxPluginsData` can read them without borrowing the context
+/// while a plugin's `init` holds it exclusively. Ordering and equality use `plugin_id` only.
 #[derive(Clone)]
 pub struct PluginContextKey {
 	plugin_id: JStr,
+	/// Cached `getPluginInfo().getProvides()` (final pluginInfo).
+	provides: JStr,
+	/// Cached `getPluginInstance()` (final plugin field).
+	plugin_instance: Shared<dyn JadxPlugin>,
 	context: Shared<PluginContext>,
 }
 
 impl PluginContextKey {
 	pub fn of(context: Shared<PluginContext>) -> PluginContextKey {
-		let plugin_id = context.get_ref().get_plugin_id();
-		PluginContextKey { plugin_id, context }
+		// All three are final in Java (set when PluginContext is built), so caching them is unobservable.
+		let (plugin_id, provides, plugin_instance) = {
+			let c = context.get_ref();
+			(c.get_plugin_id(), c.get_plugin_info().get_provides().clone(), c.get_plugin_instance())
+		};
+		PluginContextKey { plugin_id, provides, plugin_instance, context }
 	}
 
 	/// The keyed `PluginContext` (same object, Java aliasing).
@@ -51,6 +61,16 @@ impl PluginContextKey {
 	/// Cached `PluginContext.getPluginId()`.
 	pub fn plugin_id(&self) -> &JStr {
 		&self.plugin_id
+	}
+
+	/// Cached `PluginContext.getPluginInfo().getProvides()`.
+	pub fn provides(&self) -> &JStr {
+		&self.provides
+	}
+
+	/// Cached `PluginContext.getPluginInstance()`.
+	pub fn plugin_instance(&self) -> &Shared<dyn JadxPlugin> {
+		&self.plugin_instance
 	}
 }
 

@@ -125,10 +125,10 @@ impl IDexTreeVisitor for EnumVisitor {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		if ClassNode::is_enum(cx.root, cls) {
 			let converted: bool;
-			let this: &EnumVisitor = &*self;
+			let this: &EnumVisitor = self;
 			match java_try(|| Ok(this.convert_to_enum(&mut *cx, cls))) {
 				Ok(v) => converted = v,
 				Err(e) if e.is_instance_of(&EXCEPTION) => {
@@ -151,7 +151,7 @@ impl IDexTreeVisitor for EnumVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		Ok(())
 	}
 }
@@ -196,29 +196,36 @@ fn body_ref(cx: &Ctx<'_>, insn: InsnId) -> BodyRef<InsnId> {
 	}
 }
 
-/// Not a Java member: run `f` in the unit holding `mth`'s body (the current unit when the body is
-/// there or the method maps to the current unit, else re-entered via `Ctx::with_unit`).
-fn with_entry_unit<R>(cx: &mut Ctx<'_>, mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+/// Not a Java member: run `f` in the unit holding `mth`'s body. Use the current unit if the body is
+/// there, else the outer (already checked-out) unit if the body is there or `mth`'s class maps to
+/// it, else re-enter that class's unit via `Ctx::with_unit`. Java reads any method's body directly.
+fn with_body_unit<R>(cx: &mut Ctx<'_>, mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
 	if !cx.unit.bodies.contains_key(&mth) {
 		let cls: ClassId = MethodNode::get_parent_class(cx.root, mth);
 		let u = cx.root.get_class_unit(cls);
+		let in_outer = cx.outer_unit().is_some_and(|o| o.bodies.contains_key(&mth) || o.id == u);
+		if in_outer {
+			return cx.with_outer_unit(f).expect("outer unit checked above");
+		}
 		if u != cx.unit.id {
 			return cx.with_unit(u, f);
 		}
+		// JAVA: same unit but no body (not loaded / no code): the body read fails like Java's NPE.
 	}
 	f(cx)
 }
 
-/// Not a Java member: run `f` scoped to `class_init_mth`'s body. When the values method's unit was
-/// re-entered (`extract_enum_fields_from_invoke` → `Ctx::with_unit`), the `<clinit>` body lives in
-/// the outer unit; Java reads both bodies directly.
+/// Not a Java member: run `f` scoped to `class_init_mth`'s body. The `<clinit>` body is in whichever
+/// unit holds its class (e.g. the outer unit after `extract_enum_fields_from_invoke` re-entered the
+/// values method's unit); `Ctx::with_unit` parks every ancestor unit in `RootNode`, so it is
+/// reachable at any depth. Java reads the body directly.
 fn with_class_init_body<R>(cx: &mut Ctx<'_>, class_init_mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-	let in_outer_unit = !cx.unit.bodies.contains_key(&class_init_mth)
-		&& cx.outer_unit().is_some_and(|u| u.bodies.contains_key(&class_init_mth));
-	if in_outer_unit {
-		return cx
-			.with_outer_unit(|ocx| f(&mut ocx.for_mth(class_init_mth)))
-			.expect("outer unit checked above");
+	if !cx.unit.bodies.contains_key(&class_init_mth) {
+		let cls: ClassId = MethodNode::get_parent_class(cx.root, class_init_mth);
+		let u = cx.root.get_class_unit(cls);
+		if u != cx.unit.id {
+			return cx.with_unit(u, |c| f(&mut c.for_mth(class_init_mth)));
+		}
 	}
 	f(&mut cx.for_mth(class_init_mth))
 }
@@ -387,12 +394,12 @@ impl EnumVisitor {
 		// Entries of a values method in another unit (see extractEnumFieldsFromInvoke) are reached
 		// through Ctx::with_unit; Java touches them directly.
 		for r in to_remove.iter() {
-			with_entry_unit(cx, r.mth, |rcx| {
+			with_body_unit(cx, r.mth, |rcx| {
 				insn_remover::unbind_all_args(&mut rcx.for_mth(r.mth), Some(r.mth), r.id);
 			});
 		}
 		for r in to_remove.iter() {
-			with_entry_unit(cx, r.mth, |ucx| {
+			with_body_unit(cx, r.mth, |ucx| {
 				let rcx: &mut Ctx<'_> = &mut ucx.for_mth(r.mth);
 				insn_remover::unbind_result(rcx, Some(r.mth), r.id);
 				rcx.body_mut().insns[r.id].add_a_flag(AFlag::DONT_GENERATE);
@@ -502,7 +509,7 @@ impl EnumVisitor {
 		};
 		// The constructor insn may sit in a values method of another unit (extractEnumFieldsFromInvoke);
 		// Java touches it directly, Rust re-enters that unit.
-		with_entry_unit(cx, co_ref.mth, |ucx| {
+		with_body_unit(cx, co_ref.mth, |ucx| {
 			self.process_constructor_insn_in_unit(ucx, data, attr, enum_field_idx, class_init_mth, co_ref)
 		});
 	}
@@ -613,18 +620,10 @@ impl EnumVisitor {
 			Some(m) if !MethodNode::is_void_return(cx.root, m) => m,
 			_ => return None,
 		};
-		if !cx.unit.bodies.contains_key(&values_mth) {
-			// valuesMth's body lives in another decompilation unit (Java reads it directly):
-			// re-enter that unit for the rest of this method.
-			let values_cls: ClassId = MethodNode::get_parent_class(cx.root, values_mth);
-			let u = cx.root.get_class_unit(values_cls);
-			if u != cx.unit.id {
-				return cx.with_unit(u, |ucx| self.extract_enum_fields_from_values_mth(ucx, enum_data, values_mth));
-			}
-			// JAVA: same unit but no body (not loaded / no code): fall through, the body read below
-			// fails like Java's NPE on a null exitBlock.
-		}
-		self.extract_enum_fields_from_values_mth(cx, enum_data, values_mth)
+		// valuesMth's body may live in another decompilation unit (Java reads it directly): run the
+		// rest of this method in the unit holding it. JAVA: same unit but no body (not loaded / no
+		// code): the body read below fails like Java's NPE on a null exitBlock.
+		with_body_unit(cx, values_mth, |ucx| self.extract_enum_fields_from_values_mth(ucx, enum_data, values_mth))
 	}
 
 	/// Tail of Java `extractEnumFieldsFromInvoke` after `valuesMth` is resolved (split so it can run
@@ -864,21 +863,9 @@ impl EnumVisitor {
 				}
 				None
 			};
-			let mut other_unit = None;
-			if !cx.unit.bodies.contains_key(&ctr_mth) {
-				// e.g. an external (not inner) class already marked ANONYMOUS_CLASS: its constructor
-				// body is in another unit (Java reads it directly), so re-enter that unit.
-				let ctr_cls: ClassId = MethodNode::get_parent_class(cx.root, ctr_mth);
-				let u = cx.root.get_class_unit(ctr_cls);
-				if u != cx.unit.id {
-					other_unit = Some(u);
-				}
-				// JAVA: same unit but no body: the body read fails like Java's NPE on getBasicBlocks().
-			}
-			name_str = match other_unit {
-				Some(u) => cx.with_unit(u, read_name),
-				None => read_name(cx),
-			};
+			// e.g. an external (not inner) class already marked ANONYMOUS_CLASS: its constructor body
+			// may be in another (possibly outer) unit; Java reads it directly.
+			name_str = with_body_unit(cx, ctr_mth, read_name);
 		} else {
 			let arg0: ArgId = InsnNode::get_arg(cx, co, 0);
 			name_str = self.get_const_string(cx, arg0);

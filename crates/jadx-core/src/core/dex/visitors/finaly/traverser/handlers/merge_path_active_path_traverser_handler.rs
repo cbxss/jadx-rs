@@ -52,9 +52,9 @@ fn is_state_on_terminus(state: &Shared<TraverserState>, terminus: Option<BlockId
 	let block_info = guard.get_block_insn_info();
 	match block_info {
 		None => false,
-		// JAVA: blockInfo.getBlock() == terminus (identity on an arena node → ID equality); terminus
-		// may be null, and a non-null block never equals null.
-		Some(block_info) => Some(block_info.get_block()) == terminus,
+		// JAVA: blockInfo.getBlock() == terminus (identity on an arena node → ID equality); both the
+		// block and the terminus may be null, and null == null is true as in Java.
+		Some(block_info) => block_info.get_block_opt() == terminus,
 	}
 }
 
@@ -125,19 +125,19 @@ fn get_scope_split_post_merge_status(paths_taken: &[Shared<TraverserActivePathSt
 			finally_state = path.get().get_finally_state();
 			candidate_state = path.get().get_candidate_state();
 		}
-		let finally_guard = finally_state.get();
-		let finally_centrality_state: &CentralityState = finally_guard.get_centrality_state();
-		// Each state is locked in its own scope: both handles may be the same object.
+		// Each state is read in its own scope: both handles may be the same object.
+		let finally_centrality_handle: Shared<CentralityState> = finally_state.get().get_centrality_state();
+		let finally_centrality_state = finally_centrality_handle.get_ref();
 		let finally_allows_central = finally_centrality_state.get_allows_central();
 		let finally_outputs: Vec<(RegisterArgKey, ArgId)> =
 			finally_centrality_state.get_allowable_output_arguments().iter().map(|(&k, &a)| (k, a)).collect();
-		drop(finally_guard);
-		let candidate_guard = candidate_state.get();
-		let candidate_centrality_state: &CentralityState = candidate_guard.get_centrality_state();
+		drop(finally_centrality_state);
+		let candidate_centrality_handle: Shared<CentralityState> = candidate_state.get().get_centrality_state();
+		let candidate_centrality_state = candidate_centrality_handle.get_ref();
 		let candidate_allows_central = candidate_centrality_state.get_allows_central();
 		let candidate_outputs: Vec<(RegisterArgKey, ArgId)> =
 			candidate_centrality_state.get_allowable_output_arguments().iter().map(|(&k, &a)| (k, a)).collect();
-		drop(candidate_guard);
+		drop(candidate_centrality_state);
 		status.finally_allows_central &= finally_allows_central;
 		status.candidate_allows_central &= candidate_allows_central;
 		// JAVA: Set.addAll — HashSet.add keeps the existing equal element.
@@ -240,15 +240,15 @@ impl MergePathActivePathTraverserHandler {
 				let finally_root = IdentifiedScopeWithTerminatorTraverserState::get_roots(&finally_state.get())[i];
 				let candidate_root = candidate_roots_permutation[i];
 
-				let finally_centrality = finally_state.get().get_centrality_state().duplicate();
-				let candidate_centrality = candidate_state.get().get_centrality_state().duplicate();
+				let finally_centrality = finally_state.get().get_centrality_state().get_ref().duplicate();
+				let candidate_centrality = candidate_state.get().get_centrality_state().get_ref().duplicate();
 
 				let finally_block_info = TraverserBlockInfo::new_block_node(finally_root);
 				let candidate_block_info = TraverserBlockInfo::new_block_node(candidate_root);
 
-				let finally_state_factory = new_block_traverser_state::get_factory(finally_centrality, finally_block_info);
+				let finally_state_factory = new_block_traverser_state::get_factory(Shared::new(finally_centrality), finally_block_info);
 				let candidate_state_factory =
-					new_block_traverser_state::get_factory(candidate_centrality, candidate_block_info);
+					new_block_traverser_state::get_factory(Shared::new(candidate_centrality), candidate_block_info);
 
 				let new_state = traverser_active_path_state::produce_from_factories(
 					&comparator,
@@ -304,26 +304,25 @@ impl MergePathActivePathTraverserHandler {
 				return Ok(JList::unmodifiable(vec![non_matching_state]));
 			}
 		};
-		let mut new_finally_centrality_state: CentralityState = finally_state.get().get_centrality_state().duplicate();
+		let mut new_finally_centrality_state: CentralityState = finally_state.get().get_centrality_state().get_ref().duplicate();
 		new_finally_centrality_state.set_allows_central(post_merge.finally_allows_central);
 		new_finally_centrality_state.add_allowable_outputs_collection(&post_merge.finally_allowable_outputs);
-		let mut new_candidate_centrality_state: CentralityState = candidate_state.get().get_centrality_state().duplicate();
+		let mut new_candidate_centrality_state: CentralityState = candidate_state.get().get_centrality_state().get_ref().duplicate();
 		new_candidate_centrality_state.set_allows_central(post_merge.candidate_allows_central);
 		new_candidate_centrality_state.add_allowable_outputs_collection(&post_merge.candidate_allowable_outputs);
 
-		let finally_terminus_block_info = TraverserBlockInfo::new_block_node(
-			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&finally_state.get())
-				.expect("NPE: scopeTerminator is null"),
+		// JAVA: new TraverserBlockInfo(finallyState.getTerminus()) only stores the (possibly null) terminus.
+		let finally_terminus_block_info = TraverserBlockInfo::new_nullable_block_node(
+			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&finally_state.get()),
 		);
-		let candidate_terminus_block_info = TraverserBlockInfo::new_block_node(
-			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&candidate_state.get())
-				.expect("NPE: scopeTerminator is null"),
+		let candidate_terminus_block_info = TraverserBlockInfo::new_nullable_block_node(
+			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&candidate_state.get()),
 		);
 
 		let finally_state_factory =
-			new_block_traverser_state::get_factory(new_finally_centrality_state, finally_terminus_block_info);
+			new_block_traverser_state::get_factory(Shared::new(new_finally_centrality_state), finally_terminus_block_info);
 		let candidate_state_factory =
-			new_block_traverser_state::get_factory(new_candidate_centrality_state, candidate_terminus_block_info);
+			new_block_traverser_state::get_factory(Shared::new(new_candidate_centrality_state), candidate_terminus_block_info);
 
 		let next_state =
 			traverser_active_path_state::produce_from_factories(&comparator, &*finally_state_factory, &*candidate_state_factory);

@@ -124,7 +124,7 @@ impl IDexTreeVisitor for CodeRenameVisitor {
 		Ok(())
 	}
 
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		let renames = self.get_renames(cx.root, cls);
 		if !renames.is_empty() {
 			apply_renames(cx, cls, &renames);
@@ -139,7 +139,7 @@ impl IDexTreeVisitor for CodeRenameVisitor {
 	}
 
 	/// Java `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

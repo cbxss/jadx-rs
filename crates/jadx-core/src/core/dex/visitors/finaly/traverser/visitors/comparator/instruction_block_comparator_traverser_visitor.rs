@@ -62,16 +62,16 @@ fn create_state_for_perfect_match(
 	candidate_block: BlockId,
 ) -> Shared<TraverserActivePathState> {
 	let previous_finally_state = previous_state.get().get_finally_state();
-	let mut finally_centrality_state: CentralityState =
-		previous_finally_state.get().get_centrality_state().duplicate();
+	let finally_centrality_state: Shared<CentralityState> =
+		Shared::new(previous_finally_state.get().get_centrality_state().get_ref().duplicate());
 	let previous_candidate_state = previous_state.get().get_candidate_state();
-	let mut candidate_centrality_state: CentralityState =
-		previous_candidate_state.get().get_centrality_state().duplicate();
+	let candidate_centrality_state: Shared<CentralityState> =
+		Shared::new(previous_candidate_state.get().get_centrality_state().get_ref().duplicate());
 
-	finally_centrality_state.set_allows_central(false);
-	candidate_centrality_state.set_allows_central(false);
-	finally_centrality_state.set_allows_non_starting_node(false);
-	candidate_centrality_state.set_allows_non_starting_node(false);
+	finally_centrality_state.get().set_allows_central(false);
+	candidate_centrality_state.get().set_allows_central(false);
+	finally_centrality_state.get().set_allows_non_starting_node(false);
+	candidate_centrality_state.get().set_allows_non_starting_node(false);
 
 	let finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
 		no_block_traverser_state::get_factory(finally_centrality_state, finally_block);
@@ -108,15 +108,14 @@ fn create_state_for_uneven_match(
 	let adjusted_block_info_owner: &Shared<TraverserState>;
 	if finally_overruns {
 		// More finally instructions than candidate instructions
-		let mut candidate_centrality_state: CentralityState = candidate_state.get().get_centrality_state().duplicate();
-		candidate_centrality_state.set_allows_central(false);
-		candidate_centrality_state.set_allows_non_starting_node(false);
-		{
-			let mut finally_state_guard = finally_state.get();
-			let finally_centrality_state: &mut CentralityState = finally_state_guard.get_centrality_state_mut();
-			finally_centrality_state.set_allows_central(false);
-			finally_centrality_state.set_allows_non_starting_node(false);
-		}
+		let candidate_centrality_state: Shared<CentralityState> =
+			Shared::new(candidate_state.get().get_centrality_state().get_ref().duplicate());
+		candidate_centrality_state.get().set_allows_central(false);
+		candidate_centrality_state.get().set_allows_non_starting_node(false);
+		// JAVA: no duplicate(): mutates the state's own CentralityState object.
+		let finally_centrality_state: Shared<CentralityState> = finally_state.get().get_centrality_state();
+		finally_centrality_state.get().set_allows_central(false);
+		finally_centrality_state.get().set_allows_non_starting_node(false);
 
 		insns_delta = finally_insns_size.wrapping_sub(max_iterate_count);
 		// JAVA: newFinallyStateProducer = new DuplicatedTraverserStateFactory<>(finallyState); keeps a
@@ -126,18 +125,18 @@ fn create_state_for_uneven_match(
 		new_candidate_state_producer = Some(no_block_traverser_state::get_factory(candidate_centrality_state, candidate_block));
 	} else {
 		// More candidate instructions than finally instructions
-		let mut finally_centrality_state: CentralityState = finally_state.get().get_centrality_state().duplicate();
-		finally_centrality_state.set_allows_central(false);
-		finally_centrality_state.set_allows_non_starting_node(false);
-		{
-			let mut candidate_state_guard = candidate_state.get();
-			let candidate_centrality_state: &mut CentralityState = candidate_state_guard.get_centrality_state_mut();
-			candidate_centrality_state.set_allows_central(false);
-			candidate_centrality_state.set_allows_non_starting_node(false);
-		}
+		let finally_centrality_state: Shared<CentralityState> =
+			Shared::new(finally_state.get().get_centrality_state().get_ref().duplicate());
+		finally_centrality_state.get().set_allows_central(false);
+		finally_centrality_state.get().set_allows_non_starting_node(false);
+		// JAVA: no duplicate(): mutates the state's own CentralityState object.
+		let candidate_centrality_state: Shared<CentralityState> = candidate_state.get().get_centrality_state();
+		candidate_centrality_state.get().set_allows_central(false);
+		candidate_centrality_state.get().set_allows_non_starting_node(false);
 
 		insns_delta = candidate_insns_size.wrapping_sub(max_iterate_count);
-		candidate_state.get().get_centrality_state_mut().set_allows_central(false);
+		let cs: Shared<CentralityState> = candidate_state.get().get_centrality_state();
+		cs.get().set_allows_central(false);
 		// JAVA: newCandidateStateProducer = new DuplicatedTraverserStateFactory<>(candidateState);
 		// same aliasing as the finally branch above; created after the bottom-offset write.
 		adjusted_block_info_owner = candidate_state;
@@ -171,42 +170,26 @@ fn create_state_for_block_skip(
 ) -> Shared<TraverserActivePathState> {
 	// JAVA: CentralityState finallyCentralityState = finallyState.getCentralityState();
 	// JAVA: CentralityState candidateCentralityState = candidateState.getCentralityState();
-	// Live references into the states; read and written through the state handles below. Both
-	// getters run here first, as in Java (each throws UOE for a state without centrality).
-	let _ = finally_state.get().get_centrality_state();
-	let _ = candidate_state.get().get_centrality_state();
+	// Live (aliased) handles to the states' own CentralityState objects; no duplicate().
+	let finally_centrality_state: Shared<CentralityState> = finally_state.get().get_centrality_state();
+	let candidate_centrality_state: Shared<CentralityState> = candidate_state.get().get_centrality_state();
 
 	// TODO: Maybe replace this with controller logic so that we can determine if we need to use these
 	// as path ends and then merge above path?
 
 	// Fix up finally path first. If this continues to fail, check if candidate can be fixed up in a
 	// later iteration.
-	let finally_allows_non_starting_node = finally_state.get().get_centrality_state().get_allows_non_starting_node();
+	let finally_allows_non_starting_node = finally_centrality_state.get_ref().get_allows_non_starting_node();
 	if finally_allows_non_starting_node {
-		let finally_centrality_state: CentralityState = {
-			let mut finally_state_guard = finally_state.get();
-			let cs = finally_state_guard.get_centrality_state_mut();
-			cs.set_allows_non_starting_node(false);
-			// JAVA: NoBlockTraverserState.getFactory(finallyCentralityState, ..) passes the same
-			// CentralityState object, so the new state aliases the old state's one. CentralityState
-			// is a `value` type (TYPES.tsv) and NoBlockTraverserState.getFactory takes it by value,
-			// so a full copy is passed: later mutations on either side are no longer seen by the
-			// other (TYPES.tsv equality is `identity`; aliasing lost, see guide_gaps).
-			cs.duplicate()
-		};
+		finally_centrality_state.get().set_allows_non_starting_node(false);
+		// JAVA: NoBlockTraverserState.getFactory(finallyCentralityState, ..) passes the same object.
 		let new_finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
 			no_block_traverser_state::get_factory(finally_centrality_state, finally_block);
 		let new_candidate_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
 			duplicated_factory_of(candidate_state);
 		traverser_active_path_state::produce_from_factories(previous_state, &*new_finally_state_producer, &*new_candidate_state_producer)
 	} else {
-		let candidate_centrality_state: CentralityState = {
-			let mut candidate_state_guard = candidate_state.get();
-			let cs = candidate_state_guard.get_centrality_state_mut();
-			cs.set_allows_non_starting_node(false);
-			// JAVA: same aliasing as the finally branch above; a full copy is passed.
-			cs.duplicate()
-		};
+		candidate_centrality_state.get().set_allows_non_starting_node(false);
 		let new_candidate_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
 			no_block_traverser_state::get_factory(candidate_centrality_state, candidate_block);
 		let new_finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
@@ -366,9 +349,10 @@ impl InstructionBlockComparatorTraverserVisitor {
 		// Each state is locked in its own statement: both handles may be the same object.
 		// JAVA: both getCentralityState() calls (which throw UOE for unsupported states) run before
 		// the `||`; the flags are read in the same order.
-		let finally_allows = finally_state.get().get_centrality_state().get_allows_non_starting_node();
-		let candidate_allows = candidate_state.get().get_centrality_state().get_allows_non_starting_node();
+		let finally_centrality_state: Shared<CentralityState> = finally_state.get().get_centrality_state();
+		let candidate_centrality_state: Shared<CentralityState> = candidate_state.get().get_centrality_state();
 
-		finally_allows || candidate_allows
+		finally_centrality_state.get_ref().get_allows_non_starting_node()
+			|| candidate_centrality_state.get_ref().get_allows_non_starting_node()
 	}
 }

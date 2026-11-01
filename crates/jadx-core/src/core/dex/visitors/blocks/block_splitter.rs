@@ -82,7 +82,7 @@ impl BlockSplitter {
 
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
 	/// The Java override declares no checked exception; the trait impl wraps it in `Ok`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		if MethodNode::is_no_code(cx.root, mth) {
 			return;
 		}
@@ -146,11 +146,11 @@ impl IDexTreeVisitor for BlockSplitter {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		BlockSplitter::visit_method_node(self, cx, mth);
 		Ok(())
 	}

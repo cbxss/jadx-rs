@@ -80,3 +80,10 @@ impl Compare {
 		sb.build()
 	}
 }
+
+/// `ir::insn_tree::DetachedCopy`: the IfNode is copied through `m.insn` (pulls the IfNode and its args, wrapped insns included, into the tree).
+impl crate::ir::insn_tree::DetachedCopy for Compare {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		Compare { insn: m.insn(self.insn) }
+	}
+}

@@ -54,7 +54,7 @@ impl IfRegionVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
 	/// The Java override declares no checked exception; the trait impl wraps it in `Ok`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		if MethodNode::is_no_code(cx.root, mth) {
 			return;
 		}
@@ -92,15 +92,20 @@ impl IDexTreeVisitor for IfRegionVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		IfRegionVisitor::visit_method_node(self, cx, mth);
 		Ok(())
+	}
+
+	/// Stateless pass (no fields): re-entry gets a fresh instance (rule 13e).
+	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
+		Some(Box::new(IfRegionVisitor::new()))
 	}
 }
 

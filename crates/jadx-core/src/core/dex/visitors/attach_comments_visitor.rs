@@ -120,7 +120,7 @@ impl IDexTreeVisitor for AttachCommentsVisitor {
 		Ok(())
 	}
 
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		let cls_comments = self.get_comments_data(cx.root, cls);
 		if !cls_comments.is_empty() {
 			apply_comments(cx, cls, &cls_comments);
@@ -135,7 +135,7 @@ impl IDexTreeVisitor for AttachCommentsVisitor {
 	}
 
 	/// Java `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

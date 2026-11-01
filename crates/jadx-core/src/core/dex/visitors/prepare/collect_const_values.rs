@@ -68,7 +68,7 @@ impl IDexTreeVisitor for CollectConstValues {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		// JAVA: RootNode root = cls.root(); — the context's root is the class's root.
 		if !cx.root.get_args().is_replace_consts() {
 			return Ok(true);
@@ -111,7 +111,7 @@ impl IDexTreeVisitor for CollectConstValues {
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

@@ -81,12 +81,12 @@ impl IDexTreeVisitor for RenameVisitor {
 	}
 
 	/// Java `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		abstract_visitor::visit_method_node(cx, mth)
 	}
 }

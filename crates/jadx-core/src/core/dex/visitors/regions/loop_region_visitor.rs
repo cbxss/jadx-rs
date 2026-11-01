@@ -78,8 +78,10 @@ impl LoopRegionVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
 	/// The Java override declares no checked exception; the trait impl wraps it in `Ok`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
-		depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, self);
+	/// `&self` (rule 13e); the class has no fields, so traversing with a fresh unit instance as the
+	/// `&mut IRegionVisitor` is identical to Java passing `this`.
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) {
+		depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut LoopRegionVisitor);
 		if_region_visitor::process_if_requested(cx, mth);
 	}
 
@@ -119,15 +121,20 @@ impl IDexTreeVisitor for LoopRegionVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		LoopRegionVisitor::visit_method_node(self, cx, mth);
 		Ok(())
+	}
+
+	/// Stateless pass (no fields): a fresh instance is equivalent for re-entry.
+	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
+		Some(Box::new(LoopRegionVisitor::new()))
 	}
 }
 

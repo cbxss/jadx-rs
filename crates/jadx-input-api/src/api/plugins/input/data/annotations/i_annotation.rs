@@ -1,6 +1,6 @@
 // Ported from jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/IAnnotation.java
 
-use jadx_java::java::util::HashMap;
+use jadx_java::java::util::LinkedHashMap;
 use jadx_java::java::JStr;
 use jadx_java::java::object::JavaObject;
 
@@ -19,8 +19,10 @@ use crate::api::plugins::input::data::annotations::encoded_value::EncodedValue;
 /// No fields and no constants. None of the members is overloaded in OVERLOADS.tsv, so each keeps
 /// its plain snake_case name. No `cx`/`root` is needed: these are input-API data accessors.
 ///
-/// `getValues()` returns the implementor's internal map (live view) -> `&HashMap<JStr, EncodedValue>`
-/// (OWNERSHIP.tsv `JadxAnnotation.values`).
+/// `getValues()` returns the implementor's internal map (live view) ->
+/// `&LinkedHashMap<JStr, EncodedValue>` (OWNERSHIP.tsv `JadxAnnotation.values`: every Java producer
+/// builds `new LinkedHashMap<>` — AnnotationsParser.java:147, JavaAnnotationsAttr.java:51 — and
+/// AnnotationGen iterates in insertion order).
 ///
 /// `toString()` is not declared by `IAnnotation.java`, but Java's virtual `Object.toString()` on an
 /// `IAnnotation` reaches output (`EncodedValue.toString()` for `ENCODED_ANNOTATION`,
@@ -42,12 +44,12 @@ pub trait IAnnotation: JavaObject + Send + Sync {
 	fn get_visibility(&self) -> Option<AnnotationVisibility>;
 
 	/// Java `Map<String, EncodedValue> getValues()`: element name -> value.
-	fn get_values(&self) -> &HashMap<JStr, EncodedValue>;
+	fn get_values(&self) -> &LinkedHashMap<JStr, EncodedValue>;
 
 	/// Mutable twin of `get_values` (same Java `getValues()`): Java callers mutate the returned
 	/// live view (ModVisitor.replaceConstsInAnnotationsAttr / replaceConstValue call
 	/// `entry.setValue(...)` on `annotation.getValues().entrySet()`), so `&mut` access is needed.
-	fn get_values_mut(&mut self) -> &mut HashMap<JStr, EncodedValue>;
+	fn get_values_mut(&mut self) -> &mut LinkedHashMap<JStr, EncodedValue>;
 
 	/// Java `default @Nullable EncodedValue getDefaultValue()`: `getValues().get("value")`.
 	///

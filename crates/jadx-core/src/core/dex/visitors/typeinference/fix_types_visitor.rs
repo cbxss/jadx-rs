@@ -146,7 +146,7 @@ impl FixTypesVisitor {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		if MethodNode::is_no_code(&*cx.root, mth) || check_types(cx, mth) {
 			return;
 		}
@@ -1289,12 +1289,12 @@ impl IDexTreeVisitor for FixTypesVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		FixTypesVisitor::visit_method_node(self, cx, mth);
 		Ok(())
 	}

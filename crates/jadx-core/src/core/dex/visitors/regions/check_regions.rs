@@ -52,7 +52,7 @@ impl CheckRegions {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_no_code(&*cx.root, mth)
 			|| MethodNode::get_region(cx, mth).is_none()
 			|| MethodNode::get_basic_blocks(cx, mth).expect("NPE: MethodNode.getBasicBlocks() is null").is_empty()
@@ -124,13 +124,18 @@ impl IDexTreeVisitor for CheckRegions {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no-op, `return true`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		CheckRegions::visit_method_node(self, cx, mth)
+	}
+
+	/// Stateless pass (no fields): a fresh instance is equivalent to Java re-entering the same object.
+	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
+		Some(Box::new(CheckRegions::new()))
 	}
 }
 

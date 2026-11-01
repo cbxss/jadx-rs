@@ -8,6 +8,8 @@ use crate::ir::context::{Attr, Ctx};
 use crate::ir::FieldId;
 use crate::java::util::HashMap;
 use crate::core::dex::nodes::field_node::FieldNode;
+use crate::core::dex::nodes::root_node::RootNode;
+use crate::java::hash::JavaHash;
 use crate::java::fmt::map_to_string;
 use crate::java::object::object_to_string;
 use crate::java::{JStr, JStrBuilder, JavaBoxed, ObjectIdentity};
@@ -48,15 +50,50 @@ impl KeyValueMap {
 	}
 }
 
+/// Java `HashMap<FieldNode, ..>` key: hash = FieldNode.hashCode() (fieldInfo.hashCode()), precomputed
+/// (FieldInfo is final); equality = FieldNode identity (one FieldNode per FieldInfo).
+#[derive(Clone, Copy)]
+struct FieldNodeKey {
+	id: FieldId,
+	java_hash: i32,
+}
+
+impl FieldNodeKey {
+	fn of(root: &RootNode, id: FieldId) -> FieldNodeKey {
+		FieldNodeKey { id, java_hash: FieldNode::java_hash(root, id) }
+	}
+}
+
+impl PartialEq for FieldNodeKey {
+	fn eq(&self, o: &Self) -> bool {
+		self.id == o.id
+	}
+}
+
+impl Eq for FieldNodeKey {}
+
+impl std::hash::Hash for FieldNodeKey {
+	fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+		self.id.hash(h)
+	}
+}
+
+impl JavaHash for FieldNodeKey {
+	fn java_hash(&self) -> i32 {
+		self.java_hash
+	}
+}
+
 /// Java `public class EnumMapAttr implements IJadxAttribute`.
 ///
 /// Stored as `AttrRef<EnumMapAttr>` (TYPES.tsv: equality `identity`, no `equals` / `hashCode`
 /// override, so no `PartialEq` is derived).
 ///
 /// Fields per OWNERSHIP.tsv: `fieldsMap: Map<FieldNode,KeyValueMap>` (`@Nullable`, owned) ->
-/// `Option<java_util::HashMap<FieldId, KeyValueMap>>`. `FieldNode` keys are root-scope IDs.
+/// `Option<java_util::HashMap<FieldNodeKey, KeyValueMap>>`. `FieldNode` keys are root-scope IDs
+/// wrapped with their precomputed `FieldNode.hashCode()` so iteration order matches Java.
 pub struct EnumMapAttr {
-	fields_map: Option<HashMap<FieldId, KeyValueMap>>,
+	fields_map: Option<HashMap<FieldNodeKey, KeyValueMap>>,
 }
 
 impl EnumMapAttr {
@@ -68,25 +105,26 @@ impl EnumMapAttr {
 	/// Java `@Nullable public KeyValueMap getMap(FieldNode field)`.
 	///
 	/// Returns `None` when `fieldsMap` is null or has no entry for `field`.
-	pub fn get_map(&self, field: FieldId) -> Option<&KeyValueMap> {
+	pub fn get_map(&self, root: &RootNode, field: FieldId) -> Option<&KeyValueMap> {
 		// JAVA: if (fieldsMap == null) { return null; }
 		// JAVA: return fieldsMap.get(field);
-		self.fields_map.as_ref()?.get(&field)
+		self.fields_map.as_ref()?.get(&FieldNodeKey::of(root, field))
 	}
 
 	/// Java `public void add(FieldNode field, Object key, Object value)`.
 	///
 	/// `key` narrowed to `i32` per overrides.tsv (`KeyValueMap.put(int literal, FieldNode)`); the only
 	/// Java caller (`FixSwitchOverEnum.addToEnumMap`) passes an `int` literal.
-	pub fn add(&mut self, field: FieldId, key: i32, value: FieldId) {
+	pub fn add(&mut self, root: &RootNode, field: FieldId, key: i32, value: FieldId) {
 		// JAVA: KeyValueMap map = getMap(field);
 		// JAVA: if (map == null) { map = new KeyValueMap(); if (fieldsMap == null) { fieldsMap = new HashMap<>(); } fieldsMap.put(field, map); }
+		let k = FieldNodeKey::of(root, field);
 		let fields_map = self.fields_map.get_or_insert_with(HashMap::new);
-		if !fields_map.contains_key(&field) {
-			fields_map.insert(field, KeyValueMap::new());
+		if !fields_map.contains_key(&k) {
+			fields_map.insert(k, KeyValueMap::new());
 		}
 		// JAVA: map.put(key, value);
-		fields_map.get_mut(&field).expect("just inserted").put(key, value);
+		fields_map.get_mut(&k).expect("just inserted").put(key, value);
 	}
 
 	/// Java `public boolean isEmpty()`: `return fieldsMap == null || fieldsMap.isEmpty();`.
@@ -109,11 +147,10 @@ impl EnumMapAttr {
 	/// rendered by `Object.toString()` (`EnumMapAttr$KeyValueMap@<identity hash>`, JAVA-NONDET).
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		// JAVA: return "Enum fields map: " + fieldsMap;
-		// JAVA-NONDET: KeyValueMap renders Object.toString() (identity hash). Entry order follows
-		// FieldId's identity-hash stand-in, not FieldNode.hashCode() (fieldInfo.hashCode()).
+		// JAVA-NONDET: KeyValueMap values render Object.toString() (identity hash). Entry order follows FieldNode.hashCode() (fieldInfo.hashCode()) as in Java.
 		let map_str = match &self.fields_map {
 			None => JStr::from("null"),
-			Some(m) => map_to_string(m.iter(), |f| FieldNode::to_jstring(&*cx.root, *f), |v| object_to_string(v)),
+			Some(m) => map_to_string(m.iter(), |k| FieldNode::to_jstring(&*cx.root, k.id), |v| object_to_string(v)),
 		};
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Enum fields map: ");

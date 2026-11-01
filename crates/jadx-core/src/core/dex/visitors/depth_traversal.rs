@@ -16,7 +16,7 @@ use crate::java::{JStr, JStrBuilder};
 // static methods are free functions.
 
 /// Java `public static void visit(IDexTreeVisitor visitor, ClassNode cls)`.
-pub fn visit_i_dex_tree_visitor_class_node(visitor: &mut dyn IDexTreeVisitor, cx: &mut Ctx<'_>, cls: ClassId) {
+pub fn visit_i_dex_tree_visitor_class_node(visitor: &dyn IDexTreeVisitor, cx: &mut Ctx<'_>, cls: ClassId) {
 	match java_try(|| {
 		if visitor.visit_class_node(cx, cls)? {
 			// JAVA: cls.getInnerClasses().forEach(inCls -> visit(visitor, inCls));
@@ -54,7 +54,7 @@ pub fn visit_i_dex_tree_visitor_class_node(visitor: &mut dyn IDexTreeVisitor, cx
 }
 
 /// Java `public static void visit(IDexTreeVisitor visitor, MethodNode mth)`.
-pub fn visit_i_dex_tree_visitor_method_node(visitor: &mut dyn IDexTreeVisitor, cx: &mut Ctx<'_>, mth: MethodId) {
+pub fn visit_i_dex_tree_visitor_method_node(visitor: &dyn IDexTreeVisitor, cx: &mut Ctx<'_>, mth: MethodId) {
 	match java_try(|| {
 		if cx.root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::JADX_ERROR) {
 			return Ok(());

@@ -91,12 +91,8 @@ impl RecoveredFromCacheTraverserState {
 	}
 
 	/// Java `@Override protected @Nullable CentralityState getUnderlyingCentralityState()`.
-	pub(crate) fn get_underlying_centrality_state(_this: &TraverserState) -> Option<&CentralityState> {
-		None
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState`.
-	pub(crate) fn get_underlying_centrality_state_mut(_this: &mut TraverserState) -> Option<&mut CentralityState> {
+	/// Returns a handle to the (aliased) object, matching `TraverserState::get_underlying_centrality_state`.
+	pub(crate) fn get_underlying_centrality_state(_this: &TraverserState) -> Option<Shared<CentralityState>> {
 		None
 	}
 

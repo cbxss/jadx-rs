@@ -2,16 +2,32 @@
 //!
 //! `HashMap`/`HashSet` reproduce `java.util.HashMap` iteration order: power-of-two table,
 //! `h ^ (h >>> 16)` spreading, load factor 0.75, new entries appended to their bucket chain, and
-//! resize splitting each chain into lo/hi lists that keep relative order. (Tree bins keep the same
-//! `next` order in Java, so iteration is unaffected by treeify.)
+//! resize splitting each chain into lo/hi lists that keep relative order. Treeification is
+//! modelled too, because it changes the `next` order Java iterates in: a chain reaching
+//! `TREEIFY_THRESHOLD + 1` entries resizes a table shorter than `MIN_TREEIFY_CAPACITY`, otherwise
+//! becomes a red-black tree bin (`HashMap.TreeNode`) whose root is moved to the front of the chain
+//! (`moveRootToFront`) and whose new nodes are linked right after their tree parent
+//! (`putTreeVal`). Equal-hash keys are ordered by a deterministic stand-in for
+//! `compareComparables`/`tieBreakOrder` (DIVERGENCES.md).
 
 use std::borrow::Borrow;
 use std::marker::PhantomData;
 
 use super::hash::JavaHash;
 
+/// Stack size for threads started through the `java.lang.Thread` shim (and so for every
+/// `ExecutorService` worker): the JVM runs jadx's deep recursive passes on its own stacks, and the
+/// Rust port's frames are larger, so worker threads get the same large stack as the main thread.
+pub const JAVA_THREAD_STACK: usize = 1 << 30;
+
 const DEFAULT_CAPACITY: usize = 16;
 const MAX_CAPACITY: usize = 1 << 30;
+/// `HashMap.TREEIFY_THRESHOLD`.
+const TREEIFY_THRESHOLD: usize = 8;
+/// `HashMap.UNTREEIFY_THRESHOLD`.
+const UNTREEIFY_THRESHOLD: usize = 6;
+/// `HashMap.MIN_TREEIFY_CAPACITY`.
+const MIN_TREEIFY_CAPACITY: usize = 64;
 
 fn spread(h: i32) -> u32 {
 	let h = h as u32;
@@ -23,9 +39,493 @@ fn table_size_for(cap: usize) -> usize {
 	cap.max(1).next_power_of_two().min(MAX_CAPACITY)
 }
 
+/// Tree links of one `HashMap.TreeNode` (the entry itself stays in the bucket chain, whose
+/// `Vec` order is the `next`/`prev` order).
+#[derive(Clone, Debug)]
+struct TreeLinks {
+	h: u32,
+	left: Option<usize>,
+	right: Option<usize>,
+	parent: Option<usize>,
+	red: bool,
+}
+
+/// A treeified bin: `ids[i]` is the tree node of chain entry `i`; `nodes` is a slab indexed by
+/// node id (removed nodes stay as detached slots).
+#[derive(Clone, Debug)]
+struct TreeBin {
+	ids: Vec<usize>,
+	nodes: Vec<TreeLinks>,
+}
+
+/// Direction of `h` relative to a node of hash `ph` (`treeify` / `putTreeVal`): `ph > h` → left,
+/// `ph < h` → right (signed `int` hashes); equal hashes fall to `compareComparables` and then
+/// `tieBreakOrder`.
+fn tree_dir(h: u32, ph: u32) -> i32 {
+	let (h, ph) = (h as i32, ph as i32);
+	if ph > h {
+		-1
+	} else if ph < h {
+		1
+	} else {
+		tie_break_order()
+	}
+}
+
+/// `compareComparables` + `tieBreakOrder` stand-in for equal hashes. Java compares
+/// `Comparable` keys of the same class with `compareTo`, else class names, else
+/// `System.identityHashCode` (varies per JVM run, JAVA-NONDET). `JavaHash` keys carry no
+/// comparator, so this always answers `-1` (left), as `tieBreakOrder` does when
+/// `identityHashCode(a) <= identityHashCode(b)` (DIVERGENCES.md).
+fn tie_break_order() -> i32 {
+	-1
+}
+
+/// `TreeNode.moveRootToFront`: unlink `root` from the `next` order and make it the bin head.
+fn move_root_to_front<E>(chain: &mut Vec<E>, tree: &mut TreeBin, root: usize) {
+	let pos = tree.ids.iter().position(|&id| id == root).expect("tree root not in its bin");
+	if pos != 0 {
+		let e = chain.remove(pos);
+		chain.insert(0, e);
+		let id = tree.ids.remove(pos);
+		tree.ids.insert(0, id);
+	}
+}
+
+impl TreeBin {
+	fn is_red(&self, n: Option<usize>) -> bool {
+		n.is_some_and(|n| self.nodes[n].red)
+	}
+
+	/// `TreeNode.root()`, starting from the bin head.
+	fn root_from(&self, mut n: usize) -> usize {
+		while let Some(p) = self.nodes[n].parent {
+			n = p;
+		}
+		n
+	}
+
+	/// `TreeNode.treeify` over the chain hashes (in `next` order). Returns the bin and its root;
+	/// the caller runs `moveRootToFront`.
+	fn treeify(hashes: impl Iterator<Item = u32>) -> (TreeBin, usize) {
+		let nodes: Vec<TreeLinks> =
+			hashes.map(|h| TreeLinks { h, left: None, right: None, parent: None, red: false }).collect();
+		let mut t = TreeBin { ids: (0..nodes.len()).collect(), nodes };
+		let mut root: Option<usize> = None;
+		for x in 0..t.nodes.len() {
+			let Some(r) = root else {
+				t.nodes[x].parent = None;
+				t.nodes[x].red = false;
+				root = Some(x);
+				continue;
+			};
+			let h = t.nodes[x].h;
+			let mut p = r;
+			loop {
+				let dir = tree_dir(h, t.nodes[p].h);
+				let xp = p;
+				let next = if dir <= 0 { t.nodes[p].left } else { t.nodes[p].right };
+				match next {
+					Some(c) => p = c,
+					None => {
+						t.nodes[x].parent = Some(xp);
+						if dir <= 0 {
+							t.nodes[xp].left = Some(x);
+						} else {
+							t.nodes[xp].right = Some(x);
+						}
+						root = Some(t.balance_insertion(r, x));
+						break;
+					}
+				}
+			}
+		}
+		(t, root.expect("treeify of an empty bin"))
+	}
+
+	/// `TreeNode.putTreeVal` for a key known to be absent: links the new node into the tree and
+	/// into the `next` order right after its tree parent, then `moveRootToFront`. Returns the
+	/// new node id.
+	fn put_tree_val<E>(&mut self, chain: &mut Vec<E>, h: u32, e: E) -> usize {
+		let root = self.root_from(self.ids[0]);
+		let mut p = root;
+		loop {
+			let dir = tree_dir(h, self.nodes[p].h);
+			let xp = p;
+			let next = if dir <= 0 { self.nodes[p].left } else { self.nodes[p].right };
+			match next {
+				Some(c) => p = c,
+				None => {
+					let x = self.nodes.len();
+					self.nodes.push(TreeLinks { h, left: None, right: None, parent: Some(xp), red: false });
+					if dir <= 0 {
+						self.nodes[xp].left = Some(x);
+					} else {
+						self.nodes[xp].right = Some(x);
+					}
+					// JAVA: xp.next = x; x.prev = xp
+					let pos = self.ids.iter().position(|&id| id == xp).expect("tree parent not in its bin") + 1;
+					chain.insert(pos, e);
+					self.ids.insert(pos, x);
+					let r = self.balance_insertion(root, x);
+					move_root_to_front(chain, self, r);
+					return x;
+				}
+			}
+		}
+	}
+
+	/// `TreeNode.removeTreeNode` of chain entry `pos`. Returns the removed entry and whether the
+	/// bin stops being a tree (emptied, or too small and `movable`: `untreeify`).
+	fn remove_tree_node<E>(&mut self, chain: &mut Vec<E>, pos: usize, movable: bool) -> (E, bool) {
+		let p = self.ids[pos];
+		let old_first = self.ids[0];
+		let e = chain.remove(pos);
+		self.ids.remove(pos);
+		if self.ids.is_empty() {
+			return (e, true);
+		}
+		let mut root = self.root_from(old_first);
+		if movable {
+			let too_small = match (self.nodes[root].right, self.nodes[root].left) {
+				(None, _) | (_, None) => true,
+				(Some(_), Some(rl)) => self.nodes[rl].left.is_none(),
+			};
+			if too_small {
+				return (e, true); // too small: untreeify (chain order unchanged)
+			}
+		}
+		let pl = self.nodes[p].left;
+		let pr = self.nodes[p].right;
+		let replacement;
+		if let (Some(pl), Some(pr)) = (pl, pr) {
+			let mut s = pr;
+			while let Some(sl) = self.nodes[s].left {
+				s = sl; // find successor
+			}
+			let c = self.nodes[s].red;
+			self.nodes[s].red = self.nodes[p].red;
+			self.nodes[p].red = c; // swap colors
+			let sr = self.nodes[s].right;
+			let pp = self.nodes[p].parent;
+			if s == pr {
+				// p was s's direct parent
+				self.nodes[p].parent = Some(s);
+				self.nodes[s].right = Some(p);
+			} else {
+				let sp = self.nodes[s].parent;
+				self.nodes[p].parent = sp;
+				if let Some(sp) = sp {
+					if self.nodes[sp].left == Some(s) {
+						self.nodes[sp].left = Some(p);
+					} else {
+						self.nodes[sp].right = Some(p);
+					}
+				}
+				self.nodes[s].right = Some(pr);
+				self.nodes[pr].parent = Some(s);
+			}
+			self.nodes[p].left = None;
+			self.nodes[p].right = sr;
+			if let Some(sr) = sr {
+				self.nodes[sr].parent = Some(p);
+			}
+			self.nodes[s].left = Some(pl);
+			self.nodes[pl].parent = Some(s);
+			self.nodes[s].parent = pp;
+			match pp {
+				None => root = s,
+				Some(pp) => {
+					if self.nodes[pp].left == Some(p) {
+						self.nodes[pp].left = Some(s);
+					} else {
+						self.nodes[pp].right = Some(s);
+					}
+				}
+			}
+			replacement = sr.unwrap_or(p);
+		} else if let Some(pl) = pl {
+			replacement = pl;
+		} else if let Some(pr) = pr {
+			replacement = pr;
+		} else {
+			replacement = p;
+		}
+		if replacement != p {
+			let pp = self.nodes[p].parent;
+			self.nodes[replacement].parent = pp;
+			match pp {
+				None => {
+					root = replacement;
+					self.nodes[replacement].red = false;
+				}
+				Some(pp) => {
+					if self.nodes[pp].left == Some(p) {
+						self.nodes[pp].left = Some(replacement);
+					} else {
+						self.nodes[pp].right = Some(replacement);
+					}
+				}
+			}
+			self.nodes[p].left = None;
+			self.nodes[p].right = None;
+			self.nodes[p].parent = None;
+		}
+		let r = if self.nodes[p].red { root } else { self.balance_deletion(root, Some(replacement)) };
+		if replacement == p {
+			// detach
+			let pp = self.nodes[p].parent;
+			self.nodes[p].parent = None;
+			if let Some(pp) = pp {
+				if self.nodes[pp].left == Some(p) {
+					self.nodes[pp].left = None;
+				} else if self.nodes[pp].right == Some(p) {
+					self.nodes[pp].right = None;
+				}
+			}
+		}
+		if movable {
+			move_root_to_front(chain, self, r);
+		}
+		(e, false)
+	}
+
+	/// `TreeNode.rotateLeft`.
+	fn rotate_left(&mut self, mut root: usize, p: usize) -> usize {
+		if let Some(r) = self.nodes[p].right {
+			let rl = self.nodes[r].left;
+			self.nodes[p].right = rl;
+			if let Some(rl) = rl {
+				self.nodes[rl].parent = Some(p);
+			}
+			let pp = self.nodes[p].parent;
+			self.nodes[r].parent = pp;
+			match pp {
+				None => {
+					root = r;
+					self.nodes[r].red = false;
+				}
+				Some(pp) => {
+					if self.nodes[pp].left == Some(p) {
+						self.nodes[pp].left = Some(r);
+					} else {
+						self.nodes[pp].right = Some(r);
+					}
+				}
+			}
+			self.nodes[r].left = Some(p);
+			self.nodes[p].parent = Some(r);
+		}
+		root
+	}
+
+	/// `TreeNode.rotateRight`.
+	fn rotate_right(&mut self, mut root: usize, p: usize) -> usize {
+		if let Some(l) = self.nodes[p].left {
+			let lr = self.nodes[l].right;
+			self.nodes[p].left = lr;
+			if let Some(lr) = lr {
+				self.nodes[lr].parent = Some(p);
+			}
+			let pp = self.nodes[p].parent;
+			self.nodes[l].parent = pp;
+			match pp {
+				None => {
+					root = l;
+					self.nodes[l].red = false;
+				}
+				Some(pp) => {
+					if self.nodes[pp].right == Some(p) {
+						self.nodes[pp].right = Some(l);
+					} else {
+						self.nodes[pp].left = Some(l);
+					}
+				}
+			}
+			self.nodes[l].right = Some(p);
+			self.nodes[p].parent = Some(l);
+		}
+		root
+	}
+
+	/// `TreeNode.balanceInsertion`.
+	fn balance_insertion(&mut self, mut root: usize, mut x: usize) -> usize {
+		self.nodes[x].red = true;
+		loop {
+			let Some(xp) = self.nodes[x].parent else {
+				self.nodes[x].red = false;
+				return x;
+			};
+			if !self.nodes[xp].red {
+				return root;
+			}
+			let Some(xpp) = self.nodes[xp].parent else {
+				return root;
+			};
+			let xppl = self.nodes[xpp].left;
+			if xppl == Some(xp) {
+				let xppr = self.nodes[xpp].right;
+				if let Some(u) = xppr.filter(|&u| self.nodes[u].red) {
+					self.nodes[u].red = false;
+					self.nodes[xp].red = false;
+					self.nodes[xpp].red = true;
+					x = xpp;
+				} else {
+					let mut xp_o = Some(xp);
+					let mut xpp_o = Some(xpp);
+					if self.nodes[xp].right == Some(x) {
+						x = xp;
+						root = self.rotate_left(root, x);
+						xp_o = self.nodes[x].parent;
+						xpp_o = xp_o.and_then(|p| self.nodes[p].parent);
+					}
+					if let Some(p) = xp_o {
+						self.nodes[p].red = false;
+						if let Some(g) = xpp_o {
+							self.nodes[g].red = true;
+							root = self.rotate_right(root, g);
+						}
+					}
+				}
+			} else {
+				if let Some(u) = xppl.filter(|&u| self.nodes[u].red) {
+					self.nodes[u].red = false;
+					self.nodes[xp].red = false;
+					self.nodes[xpp].red = true;
+					x = xpp;
+				} else {
+					let mut xp_o = Some(xp);
+					let mut xpp_o = Some(xpp);
+					if self.nodes[xp].left == Some(x) {
+						x = xp;
+						root = self.rotate_right(root, x);
+						xp_o = self.nodes[x].parent;
+						xpp_o = xp_o.and_then(|p| self.nodes[p].parent);
+					}
+					if let Some(p) = xp_o {
+						self.nodes[p].red = false;
+						if let Some(g) = xpp_o {
+							self.nodes[g].red = true;
+							root = self.rotate_left(root, g);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// `TreeNode.balanceDeletion`.
+	fn balance_deletion(&mut self, mut root: usize, mut x: Option<usize>) -> usize {
+		loop {
+			let xi = match x {
+				None => return root,
+				Some(xi) if xi == root => return root,
+				Some(xi) => xi,
+			};
+			let Some(xp0) = self.nodes[xi].parent else {
+				self.nodes[xi].red = false;
+				return xi;
+			};
+			if self.nodes[xi].red {
+				self.nodes[xi].red = false;
+				return root;
+			}
+			let mut xp = Some(xp0);
+			if self.nodes[xp0].left == Some(xi) {
+				let mut xpr = self.nodes[xp0].right;
+				if let Some(w) = xpr.filter(|&w| self.nodes[w].red) {
+					self.nodes[w].red = false;
+					self.nodes[xp0].red = true;
+					root = self.rotate_left(root, xp0);
+					xp = self.nodes[xi].parent;
+					xpr = xp.and_then(|p| self.nodes[p].right);
+				}
+				match xpr {
+					None => x = xp,
+					Some(w) => {
+						let sl = self.nodes[w].left;
+						let sr = self.nodes[w].right;
+						if !self.is_red(sr) && !self.is_red(sl) {
+							self.nodes[w].red = true;
+							x = xp;
+						} else {
+							let mut w_o = Some(w);
+							if !self.is_red(sr) {
+								if let Some(sl) = sl {
+									self.nodes[sl].red = false;
+								}
+								self.nodes[w].red = true;
+								root = self.rotate_right(root, w);
+								xp = self.nodes[xi].parent;
+								w_o = xp.and_then(|p| self.nodes[p].right);
+							}
+							if let Some(w) = w_o {
+								self.nodes[w].red = xp.is_some_and(|p| self.nodes[p].red);
+								if let Some(sr) = self.nodes[w].right {
+									self.nodes[sr].red = false;
+								}
+							}
+							if let Some(p) = xp {
+								self.nodes[p].red = false;
+								root = self.rotate_left(root, p);
+							}
+							x = Some(root);
+						}
+					}
+				}
+			} else {
+				// symmetric
+				let mut xpl = self.nodes[xp0].left;
+				if let Some(w) = xpl.filter(|&w| self.nodes[w].red) {
+					self.nodes[w].red = false;
+					self.nodes[xp0].red = true;
+					root = self.rotate_right(root, xp0);
+					xp = self.nodes[xi].parent;
+					xpl = xp.and_then(|p| self.nodes[p].left);
+				}
+				match xpl {
+					None => x = xp,
+					Some(w) => {
+						let sl = self.nodes[w].left;
+						let sr = self.nodes[w].right;
+						if !self.is_red(sl) && !self.is_red(sr) {
+							self.nodes[w].red = true;
+							x = xp;
+						} else {
+							let mut w_o = Some(w);
+							if !self.is_red(sl) {
+								if let Some(sr) = sr {
+									self.nodes[sr].red = false;
+								}
+								self.nodes[w].red = true;
+								root = self.rotate_left(root, w);
+								xp = self.nodes[xi].parent;
+								w_o = xp.and_then(|p| self.nodes[p].left);
+							}
+							if let Some(w) = w_o {
+								self.nodes[w].red = xp.is_some_and(|p| self.nodes[p].red);
+								if let Some(sl) = self.nodes[w].left {
+									self.nodes[sl].red = false;
+								}
+							}
+							if let Some(p) = xp {
+								self.nodes[p].red = false;
+								root = self.rotate_right(root, p);
+							}
+							x = Some(root);
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 #[derive(Clone, Debug)]
 pub struct HashMap<K, V> {
 	table: Vec<Vec<(u32, K, V)>>, // empty until first put (lazy, like Java)
+	/// Parallel to `table`: `Some` for a treeified bin (`TreeNode` head).
+	trees: Vec<Option<Box<TreeBin>>>,
 	init_capacity: usize,
 	len: usize,
 }
@@ -39,12 +539,12 @@ impl<K: JavaHash + Eq, V> Default for HashMap<K, V> {
 impl<K: JavaHash + Eq, V> HashMap<K, V> {
 	/// `new HashMap<>()`.
 	pub fn new() -> Self {
-		HashMap { table: Vec::new(), init_capacity: DEFAULT_CAPACITY, len: 0 }
+		HashMap { table: Vec::new(), trees: Vec::new(), init_capacity: DEFAULT_CAPACITY, len: 0 }
 	}
 
 	/// `new HashMap<>(initialCapacity)`.
 	pub fn with_capacity(cap: usize) -> Self {
-		HashMap { table: Vec::new(), init_capacity: table_size_for(cap), len: 0 }
+		HashMap { table: Vec::new(), trees: Vec::new(), init_capacity: table_size_for(cap), len: 0 }
 	}
 
 	pub fn len(&self) -> usize {
@@ -66,14 +566,91 @@ impl<K: JavaHash + Eq, V> HashMap<K, V> {
 	fn resize(&mut self) {
 		let new_cap = if self.table.is_empty() { self.init_capacity } else { (self.table.len() * 2).min(MAX_CAPACITY) };
 		let old = std::mem::take(&mut self.table);
+		let old_trees = std::mem::take(&mut self.trees);
 		self.table = (0..new_cap).map(|_| Vec::new()).collect();
+		self.trees = (0..new_cap).map(|_| None).collect();
 		let old_cap = old.len();
-		for (j, chain) in old.into_iter().enumerate() {
-			// lo/hi split preserving order (HashMap.resize)
-			for e in chain {
-				let idx = if (e.0 as usize) & old_cap == 0 { j } else { j + old_cap };
-				self.table[idx].push(e);
+		for (j, (chain, tree)) in old.into_iter().zip(old_trees).enumerate() {
+			if chain.is_empty() {
+				continue;
 			}
+			if chain.len() == 1 {
+				// JAVA: e.next == null -> newTab[e.hash & (newCap - 1)] = e (a lone TreeNode stays one)
+				let idx = (chain[0].0 as usize) & (new_cap - 1);
+				self.table[idx] = chain;
+				self.trees[idx] = tree;
+				continue;
+			}
+			match tree {
+				Some(tree) => self.split(chain, *tree, j, old_cap),
+				None => {
+					// lo/hi split preserving order (HashMap.resize)
+					for e in chain {
+						let idx = if (e.0 as usize) & old_cap == 0 { j } else { j + old_cap };
+						self.table[idx].push(e);
+					}
+				}
+			}
+		}
+	}
+
+	/// `TreeNode.split`: lo/hi lists in `next` order; a half of at most `UNTREEIFY_THRESHOLD`
+	/// entries is untreeified, a bigger one is re-treeified if the other half is non-empty, else
+	/// keeps the old tree as is.
+	fn split(&mut self, chain: Vec<(u32, K, V)>, tree: TreeBin, index: usize, bit: usize) {
+		let (mut lo, mut lo_ids, mut hi, mut hi_ids) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+		for (e, id) in chain.into_iter().zip(tree.ids.iter().copied()) {
+			if (e.0 as usize) & bit == 0 {
+				lo.push(e);
+				lo_ids.push(id);
+			} else {
+				hi.push(e);
+				hi_ids.push(id);
+			}
+		}
+		let lo_empty = lo.is_empty();
+		let hi_empty = hi.is_empty();
+		let mut nodes = Some(tree.nodes);
+		if !lo_empty {
+			let lc = lo.len();
+			self.table[index] = lo;
+			if lc <= UNTREEIFY_THRESHOLD {
+				self.trees[index] = None;
+			} else if !hi_empty {
+				self.treeify_at(index);
+			} else {
+				self.trees[index] = Some(Box::new(TreeBin { ids: lo_ids, nodes: nodes.take().unwrap() }));
+			}
+		}
+		if !hi_empty {
+			let hc = hi.len();
+			self.table[index + bit] = hi;
+			if hc <= UNTREEIFY_THRESHOLD {
+				self.trees[index + bit] = None;
+			} else if !lo_empty {
+				self.treeify_at(index + bit);
+			} else {
+				self.trees[index + bit] = Some(Box::new(TreeBin { ids: hi_ids, nodes: nodes.take().unwrap() }));
+			}
+		}
+	}
+
+	/// `hd.treeify(tab)` on bucket `idx` (including `moveRootToFront`).
+	fn treeify_at(&mut self, idx: usize) {
+		let (mut tree, root) = TreeBin::treeify(self.table[idx].iter().map(|e| e.0));
+		move_root_to_front(&mut self.table[idx], &mut tree, root);
+		self.trees[idx] = Some(Box::new(tree));
+	}
+
+	/// `treeifyBin`: resize a table shorter than `MIN_TREEIFY_CAPACITY`, else treeify the bin.
+	/// Returns true if it resized.
+	fn treeify_bin(&mut self, idx: usize) -> bool {
+		if self.table.len() < MIN_TREEIFY_CAPACITY {
+			self.resize();
+			true
+		} else {
+			self.treeify_at(idx);
+			false
 		}
 	}
 
@@ -89,7 +666,15 @@ impl<K: JavaHash + Eq, V> HashMap<K, V> {
 				return Some(std::mem::replace(&mut e.2, v));
 			}
 		}
-		self.table[idx].push((h, k, v));
+		if let Some(tree) = self.trees[idx].as_mut() {
+			tree.put_tree_val(&mut self.table[idx], h, (h, k, v));
+		} else {
+			self.table[idx].push((h, k, v));
+			// JAVA: binCount >= TREEIFY_THRESHOLD - 1 -> treeifyBin(tab, hash)
+			if self.table[idx].len() > TREEIFY_THRESHOLD {
+				self.treeify_bin(idx);
+			}
+		}
 		self.len += 1;
 		if self.len > self.threshold() {
 			self.resize();
@@ -130,34 +715,66 @@ impl<K: JavaHash + Eq, V> HashMap<K, V> {
 		self.find(k).is_some()
 	}
 
-	/// `remove`: the rest of the chain keeps its order.
+	/// `remove` (`removeNode(..., movable = true)`): the rest of the chain keeps its order,
+	/// except that a tree bin's root moves to the front.
 	pub fn remove<Q: JavaHash + Eq + ?Sized>(&mut self, k: &Q) -> Option<V>
 	where
 		K: Borrow<Q>,
 	{
 		let (i, p) = self.find(k)?;
 		self.len -= 1;
-		Some(self.table[i].remove(p).2)
+		match self.trees[i].as_mut() {
+			Some(tree) => {
+				let (e, untreeify) = tree.remove_tree_node(&mut self.table[i], p, true);
+				if untreeify {
+					self.trees[i] = None;
+				}
+				Some(e.2)
+			}
+			None => Some(self.table[i].remove(p).2),
+		}
 	}
 
-	/// `computeIfAbsent` (value never null).
+	/// `computeIfAbsent` (value never null): a new entry goes to the FRONT of a list bin.
 	pub fn compute_if_absent(&mut self, k: K, f: impl FnOnce(&K) -> V) -> &mut V {
-		if self.find(&k).is_none() {
-			let v = f(&k);
-			let h = spread(k.java_hash());
-			self.insert(k, v);
-			// the new entry is the last of its chain (insert may have resized)
-			let idx = self.index(h);
-			let p = self.table[idx].len() - 1;
-			return &mut self.table[idx][p].2;
+		if self.len > self.threshold() || self.table.is_empty() {
+			self.resize();
 		}
-		let (i, p) = self.find(&k).unwrap();
+		if let Some((i, p)) = self.find(&k) {
+			return &mut self.table[i][p].2;
+		}
+		let v = f(&k);
+		let h = spread(k.java_hash());
+		let idx = self.index(h);
+		let (i, p) = if let Some(tree) = self.trees[idx].as_mut() {
+			let x = tree.put_tree_val(&mut self.table[idx], h, (h, k, v));
+			(idx, tree.ids.iter().position(|&id| id == x).unwrap())
+		} else {
+			let bin_count = self.table[idx].len();
+			self.table[idx].insert(0, (h, k, v));
+			if bin_count >= TREEIFY_THRESHOLD - 1 {
+				if self.treeify_bin(idx) {
+					// resized list bins: the new entry heads its lo/hi half
+					(self.index(h), 0)
+				} else {
+					// treeify numbered the nodes by chain position: the new entry is node 0
+					let tree = self.trees[idx].as_ref().unwrap();
+					(idx, tree.ids.iter().position(|&id| id == 0).unwrap())
+				}
+			} else {
+				(idx, 0)
+			}
+		};
+		self.len += 1;
 		&mut self.table[i][p].2
 	}
 
 	pub fn clear(&mut self) {
 		for c in self.table.iter_mut() {
 			c.clear();
+		}
+		for t in self.trees.iter_mut() {
+			*t = None;
 		}
 		self.len = 0;
 	}
@@ -183,10 +800,25 @@ impl<K: JavaHash + Eq, V> HashMap<K, V> {
 		self.iter_mut().map(|(_, v)| v)
 	}
 
-	/// `entrySet().removeIf` / `values().removeIf`.
+	/// `entrySet().removeIf` / `values().removeIf`: iterator removal
+	/// (`removeNode(..., movable = false)`), so tree bins are neither untreeified nor re-rooted.
 	pub fn retain(&mut self, mut f: impl FnMut(&K, &mut V) -> bool) {
-		for c in self.table.iter_mut() {
-			c.retain_mut(|e| f(&e.1, &mut e.2));
+		for (c, t) in self.table.iter_mut().zip(self.trees.iter_mut()) {
+			match t.as_mut() {
+				None => c.retain_mut(|e| f(&e.1, &mut e.2)),
+				Some(tree) => {
+					let mut pos = 0;
+					while pos < c.len() {
+						let e = &mut c[pos];
+						if f(&e.1, &mut e.2) {
+							pos += 1;
+						} else if tree.remove_tree_node(c, pos, false).1 {
+							*t = None; // bin emptied
+							break;
+						}
+					}
+				}
+			}
 		}
 		self.len = self.table.iter().map(Vec::len).sum();
 	}
@@ -981,6 +1613,76 @@ mod tests {
 		assert!(m.contains_key(&99));
 		assert_eq!(m.len(), 22);
 	}
+
+	#[test]
+	fn treeify_bin_resizes_small_table() {
+		// JDK 25: new HashMap, put 0, 16, ..., 128, then 1 -> [0, 32, 64, 96, 128, 1, 16, 48, 80, 112]
+		let mut m = HashMap::new();
+		for k in (0..=128).step_by(16) {
+			m.insert(k, ());
+		}
+		m.insert(1, ());
+		assert_eq!(m.keys().copied().collect::<Vec<_>>(), vec![0, 32, 64, 96, 128, 1, 16, 48, 80, 112]);
+		// JDK 25: computeIfAbsent puts new entries at the front of a list bin
+		let mut d = HashMap::new();
+		for i in 0..8 {
+			d.compute_if_absent(i * 16, |_| ());
+		}
+		assert_eq!(d.keys().copied().collect::<Vec<_>>(), vec![96, 64, 32, 0, 112, 80, 48, 16]);
+	}
+
+	#[test]
+	fn tree_bins_keep_java_order() {
+		// JDK 25 outputs for the same operation sequence on HashMap<Integer, Integer>(64).
+		let keys = |m: &HashMap<i32, i32>| m.keys().copied().collect::<Vec<_>>();
+		let mut m = HashMap::with_capacity(64);
+		for i in 0..9 {
+			m.insert(i * 64, 0);
+		}
+		assert_eq!(keys(&m), vec![192, 0, 64, 128, 256, 320, 384, 448, 512]);
+		m.insert(9 * 64, 0);
+		m.insert(-64, 0);
+		assert_eq!(keys(&m), vec![192, 0, 64, 128, 256, 320, 384, 448, 512, 576, -64]);
+		m.remove(&256);
+		assert_eq!(keys(&m), vec![192, 0, 64, 128, 320, 384, 448, 512, 576, -64]);
+		m.retain(|k, _| *k != 0);
+		assert_eq!(keys(&m), vec![192, 64, 128, 320, 384, 448, 512, 576, -64]);
+		let mut c = HashMap::with_capacity(64);
+		for i in 0..8 {
+			c.compute_if_absent(i * 64, |_| 0);
+		}
+		assert_eq!(keys(&c), vec![256, 448, 384, 320, 192, 128, 64, 0]);
+		let mut f = HashMap::with_capacity(64);
+		for i in 0..40 {
+			f.insert(i * 64, i);
+		}
+		for i in (0..40).step_by(3) {
+			assert_eq!(f.remove(&(i * 64)), Some(i));
+		}
+		assert_eq!(
+			keys(&f),
+			vec![
+				1024, 448, 64, 128, 256, 320, 512, 640, 704, 832, 896, 1088, 1216, 1280, 1408, 1472, 1600, 1664, 1792, 1856,
+				1984, 2048, 2176, 2240, 2368, 2432
+			]
+		);
+		for i in 0..40 {
+			*f.compute_if_absent(i * 64 + 1, |_| 0) += 1;
+		}
+		for i in 0..13 {
+			f.remove(&(i * 64));
+		}
+		assert_eq!(
+			keys(&f),
+			vec![
+				1408, 1024, 896, 1280, 1664, 1792, 2048, 2176, 2432, 769, 513, 257, 641, 897, 1025, 1153, 1281, 1409, 1537,
+				1665, 1793, 1921, 2049, 2177, 2305, 2433, 385, 129, 1, 1472, 832, 1088, 1216, 1600, 1856, 1984, 2240, 2368,
+				833, 449, 577, 705, 961, 1089, 1217, 1345, 1473, 1601, 1729, 1857, 1985, 2113, 2241, 2369, 2497, 321, 193, 65
+			]
+		);
+		assert_eq!(f.len(), 58);
+		assert_eq!(f.get(&65), Some(&1));
+	}
 }
 
 /// `java.util.Random`: the JDK 48-bit linear congruential generator, bit-for-bit
@@ -1375,7 +2077,7 @@ pub mod concurrent {
 			self.0.alive.store(true, Ordering::SeqCst);
 			let me = self.clone();
 			let target = lock(&self.0.target).take();
-			let spawned = std::thread::Builder::new().name(self.get_name().to_string()).spawn(move || {
+			let spawned = std::thread::Builder::new().name(self.get_name().to_string()).stack_size(super::JAVA_THREAD_STACK).spawn(move || {
 				CURRENT.with(|c| *c.borrow_mut() = Some(me.clone()));
 				let result = java_try(|| {
 					if let Some(r) = target {
@@ -1559,15 +2261,31 @@ pub mod concurrent {
 		/// Creates and starts a worker thread (`worker_count` is already incremented).
 		fn add_worker(&self, first_task: Option<Runnable>) {
 			let pool = self.clone();
-			let thread = self.0.factory.new_thread(Box::new(move || pool.run_worker(first_task)));
-			lock(&self.0.state).workers.push(thread.clone());
+			let mut created: Option<Thread> = None;
+			// JAVA: try { w = new Worker(firstTask) /* calls the ThreadFactory */; workers.add(w);
+			// t.start(); } finally { if (!workerStarted) addWorkerFailed(w); }
 			let started = java_try(|| {
+				let thread = self.0.factory.new_thread(Box::new(move || pool.run_worker(first_task)));
+				lock(&self.0.state).workers.push(thread.clone());
+				created = Some(thread.clone());
 				thread.start();
 				Ok(())
 			});
 			if let Err(e) = started {
-				// JAVA: addWorkerFailed: roll back the worker, re-check termination, rethrow.
-				self.worker_exited(&thread);
+				// JAVA: addWorkerFailed: remove the worker (if added), decrementWorkerCount,
+				// tryTerminate; then the exception propagates.
+				match &created {
+					Some(t) => self.worker_exited(t),
+					None => {
+						let mut st = lock(&self.0.state);
+						st.worker_count = st.worker_count.saturating_sub(1);
+						let terminated = Self::is_terminated_state(&st);
+						drop(st);
+						if terminated {
+							self.0.termination.notify_all();
+						}
+					}
+				}
 				exceptions::throw(e);
 			}
 		}

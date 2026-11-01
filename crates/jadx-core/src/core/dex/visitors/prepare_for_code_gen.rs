@@ -99,7 +99,7 @@ impl IDexTreeVisitor for PrepareForCodeGen {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		// JAVA: cls.root().getArgs().isDebugInfo()
 		if cx.root.get_args().is_debug_info() {
 			self.set_class_source_line(&mut *cx.root, cls);
@@ -109,7 +109,7 @@ impl IDexTreeVisitor for PrepareForCodeGen {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_no_code(&*cx.root, mth) {
 			return Ok(());
 		}

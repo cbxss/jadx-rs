@@ -30,7 +30,7 @@ impl ReturnVisitor {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_void_return(&*cx.root, mth) {
 			let mut visitor = ReturnRemoverVisitor::new();
 			depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut visitor);
@@ -73,11 +73,11 @@ impl IDexTreeVisitor for ReturnVisitor {
 	}
 
 	/// Java `AbstractVisitor.visit(ClassNode)`: `return true` (inherited).
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		ReturnVisitor::visit_method_node(self, cx, mth)
 	}
 }

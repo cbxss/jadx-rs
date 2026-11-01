@@ -48,7 +48,7 @@ crate::java_object!(RegionMakerVisitor, "jadx.core.dex.visitors.regions.RegionMa
 
 impl IDexTreeVisitor for RegionMakerVisitor {
 	/// Java `public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_no_code(&*cx.root, mth)
 			|| MethodNode::get_basic_blocks(cx, mth)
 				.expect("NPE: RegionMakerVisitor.java:21: mth.getBasicBlocks()")
@@ -78,7 +78,7 @@ impl IDexTreeVisitor for RegionMakerVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 

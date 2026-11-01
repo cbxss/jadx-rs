@@ -23,20 +23,22 @@ use crate::core::dex::visitors::finaly::traverser::state::traverser_state::{
 use crate::ir::{BlockId, Shared};
 
 /// Java `public static TraverserStateFactory<NoBlockTraverserState> getFactory(CentralityState, BlockNode)`.
-pub fn get_factory(centrality_state: CentralityState, source_block: BlockId) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
+pub fn get_factory(
+	centrality_state: Shared<CentralityState>,
+	source_block: BlockId) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
 	Box::new(NoBlockStateFactory::new(centrality_state, source_block))
 }
 
 /// Java `private static class NoBlockStateFactory extends TraverserStateFactory<NoBlockTraverserState>`.
 /// `T` is `TraverserState` (every state is one Rust type).
 pub(crate) struct NoBlockStateFactory {
-	centrality_state: CentralityState,
+	centrality_state: Shared<CentralityState>,
 	source_block: BlockId,
 }
 
 impl NoBlockStateFactory {
 	/// Java `public NoBlockStateFactory(CentralityState, BlockNode)`: `super()` (no base state).
-	pub(crate) fn new(centrality_state: CentralityState, source_block: BlockId) -> NoBlockStateFactory {
+	pub(crate) fn new(centrality_state: Shared<CentralityState>, source_block: BlockId) -> NoBlockStateFactory {
 		NoBlockStateFactory {
 			centrality_state,
 			source_block,
@@ -48,23 +50,23 @@ impl TraverserStateFactory for NoBlockStateFactory {
 	type State = TraverserState;
 
 	/// Java `public NoBlockTraverserState generateInternalState(TraverserActivePathState state)` (override).
-	// JAVA: the factory hands the same CentralityState object to every state it generates;
-	// OWNERSHIP.tsv gives it value type, so each generated state gets a clone (same as
-	// NewBlockStateFactory).
+	// JAVA: the factory hands the same CentralityState object to every state it generates
+	// (no duplicate()); CentralityState is an aliased identity type (TYPES.tsv
+	// `Shared<CentralityState>`), so each generated state gets a clone of the same handle.
 	// JAVA: `new NoBlockTraverserState(state, centralityState, sourceBlock)` stores the same
 	// TraverserActivePathState object as the comparatorState (base keeps it as
 	// `Shared<TraverserActivePathState>`).
 	fn generate_internal_state(&self, state: Shared<TraverserActivePathState>) -> TraverserState {
-		NoBlockTraverserState::new(state, self.centrality_state.duplicate(), self.source_block)
+		NoBlockTraverserState::new(state, self.centrality_state.clone(), self.source_block)
 	}
 }
 
 /// Java `public final class NoBlockTraverserState extends TraverserState implements ISourceBlockState`:
 /// subclass data. `sourceBlock` (`final`, body-value, `BlockId`) and `centralityState` (`final`,
-/// `@Nullable` getter; OWNERSHIP.tsv gives the field the Rust type `Option<CentralityState>`).
+/// `@Nullable` getter; `Option<..>` of the aliased handle, TYPES.tsv `Shared<CentralityState>`).
 pub(crate) struct NoBlockTraverserState {
 	pub(crate) source_block: BlockId,
-	pub(crate) centrality_state: Option<CentralityState>,
+	pub(crate) centrality_state: Option<Shared<CentralityState>>,
 }
 
 impl NoBlockTraverserState {
@@ -73,7 +75,7 @@ impl NoBlockTraverserState {
 	/// and the base's `comparatorState` (an aliased identity object, `Shared`).
 	pub fn new(
 		state: Shared<TraverserActivePathState>,
-		centrality_state: CentralityState,
+		centrality_state: Shared<CentralityState>,
 		source_block: BlockId,
 	) -> TraverserState {
 		TraverserState::new_kind(
@@ -88,14 +90,6 @@ impl NoBlockTraverserState {
 	/// The subclass data of a base value whose kind is `NoBlockTraverserState` (Java `this`).
 	fn data(this: &TraverserState) -> &NoBlockTraverserState {
 		match &this.kind {
-			TraverserStateKind::NoBlockTraverserState(d) => d,
-			other => unreachable!("ClassCastException: {} cannot be cast to NoBlockTraverserState", other.class_name()),
-		}
-	}
-
-	/// `_mut` twin of `data`.
-	fn data_mut(this: &mut TraverserState) -> &mut NoBlockTraverserState {
-		match &mut this.kind {
 			TraverserStateKind::NoBlockTraverserState(d) => d,
 			other => unreachable!("ClassCastException: {} cannot be cast to NoBlockTraverserState", other.class_name()),
 		}
@@ -127,13 +121,9 @@ impl NoBlockTraverserState {
 	}
 
 	/// Java `@Override protected @Nullable CentralityState getUnderlyingCentralityState()`.
-	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<&CentralityState> {
-		Self::data(this).centrality_state.as_ref()
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState()`: callers mutate the returned state.
-	pub(crate) fn get_underlying_centrality_state_mut(this: &mut TraverserState) -> Option<&mut CentralityState> {
-		Self::data_mut(this).centrality_state.as_mut()
+	/// Returns a clone of the aliased handle (PORTING.md rule g); callers mutate through `get()`.
+	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<Shared<CentralityState>> {
+		Self::data(this).centrality_state.clone()
 	}
 
 	/// Java `@Override protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()`: returns `null`.
@@ -156,11 +146,13 @@ impl NoBlockTraverserState {
 		let data = Self::data(this);
 		// JAVA: centralityState.duplicate() on the field; a null field would throw NullPointerException,
 		// expect() stands in for it.
-		let d_centrality_state = data
-			.centrality_state
-			.as_ref()
-			.expect("NullPointerException: centralityState")
-			.duplicate();
+		let d_centrality_state = Shared::new(
+			data.centrality_state
+				.as_ref()
+				.expect("NullPointerException: centralityState")
+				.get_ref()
+				.duplicate(),
+		);
 		NoBlockTraverserState::new(comparator_state, d_centrality_state, data.source_block)
 	}
 }

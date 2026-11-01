@@ -82,7 +82,7 @@ impl OverrideMethodVisitor {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		let super_data: Option<SuperTypesData> = self.collect_super_types_class_node(&mut *cx.root, cls);
 		if let Some(super_data) = super_data {
 			// Java for-each over `cls.getMethods()`: the body never adds/removes class methods.
@@ -678,12 +678,12 @@ impl IDexTreeVisitor for OverrideMethodVisitor {
 		Ok(())
 	}
 
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		OverrideMethodVisitor::visit_class_node(self, cx, cls)
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}

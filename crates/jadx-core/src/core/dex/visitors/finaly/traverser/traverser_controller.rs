@@ -172,11 +172,12 @@ impl TraverserController {
 		{
 			let finally_block: Option<BlockId>;
 			let candidate_block: Option<BlockId>;
-			let finally_block_info_block = finally_state.get().get_block_insn_info().map(|info| info.get_block());
-			let candidate_block_info_block = candidate_state.get().get_block_insn_info().map(|info| info.get_block());
+			// JAVA: finallyBlockInfo.getBlock() may itself be null inside a non-null info.
+			let finally_block_info_block = finally_state.get().get_block_insn_info().map(|info| info.get_block_opt());
+			let candidate_block_info_block = candidate_state.get().get_block_insn_info().map(|info| info.get_block_opt());
 			if let (Some(f), Some(c)) = (finally_block_info_block, candidate_block_info_block) {
-				finally_block = Some(f);
-				candidate_block = Some(c);
+				finally_block = f;
+				candidate_block = c;
 			} else {
 				finally_block = None;
 				candidate_block = None;

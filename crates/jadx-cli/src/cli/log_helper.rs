@@ -105,11 +105,11 @@ fn get_log_level_from_args(args: &mut JadxCLIArgs) -> Option<LogLevelEnum> {
 		return None;
 	}
 	if args.quiet {
-		args.log_level = LogLevelEnum::QUIET;
+		args.log_level = Some(LogLevelEnum::QUIET);
 	} else if args.verbose {
-		args.log_level = LogLevelEnum::DEBUG;
+		args.log_level = Some(LogLevelEnum::DEBUG);
 	}
-	Some(args.log_level)
+	args.log_level
 }
 
 pub fn set_log_level(new_log_level: LogLevelEnum) {

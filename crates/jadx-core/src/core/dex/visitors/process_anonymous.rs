@@ -220,7 +220,7 @@ impl IDexTreeVisitor for ProcessAnonymous {
 	}
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		if self.inline_anonymous_classes && cx.root.arenas.classes[cls].contains_a_flag(AFlag::CLASS_UNLOADED) {
 			// enter only on class reload
 			self.visit_class_and_inners(cx.root, cls);
@@ -229,7 +229,7 @@ impl IDexTreeVisitor for ProcessAnonymous {
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		Ok(())
 	}
 }

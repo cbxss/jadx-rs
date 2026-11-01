@@ -129,7 +129,7 @@ impl ProcessKotlinInternals {
 		Ok(())
 	}
 
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> bool {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> bool {
 		if self.kotlin_intrinsics_cls.is_none() {
 			return false;
 		}
@@ -309,12 +309,12 @@ impl IDexTreeVisitor for ProcessKotlinInternals {
 		ProcessKotlinInternals::init(self, root)
 	}
 
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		Ok(ProcessKotlinInternals::visit_class_node(self, cx, cls))
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		Ok(())
 	}
 }

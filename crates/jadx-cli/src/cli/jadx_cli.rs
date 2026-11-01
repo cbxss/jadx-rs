@@ -199,11 +199,12 @@ fn save(jadx: &Shared<JadxDecompiler>) {
 
 /// Java `private static void writeCallGraph(JadxDecompiler jadx, JadxCLIArgs cliArgs)`.
 fn write_call_graph(jadx: &JadxDecompiler, cli_args: &JadxCLIArgs) {
-	let mode: CallGraphSaveMode = cli_args.call_graph_save_mode;
-	// JAVA: mode == null unreachable — OWNERSHIP.tsv JadxCLIArgs.callGraphSaveMode non-null
-	if mode == CallGraphSaveMode::NONE {
-		return;
-	}
+	let mode: Option<CallGraphSaveMode> = cli_args.call_graph_save_mode;
+	// JAVA: if (mode == null || mode == JadxCLIArgs.CallGraphSaveMode.NONE) return;
+	let mode: CallGraphSaveMode = match mode {
+		None | Some(CallGraphSaveMode::NONE) => return,
+		Some(m) => m,
+	};
 	let out_path: PathBuf = jadx.get_args().get_out_dir().expect("NPE: JadxArgs.outDir").to_path();
 	#[allow(unused_variables, unreachable_code)]
 	let call_graph = todo!(

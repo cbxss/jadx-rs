@@ -243,10 +243,12 @@ impl ClspGraph {
 					}
 				}
 				_ => {
-					// JAVA: new HashSet<>(tmpSet) -> capacity max((int) (size / .75f) + 1, 16)
-					// Inline until crate::java::util::HashSet gains the copy constructor
-					// (`from_collection`); same capacity formula and insertion order as Java.
-					let cap = std::cmp::max(((tmp_set.len() as f32) / 0.75f32) as usize + 1, 16);
+					// JAVA: new HashSet<>(tmpSet) -> JDK 19+ (reference JDK 25):
+					// HashMap.newHashMap(Math.max(c.size(), 12)), i.e. capacity
+					// (int) Math.ceil(max(size, 12) / 0.75). Inline until crate::java::util::HashSet
+					// gains the copy constructor (`from_collection`); same capacity formula and
+					// insertion order as Java.
+					let cap = ((std::cmp::max(tmp_set.len(), 12) as f64) / 0.75f64).ceil() as usize;
 					let mut copy: HashSet<JStr> = HashSet::with_capacity(cap);
 					for s in tmp_set.iter() {
 						copy.add(s.clone());

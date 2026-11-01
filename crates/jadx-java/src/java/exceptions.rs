@@ -71,6 +71,7 @@ jclass!(STACK_OVERFLOW_ERROR, "java.lang.StackOverflowError", Some(&ERROR));
 jclass!(OUT_OF_MEMORY_ERROR, "java.lang.OutOfMemoryError", Some(&ERROR));
 jclass!(BOOTSTRAP_METHOD_ERROR, "java.lang.BootstrapMethodError", Some(&ERROR));
 jclass!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "java.lang.NegativeArraySizeException", Some(&RUNTIME_EXCEPTION));
+jclass!(EMPTY_STACK_EXCEPTION, "java.util.EmptyStackException", Some(&RUNTIME_EXCEPTION));
 jclass!(UNCHECKED_IO_EXCEPTION, "java.io.UncheckedIOException", Some(&RUNTIME_EXCEPTION));
 jclass!(EOF_EXCEPTION, "java.io.EOFException", Some(&IO_EXCEPTION));
 jclass!(FILE_NOT_FOUND_EXCEPTION, "java.io.FileNotFoundException", Some(&IO_EXCEPTION));
@@ -180,13 +181,80 @@ fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
 	if msg.contains("called `Option::unwrap()` on a `None` value") || msg.starts_with("NPE") {
 		return JavaThrowable::without_message(&NULL_POINTER_EXCEPTION);
 	}
-	if msg.starts_with("ClassCastException") {
-		return JavaThrowable::new(&CLASS_CAST_EXCEPTION, msg.trim_start_matches("ClassCastException: ").to_string());
+	// Panics whose message starts with a JDK exception simple name (e.g. the port's
+	// `expect("NullPointerException: ...")` sites) stand for that exception class.
+	for (name, class) in NAMED_PANIC_CLASSES {
+		if msg == *name {
+			return JavaThrowable::without_message(class);
+		}
+		if let Some(rest) = msg.strip_prefix(name).and_then(|r| r.strip_prefix(": ")) {
+			return JavaThrowable::new(class, rest.to_string());
+		}
+	}
+	// Rust collection index / range panics standing in for IndexOutOfBoundsException.
+	if let Some(t) = index_panic(&msg) {
+		return t;
 	}
 	if msg.contains("attempt to divide by zero") || msg.contains("remainder with a divisor of zero") {
 		return JavaThrowable::new(&ARITHMETIC_EXCEPTION, "/ by zero");
 	}
 	JavaThrowable::new(&RUNTIME_EXCEPTION, msg)
+}
+
+/// JDK exception simple names recognized at the start of a Rust panic message.
+static NAMED_PANIC_CLASSES: &[(&str, &ThrowableClass)] = &[
+	("NullPointerException", &NULL_POINTER_EXCEPTION),
+	("NoSuchElementException", &NO_SUCH_ELEMENT_EXCEPTION),
+	("IndexOutOfBoundsException", &INDEX_OUT_OF_BOUNDS_EXCEPTION),
+	("ArrayIndexOutOfBoundsException", &ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION),
+	("StringIndexOutOfBoundsException", &STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION),
+	("EmptyStackException", &EMPTY_STACK_EXCEPTION),
+	("NegativeArraySizeException", &NEGATIVE_ARRAY_SIZE_EXCEPTION),
+	("IllegalArgumentException", &ILLEGAL_ARGUMENT_EXCEPTION),
+	("NumberFormatException", &NUMBER_FORMAT_EXCEPTION),
+	("IllegalStateException", &ILLEGAL_STATE_EXCEPTION),
+	("ConcurrentModificationException", &CONCURRENT_MODIFICATION_EXCEPTION),
+	("UnsupportedOperationException", &UNSUPPORTED_OPERATION_EXCEPTION),
+	("ClassCastException", &CLASS_CAST_EXCEPTION),
+	("ArithmeticException", &ARITHMETIC_EXCEPTION),
+];
+
+/// Map std collection index/range panics (`Vec::remove`, `Vec::insert`, `Vec::swap_remove`,
+/// slice ranges) to `IndexOutOfBoundsException`.
+fn index_panic(msg: &str) -> Option<JavaThrowable> {
+	fn leading_num(s: &str) -> Option<&str> {
+		let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+		if end == 0 { None } else { Some(&s[..end]) }
+	}
+	fn oob(idx: Option<&str>, len: Option<&str>, raw: &str) -> JavaThrowable {
+		match (idx, len) {
+			(Some(i), Some(l)) => JavaThrowable::new(
+				&INDEX_OUT_OF_BOUNDS_EXCEPTION,
+				format!("Index {} out of bounds for length {}", i, l),
+			),
+			_ => JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, raw.to_string()),
+		}
+	}
+	// "removal index (is I) should be < len (is L)" and similar
+	for prefix in ["removal index (is ", "insertion index (is ", "swap_remove index (is "] {
+		if let Some(rest) = msg.strip_prefix(prefix) {
+			let idx = leading_num(rest);
+			let len = rest.split("len (is ").nth(1).and_then(leading_num);
+			return Some(oob(idx, len, msg));
+		}
+	}
+	// "range end index I out of range for slice of length L"
+	for prefix in ["range end index ", "range start index "] {
+		if let Some(rest) = msg.strip_prefix(prefix) {
+			let idx = leading_num(rest);
+			let len = rest.split("of length ").nth(1).and_then(leading_num);
+			return Some(oob(idx, len, msg));
+		}
+	}
+	if msg.starts_with("slice index starts at ") {
+		return Some(JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, msg.to_string()));
+	}
+	None
 }
 
 /// Install once at startup: silences the default panic print for Java throws caught by `java_try`.
@@ -222,6 +290,22 @@ mod tests {
 		let n: Option<i32> = std::hint::black_box(None);
 		let e = java_try(|| Ok(n.unwrap())).unwrap_err();
 		assert_eq!(e.class.simple_name(), "NullPointerException");
+
+		let n: Option<i32> = std::hint::black_box(None);
+		let e = java_try(|| Ok(n.expect("NullPointerException: x"))).unwrap_err();
+		assert_eq!(e.class.simple_name(), "NullPointerException");
+		assert_eq!(e.message.unwrap(), "x");
+
+		let e = java_try(|| Ok(std::hint::black_box(Vec::<i32>::new()).remove(0))).unwrap_err();
+		assert_eq!(e.class.simple_name(), "IndexOutOfBoundsException");
+		assert_eq!(e.message.unwrap(), "Index 0 out of bounds for length 0");
+
+		let e = java_try::<()>(|| panic!("EmptyStackException")).unwrap_err();
+		assert_eq!(e.class.simple_name(), "EmptyStackException");
+		assert!(e.message.is_none());
+
+		let e = java_try::<()>(|| panic!("IndexOutOfBoundsExceptionX: y")).unwrap_err();
+		assert_eq!(e.class.simple_name(), "RuntimeException");
 	}
 
 	#[test]

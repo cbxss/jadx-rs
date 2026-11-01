@@ -446,7 +446,7 @@ impl IDexTreeVisitor for SignatureProcessor {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		let root: &mut RootNode = &mut *cx.root;
 		self.parse_class_signature(root, cls);
 		// JAVA: for-each over cls.getFields() / cls.getMethods(); the bodies never change these lists
@@ -461,7 +461,7 @@ impl IDexTreeVisitor for SignatureProcessor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		abstract_visitor::visit_method_node(cx, mth)
 	}
 }

@@ -27,6 +27,9 @@ pub struct TraverserGlobalCommonState {
 	mth: MethodId,
 	/// Java `private final Map<Pair<BlockNode>, List<TraverserActivePathState>> searchedStates;`
 	searched_states: HashMap<Pair<BlockKey>, Vec<Shared<TraverserActivePathState>>>,
+	/// Rust-only: every path state created for this comparison, registered so `teardown` can
+	/// break the path-state <-> `TraverserState` Arc cycle that Java's GC collects.
+	created_states: Vec<Shared<TraverserActivePathState>>,
 }
 
 impl TraverserGlobalCommonState {
@@ -35,6 +38,7 @@ impl TraverserGlobalCommonState {
 		TraverserGlobalCommonState {
 			mth,
 			searched_states: HashMap::new(),
+			created_states: Vec::new(),
 		}
 	}
 
@@ -78,5 +82,33 @@ impl TraverserGlobalCommonState {
 	/// Java `public MethodNode getMethodNode()`.
 	pub fn get_method_node(&self) -> MethodId {
 		self.mth
+	}
+
+	/// Rust-only: records a path state sharing this common state, for `teardown`.
+	pub fn register_state(&mut self, s: Shared<TraverserActivePathState>) {
+		self.created_states.push(s);
+	}
+
+	/// Rust-only teardown (replaces Java's GC): drops the cache and hands back every registered
+	/// path state. The caller must release the guard on this common state before taking any
+	/// path-state guard to clear its refs; prefer the free fn [`teardown`].
+	pub fn teardown(&mut self) -> Vec<Shared<TraverserActivePathState>> {
+		self.searched_states.clear();
+		std::mem::take(&mut self.created_states)
+	}
+}
+
+/// Rust-only teardown that replaces Java's GC by breaking the path-state <-> `TraverserState`
+/// Arc cycle: drains the registered path states (releasing the common-state guard first), then
+/// clears each state's finally/candidate `TraverserState` refs.
+pub fn teardown(common: &Shared<TraverserGlobalCommonState>) {
+	let states = common.get().teardown();
+	for s in states {
+		let (f, c) = {
+			let r = s.get_ref();
+			(r.get_finally_state_ref(), r.get_candidate_state_ref())
+		};
+		*f.get() = None;
+		*c.get() = None;
 	}
 }

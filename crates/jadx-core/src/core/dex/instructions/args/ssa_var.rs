@@ -402,13 +402,18 @@ impl SSAVar {
         sb.append_char('v' as u16);
         sb.append_str(&cx.body().ssa_vars[this].version.to_string());
         if !names.is_empty() {
-            // JAVA: stream().sorted() throws NPE on a null name
-            let mut ordered_names: JList<JStr> = names
-                .iter()
-                .map(|name| name.clone().expect("NPE: sorted() null name"))
-                .collect::<Vec<_>>()
-                .into();
-            ordered_names.sort_by(JStr::java_cmp);
+            // JAVA: stream().sorted() throws NPE on a null name only when it must compare (2+ names)
+            let ordered_names: Vec<JStr> = if names.len() == 1 {
+                // JAVA: sorted() on 1 element never calls compareTo; joining appends "null"
+                vec![names.iter().next().unwrap().clone().unwrap_or_else(|| JStr::from("null"))]
+            } else {
+                let mut v: Vec<JStr> = names
+                    .iter()
+                    .map(|name| name.clone().expect("NPE: sorted() null name"))
+                    .collect();
+                v.sort_by(JStr::java_cmp);
+                v
+            };
             let mut joined = JStrBuilder::new();
             joined.append_str("[");
             for (index, name) in ordered_names.iter().enumerate() {

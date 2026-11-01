@@ -14,6 +14,8 @@
 //! the alias is kept as "initialized" state only and every write goes to
 //! `root.get_gradle_info_storage_mut()` — the same object Java mutates.
 
+use std::cell::Cell;
+
 use jadx_input_api::api::plugins::input::data::annotations::annotation_visibility::AnnotationVisibility;
 use jadx_input_api::api::plugins::input::data::annotations::encoded_value::EncodedVal;
 use jadx_input_api::api::plugins::input::data::attributes::jadx_attr_type;
@@ -57,8 +59,9 @@ pub fn jadx_visitor() -> JadxVisitor {
 
 /// Java `public class NonFinalResIdsVisitor extends AbstractVisitor implements IRegionIterativeVisitor`.
 pub struct NonFinalResIdsVisitor {
-	/// Java `private boolean nonFinalResIdsFlagRequired = false;`
-	non_final_res_ids_flag_required: bool,
+	/// Java `private boolean nonFinalResIdsFlagRequired = false;` — `Cell` because the visit
+	/// methods take `&self` (IDexTreeVisitor rule 13e).
+	non_final_res_ids_flag_required: Cell<bool>,
 
 	/// Java `private GradleInfoStorage gradleInfoStorage;` — `true` once `init` has bound it to
 	/// `root.getGradleInfoStorage()` (see module doc). Java's NPE before `init` is
@@ -69,7 +72,7 @@ pub struct NonFinalResIdsVisitor {
 impl NonFinalResIdsVisitor {
 	/// Implicit default constructor.
 	pub fn new() -> NonFinalResIdsVisitor {
-		NonFinalResIdsVisitor { non_final_res_ids_flag_required: false, gradle_info_storage: false }
+		NonFinalResIdsVisitor { non_final_res_ids_flag_required: Cell::new(false), gradle_info_storage: false }
 	}
 
 	/// Java `gradleInfoStorage.setNonFinalResIds(true)` through the alias bound in `init`.
@@ -89,8 +92,8 @@ impl NonFinalResIdsVisitor {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
-		if self.non_final_res_ids_flag_required {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+		if self.non_final_res_ids_flag_required.get() {
 			return Ok(false);
 		}
 		let annotations_list: Option<AttrRef<AnnotationsAttr>> =
@@ -103,18 +106,21 @@ impl NonFinalResIdsVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		let annotations_list: Option<AttrRef<AnnotationsAttr>> =
 			cx.root.arenas.methods[mth].get::<AnnotationsAttr>(&*jadx_attr_type::ANNOTATION_LIST);
 		if self.visit_annotation_list(cx.root, annotations_list) {
-			self.non_final_res_ids_flag_required = true;
+			self.non_final_res_ids_flag_required.set(true);
 			return Ok(());
 		}
 
-		if self.non_final_res_ids_flag_required || !code_features_attr::contains(cx.root, mth, CodeFeature::SWITCH) {
+		if self.non_final_res_ids_flag_required.get() || !code_features_attr::contains(cx.root, mth, CodeFeature::SWITCH) {
 			return Ok(());
 		}
-		depth_region_traversal::traverse_iterative(cx, mth, self);
+		// `&self` visit: the region visitor is implemented for `&NonFinalResIdsVisitor` too (state is
+		// in `Cell`s), so the same object is passed, as in Java.
+		let mut this: &NonFinalResIdsVisitor = self;
+		depth_region_traversal::traverse_iterative(cx, mth, &mut this);
 		Ok(())
 	}
 
@@ -162,7 +168,7 @@ impl NonFinalResIdsVisitor {
 	}
 
 	/// Java `private boolean detectSwitchOverResIds(SwitchRegion switchRegion)`.
-	fn detect_switch_over_res_ids(&mut self, cx: &mut Ctx<'_>, switch_region: RegionId) -> bool {
+	fn detect_switch_over_res_ids(&self, cx: &mut Ctx<'_>, switch_region: RegionId) -> bool {
 		let mut found = false;
 		{
 			let cx_ref: &Ctx<'_> = cx;
@@ -181,7 +187,7 @@ impl NonFinalResIdsVisitor {
 			}
 		}
 		if found {
-			self.non_final_res_ids_flag_required = true;
+			self.non_final_res_ids_flag_required.set(true);
 			self.gradle_info_storage_set_non_final_res_ids(cx.root, true);
 			return false;
 		}
@@ -233,24 +239,39 @@ impl IDexTreeVisitor for NonFinalResIdsVisitor {
 		NonFinalResIdsVisitor::init(self, root)
 	}
 
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		NonFinalResIdsVisitor::visit_class_node(self, cx, cls)
 	}
 
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		NonFinalResIdsVisitor::visit_method_node(self, cx, mth)
 	}
 }
 
-impl IRegionIterativeVisitor for NonFinalResIdsVisitor {
+impl NonFinalResIdsVisitor {
 	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.
-	fn visit_region(&mut self, cx: &mut Ctx<'_>, _mth: MethodId, region: RegionId) -> bool {
-		if self.non_final_res_ids_flag_required {
+	fn visit_region_impl(&self, cx: &mut Ctx<'_>, _mth: MethodId, region: RegionId) -> bool {
+		if self.non_final_res_ids_flag_required.get() {
 			return false;
 		}
 		if matches!(cx.body().regions[region].kind, AbstractRegionKind::SwitchRegion(..)) {
 			return self.detect_switch_over_res_ids(cx, region);
 		}
 		false
+	}
+}
+
+impl IRegionIterativeVisitor for NonFinalResIdsVisitor {
+	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.
+	fn visit_region(&mut self, cx: &mut Ctx<'_>, mth: MethodId, region: RegionId) -> bool {
+		self.visit_region_impl(cx, mth, region)
+	}
+}
+
+/// Same Java object seen through a shared borrow (used from the `&self` `visit(MethodNode)`).
+impl IRegionIterativeVisitor for &NonFinalResIdsVisitor {
+	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.
+	fn visit_region(&mut self, cx: &mut Ctx<'_>, mth: MethodId, region: RegionId) -> bool {
+		(**self).visit_region_impl(cx, mth, region)
 	}
 }

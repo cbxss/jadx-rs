@@ -1226,8 +1226,14 @@ fn parse_java_int(s: &str) -> Option<i32> {
 /// `line.split("\\s")`: split on single whitespace chars, trailing empty strings removed.
 fn split_whitespace_java(line: &JStr) -> Vec<JStr> {
 	let s = line.to_string_lossy();
-	let mut parts: Vec<JStr> = s.split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r']).map(JStr::from).collect();
-	while parts.len() > 1 && parts.last().is_some_and(|p| p.is_empty()) {
+	const WS: [char; 6] = [' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'];
+	// JAVA: String.split with no match returns the original string as the only element.
+	if !s.contains(WS) {
+		return vec![line.clone()];
+	}
+	let mut parts: Vec<JStr> = s.split(WS).map(JStr::from).collect();
+	// JAVA: split(regex, 0) removes all trailing empty strings (possibly leaving an empty array).
+	while parts.last().is_some_and(|p| p.is_empty()) {
 		parts.pop();
 	}
 	parts

@@ -22,9 +22,10 @@ use crate::ir::Shared;
 /// Java `public final class AwaitingInsnCompareTraverserState extends TraverserState`.
 ///
 /// Subclass data. OWNERSHIP.tsv gives both fields the Rust type `Option<..>` (the getters that
-/// return them are `@Nullable`), so they are stored as options.
+/// return them are `@Nullable`), so they are stored as options. `CentralityState` is a
+/// `Shared<CentralityState>` handle (TYPES.tsv: aliased across sibling traverser states).
 pub struct AwaitingInsnCompareTraverserState {
-	centrality_state: Option<CentralityState>,
+	centrality_state: Option<Shared<CentralityState>>,
 	block_insn_info: Option<TraverserBlockInfo>,
 }
 
@@ -34,7 +35,7 @@ impl AwaitingInsnCompareTraverserState {
 	/// base constructor, which takes the subclass kind and the base's `comparatorState`.
 	pub fn new(
 		state: Shared<TraverserActivePathState>,
-		centrality_state: CentralityState,
+		centrality_state: Shared<CentralityState>,
 		block_insn_info: TraverserBlockInfo,
 	) -> TraverserState {
 		TraverserState::new_kind(
@@ -87,13 +88,9 @@ impl AwaitingInsnCompareTraverserState {
 	}
 
 	/// Java `@Override protected @Nullable CentralityState getUnderlyingCentralityState()`.
-	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<&CentralityState> {
-		Self::data(this).centrality_state.as_ref()
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState()`: callers mutate the returned state.
-	pub(crate) fn get_underlying_centrality_state_mut(this: &mut TraverserState) -> Option<&mut CentralityState> {
-		Self::data_mut(this).centrality_state.as_mut()
+	/// Returns a clone of the `Shared` handle (same object; callers mutate through `get()`).
+	pub(crate) fn get_underlying_centrality_state(this: &TraverserState) -> Option<Shared<CentralityState>> {
+		Self::data(this).centrality_state.clone()
 	}
 
 	/// Java `@Override protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()`.
@@ -115,11 +112,11 @@ impl AwaitingInsnCompareTraverserState {
 		let data = Self::data(this);
 		// JAVA: centralityState.duplicate() / blockInsnInfo.duplicate() on the field; a null
 		// field would throw NullPointerException here, expect() stands in for it.
-		let d_centrality_state = data
+		let centrality_state = data
 			.centrality_state
 			.as_ref()
-			.expect("NullPointerException: centralityState")
-			.duplicate();
+			.expect("NullPointerException: centralityState");
+		let d_centrality_state = Shared::new(centrality_state.get_ref().duplicate());
 		let d_block_insn_info = data
 			.block_insn_info
 			.as_ref()

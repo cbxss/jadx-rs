@@ -91,11 +91,14 @@ impl SwitchOverStringVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if !code_features_attr::contains(cx.root, mth, CodeFeature::SWITCH) {
 			return Ok(());
 		}
-		depth_region_traversal::traverse_iterative(cx, mth, self);
+		// JAVA: DepthRegionTraversal.traverseIterative(mth, this);
+		// The visitor is stateless (unit struct), so a fresh instance is equivalent to `this`
+		// and avoids needing `&mut self` under the `&self` visit contract (rule 13e).
+		depth_region_traversal::traverse_iterative(cx, mth, &mut SwitchOverStringVisitor::new());
 		Ok(())
 	}
 
@@ -134,13 +137,13 @@ impl IDexTreeVisitor for SwitchOverStringVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		SwitchOverStringVisitor::visit_method_node(self, cx, mth)
 	}
 }

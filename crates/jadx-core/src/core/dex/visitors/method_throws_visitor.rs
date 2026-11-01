@@ -104,7 +104,7 @@ impl MethodThrowsVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		let mut attr: Option<AttrRef<MethodThrowsAttr>> =
 			cx.root.arenas.methods[mth].get::<MethodThrowsAttr>(&a_type::METHOD_THROWS);
 		if attr.is_none() {
@@ -182,7 +182,7 @@ impl MethodThrowsVisitor {
 	/// Body-implicit IR accessors (`BlockNode::*`, `InsnNode::*`, `InsnArg::*`) read `cx.body()`,
 	/// so the work runs on a context reborrowed for `mth` (it can differ from the caller's method:
 	/// `visit(cMth)` from `checkInsn`).
-	fn process_instructions(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	fn process_instructions(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		let cx = &mut cx.for_mth(mth);
 		if MethodNode::is_no_code(cx.root, mth) || MethodNode::get_basic_blocks(cx, mth).is_none() {
 			return;
@@ -232,7 +232,7 @@ impl MethodThrowsVisitor {
 	/// Java `private void checkInsn(MethodNode mth, InsnNode insn, Set<String> excludedExceptions,
 	/// boolean skipExceptions) throws JadxException`. `cx` is reborrowed for `mth`.
 	fn check_insn(
-		&mut self,
+		&self,
 		cx: &mut Ctx<'_>,
 		mth: MethodId,
 		insn: InsnId,
@@ -298,9 +298,10 @@ impl MethodThrowsVisitor {
 				// `visit(cMth)`: cMth can belong to another class. Same unit → plain re-entry.
 				// Another unit: if cMth's attribute is already visited, visit() reads only root
 				// data (no body access), so the plain call is equivalent. Otherwise Java scans
-				// cMth's instructions, which live in cMth's unit: check it out via `cx.with_unit`
-				// (unit looked up with `RootNode::get_class_unit`).
-				let c_top: ClassId = MethodNode::get_top_parent_class(cx.root, c_mth);
+				// cMth's instructions, which live in cMth's unit. The unit is found the same way
+				// `RootNode::get_class_unit` does (top parent followed through InlinedAttr), so a
+				// method of a class inlined into the current unit counts as same-unit.
+				let c_top: ClassId = cx.root.unit_top_class(MethodNode::get_top_parent_class(cx.root, c_mth));
 				let c_visited = c_top == cx.unit.top
 					|| cx.root.arenas.methods[c_mth]
 						.get::<MethodThrowsAttr>(&a_type::METHOD_THROWS)
@@ -309,9 +310,43 @@ impl MethodThrowsVisitor {
 				if c_visited {
 					self.visit_method_node(&mut cx.for_mth(c_mth), c_mth)?;
 				} else {
+					// Never check out a unit that is already on the re-entry stack (`take_unit`
+					// would throw "Unit already checked out" where Java simply recurses).
 					let unit_id: UnitId = cx.root.get_class_unit(c_top);
-					// `Ctx::with_unit` does not put the unit back on unwind; catch inside so it does.
-					cx.with_unit(unit_id, |cx| java_try(|| self.visit_method_node(&mut cx.for_mth(c_mth), c_mth)))?;
+					if cx.unit.id == unit_id {
+						self.visit_method_node(&mut cx.for_mth(c_mth), c_mth)?;
+					} else if cx.outer_unit().map(|u| u.id) == Some(unit_id) {
+						cx.with_outer_unit(|cx| self.visit_method_node(&mut cx.for_mth(c_mth), c_mth))
+							.expect("outer unit")?;
+					} else {
+						// `with_unit` puts both units back on unwind. If the unit is checked out
+						// further up the re-entry chain, `take_unit` throws before the closure runs
+						// ("Unit already checked out"); `entered` tells that apart from an exception
+						// thrown by the visit itself, which is rethrown unchanged.
+						let mut entered = false;
+						let r: JResult<JResult<()>> = java_try(|| {
+							Ok(cx.with_unit(unit_id, |cx| {
+								entered = true;
+								self.visit_method_node(&mut cx.for_mth(c_mth), c_mth)
+							}))
+						});
+						match r {
+							Ok(res) => res?,
+							Err(e) if entered => throw(e),
+							Err(_) => {
+								// Units on the re-entry chain are visited through `Ctx::with_chain_unit`
+								// (`with_unit` parks every outer unit in RootNode, so such a unit is
+								// normally reached above; this makes the branch complete). A unit not on
+								// the chain (checked out by another worker) keeps cMth's current
+								// attribute (if any) as-is.
+								if let Some(r) =
+									cx.with_chain_unit(unit_id, |cx| self.visit_method_node(&mut cx.for_mth(c_mth), c_mth))
+								{
+									r?;
+								}
+							}
+						}
+					}
 				}
 				let c_attr: Option<AttrRef<MethodThrowsAttr>> =
 					cx.root.arenas.methods[c_mth].get::<MethodThrowsAttr>(&a_type::METHOD_THROWS);
@@ -516,13 +551,13 @@ impl IDexTreeVisitor for MethodThrowsVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)` override: delegates to the inherent method.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		MethodThrowsVisitor::visit_method_node(self, cx, mth)
 	}
 }

@@ -207,7 +207,10 @@ impl TraverserState {
 	}
 
 	/// Java `protected abstract @Nullable CentralityState getUnderlyingCentralityState();`
-	pub(crate) fn get_underlying_centrality_state(&self) -> Option<&CentralityState> {
+	///
+	/// The centrality state is an aliased mutable object (handed out by `getCentralityState()` and
+	/// mutated by callers), so it is returned as a `Shared` handle (clone of the field's handle).
+	pub(crate) fn get_underlying_centrality_state(&self) -> Option<Shared<CentralityState>> {
 		match &self.kind {
 			TraverserStateKind::AwaitingInsnCompareTraverserState(_) => {
 				AwaitingInsnCompareTraverserState::get_underlying_centrality_state(self)
@@ -230,24 +233,6 @@ impl TraverserState {
 			TraverserStateKind::UnknownAdvanceStrategyTraverserState(_) => {
 				UnknownAdvanceStrategyTraverserState::get_underlying_centrality_state(self)
 			}
-		}
-	}
-
-	/// `_mut` twin of `getUnderlyingCentralityState` (callers mutate the returned object).
-	pub(crate) fn get_underlying_centrality_state_mut(&mut self) -> Option<&mut CentralityState> {
-		// The subclass bodies take the whole base; read the kind first so the
-		// borrow of `self.kind` ends before `self` is passed on.
-		match self.kind.simple_name() {
-			"AwaitingInsnCompareTraverserState" => AwaitingInsnCompareTraverserState::get_underlying_centrality_state_mut(self),
-			"IdentifiedScopeWithTerminatorTraverserState" => {
-				IdentifiedScopeWithTerminatorTraverserState::get_underlying_centrality_state_mut(self)
-			}
-			"RecoveredFromCacheTraverserState" => RecoveredFromCacheTraverserState::get_underlying_centrality_state_mut(self),
-			"TerminalTraverserState" => TerminalTraverserState::get_underlying_centrality_state_mut(self),
-			"UnknownAdvanceStrategyTraverserState" => UnknownAdvanceStrategyTraverserState::get_underlying_centrality_state_mut(self),
-			"NewBlockTraverserState" => NewBlockTraverserState::get_underlying_centrality_state_mut(self),
-			"NoBlockTraverserState" => NoBlockTraverserState::get_underlying_centrality_state_mut(self),
-			_ => unreachable!(),
 		}
 	}
 
@@ -366,7 +351,7 @@ impl TraverserState {
 		if centrality_state.is_none() {
 			sb.append_str("none");
 		} else {
-			sb.append(&self.get_centrality_state().to_jstring(cx));
+			sb.append(&self.get_centrality_state().get_ref().to_jstring(cx));
 		}
 		sb.append_str("\n");
 
@@ -389,27 +374,16 @@ impl TraverserState {
 	}
 
 	/// Java `public final CentralityState getCentralityState()`.
-	pub fn get_centrality_state(&self) -> &CentralityState {
+	///
+	/// Returns a clone of the `Shared` handle; reads go through `.get_ref()`, mutations through
+	/// `.get()`/`.get_mut()`.
+	pub fn get_centrality_state(&self) -> Shared<CentralityState> {
 		let underlying = self.get_underlying_centrality_state();
 		match underlying {
 			None => crate::jthrow!(
 				UNSUPPORTED_OPERATION_EXCEPTION,
 				"Centrality state is not supported for {}",
 				self.kind.class_name()
-			),
-			Some(underlying) => underlying,
-		}
-	}
-
-	/// `_mut` twin of `getCentralityState` (callers mutate the returned object).
-	pub fn get_centrality_state_mut(&mut self) -> &mut CentralityState {
-		let class_name = self.kind.class_name();
-		let underlying = self.get_underlying_centrality_state_mut();
-		match underlying {
-			None => crate::jthrow!(
-				UNSUPPORTED_OPERATION_EXCEPTION,
-				"Centrality state is not supported for {}",
-				class_name
 			),
 			Some(underlying) => underlying,
 		}

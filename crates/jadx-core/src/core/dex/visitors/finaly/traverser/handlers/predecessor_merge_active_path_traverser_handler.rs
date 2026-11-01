@@ -179,10 +179,9 @@ impl PredecessorMergeActivePathTraverserHandler {
 			UnknownAdvanceStrategyTraverserState::get_next_blocks(&advancing_state.get()).to_vec();
 		let mut new_paths: JList<Shared<TraverserActivePathState>> = JList::new();
 		for &predecessor in next_predecessors.iter() {
-			// JAVA-ALIAS: Java passes the same CentralityState object (no duplicate()) to every new
-			// state, so all of them alias the advancing state's centrality state. The factory takes an
-			// owned CentralityState, so a copy is passed; see guide_gaps (CentralityState aliasing).
-			let centrality_state: CentralityState = advancing_state.get().get_centrality_state().duplicate();
+			// JAVA: the same CentralityState object (no duplicate()) goes to every new state, so the
+			// handle is shared (TYPES.tsv: Shared<CentralityState>).
+			let centrality_state: Shared<CentralityState> = advancing_state.get().get_centrality_state();
 			let duplicate_path_block_info = TraverserBlockInfo::new_block_node(predecessor);
 			let duplicate_path_state_factory: Box<dyn TraverserStateFactory<State = TraverserState>> =
 				new_block_traverser_state::get_factory(centrality_state, duplicate_path_block_info);
@@ -227,9 +226,7 @@ impl PredecessorMergeActivePathTraverserHandler {
 		let candidate_state: Shared<TraverserState> = comparator.get().get_candidate_state();
 
 		let finally_global_state = comparator.get().get_global_state_for(&finally_state);
-		// JAVA-ALIAS: Java passes the state's own CentralityState object (no duplicate()); the factory
-		// takes an owned CentralityState, so a copy is passed; see guide_gaps.
-		let finally_centrality_state: CentralityState = finally_state.get().get_centrality_state().duplicate();
+		let finally_centrality_state: Shared<CentralityState> = finally_state.get().get_centrality_state();
 		let finally_terminator: Option<BlockId> = block_utils::get_bottom_common_predecessor_method_node_list_set(
 			cx,
 			mth,
@@ -245,7 +242,7 @@ impl PredecessorMergeActivePathTraverserHandler {
 		);
 
 		let candidate_global_state = comparator.get().get_global_state_for(&candidate_state);
-		let candidate_centrality_state: CentralityState = candidate_state.get().get_centrality_state().duplicate();
+		let candidate_centrality_state: Shared<CentralityState> = candidate_state.get().get_centrality_state();
 		let candidate_terminator: Option<BlockId> = block_utils::get_bottom_common_predecessor_method_node_list_set(
 			cx,
 			mth,

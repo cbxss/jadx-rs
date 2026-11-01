@@ -46,7 +46,7 @@ impl CleanRegions {
 
 	/// Java `@Override public void visit(MethodNode mth)`: `process(mth);`.
 	/// Java declares no `throws`, so the inherent method returns `()`; the trait impl wraps it.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		process(cx, mth);
 	}
 }
@@ -64,7 +64,7 @@ impl IDexTreeVisitor for CleanRegions {
 	}
 
 	/// Java `AbstractVisitor.visit(ClassNode)`: no-op, `return true` (inherited).
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		abstract_visitor::visit_class_node(cx, cls)
 	}
 
@@ -73,7 +73,7 @@ impl IDexTreeVisitor for CleanRegions {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		CleanRegions::visit_method_node(self, cx, mth);
 		Ok(())
 	}

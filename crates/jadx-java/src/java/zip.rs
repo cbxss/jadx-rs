@@ -1227,6 +1227,7 @@ const JAR_MAGIC: u16 = 0xCAFE;
 /// `Deflater.DEFAULT_COMPRESSION`.
 pub const DEFAULT_COMPRESSION: i32 = -1;
 
+#[derive(Clone)]
 struct XEntry {
 	entry: ZipEntry,
 	offset: i64,
@@ -1243,9 +1244,13 @@ pub struct ZipOutputStream<O: OutputStream> {
 	out: O,
 	xentries: Vec<XEntry>,
 	names: std::collections::HashSet<JStr>,
-	current: Option<XEntry>,
+	/// JAVA: `current` — index of the current entry in `xentries` (added before `writeLOC`).
+	current: Option<usize>,
 	/// Uncompressed data of the current DEFLATED entry.
 	pending: Vec<u8>,
+	/// The finished Deflater's state `(bytesRead, bytesWritten)`; `None` until the current
+	/// DEFLATED entry's data has been compressed and written (cleared by `def.reset()`).
+	deflated: Option<(i64, i64)>,
 	crc: CRC32,
 	written: i64,
 	locoff: i64,
@@ -1298,6 +1303,7 @@ impl<O: OutputStream> ZipOutputStream<O> {
 			names: std::collections::HashSet::new(),
 			current: None,
 			pending: Vec::new(),
+			deflated: None,
 			crc: CRC32::new(),
 			written: 0,
 			locoff: 0,
@@ -1406,26 +1412,38 @@ impl<O: OutputStream> ZipOutputStream<O> {
 			return Err(zerror(format!("duplicate entry: {}", e.name)));
 		}
 		e.flag |= USE_UTF8;
-		let x = XEntry { entry: e, offset: self.written };
+		// JAVA: current = new XEntry(e, written); xentries.add(current); writeLOC(current);
+		let idx = self.xentries.len();
+		self.xentries.push(XEntry { entry: e, offset: self.written });
+		self.current = Some(idx);
+		let x = self.xentries[idx].clone();
 		self.write_loc(&x)?;
-		self.current = Some(x);
 		Ok(())
 	}
 
 	/// `closeEntry()`: finishes the current entry's data (and data descriptor).
 	pub fn close_entry(&mut self) -> JResult<()> {
 		self.ensure_open()?;
-		let Some(mut x) = self.current.take() else { return Ok(()) };
+		let Some(idx) = self.current else { return Ok(()) };
 		let crc = self.crc.get_value();
-		match x.entry.method {
+		let method = self.xentries[idx].entry.method;
+		match method {
 			DEFLATED => {
-				let level = if self.level == DEFAULT_COMPRESSION { 6 } else { self.level as u8 };
-				let data = std::mem::take(&mut self.pending);
-				let compressed = miniz_oxide::deflate::compress_to_vec(&data, level);
-				let bytes_read = data.len() as i64;
-				let bytes_written = compressed.len() as i64;
-				self.write_raw(&compressed)?;
-				let e = &mut x.entry;
+				// JAVA: def.finish(); while (!def.finished()) deflate(); — a finished Deflater
+				// writes nothing more when closeEntry is retried after a failed check.
+				let (bytes_read, bytes_written) = match self.deflated {
+					Some(v) => v,
+					None => {
+						let level = if self.level == DEFAULT_COMPRESSION { 6 } else { self.level as u8 };
+						let data = std::mem::take(&mut self.pending);
+						let compressed = miniz_oxide::deflate::compress_to_vec(&data, level);
+						self.write_raw(&compressed)?;
+						let v = (data.len() as i64, compressed.len() as i64);
+						self.deflated = Some(v);
+						v
+					}
+				};
+				let e = &mut self.xentries[idx].entry;
 				if e.flag & 8 == 0 {
 					// verify size, compressed size, and crc-32 settings
 					if e.size != bytes_read {
@@ -1457,9 +1475,11 @@ impl<O: OutputStream> ZipOutputStream<O> {
 					self.write_int(cs)?;
 					self.write_int(s)?;
 				}
+				// JAVA: def.reset();
+				self.deflated = None;
 			}
 			STORED => {
-				let e = &x.entry;
+				let e = &self.xentries[idx].entry;
 				let got = self.written - self.locoff;
 				if e.size != got {
 					return Err(zerror(format!("invalid entry size (expected {} but got {} bytes)", e.size, got)));
@@ -1475,7 +1495,7 @@ impl<O: OutputStream> ZipOutputStream<O> {
 			_ => return Err(zerror("invalid compression method")),
 		}
 		self.crc.reset();
-		self.xentries.push(x);
+		self.current = None;
 		Ok(())
 	}
 
@@ -1669,14 +1689,14 @@ impl<O: OutputStream> OutputStream for ZipOutputStream<O> {
 		} else if len == 0 {
 			return Ok(());
 		}
-		let Some(x) = self.current.as_ref() else {
+		let Some(idx) = self.current else {
 			return Err(zerror("no current ZIP entry"));
 		};
 		let data = &b[off as usize..(off + len) as usize];
-		match x.entry.method {
+		match self.xentries[idx].entry.method {
 			DEFLATED => self.pending.extend_from_slice(as_u8(data)),
 			STORED => {
-				let size = x.entry.size;
+				let size = self.xentries[idx].entry.size;
 				if self.written - self.locoff + len as i64 > size {
 					return Err(zerror("attempt to write past end of STORED entry"));
 				}

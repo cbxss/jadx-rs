@@ -3,9 +3,9 @@ jadx.api.plugins.input.data.annotations.EncodedValue	type	EncodedType		final		bo
 jadx.api.plugins.input.data.annotations.EncodedValue	value	Object		final		borrowed?	value	PinnedAttribute	EncodedVal			enum per EncodedType: Null,Bool,Byte,Short,Char,Int,Long,Float,Double,String,Type(JStr),Enum/Field(IFieldRef|FieldInfoId),Method(IMethodRef),MethodType(IMethodProto),MethodHandle,Array(Vec<EncodedValue>),Annotation
 jadx.api.plugins.input.data.annotations.JadxAnnotation	visibility	AnnotationVisibility		final		borrowed?	value		Option<AnnotationVisibility>	value		real null, observed: readVisibility=false AnnotationsParser.java:140-153; compared `== Some(AnnotationVisibility::SYSTEM)` (resolved question 14c)
 jadx.api.plugins.input.data.annotations.JadxAnnotation	type	String		final		borrowed?	value		JStr			
-jadx.api.plugins.input.data.annotations.JadxAnnotation	values	Map<String,EncodedValue>		final		borrowed?	value		java_util::HashMap<JStr, EncodedValue>	pinned-attr		
+jadx.api.plugins.input.data.annotations.JadxAnnotation	values	Map<String,EncodedValue>		final		borrowed?	value		java_util::LinkedHashMap<JStr, EncodedValue>	pinned-attr		Java AnnotationsParser.readAnnotation builds new LinkedHashMap<>(size) (AnnotationsParser.java:147); AnnotationGen iterates in insertion order
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	value	EncodedValue		final		borrowed?	pinned-attr	PinnedAttribute	EncodedValue	pinned-attr		
-jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	values	Map<String,EncodedValue>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, EncodedValue>	pinned-attr		
+jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	values	Map<String,EncodedValue>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::LinkedHashMap<JStr, EncodedValue>	pinned-attr		built from defAnnotation.getValues() (DexAnnotationsConvert), a LinkedHashMap from AnnotationsParser
 jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	paramList	List<AnnotationsAttr>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<AttrRef<AnnotationsAttr>>	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	map	Map<String,IAnnotation>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, IAnnotation>	value		
 jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	List<String>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<JStr>			
@@ -16,7 +16,7 @@ jadx.api.plugins.input.data.attributes.types.InnerClsInfo	name	String		final	@Nu
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	accessFlags	int		final		borrowed?	value		i32			
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	list	List<Info>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Info>	value		
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	accFlags	int		final		borrowed?	value		i32			
-jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	name	String		final		borrowed?	value		JStr			
+jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	name	String		final	@Nullable	borrowed?	value		Option<JStr>			
 jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	String		final		borrowed?	pinned-attr	PinnedAttribute	JStr			
 jadx.api.plugins.input.data.attributes.types.SourceFileAttr	fileName	String		final		borrowed?	pinned-attr	PinnedAttribute	JStr			
 jadx.api.plugins.input.data.impl.CallSite	values	List<EncodedValue>		final		borrowed?	value		Vec<EncodedValue>	pinned-attr		
@@ -967,7 +967,7 @@ jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState	candidate
 jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState.BlockCompletionMonitor	block	BlockNode		final		borrowed?	body-value		BlockId	body		
 jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState.BlockCompletionMonitor	matchedIndices	Set<Integer>	HashSet	final		owned	value		java_util::HashSet<i32>			
 jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState.BlockCompletionMonitorMap	underlying	Map<BlockNode,BlockCompletionMonitor>	HashMap	final		owned	body-value		java_util::HashMap<BlockId, BlockCompletionMonitor>	body,value		
-jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	block	BlockNode		final		borrowed?	body-value		BlockId	body		
+jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	block	BlockNode		final		borrowed?	body-value		Option<BlockId>	body		null when built from a scope terminus with no common bottom predecessor (MergePathActivePathTraverserHandler.java:195 new TraverserBlockInfo(finallyState.getTerminus()); terminus from BlockUtils.getBottomCommonPredecessor, PredecessorMergeActivePathTraverserHandler.java:136)
 jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	bottomOffset	int				borrowed?	value		i32			
 jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	topOffset	int				borrowed?	value		i32			
 jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	bottomImplicitCount	int				borrowed?	value		i32			

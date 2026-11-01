@@ -22,7 +22,9 @@
 //! the compressed IDAT bytes differ from zlib's.
 
 use crate::java::awt::image::{gray16_to_srgb8, gray8_to_srgb8, BufferedImage, Data};
-use crate::java::exceptions::{JResult, JavaThrowable, ThrowableClass, EOF_EXCEPTION, IO_EXCEPTION};
+use crate::java::exceptions::{
+	JResult, JavaThrowable, ThrowableClass, EOF_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, OUT_OF_MEMORY_ERROR,
+};
 use crate::java::io::{InputStream, OutputStream};
 use crate::java::jstr::JStr;
 use crate::java::zip::{Inflater, CRC32, ZIP_EXCEPTION};
@@ -157,7 +159,16 @@ pub fn read(input: &mut dyn InputStream) -> JResult<Option<BufferedImage>> {
 	if h.width as i64 * h.height as i64 > i32::MAX as i64 - 2 {
 		return Err(iio(format!("Can not read image of the size {} by {}", h.width, h.height)));
 	}
-	let image = read_image(&mut s, &h, &meta).map_err(|e| iio("Error reading PNG image data").with_cause(e))?;
+	// JAVA: getDestination (raster creation) in decodeImage; its RuntimeExceptions are not wrapped.
+	check_destination_size(&h, &meta)?;
+	let image = read_image(&mut s, &h, &meta).map_err(|e| {
+		// JAVA: catch (IOException e) { throw new IIOException("Error reading PNG image data", e); }
+		if e.is_instance_of(&IO_EXCEPTION) {
+			iio("Error reading PNG image data").with_cause(e)
+		} else {
+			e
+		}
+	})?;
 	Ok(Some(image))
 }
 
@@ -214,7 +225,8 @@ fn check_chunk_length(len: i32) -> JResult<()> {
 	Ok(())
 }
 
-/// `parse_tRNS_chunk` for gray / RGB images (wrong length or alpha color types: ignored).
+/// `parse_tRNS_chunk`. A wrong length for gray / RGB is skipped; tRNS before PLTE and tRNS on
+/// gray+alpha / RGBA images return without consuming the chunk data, as in the JDK.
 fn parse_trns(s: &mut Cache, h: &Header, meta: &mut Meta, len: i32) -> JResult<()> {
 	match h.color_type {
 		COLOR_GRAY if len == 2 => {
@@ -236,7 +248,10 @@ fn parse_trns(s: &mut Cache, h: &Header, meta: &mut Meta, len: i32) -> JResult<(
 			s.skip(len as i64 - n as i64);
 			meta.trns_alpha = Some(alpha);
 		}
-		_ => s.skip(len as i64),
+		// JAVA: wrong length: processWarningOccurred(...); stream.skipBytes(chunkLength); return;
+		COLOR_GRAY | COLOR_RGB => s.skip(len as i64),
+		// JAVA: palette without PLTE, or gray+alpha / RGBA: warning and return, nothing consumed.
+		_ => {}
 	}
 	Ok(())
 }
@@ -266,11 +281,26 @@ fn read_metadata_full(s: &mut Cache, h: &Header) -> JResult<Meta> {
 	let mut meta = Meta { image_start: -1, ..Meta::default() };
 	loop {
 		let len = s.read_int()?;
-		check_chunk_length(len)?;
 		let ty = s.read_int()?;
+		// verify the chunk length
+		if len < 0 {
+			return Err(iio(format!("Invalid chunk length {}", len)));
+		}
+		let mut crc = -1;
+		if ty != IEND_TYPE {
+			// JAVA: stream.mark(); stream.seek(pos + chunkLength); chunkCRC = stream.readInt(); stream.reset();
+			// The peek reads (caches) the source like the JDK's seek + readInt; reset only moves `pos`.
+			let start = s.pos;
+			s.skip(len as i64);
+			crc = s.read_int().map_err(|_| iio(format!("Invalid chunk length {}", len)))?;
+			s.pos = start;
+		}
 		match ty {
 			IDAT_TYPE => {
 				if meta.image_start == -1 {
+					if meta.palette.is_none() {
+						return Err(iio("Required PLTE chunk missing"));
+					}
 					meta.image_start = s.pos - 8;
 				}
 				s.skip(len as i64);
@@ -295,10 +325,14 @@ fn read_metadata_full(s: &mut Cache, h: &Header) -> JResult<Meta> {
 				meta.palette = Some(pal);
 				meta.palette_entries = palette_entries;
 			}
+			// JAVA: a second PLTE: warning and return, nothing consumed.
+			PLTE_TYPE => {}
 			TRNS_TYPE => parse_trns(s, h, &mut meta, len)?,
 			_ => s.skip(len as i64),
 		}
-		s.read_int()?; // chunk CRC
+		if crc != s.read_int()? {
+			return Err(iio(format!("Failed to read a chunk of type {}", ty)));
+		}
 	}
 	if meta.palette.is_none() {
 		return Err(iio("Required PLTE chunk missing"));
@@ -414,13 +448,47 @@ fn paeth(a: i32, b: i32, c: i32) -> i32 {
 	}
 }
 
+/// A `Vec` with room for `n` elements; a failed allocation is Java's `OutOfMemoryError` instead of
+/// aborting the process.
+fn try_with_capacity<T>(n: usize) -> JResult<Vec<T>> {
+	let mut v = Vec::new();
+	v.try_reserve_exact(n).map_err(|_| JavaThrowable::new(&OUT_OF_MEMORY_ERROR, "Java heap space"))?;
+	Ok(v)
+}
+
+/// Element count of the destination raster `getDestination` creates for this header (packed
+/// bytes for 1/2/4-bit binary images, otherwise width * height * bands); a count beyond
+/// `Integer.MAX_VALUE` fails raster creation with an `IllegalArgumentException`.
+fn check_destination_size(h: &Header, meta: &Meta) -> JResult<()> {
+	let (w, ht, bd) = (h.width as i64, h.height as i64, h.bit_depth as i64);
+	let count = match h.color_type {
+		// JDK 11+ tRNS expansion: gray+alpha / RGBA destinations (one element per band).
+		COLOR_GRAY if meta.trns_gray.is_some() => w * ht * 2,
+		COLOR_RGB if meta.trns_rgb.is_some() => w * ht * 4,
+		COLOR_GRAY | COLOR_PALETTE if bd < 8 => ht * ((w * bd + 7) / 8),
+		ct => w * ht * samples_per_pixel(ct) as i64,
+	};
+	if count > i32::MAX as i64 {
+		return Err(JavaThrowable::new(
+			&ILLEGAL_ARGUMENT_EXCEPTION,
+			format!("Dimensions (width={} height={}) are too large", h.width, h.height),
+		));
+	}
+	Ok(())
+}
+
 /// Decodes all passes into one sample per channel per pixel (`u16`, raw bit depth).
 fn decode_samples(ps: &mut PixelStream, h: &Header) -> JResult<Vec<u16>> {
 	let (w, ht) = (h.width as usize, h.height as usize);
 	let spp = samples_per_pixel(h.color_type);
 	let bits_pp = spp * h.bit_depth as usize;
 	let bpp = bits_pp.div_ceil(8).max(1);
-	let mut samples = vec![0u16; w * ht * spp];
+	let count = w
+		.checked_mul(ht)
+		.and_then(|v| v.checked_mul(spp))
+		.ok_or_else(|| JavaThrowable::new(&OUT_OF_MEMORY_ERROR, "Java heap space"))?;
+	let mut samples: Vec<u16> = try_with_capacity(count)?;
+	samples.resize(count, 0);
 	let passes: &[(usize, usize, usize, usize)] = if h.interlace == 1 {
 		&[(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
 	} else {
@@ -507,7 +575,11 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 	let (w, ht) = (h.width, h.height);
 	let n = w as usize * ht as usize;
 	let bd = h.bit_depth;
-	let px = |f: &dyn Fn(&[u16]) -> i32, spp: usize| -> Vec<i32> { smp.chunks_exact(spp).map(f).collect() };
+	let px = |f: &dyn Fn(&[u16]) -> i32, spp: usize| -> JResult<Vec<i32>> {
+		let mut v = try_with_capacity(n)?;
+		v.extend(smp.chunks_exact(spp).map(f));
+		Ok(v)
+	};
 	let image = match (h.color_type, bd) {
 		(COLOR_GRAY, 1 | 2 | 4) => {
 			let max = (1u32 << bd) - 1;
@@ -523,7 +595,7 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 							argb(a, c, c, c)
 						},
 						1,
-					);
+					)?;
 					BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
 				}
 				None => {
@@ -533,7 +605,7 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 							argb(0xff, g, g, g)
 						},
 						1,
-					);
+					)?;
 					BufferedImage::from_data(w, ht, BufferedImage::TYPE_BYTE_BINARY, Data::Argb { px: v, alpha: false })
 				}
 			}
@@ -546,48 +618,64 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 						argb(if p[0] == t { 0 } else { 0xff }, c, c, c)
 					},
 					1,
-				);
+				)?;
 				BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
 			}
 			None => BufferedImage::from_data(
 				w,
 				ht,
 				BufferedImage::TYPE_BYTE_GRAY,
-				Data::Gray8(smp.iter().map(|&v| v as u8).collect()),
+				Data::Gray8({
+					let mut g = try_with_capacity(n)?;
+					g.extend(smp.iter().map(|&v| v as u8));
+					g
+				}),
 			),
 		},
 		(COLOR_GRAY, _) => match meta.trns_gray {
 			Some(t) => {
-				// JDK 11+: 16-bit gray with tRNS becomes 8-bit gray+alpha (high byte).
+				// JDK 11+: 16-bit gray with tRNS is expanded to a USHORT gray+alpha ComponentColorModel;
+				// the full 16-bit sample goes through the gray->sRGB conversion.
 				let v = px(
 					&|p| {
-						let c = gray8_to_srgb8((p[0] >> 8) as u8) as u32;
+						let c = gray16_to_srgb8(p[0]) as u32;
 						argb(if p[0] == t { 0 } else { 0xff }, c, c, c)
 					},
 					1,
-				);
+				)?;
 				BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
 			}
 			None => BufferedImage::from_data(w, ht, BufferedImage::TYPE_USHORT_GRAY, Data::Gray16(smp)),
 		},
 		(COLOR_RGB, _) => match meta.trns_rgb {
+			// JDK 11+: 16-bit RGB with tRNS is expanded to a USHORT RGBA ComponentColorModel
+			// (TYPE_CUSTOM); the tRNS value is compared with the raw 16-bit samples.
+			Some(t) if bd == 16 => {
+				let v = px(
+					&|p| {
+						let a = if (p[0], p[1], p[2]) == t { 0 } else { 0xff };
+						argb(a, scale16(p[0]), scale16(p[1]), scale16(p[2]))
+					},
+					3,
+				)?;
+				BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
+			}
 			Some(t) => {
 				let v = px(
 					&|p| {
 						let a = if (p[0], p[1], p[2]) == t { 0 } else { 0xff };
-						let sh = if bd == 16 { 8 } else { 0 };
-						argb(a, (p[0] >> sh) as u32, (p[1] >> sh) as u32, (p[2] >> sh) as u32)
+						argb(a, p[0] as u32, p[1] as u32, p[2] as u32)
 					},
 					3,
-				);
+				)?;
 				BufferedImage::from_data(w, ht, BufferedImage::TYPE_4BYTE_ABGR, Data::Argb { px: v, alpha: true })
 			}
 			None if bd == 8 => {
-				let v = px(&|p| argb(0xff, p[0] as u32, p[1] as u32, p[2] as u32), 3);
+				let v = px(&|p| argb(0xff, p[0] as u32, p[1] as u32, p[2] as u32), 3)?;
 				BufferedImage::from_data(w, ht, BufferedImage::TYPE_3BYTE_BGR, Data::Argb { px: v, alpha: false })
 			}
 			None => {
-				let v = px(&|p| argb(0xff, scale16(p[0]), scale16(p[1]), scale16(p[2])), 3);
+				let v = px(&|p| argb(0xff, scale16(p[0]), scale16(p[1]), scale16(p[2])), 3)?;
 				BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: false })
 			}
 		},
@@ -602,7 +690,7 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 				}
 			}
 			let last = pal.len() - 1;
-			let v = px(&|p| pal[(p[0] as usize).min(last)] as i32, 1);
+			let v = px(&|p| pal[(p[0] as usize).min(last)] as i32, 1)?;
 			let ty = if bd == 8 { BufferedImage::TYPE_BYTE_INDEXED } else { BufferedImage::TYPE_BYTE_BINARY };
 			BufferedImage::from_data(w, ht, ty, Data::Argb { px: v, alpha: has_alpha })
 		}
@@ -613,7 +701,7 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 					argb(p[1] as u32, c, c, c)
 				},
 				2,
-			);
+			)?;
 			BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
 		}
 		(COLOR_GRAY_ALPHA, _) => {
@@ -623,15 +711,15 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 					argb(scale16(p[1]), c, c, c)
 				},
 				2,
-			);
+			)?;
 			BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
 		}
 		(_, 8) => {
-			let v = px(&|p| argb(p[3] as u32, p[0] as u32, p[1] as u32, p[2] as u32), 4);
+			let v = px(&|p| argb(p[3] as u32, p[0] as u32, p[1] as u32, p[2] as u32), 4)?;
 			BufferedImage::from_data(w, ht, BufferedImage::TYPE_4BYTE_ABGR, Data::Argb { px: v, alpha: true })
 		}
 		_ => {
-			let v = px(&|p| argb(scale16(p[3]), scale16(p[0]), scale16(p[1]), scale16(p[2])), 4);
+			let v = px(&|p| argb(scale16(p[3]), scale16(p[0]), scale16(p[1]), scale16(p[2])), 4)?;
 			BufferedImage::from_data(w, ht, BufferedImage::TYPE_CUSTOM, Data::Argb { px: v, alpha: true })
 		}
 	};

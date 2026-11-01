@@ -253,13 +253,13 @@ impl ICommand for CommandPlugins {
             jcw.print_usage_j_commander(sub_commander);
             return;
         }
-        // JAVA: `new HashSet<>(coll)` presizes to `max((int) (n / .75f) + 1, 16)`, which fixes the
-        // iteration order printed below. When resolved: `HashSet::with_capacity(max((n as f32 / 0.75)
-        // as usize + 1, 16))`, then `add` each element in the source collection's order.
+        // JAVA: `new HashSet<>(coll)` (JDK 25) is `HashMap.newHashMap(max(n, 12))`, i.e. initial
+        // capacity `(int) Math.ceil(max(n, 12) / 0.75)`, which fixes the iteration order printed
+        // below: `HashSet::with_capacity(..)`, then `add` each element in the source collection's order.
         let mut unknown_options: HashSet<JStr> = {
-            // JAVA: `new HashSet<>(coll)` presizes to `max((int) (n / .75f) + 1, 16)`.
+            // JAVA: `new HashSet<>(coll)` presizes to `(int) Math.ceil(max(n, 12) / 0.75)` (JDK 25).
             let coll = sub_commander.get_unknown_options();
-            let cap = std::cmp::max((coll.len() as f32 / 0.75f32) as usize + 1, 16);
+            let cap = ((std::cmp::max(coll.len(), 12) as f64) / 0.75f64).ceil() as usize;
             let mut set = HashSet::with_capacity(cap);
             for o in coll {
                 set.add(o);

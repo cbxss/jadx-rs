@@ -265,6 +265,11 @@ impl RootNode {
 		self.units[id] = Some(unit);
 	}
 
+	/// Not a Java member: whether `unit` is currently held by root (not checked out into a Ctx).
+	pub fn is_unit_available(&self, unit: UnitId) -> bool {
+		self.units[unit].is_some()
+	}
+
 	/// Not a Java member: the decompilation unit of `cls` (PORTING.md "Object graph and
 	/// ownership": a unit is a top-level class with its inner/anonymous/lambda classes, Java's lock
 	/// unit `cls.getTopParentClass()`). The unit is allocated on first request for its top-level
@@ -717,8 +722,8 @@ impl RootNode {
 				disabled_set.add(p.clone());
 			}
 			let filter = |p: &Shared<dyn IDexTreeVisitor>| -> bool {
-				if disabled_set.contains(&p.get().get_name()) {
-					tracing::debug!("Disable pass: {}", p.get().get_name());
+				if disabled_set.contains(&p.get_ref().get_name()) {
+					tracing::debug!("Disable pass: {}", p.get_ref().get_name());
 					return true;
 				}
 				false

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use jadx_java::java::util::HashMap;
+use jadx_java::java::util::LinkedHashMap;
 use jadx_java::java::{JStr, JStrBuilder};
 
 use crate::api::plugins::input::data::annotations::annotation_visibility::AnnotationVisibility;
@@ -14,7 +14,9 @@ use crate::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 /// Fields (OWNERSHIP.tsv): `visibility: AnnotationVisibility` -> `Option<AnnotationVisibility>`
 /// (real null: nested annotations parsed with `readVisibility=false`, AnnotationsParser.java:140-153),
 /// `type: String` -> `JStr` (Rust name `type_`, `type` is a keyword),
-/// `values: Map<String, EncodedValue>` -> `java::util::HashMap<JStr, EncodedValue>`. All `final`;
+/// `values: Map<String, EncodedValue>` -> `java::util::LinkedHashMap<JStr, EncodedValue>`
+/// (both producers, AnnotationsParser.readAnnotation and JavaAnnotationsAttr.readAnnotation,
+/// build a `java.util.LinkedHashMap`). All `final`;
 /// `type` and `values` never null.
 ///
 /// Equality is identity (TYPES.tsv `identity`): no `PartialEq`, no `JavaHash`.
@@ -23,7 +25,7 @@ use crate::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 pub struct JadxAnnotation {
 	visibility: Option<AnnotationVisibility>,
 	type_: JStr,
-	values: HashMap<JStr, EncodedValue>,
+	values: LinkedHashMap<JStr, EncodedValue>,
 }
 
 impl JadxAnnotation {
@@ -34,7 +36,7 @@ impl JadxAnnotation {
 	pub fn new(
 		visibility: Option<AnnotationVisibility>,
 		type_: JStr,
-		values: HashMap<JStr, EncodedValue>,
+		values: LinkedHashMap<JStr, EncodedValue>,
 	) -> JadxAnnotation {
 		JadxAnnotation { visibility, type_, values }
 	}
@@ -42,7 +44,8 @@ impl JadxAnnotation {
 	/// Java `public String toString()`:
 	/// `"Annotation{" + visibility + ", type=" + type + ", values=" + values + '}'`.
 	/// `values` is concatenated through `AbstractMap.toString()`: `"{" + key=value entries joined
-	/// by ", " + "}"`, `"{}"` when empty, entries in `java::util::HashMap` order.
+	/// by ", " + "}"`, `"{}"` when empty, entries in insertion order
+	/// (`LinkedHashMap` iteration order).
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Annotation{");
@@ -85,13 +88,13 @@ impl IAnnotation for JadxAnnotation {
 
 	/// Java `public Map<String, EncodedValue> getValues() { return values; }`.
 	/// Live view of the internal map.
-	fn get_values(&self) -> &HashMap<JStr, EncodedValue> {
+	fn get_values(&self) -> &LinkedHashMap<JStr, EncodedValue> {
 		&self.values
 	}
 
 	/// Java `getValues()` used as a mutable live view (callers mutate the returned map, e.g.
 	/// `entry.setValue(...)` in ModVisitor.replaceConstsInAnnotationsAttr / replaceConstValue).
-	fn get_values_mut(&mut self) -> &mut HashMap<JStr, EncodedValue> {
+	fn get_values_mut(&mut self) -> &mut LinkedHashMap<JStr, EncodedValue> {
 		&mut self.values
 	}
 

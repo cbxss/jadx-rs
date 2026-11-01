@@ -10,7 +10,8 @@ use crate::java::jstr::{JStr, JStrBuilder};
 /// `block` is a body-scope `BlockNode` held as `BlockId` (OWNERSHIP.tsv).
 #[derive(Clone, Debug)]
 pub struct TraverserBlockInfo {
-	block: BlockId,
+	// JAVA: `BlockNode block` is nullable (callers may construct with null); held as Option.
+	block: Option<BlockId>,
 
 	// These offsets are the instruction indices NOT an instruction size.
 	bottom_offset: i32,
@@ -34,8 +35,18 @@ impl TraverserBlockInfo {
 		TraverserBlockInfo {
 			bottom_offset,
 			top_offset,
-			block,
+			block: Some(block),
 			bottom_implicit_count,
+		}
+	}
+
+	/// Java `public TraverserBlockInfo(BlockNode block)` called with a possibly-null block.
+	pub fn new_nullable_block_node(block: Option<BlockId>) -> TraverserBlockInfo {
+		TraverserBlockInfo {
+			block,
+			bottom_offset: 0,
+			top_offset: 0,
+			bottom_implicit_count: 0,
 		}
 	}
 
@@ -49,7 +60,8 @@ impl TraverserBlockInfo {
 	pub fn to_string_string(&self, cx: &Ctx<'_>, _indent: &JStr) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("BlockInsnInfo - ");
-		sb.append(&BlockNode::to_jstring(cx, self.block));
+		// JAVA: block.toString() NPEs on a null block; get_block() panics likewise.
+		sb.append(&BlockNode::to_jstring(cx, self.get_block()));
 		sb.append_str(" [↑ ");
 		sb.append_str(&self.bottom_offset.to_string());
 		sb.append_str("] [↓ ");
@@ -60,16 +72,22 @@ impl TraverserBlockInfo {
 
 	/// Java `public TraverserBlockInfo duplicate()`.
 	pub fn duplicate(&self) -> TraverserBlockInfo {
-		TraverserBlockInfo::new_block_node_int_int_int(
-			self.block,
-			self.bottom_offset,
-			self.top_offset,
-			self.bottom_implicit_count,
-		)
+		TraverserBlockInfo {
+			block: self.block,
+			bottom_offset: self.bottom_offset,
+			top_offset: self.top_offset,
+			bottom_implicit_count: self.bottom_implicit_count,
+		}
 	}
 
-	pub fn get_block(&self) -> BlockId {
+	/// Java `getBlock()` returning the possibly-null block.
+	pub fn get_block_opt(&self) -> Option<BlockId> {
 		self.block
+	}
+
+	/// Java `getBlock()` at sites that dereference the result (NPE on null).
+	pub fn get_block(&self) -> BlockId {
+		self.block.expect("NPE: TraverserBlockInfo.block")
 	}
 
 	pub fn get_top_offset(&self) -> i32 {
@@ -99,12 +117,12 @@ impl TraverserBlockInfo {
 	/// Java `public List<InsnNode> getInsnsSlice()`: returns a `subList` view of the block's
 	/// instruction list, so a borrowed slice of it.
 	pub fn get_insns_slice<'a>(&self, cx: &'a Ctx<'_>) -> &'a [InsnId] {
-		let insns = BlockNode::get_instructions(cx, self.block);
+		let insns = BlockNode::get_instructions(cx, self.get_block());
 		let total_skipped_count = self.bottom_offset.wrapping_add(self.top_offset);
 		if total_skipped_count > insns.len() as i32 {
 			let mut msg = JStrBuilder::new();
 			msg.append_str("Attempted to get instructions slice of block ");
-			msg.append(&BlockNode::to_jstring(cx, self.block));
+			msg.append(&BlockNode::to_jstring(cx, self.get_block()));
 			msg.append_str(" with ");
 			msg.append_str(&total_skipped_count.to_string());
 			msg.append_str(" skipped instructions whilst only having ");

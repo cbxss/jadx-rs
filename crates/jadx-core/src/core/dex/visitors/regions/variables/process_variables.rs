@@ -67,13 +67,13 @@ impl IDexTreeVisitor for ProcessVariables {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if MethodNode::is_no_code(&*cx.root, mth) || MethodNode::get_s_vars(cx, mth).is_empty() {
 			return Ok(());
 		}
@@ -227,9 +227,9 @@ impl RemoveUnusedResultsVisitor {
 								// "Method arg registers not loaded".
 								resolved_arg_removed_same_type(cx, resolve_mth, insn_pos, &arg_type)
 							} else {
-								cx.root.with_class_unit(resolve_cls, |ocx| {
-									resolved_arg_removed_same_type(ocx, resolve_mth, insn_pos, &arg_type)
-								})
+								// Another unit (possibly one parked by an enclosing with_unit): with_unit checks it
+								// out and puts both units back on unwind.
+								cx.with_unit(unit_id, |ocx| resolved_arg_removed_same_type(ocx, resolve_mth, insn_pos, &arg_type))
 							}
 						};
 						if removed_same_type {

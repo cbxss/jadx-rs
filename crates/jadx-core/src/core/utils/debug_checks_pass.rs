@@ -42,7 +42,7 @@ impl DebugChecksPass {
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		if !cx.root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::JADX_ERROR) {
 			match java_try(|| {
 				debug_checks::run_checks_after_visitor(cx, mth, &self.visitor_name);
@@ -75,13 +75,13 @@ impl IDexTreeVisitor for DebugChecksPass {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode cls)`: `// no op implementation`, `return true`.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		DebugChecksPass::visit_method_node(self, cx, mth)
 	}
 }

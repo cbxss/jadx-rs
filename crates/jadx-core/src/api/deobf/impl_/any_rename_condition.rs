@@ -12,7 +12,8 @@ use crate::java::jstr::JStr;
 /// implementors (`NotificationAttrNode` is abstract), so this is a closed enum over their IDs, the
 /// same shape as `ErrorNodeRef` in `errors_counter.rs`. Java identity on the node -> ID equality.
 /// A predicate that needs node data (Java `node.root()`, `node.typeName()`, ...) dispatches on the
-/// variant with `<XNode as IDexNode>::..(root, id)` using the root it captured.
+/// variant with `<XNode as IDexNode>::..(root, id)` using the `&RootNode` passed as the predicate's
+/// first argument (the arena equivalent of Java's `node.root()`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum DexNodeValue {
 	Pkg(PackageId),
@@ -47,7 +48,9 @@ impl From<MethodId> for DexNodeValue {
 
 /// Java `BiPredicate<String, IDexNode>` held by `AnyRenameCondition.predicate`
 /// (OWNERSHIP.tsv: `Box<dyn Fn/*BiPredicate<JStr, IDexNode>*/>`).
-pub type RenamePredicate = Box<dyn Fn(JStr, DexNodeValue) -> bool>;
+/// The extra leading `&RootNode` argument stands in for the root that Java's `IDexNode` carries
+/// implicitly (`node.root()`), so a predicate can read node data from the arenas.
+pub type RenamePredicate = Box<dyn Fn(&RootNode, JStr, DexNodeValue) -> bool>;
 
 /// Java `public class AnyRenameCondition implements IRenameCondition`.
 ///
@@ -72,10 +75,7 @@ impl IRenameCondition for AnyRenameCondition {
 	fn should_rename_package_node(&self, root: &RootNode, pkg: PackageId) -> bool {
 		// JAVA: predicate.test(pkg.getAliasPkgInfo().getName(), pkg)
 		let name: JStr = root.arenas.packages[pkg].get_alias_pkg_info().get_name();
-		(self.predicate)(
-			name,
-			DexNodeValue::Pkg(pkg),
-		)
+		(self.predicate)(root, name, DexNodeValue::Pkg(pkg))
 	}
 
 	/// Java `public boolean shouldRename(ClassNode cls)`.
@@ -84,29 +84,20 @@ impl IRenameCondition for AnyRenameCondition {
 	fn should_rename_class_node(&self, root: &mut RootNode, cls: ClassId) -> bool {
 		// JAVA: predicate.test(cls.getAlias(), cls)
 		let name: JStr = crate::core::dex::nodes::class_node::ClassNode::get_alias(root, cls);
-		(self.predicate)(
-			name,
-			DexNodeValue::Class(cls),
-		)
+		(self.predicate)(&*root, name, DexNodeValue::Class(cls))
 	}
 
 	/// Java `public boolean shouldRename(FieldNode fld)`.
 	fn should_rename_field_node(&self, root: &RootNode, fld: FieldId) -> bool {
 		// JAVA: predicate.test(fld.getAlias(), fld)
 		let name: JStr = crate::core::dex::nodes::field_node::FieldNode::get_alias(root, fld);
-		(self.predicate)(
-			name,
-			DexNodeValue::Field(fld),
-		)
+		(self.predicate)(root, name, DexNodeValue::Field(fld))
 	}
 
 	/// Java `public boolean shouldRename(MethodNode mth)`.
 	fn should_rename_method_node(&self, root: &RootNode, mth: MethodId) -> bool {
 		// JAVA: predicate.test(mth.getAlias(), mth)
 		let name: JStr = crate::core::dex::nodes::method_node::MethodNode::get_alias(root, mth);
-		(self.predicate)(
-			name,
-			DexNodeValue::Method(mth),
-		)
+		(self.predicate)(root, name, DexNodeValue::Method(mth))
 	}
 }

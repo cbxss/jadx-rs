@@ -68,7 +68,7 @@ impl DebugInfoApplyVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_method_node`).
-	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	pub fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		match java_try(|| {
 			if cx.root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::LOCAL_VARS_DEBUG_INFO) {
 				apply_debug_info_method_node(cx, mth);
@@ -93,7 +93,7 @@ impl DebugInfoApplyVisitor {
 	}
 
 	/// Java `private void processMethodParametersAttribute(MethodNode mth)`.
-	fn process_method_parameters_attribute(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
+	fn process_method_parameters_attribute(&self, cx: &mut Ctx<'_>, mth: MethodId) {
 		let parameters_attr: Option<AttrRef<MethodParametersAttr>> =
 			cx.root.arenas.methods[mth].get::<MethodParametersAttr>(&jadx_attr_type::METHOD_PARAMETERS);
 		let parameters_attr: AttrRef<MethodParametersAttr> = match parameters_attr {
@@ -104,11 +104,11 @@ impl DebugInfoApplyVisitor {
 			// JAVA: List<MethodParametersAttr.Info> params = parametersAttr.getList(); the list is
 			// final and never mutated, so (name, accFlags) pairs are read out up front instead of
 			// holding the attribute's lock across calls.
-			let params: Vec<(JStr, i32)> = parameters_attr
+			let params: Vec<(Option<JStr>, i32)> = parameters_attr
 				.get()
 				.get_list()
 				.iter()
-				.map(|info| (info.get_name().clone(), info.get_acc_flags()))
+				.map(|info| (info.get_name().cloned(), info.get_acc_flags()))
 				.collect();
 			let mth_info = MethodNode::get_method_info(&*cx.root, mth);
 			if params.len() as i32 != MethodInfo::get_args_count(&*cx.root, mth_info) {
@@ -119,9 +119,10 @@ impl DebugInfoApplyVisitor {
 			let arg_regs: Vec<ArgId> = MethodNode::get_arg_regs(cx, mth).to_vec();
 			for mth_arg in arg_regs {
 				// Java: params.get(i++) -> IndexOutOfBoundsException if out of range.
-				let (name, acc_flags): (JStr, i32) = params[i].clone();
+				let (name, acc_flags): (Option<JStr>, i32) = params[i].clone();
 				i += 1;
-				if name_mapper::is_valid_and_printable(&name) {
+				// JAVA: NameMapper.isValidAndPrintable(null) is false, so a null name is skipped.
+				if let Some(name) = name.filter(|n| name_mapper::is_valid_and_printable(n)) {
 					let s_var: SsaVarId = RegisterArg::get_s_var(cx, mth_arg).expect("NPE: mthArg.getSVar()");
 					let code_var: CodeVarId = SSAVar::get_code_var(cx, s_var);
 					CodeVar::set_name(cx, code_var, Some(name));
@@ -467,13 +468,13 @@ impl IDexTreeVisitor for DebugInfoApplyVisitor {
 	}
 
 	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
-	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
 		// no op implementation
 		Ok(true)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		DebugInfoApplyVisitor::visit_method_node(self, cx, mth)
 	}
 }

@@ -59,7 +59,7 @@ impl AnonymousClassVisitor {
 
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
-	pub fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		if cx.root.arenas.classes[cls].contains_i_jadx_attr_type(&a_type::ANONYMOUS_CLASS) {
 			// The loop breaks right after the only call that mutates anything, and the class's
 			// method list itself is never modified here: iterating a snapshot is equivalent.
@@ -95,12 +95,12 @@ impl IDexTreeVisitor for AnonymousClassVisitor {
 	}
 
 	/// Java `visit(ClassNode)`: delegates to the inherent override above.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
 		AnonymousClassVisitor::visit_class_node(self, cx, cls)
 	}
 
 	/// Inherited `AbstractVisitor.visit(MethodNode)`: no op implementation.
-	fn visit_method_node(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
+	fn visit_method_node(&self, _cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 		// no op implementation
 		Ok(())
 	}
