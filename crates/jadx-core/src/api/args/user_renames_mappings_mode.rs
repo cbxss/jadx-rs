@@ -7,6 +7,7 @@ use crate::jthrow;
 
 /// Java `enum UserRenamesMappingsMode`. Equality is Java enum identity (`==`), i.e. variant
 /// equality. Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UserRenamesMappingsMode {
 	/// Just read, user can save manually (default)

@@ -35,7 +35,8 @@ fn real_main() {
 	jadx_xapk_input::register_services();
 	jadx_apkm_input::register_services();
 	jadx_apks_input::register_services();
-	let mut args: Vec<JStr> = std::env::args().skip(1).map(|a| JStr::from(a.as_str())).collect();
+	// JVM decodes argv with the platform charset, replacing undecodable bytes (never fails).
+	let mut args: Vec<JStr> = std::env::args_os().skip(1).map(|a| JStr::from(a.to_string_lossy().as_ref())).collect();
 	// jadx-rs only: hidden `--test-args <file>` for the Java test bridge (tools/test-bridge).
 	if let Some(spec) = jadx_cli::cli::test_args::extract(&mut args) {
 		std::process::exit(jadx_cli::cli::test_args::run(&args, &spec));

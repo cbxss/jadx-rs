@@ -1445,9 +1445,10 @@ impl<O: OutputStream> BufferedOutputStream<O> {
 
 	fn flush_buffer(&mut self) -> JResult<()> {
 		if !self.buf.is_empty() {
+			// JDK: `out.write(buf, 0, count); count = 0;` -- a failed write keeps the buffered bytes.
 			let b: Vec<i8> = self.buf.iter().map(|&x| x as i8).collect();
-			self.buf.clear();
 			self.out.write_byte_arr_int_int(&b, 0, b.len() as i32)?;
+			self.buf.clear();
 		}
 		Ok(())
 	}
@@ -1896,6 +1897,16 @@ impl InputStream for FileInputStream {
 			b[off as usize + i] = tmp[i] as i8;
 		}
 		Ok(n as i32)
+	}
+
+	/// `skip(n)`: JDK `skip0` seeks (`lseek(fd, n, SEEK_CUR)`) and returns `end - cur`, so it may
+	/// go past EOF and a negative `n` moves backwards; a failed seek (before offset 0, or on a
+	/// pipe) is an IOException.
+	fn skip(&mut self, n: i64) -> JResult<i64> {
+		let f = self.file()?;
+		let cur = f.stream_position().map_err(from_std)? as i64;
+		let end = f.seek(SeekFrom::Current(n)).map_err(from_std)? as i64;
+		Ok(end - cur)
 	}
 
 	fn available(&mut self) -> JResult<i32> {

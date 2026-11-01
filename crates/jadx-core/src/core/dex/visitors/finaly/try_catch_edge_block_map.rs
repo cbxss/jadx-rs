@@ -121,16 +121,27 @@ pub fn get_all_in_scope(
 		}
 	}
 
-	// Java `result.getBlocksForHandler(finallyHandler)` returns the live list of the matching entry;
-	// that entry's own edge is skipped below, so a snapshot reads the same elements.
-	let finally_blocks: Option<Vec<BlockId>> = result.get_blocks_for_handler(cx, finally_handler).cloned();
-	if let Some(finally_blocks) = finally_blocks {
+	// Java `result.getBlocksForHandler(finallyHandler)` returns the live list of the matching entry
+	// (matched by `ExceptionHandler.equals`). The skip below is by identity, so when the matched
+	// entry's handler is equal but not the same object, Java runs `blocks.removeAll(blocks)` on the
+	// finally list itself, emptying it; every edge visited after that removes nothing. The snapshot
+	// plus `matched_key` tracking reproduces that live-list behavior.
+	let matched_key: Option<TryEdgeKey> =
+		result.find_edge_with_handler(cx, finally_handler).map(|edge| result.key_of(cx, &edge));
+	if let Some(matched_key) = matched_key {
+		let mut finally_blocks: Vec<BlockId> = result.underlying.get(&matched_key).cloned().unwrap_or_default();
 		// The loop mutates values only (no structural change to the map); `result.get(edge)` on a
 		// key from `keySet()` is that key's own entry.
 		for (key, blocks) in result.underlying.iter_mut() {
 			let edge: &TryEdge = &key.edge;
 			// Java `edge.getExceptionHandler() == finallyHandler` (identity).
 			if edge.is_handler_exit() && edge.get_exception_handler() == finally_handler {
+				continue;
+			}
+			if *key == matched_key {
+				// Java `finallyBlocks.removeAll(finallyBlocks)`: empties the shared live list.
+				blocks.clear();
+				finally_blocks.clear();
 				continue;
 			}
 			// Java `blocks.removeAll(finallyBlocks)`: removes every element `equals` to one in finallyBlocks.

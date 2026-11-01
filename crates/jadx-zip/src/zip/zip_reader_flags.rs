@@ -9,6 +9,7 @@ use jadx_java::java::JStr;
 /// implemented with `identity_hash_stand_in(ordinal)` because `OWNERSHIP.tsv` types the
 /// `flags` fields as `HashSet<ZipReaderFlags>`, which requires a `JavaHash` key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(non_camel_case_types)]
 pub enum ZipReaderFlags {
 	/// Search all local file headers by signature without reading
 	/// 'central directory' and 'end of central directory' entries

@@ -106,7 +106,10 @@ impl TernaryInsn {
 			return false;
 		}
 		let this_condition = Self::condition(cx, this);
-		let that_condition = Self::condition(cx, obj);
+		// Java `IfCondition.equals` returns false for a null argument (instanceof check).
+		let Some(that_condition) = Self::data(cx, obj).condition else {
+			return false;
+		};
 		IfCondition::java_equals(cx, this_condition, that_condition)
 	}
 
@@ -122,7 +125,10 @@ impl TernaryInsn {
 			return false;
 		}
 		let this_condition = Self::data_of(cx, this_mth, this).condition.expect("NPE: TernaryInsn.condition");
-		let that_condition = Self::data_of(cx, other_mth, obj).condition.expect("NPE: TernaryInsn.condition");
+		// Java `IfCondition.equals` returns false for a null argument (instanceof check).
+		let Some(that_condition) = Self::data_of(cx, other_mth, obj).condition else {
+			return false;
+		};
 		// JAVA: return condition.equals(that.condition);
 		IfCondition::java_equals_cross_body(cx, this_mth, this_condition, other_mth, that_condition)
 	}

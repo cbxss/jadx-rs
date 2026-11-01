@@ -68,6 +68,7 @@ pub fn main(args: &[JStr]) -> JResult<()> {
 	}
 	tracing::info!("Input entries count: {}", res_map.len());
 
+	#[allow(deprecated)] // JAVA: new RootNode(JadxArgs) is @Deprecated, used as-is
 	let mut root: RootNode = RootNode::new_jadx_args(JadxArgs::new()); // not really needed
 	let zip_reader: ZipReader = ZipReader::new();
 	REWRITES_COUNT.store(0, Ordering::Relaxed);

@@ -287,10 +287,12 @@ impl PhiInsn {
 
 /// Detached copy of the subclass fields (`InsnTree` snapshots): `blockBinds` holds body
 /// `BlockId`s that do not belong to the copied tree, so they are kept as-is and reported as a
-/// body reference.
+/// body reference (only when non-empty: an empty list carries no body IDs).
 impl crate::ir::insn_tree::DetachedCopy for PhiInsn {
 	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
-		m.body_ref("PhiInsn.blockBinds");
+		if !self.block_binds.is_empty() {
+			m.body_ref("PhiInsn.blockBinds");
+		}
 		PhiInsn { block_binds: self.block_binds.clone() }
 	}
 }

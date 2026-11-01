@@ -26,6 +26,7 @@ pub struct BaseOptionsParser {
 	pub options: Option<HashMap<JStr, JStr>>,
 }
 
+#[allow(deprecated)]
 impl BaseOptionsParser {
 	/// Java implicit protected constructor: `options` starts as null.
 	pub fn new() -> BaseOptionsParser {
@@ -35,6 +36,7 @@ impl BaseOptionsParser {
 
 /// The members a concrete subclass of the abstract `BaseOptionsParser` inherits or must
 /// implement. `base` / `base_mut` expose the embedded `BaseOptionsParser` (Java `this`).
+#[allow(deprecated)]
 pub trait BaseOptionsParserSubclass {
 	/// The embedded base state.
 	fn base(&self) -> &BaseOptionsParser;

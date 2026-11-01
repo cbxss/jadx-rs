@@ -59,7 +59,7 @@ impl Default for ProcessInstructionsVisitor {
 	}
 }
 
-/// Java `Object.getClass()` for `ProcessInstructionsVisitor`.
+// Java `Object.getClass()` for `ProcessInstructionsVisitor`.
 crate::java_object!(ProcessInstructionsVisitor, "jadx.core.dex.visitors.ProcessInstructionsVisitor");
 
 impl IDexTreeVisitor for ProcessInstructionsVisitor {

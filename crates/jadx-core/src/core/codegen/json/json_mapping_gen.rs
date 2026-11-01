@@ -32,8 +32,7 @@ use crate::ir::ids::{ClassId, FieldId, MethodId};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use crate::java::fmt::long_to_hex_string;
 use crate::java::ext::gson::{FieldNamingPolicy, Gson};
-use crate::java::io::File;
-use crate::java::nio::files;
+use crate::java::io::{File, FileOutputStream, OutputStream};
 use crate::java::reflect::{JField, JValue, ToJValue};
 use crate::java::{JStr, JStrBuilder};
 
@@ -152,14 +151,19 @@ static GSON: LazyLock<Gson> = LazyLock::new(|| {
 /// `try (Writer writer = new FileWriter(mappingFile)) { GSON.toJson(mapping, writer); }`
 /// (open, serialize, close; `IOException` surfaces as the caught exception).
 ///
-/// `FileWriter` uses the default charset (UTF-8); its encoder replaces an unmappable lone
-/// surrogate with `?`. `Files.write` has the same CREATE/TRUNCATE_EXISTING/WRITE open semantics.
+/// `new FileWriter(File)` is a `FileOutputStream` (open failures are FileNotFoundException) with
+/// the default charset (UTF-8); its encoder replaces an unmappable lone surrogate with `?`.
 fn gson_to_json(mapping: &JsonMapping, mapping_file: &File) -> JResult<()> {
-	let json: JStr = GSON.to_json_value(&mapping_to_jvalue(mapping));
-	let text: String =
-		char::decode_utf16(json.as_utf16().iter().copied()).map(|r| r.unwrap_or('?')).collect();
-	let bytes: Vec<i8> = text.into_bytes().into_iter().map(|b| b as i8).collect();
-	files::write(&mapping_file.to_path(), &bytes)
+	let mut writer = FileOutputStream::new(mapping_file)?;
+	let res = (|| -> JResult<()> {
+		let json: JStr = GSON.to_json_value(&mapping_to_jvalue(mapping));
+		let text: String =
+			char::decode_utf16(json.as_utf16().iter().copied()).map(|r| r.unwrap_or('?')).collect();
+		let bytes: Vec<i8> = text.into_bytes().into_iter().map(|b| b as i8).collect();
+		writer.write_byte_arr(&bytes)
+	})();
+	let closed = OutputStream::close(&mut writer);
+	res.and(closed)
 }
 
 // Gson's reflective walk (`ReflectiveTypeAdapterFactory`) over the mapping classes: fields in Java

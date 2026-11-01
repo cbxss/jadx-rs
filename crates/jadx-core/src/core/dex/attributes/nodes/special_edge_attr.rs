@@ -14,6 +14,7 @@ use crate::java::{JStr, JStrBuilder};
 /// Java `public enum SpecialEdgeAttr.SpecialEdgeType` (nested, so it lives in this file).
 /// Equality is Java enum identity (`==`), i.e. variant equality. Java `hashCode` is identity-based
 /// (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SpecialEdgeType {
 	BACK_EDGE,

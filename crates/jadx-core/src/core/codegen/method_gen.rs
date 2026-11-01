@@ -802,6 +802,7 @@ fn restore_errors(cx: &mut Ctx<'_>, mth: MethodId, errors: JList<JadxError>) {
 }
 
 /// Java `public enum FallbackOption` (nested in `MethodGen`).
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FallbackOption {
 	FALLBACK_MODE,

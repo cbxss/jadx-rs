@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use jadx_java::java::exceptions::{IO_EXCEPTION, RUNTIME_EXCEPTION, java_try, throw};
+use jadx_java::java::file::File;
 use jadx_java::java::{JResult, JavaThrowable};
 
 const JADX_TMP_INSTANCE_PREFIX: &str = "jadx-instance-";
@@ -29,7 +30,7 @@ fn create_temp_root_dir() -> PathBuf {
 			// honors TMPDIR (DIVERGENCES.md `java.io.tmpdir` row).
 			dir = create_temp_directory(&std::env::temp_dir(), JADX_TMP_INSTANCE_PREFIX)?;
 		}
-		// JAVA: dir.toFile().deleteOnExit() (removes the dir at JVM exit if empty) is not reproduced.
+		File::from_path(&dir).delete_on_exit();
 		Ok(dir)
 	}) {
 		Ok(dir) => dir,

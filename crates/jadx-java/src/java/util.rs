@@ -2099,7 +2099,17 @@ pub mod concurrent {
 									Ok(())
 								});
 							}
-							None => eprintln!("Exception in thread \"{}\" {}", me.get_name(), e),
+							None => {
+								// JAVA: `Exception in thread "name" ` + `e.printStackTrace()`; the
+								// port has no stack frames, so only the `Caused by:` chain follows.
+								let mut text = format!("Exception in thread \"{}\" {}", me.get_name(), e);
+								let mut cause = e.cause.as_deref();
+								while let Some(c) = cause {
+									text.push_str(&format!("\nCaused by: {c}"));
+									cause = c.cause.as_deref();
+								}
+								eprintln!("{text}");
+							}
 						}
 					}
 				}));
@@ -2461,9 +2471,8 @@ pub mod concurrent {
 				if st.run_state >= RunState::Shutdown && Self::is_terminated_state(&st) {
 					return Ok(true);
 				}
-				if Thread::interrupted() {
-					return Err(JavaThrowable::without_message(&INTERRUPTED_EXCEPTION));
-				}
+				// `if (nanos <= 0L) return false;` precedes `awaitNanos`, which is what throws
+				// `InterruptedException`.
 				let wait = match deadline {
 					Some(d) => {
 						let now = Instant::now();
@@ -2474,6 +2483,9 @@ pub mod concurrent {
 					}
 					None => POLL,
 				};
+				if Thread::interrupted() {
+					return Err(JavaThrowable::without_message(&INTERRUPTED_EXCEPTION));
+				}
 				st = self.0.termination.wait_timeout(st, wait).unwrap_or_else(|e| e.into_inner()).0;
 			}
 		}

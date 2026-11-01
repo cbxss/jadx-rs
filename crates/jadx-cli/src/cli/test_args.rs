@@ -385,6 +385,8 @@ impl Closeable for MockResLoader {
 struct MockResTableParser {
 	name: JStr,
 	storage: ResourceStorage,
+	// Java `getStrings()` returns `new BinaryXMLStrings()` (empty, non-null)
+	strings: BinaryXMLStrings,
 }
 
 impl IResTableParser for MockResTableParser {
@@ -401,7 +403,7 @@ impl IResTableParser for MockResTableParser {
 	}
 
 	fn get_strings(&self) -> Option<&BinaryXMLStrings> {
-		None
+		Some(&self.strings)
 	}
 }
 
@@ -520,20 +522,37 @@ pub fn run(args: &[JStr], spec: &TestSpec) -> i32 {
 		if let Some(file) = &res_file {
 			let mut storage = ResourceStorage::new(security);
 			for (id, name) in &spec.res_map {
-				let (t, n) = name.split_once('.').expect("res name without '.'");
+				// Java `name.split("\\.")` (trailing empty strings removed), then parts[0], parts[1]
+				let mut parts: Vec<&str> = name.split('.').collect();
+				while parts.len() > 1 && parts.last() == Some(&"") {
+					parts.pop();
+				}
+				let (t, n) = (parts[0], *parts.get(1).expect("res name without '.'"));
 				storage.add(Shared::new(ResourceEntry::new(*id, JStr::from(""), JStr::from(t), JStr::from(n), JStr::from(""))));
 			}
 			let loader = MockResLoader { decompiler: jadx.clone(), file: file.clone() };
 			jadx.get().add_custom_resources_loader(Shared::new(loader).upcast(|a| a as _));
-			let parser = MockResTableParser { name: JStr::from("test-res-table"), storage };
+			let parser = MockResTableParser { name: JStr::from("test-res-table"), storage, strings: BinaryXMLStrings::new() };
 			let provider = MockResTableParserProvider { file: file.clone(), parser: Shared::new(parser).upcast(|a| a as _) };
 			jadx.get().get_resources_loader_mut().add_res_table_parser_provider(Shared::new(provider).upcast(|a| a as _));
 		}
 		let r: Result<i32, JavaThrowable> = java_try(|| {
 			jadx.get().load();
+			// Java JadxCLI.checkForErrors
 			if jadx.get_ref().get_root().get_classes().is_empty() {
-				tracing::error!("Load failed! No classes for decompile!");
-				return Ok(2);
+				if jadx.get_ref().get_args().is_skip_resources() {
+					tracing::error!("Load failed! No classes for decompile!");
+					return Ok(2);
+				}
+				if !jadx.get_ref().get_args().is_skip_sources() {
+					tracing::warn!("No classes to decompile; decoding resources only");
+					jadx.get_ref().get_args_mut().set_skip_sources(true);
+				}
+			}
+			let load_errors_count: i32 = jadx.get_ref().get_errors_count();
+			if load_errors_count > 0 {
+				tracing::error!("Loading finished with errors! Count: {}", load_errors_count);
+				// continue processing
 			}
 			if !spec.no_save {
 				JadxDecompiler::save(&jadx);

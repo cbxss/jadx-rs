@@ -849,7 +849,8 @@ impl EnumVisitor {
 		let ctr_mth: MethodId = ctr_mth?;
 		// usually constructor signature is '<init>(Ljava/lang/String;I)V'
 		// sometimes one or both args can be inlined or omitted
-		let mut name_str: Option<JStr> = None;
+		// JAVA: `String nameStr = null;` -- both branches assign it, so no initializer here.
+		let name_str: Option<JStr>;
 		if InsnNode::get_args_count(cx, co) == 0 {
 			// ctrInsn and its args live in the ctrMth body
 			let read_name = |mcx: &mut Ctx<'_>| -> Option<JStr> {

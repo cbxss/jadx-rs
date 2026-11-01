@@ -735,27 +735,29 @@ impl MethodNode {
 	/// this method's body).
 	pub fn get_pre_exit_blocks<'a>(cx: &'a Ctx<'_>, this: MethodId) -> &'a [BlockId] {
 		let exit_block = MethodNode::get_exit_block(cx, this).expect("NPE: exitBlock");
-		debug_assert_eq!(cx.mth, Some(this), "BlockNode accessors read the current method's body");
-		BlockNode::get_predecessors(cx, exit_block)
+		// JAVA: exitBlock.getPredecessors() — the exit block belongs to this method's body.
+		&cx.body_of(this).blocks[exit_block].predecessors
 	}
 
 	/// Java `public boolean isPreExitBlock(BlockNode block)` (blocks read from this method's body).
 	pub fn is_pre_exit_block(cx: &Ctx<'_>, this: MethodId, block: BlockId) -> bool {
-		debug_assert_eq!(cx.mth, Some(this), "BlockNode accessors read the current method's body");
-		// JAVA: BlockNode.equals: same node or same `cid`.
-		let block_equals = |a: BlockId, b: BlockId| BlockNode::java_equals(cx, a, b);
-		let successors: &[BlockId] = BlockNode::get_successors(cx, block);
 		let exit_block = MethodNode::get_exit_block(cx, this);
-		if successors.len() == 1 {
-			// JAVA: successors.get(0).equals(exitBlock) — equals(null) is false.
-			return match exit_block {
-				Some(exit_block) => block_equals(successors[0], exit_block),
-				None => false,
-			};
-		}
-		let exit_block = exit_block.expect("NPE: exitBlock");
-		// List.contains(block): block.equals(e)
-		BlockNode::get_predecessors(cx, exit_block).iter().any(|&p| block_equals(block, p))
+		// BlockNode accessors read `body()`: view this method's body so they index its arena.
+		cx.with_body_view(this, |cx| {
+			// JAVA: BlockNode.equals: same node or same `cid`.
+			let block_equals = |a: BlockId, b: BlockId| BlockNode::java_equals(cx, a, b);
+			let successors: &[BlockId] = BlockNode::get_successors(cx, block);
+			if successors.len() == 1 {
+				// JAVA: successors.get(0).equals(exitBlock) — equals(null) is false.
+				return match exit_block {
+					Some(exit_block) => block_equals(successors[0], exit_block),
+					None => false,
+				};
+			}
+			let exit_block = exit_block.expect("NPE: exitBlock");
+			// List.contains(block): block.equals(e)
+			BlockNode::get_predecessors(cx, exit_block).iter().any(|&p| block_equals(block, p))
+		})
 	}
 
 	/// Java `public void resetLoops()`.
@@ -781,14 +783,16 @@ impl MethodNode {
 		if loops.is_empty() {
 			return None;
 		}
-		for &loop_ in loops {
-			// JAVA: loop.getLoopBlocks().contains(block)
-			debug_assert_eq!(cx.mth, Some(this), "LoopInfo accessors read the current method's body");
-			if LoopInfo::get_loop_blocks(cx, loop_).contains(&block) {
-				return Some(loop_);
+		// LoopInfo accessors read `body()`: view this method's body so they index its arena.
+		cx.with_body_view(this, |cx| {
+			for &loop_ in loops {
+				// JAVA: loop.getLoopBlocks().contains(block)
+				if LoopInfo::get_loop_blocks(cx, loop_).contains(&block) {
+					return Some(loop_);
+				}
 			}
-		}
-		None
+			None
+		})
 	}
 
 	/// Java `public List<LoopInfo> getAllLoopsForBlock(BlockNode block)` (loops read from this
@@ -799,13 +803,15 @@ impl MethodNode {
 			return JList::empty_list();
 		}
 		let mut list: JList<LoopId> = JList::with_capacity(loops.len());
-		for &loop_ in loops {
-			// JAVA: loop.getLoopBlocks().contains(block)
-			debug_assert_eq!(cx.mth, Some(this), "LoopInfo accessors read the current method's body");
-			if LoopInfo::get_loop_blocks(cx, loop_).contains(&block) {
-				list.add(loop_);
+		// LoopInfo accessors read `body()`: view this method's body so they index its arena.
+		cx.with_body_view(this, |cx| {
+			for &loop_ in loops {
+				// JAVA: loop.getLoopBlocks().contains(block)
+				if LoopInfo::get_loop_blocks(cx, loop_).contains(&block) {
+					list.add(loop_);
+				}
 			}
-		}
+		});
 		list
 	}
 
@@ -1144,8 +1150,10 @@ impl MethodNode {
 		}
 		if let Some(blocks) = MethodNode::get_basic_blocks(cx, this) {
 			// JAVA: block.getInstructions().size()
-			debug_assert_eq!(cx.mth, Some(this), "BlockNode accessors read the current method's body");
-			return blocks.iter().map(|&block| BlockNode::get_instructions(cx, block).len() as i64).sum();
+			// BlockNode accessors read `body()`: view this method's body so they index its arena.
+			return cx.with_body_view(this, |cx| {
+				blocks.iter().map(|&block| BlockNode::get_instructions(cx, block).len() as i64).sum()
+			});
 		}
 		-1
 	}

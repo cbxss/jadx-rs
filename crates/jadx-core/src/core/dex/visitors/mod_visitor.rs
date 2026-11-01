@@ -547,10 +547,17 @@ fn replace_const(cx: &mut Ctx<'_>, mth: MethodId, parent_class: ClassId, block: 
 	if InsnNode::get_type(cx, insn) == InsnType::CONST_STR {
 		// Java: String s = ((ConstStringNode) insn).getString();
 		let s: Option<JStr> = ConstStringNode::get_string(cx, insn);
-		// JAVA: parentClass.getConstField(null) finds no ConstStorage key -> null.
 		f = match s {
 			Some(s) => ClassNode::get_const_field_object(&mut *cx.root, parent_class, &JavaBoxed::String(s)),
-			None => None,
+			None => {
+				// JAVA: ConstStorage.getConstField(cls, null, true): after the replaceEnabled check,
+				// ValueStorage.contains(null) reaches ConcurrentHashMap.containsKey(null) → NPE
+				// (same path as replace_const_value's EncodedVal::Null branch).
+				if cx.root.get_const_values().is_replace_enabled() {
+					panic!("NPE: ConcurrentHashMap.containsKey(null)");
+				}
+				None
+			}
 		};
 	} else if InsnNode::get_type(cx, insn) == InsnType::CONST_CLASS {
 		// Java: ArgType t = ((ConstClassNode) insn).getClsType(); f = parentClass.getConstField(t);

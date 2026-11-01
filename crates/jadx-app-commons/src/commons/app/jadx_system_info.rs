@@ -22,7 +22,15 @@ pub static OS_ARCH: LazyLock<String> = LazyLock::new(|| {
 		other => other.to_string(),
 	}
 });
-pub static OS_VERSION: &str = "?";
+/// `System.getProperty("os.version", "?")`: on Linux the JDK reports the `uname` release.
+/// JAVA: other platforms fall back to the Java default "?".
+pub static OS_VERSION: LazyLock<String> = LazyLock::new(|| {
+	std::fs::read_to_string("/proc/sys/kernel/osrelease")
+		.ok()
+		.map(|s| s.trim().to_string())
+		.filter(|s| !s.is_empty())
+		.unwrap_or_else(|| "?".to_string())
+});
 
 static OS_NAME_LOWER: LazyLock<String> = LazyLock::new(|| OS_NAME.to_lowercase());
 pub static IS_WINDOWS: LazyLock<bool> = LazyLock::new(|| OS_NAME_LOWER.starts_with("windows"));

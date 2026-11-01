@@ -49,7 +49,7 @@ use crate::core::utils::string_utils;
 use crate::core::utils::utils;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{AttrRef, BlockId, ClassId, MethodId, RegionId, Shared};
-use crate::java::exceptions::{java_try, throw, EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION};
+use crate::java::exceptions::{java_try, throw, EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION, NULL_POINTER_EXCEPTION};
 use crate::java::util::{ConcurrentHashMap, LinkedHashSet};
 use crate::java::io::File;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
@@ -239,7 +239,10 @@ impl IRegionVisitor for BlockRegionsTracedVisitor {
 	/// Inherited `TracedRegionVisitor.processBlock(MethodNode, IBlock)`.
 	fn process_block(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId, container: BlockRef) {
 		// Objects.requireNonNull(regionStack.peek())
-		let cur_region = *self.region_stack.front().expect("NullPointerException: region stack is empty");
+		let cur_region = match self.region_stack.front() {
+			Some(r) => *r,
+			None => throw(JavaThrowable::without_message(&NULL_POINTER_EXCEPTION)),
+		};
 		self.process_block_traced(container, cur_region);
 	}
 
@@ -400,9 +403,7 @@ fn print_insns_(cx: &mut Ctx<'_>, mth: MethodId, cw: &Shared<dyn ICodeWriter>, i
 			ig.make_insn_insn_node_i_code_writer(cx, insn, &code)?;
 			let code_str = code.get_ref().get_code_str();
 
-			// needs crate::java::JStr::split: `\R` linebreak regex (JStr::split_limit panics on it today)
-			let insn_strings: Vec<JStr> = code_str
-				.split(&JStr::from("\\R"))
+			let insn_strings: Vec<JStr> = split_line_breaks(&code_str)
 				.into_iter()
 				.filter(|s| string_utils::not_blank(Some(s)))
 				.map(|s| JStr::from("|> ").concat(&s))
@@ -450,6 +451,45 @@ fn print_container_with_attributes(
 	}
 }
 
+/// Java `str.split("\\R")` (limit 0). `JStr::split` only supports literal regexes, so the `\R`
+/// linebreak matcher is spelled out: `\u000D\u000A|[\u000A\u000B\u000C\u000D\u0085\u2028\u2029]`
+/// (CRLF tried first). No match -> `[str]`; otherwise the pieces between matches with trailing
+/// empty strings removed. `\R` never matches zero-width, so no leading-empty special case applies.
+fn split_line_breaks(str: &JStr) -> Vec<JStr> {
+	let units = str.as_utf16();
+	let len = units.len();
+	let mut result: Vec<JStr> = Vec::new();
+	let mut index = 0usize;
+	let mut i = 0usize;
+	let mut matched = false;
+	while i < len {
+		let c = units[i];
+		let match_len = if c == 0x000D && i + 1 < len && units[i + 1] == 0x000A {
+			2
+		} else if matches!(c, 0x000A | 0x000B | 0x000C | 0x000D | 0x0085 | 0x2028 | 0x2029) {
+			1
+		} else {
+			0
+		};
+		if match_len > 0 {
+			matched = true;
+			result.push(JStr::from_utf16(&units[index..i]));
+			i += match_len;
+			index = i;
+		} else {
+			i += 1;
+		}
+	}
+	if !matched {
+		return vec![str.clone()];
+	}
+	result.push(JStr::from_utf16(&units[index..len]));
+	while result.last().is_some_and(|s| s.is_empty()) {
+		result.pop();
+	}
+	result
+}
+
 /// Java `private static void printWithAttributes(ICodeWriter cw, String indent, String codeStr, IAttributeNode attrNode)`.
 fn print_with_attributes<N: IAttributeNode>(
 	cx: &Ctx<'_>,
@@ -465,9 +505,8 @@ fn print_with_attributes<N: IAttributeNode>(
 		sb.append(code_str).append_char(' ' as u16).append(&attr_node.get_attributes_string(cx));
 		sb.build()
 	};
-	// needs crate::java::JStr::split: `\R` linebreak regex (JStr::split_limit panics on it today)
 	let attr_strings: Vec<JStr> =
-		str.split(&JStr::from("\\R")).into_iter().filter(|s| string_utils::not_blank(Some(s))).collect();
+		split_line_breaks(&str).into_iter().filter(|s| string_utils::not_blank(Some(s))).collect();
 	let mut it = attr_strings.into_iter();
 	let first = match it.next() {
 		None => return,

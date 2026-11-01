@@ -638,7 +638,7 @@ impl<'a> ClassGen<'a> {
 		let mut mcx = cx.for_mth(mth);
 		let cx = &mut mcx;
 		if MethodNode::is_no_code(cx.root, mth) {
-			let mut mth_gen = MethodGen::new(cx.root, self, mth);
+			let mth_gen = MethodGen::new(cx.root, self, mth);
 			mth_gen.add_definition(cx, code);
 			code.get().add_char(b';' as u16);
 		} else {
@@ -646,7 +646,7 @@ impl<'a> ClassGen<'a> {
 			if bad_code && self.show_inconsistent_code {
 				bad_code = false;
 			}
-			let mut mth_gen: MethodGen<'_> = if bad_code
+			let mth_gen: MethodGen<'_> = if bad_code
 				|| self.fallback
 				|| cx.root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::JADX_ERROR)
 			{
@@ -1289,7 +1289,7 @@ fn add_field_usage_info(root: &RootNode, code: &mut dyn ICodeWriter, field_node:
 
 /// The `LiteralArg.getLiteral()` of `EncodedValueUtils.convertToConstValue(encodedValue)` when that
 /// result is a `LiteralArg` (NULL, BOOLEAN, BYTE, SHORT, CHAR, INT, LONG, FLOAT, DOUBLE), `None`
-/// for its String / ArgType / null results. Same values and same unboxing failures as
+/// for its String / ArgType / null results. Same values and same unboxing / cast / parse failures as
 /// `encoded_value_utils::convert_to_const_value`, without allocating the arg in a method body
 /// (`addField` runs at class scope; see the call site).
 fn const_value_literal(encoded_value: &EncodedValue) -> Option<i64> {
@@ -1335,6 +1335,21 @@ fn const_value_literal(encoded_value: &EncodedValue) -> Option<i64> {
 			EncodedVal::Null => panic!("NPE: (Double) null unboxed"),
 			_ => panic!("ClassCastException: EncodedValue value is not a Double"),
 		},
+		// Java `(String) value`: not a LiteralArg, but the cast still throws on a non-String payload.
+		EncodedType::ENCODED_STRING => match value {
+			EncodedVal::String(_) | EncodedVal::Null => None,
+			_ => panic!("ClassCastException: EncodedValue value is not a String"),
+		},
+		// Java `ArgType.parse((String) value)`: not a LiteralArg, but the cast / parse failures propagate.
+		EncodedType::ENCODED_TYPE => {
+			let s = match value {
+				EncodedVal::Type(s) => s,
+				EncodedVal::Null => panic!("NPE: ArgType.parse(null)"),
+				_ => panic!("ClassCastException: EncodedValue value is not a String"),
+			};
+			let _ = arg_type::parse_string(s);
+			None
+		}
 		_ => None,
 	}
 }

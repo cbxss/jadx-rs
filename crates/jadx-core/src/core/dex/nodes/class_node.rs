@@ -779,14 +779,17 @@ impl ClassNode {
 fn process_definition_annotations(root: &mut RootNode, code_info: &Shared<dyn ICodeInfo>) {
 	let metadata: Shared<dyn ICodeMetadata> = code_info.get().get_code_metadata();
 	// JAVA: Map<Integer, ICodeAnnotation> annotations = codeInfo.getCodeMetadata().getAsMap();
-	// (live view of the metadata's map; iterated in the map's order)
+	// (live view of the metadata's map; iterated in the map's order). A non-empty map is always
+	// `CodeMetadataStorage.build`'s navMap (reversed comparator), so Java's entrySet() walks keys
+	// descending: Rust keys are natural ascending, hence `.rev()` (a node declared twice keeps the
+	// smallest position, as in Java).
 	let entries: Vec<(i32, Shared<dyn ICodeAnnotation>)> = {
 		let md = metadata.get();
 		let annotations = md.get_as_map();
 		if annotations.is_empty() {
 			return;
 		}
-		annotations.iter().map(|(k, v)| (*k, v.clone())).collect()
+		annotations.iter().rev().map(|(k, v)| (*k, v.clone())).collect()
 	};
 	for (key, ann) in entries {
 		let ann_type = ann.get().get_ann_type();

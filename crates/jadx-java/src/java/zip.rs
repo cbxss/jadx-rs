@@ -565,11 +565,51 @@ impl ZipEntry {
 		self.method = method;
 	}
 
-	/// `setExtra(byte[] extra)`: longer than 0xFFFF → IllegalArgumentException("invalid extra field
-	/// length"). (The JDK also parses EXTT/NTFS/ZIP64 fields out of it; not done here.)
+	/// `setExtra(byte[] extra)` = `setExtra0(extra, false, true)`: longer than 0xFFFF →
+	/// IllegalArgumentException("invalid extra field length"); NTFS and EXTT timestamp fields set
+	/// `mtime` (the ZIP64 field is only read with `doZIP64`, false here). `atime` / `ctime` are not
+	/// tracked by this shim, so only the last-modified times are taken.
 	pub fn set_extra(&mut self, extra: Option<Vec<i8>>) {
-		if extra.as_ref().is_some_and(|e| e.len() > 0xFFFF) {
-			throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, "invalid extra field length"));
+		if let Some(ex) = &extra {
+			if ex.len() > 0xFFFF {
+				throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, "invalid extra field length"));
+			}
+			let b = as_u8(ex);
+			let len = b.len();
+			let mut off = 0;
+			while off + 4 < len {
+				let tag = get16(b, off);
+				let sz = get16(b, off + 2) as usize;
+				off += 4;
+				if off + sz > len {
+					// invalid data
+					break;
+				}
+				match tag {
+					EXTID_NTFS => {
+						if sz >= 32 {
+							let pos = off + 4; // reserved 4 bytes
+							if get16(b, pos) == 0x0001 && get16(b, pos + 2) == 24 {
+								let wtime = get64(b, pos + 4);
+								if wtime != WINDOWS_TIME_NOT_AVAILABLE {
+									// winTimeToFileTime: FileTime in micros; toMillis truncates.
+									self.mtime = Some((wtime / 10 + WINDOWS_EPOCH_IN_MICROSECONDS) / 1000);
+								}
+							}
+						}
+					}
+					EXTID_EXTT => {
+						let flag = b[off];
+						let sz0 = 1;
+						if (flag & EXTT_FLAG_LMT) != 0 && sz0 + 4 <= sz {
+							// unixTimeToFileTime(get32S(..)): seconds.
+							self.mtime = Some(get32(b, off + sz0) as i32 as i64 * 1000);
+						}
+					}
+					_ => {}
+				}
+				off += sz;
+			}
 		}
 		self.extra = extra;
 	}
@@ -1114,7 +1154,11 @@ impl CRC32 {
 	/// `update(byte[] b, int off, int len)`: bad range → ArrayIndexOutOfBoundsException.
 	pub fn update(&mut self, b: &[i8], off: i32, len: i32) {
 		if bad_range(b.len(), off, len) {
-			throw(JavaThrowable::without_message(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+			// Preconditions.checkFromIndexSize(off, len, b.length, Preconditions.AIOOBE_FORMATTER)
+			throw(JavaThrowable::new(
+				&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION,
+				format!("Range [{off}, {off} + {len}) out of bounds for length {}", b.len()),
+			));
 		}
 		self.update_u8(as_u8(&b[off as usize..(off + len) as usize]));
 	}
@@ -1222,6 +1266,12 @@ mod dos_time {
 const EXTSIG: u32 = 0x0807_4b50;
 const EXTID_EXTT: u16 = 0x5455;
 const EXTT_FLAG_LMT: u8 = 0x1;
+/// `ZipConstants64.EXTID_NTFS`.
+const EXTID_NTFS: u16 = 0x000a;
+/// `ZipUtils.WINDOWS_TIME_NOT_AVAILABLE`.
+const WINDOWS_TIME_NOT_AVAILABLE: i64 = i64::MIN;
+/// `ZipUtils.WINDOWS_EPOCH_IN_MICROSECONDS`.
+const WINDOWS_EPOCH_IN_MICROSECONDS: i64 = -11_644_473_600_000_000;
 const USE_UTF8: i32 = 0x800;
 const JAR_MAGIC: u16 = 0xCAFE;
 /// `Deflater.DEFAULT_COMPRESSION`.
@@ -1527,7 +1577,7 @@ impl<O: OutputStream> ZipOutputStream<O> {
 		let name = name_bytes(&e.name);
 		let extra: Option<Vec<u8>> = e.extra.as_ref().map(|v| as_u8(v).to_vec());
 		let mut elen = get_extra_len(extra.as_deref());
-		let umtime = e.mtime.map(|m| m.div_euclid(1000));
+		let umtime = e.mtime.map(|m| m / 1000); // fileTimeToUnixTime: ftime.to(SECONDS) truncates
 		if umtime.is_some() {
 			elen += 4 + 1 + 4;
 		}
@@ -1595,7 +1645,7 @@ impl<O: OutputStream> ZipOutputStream<O> {
 		let name = name_bytes(&e.name);
 		let extra: Option<Vec<u8>> = e.extra.as_ref().map(|v| as_u8(v).to_vec());
 		let mut elen = get_extra_len(extra.as_deref());
-		let umtime = e.mtime.map(|m| m.div_euclid(1000));
+		let umtime = e.mtime.map(|m| m / 1000); // fileTimeToUnixTime: ftime.to(SECONDS) truncates
 		if umtime.is_some() {
 			elen += 4 + 1 + 4;
 		}

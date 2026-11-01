@@ -166,6 +166,7 @@ impl OutputFormatEnum {
 }
 
 /// Java `public enum UseKotlinMethodsForVarNames` (nested in `JadxArgs`).
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UseKotlinMethodsForVarNames {
 	DISABLE,
@@ -716,6 +717,7 @@ impl JadxArgs {
 
 	/// @deprecated Use `get_use_source_name_as_class_name_alias()` instead.
 	#[deprecated]
+	#[allow(deprecated)]
 	pub fn is_use_source_name_as_class_alias(&self) -> bool {
 		self.get_use_source_name_as_class_name_alias().to_boolean()
 	}
@@ -723,6 +725,7 @@ impl JadxArgs {
 	/// @deprecated Use `set_use_source_name_as_class_name_alias(UseSourceNameAsClassNameAlias)`
 	/// instead.
 	#[deprecated]
+	#[allow(deprecated)]
 	pub fn set_use_source_name_as_class_alias(&mut self, use_source_name_as_class_alias: bool) {
 		let use_source_name_as_class_name_alias = use_source_name_as_class_name_alias::create(use_source_name_as_class_alias);
 		self.set_use_source_name_as_class_name_alias(use_source_name_as_class_name_alias);

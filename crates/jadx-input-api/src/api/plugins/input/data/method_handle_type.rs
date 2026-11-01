@@ -6,6 +6,7 @@ use jadx_java::java::util::JavaEnum;
 /// Java `enum MethodHandleType`. Equality is Java enum identity (`==`), i.e. variant equality.
 /// Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(non_camel_case_types)]
 pub enum MethodHandleType {
 	STATIC_PUT,
 	STATIC_GET,
