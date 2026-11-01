@@ -369,3 +369,8 @@ mod tests {
 		assert_eq!(m.len(), 22);
 	}
 }
+
+// Shim modules that ports reach through java::util (see enum_map.rs, zip.rs, lang.rs).
+pub use super::enum_map::EnumMap;
+pub use super::lang::Arrays;
+pub use super::zip;

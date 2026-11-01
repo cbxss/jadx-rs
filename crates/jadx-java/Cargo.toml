@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 indexmap = "2"
+miniz_oxide = "0.8"

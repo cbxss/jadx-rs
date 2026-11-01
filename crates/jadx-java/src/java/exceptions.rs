@@ -70,6 +70,20 @@ jclass!(INTERRUPTED_EXCEPTION, "java.lang.InterruptedException", Some(&EXCEPTION
 jclass!(STACK_OVERFLOW_ERROR, "java.lang.StackOverflowError", Some(&ERROR));
 jclass!(OUT_OF_MEMORY_ERROR, "java.lang.OutOfMemoryError", Some(&ERROR));
 jclass!(BOOTSTRAP_METHOD_ERROR, "java.lang.BootstrapMethodError", Some(&ERROR));
+jclass!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "java.lang.NegativeArraySizeException", Some(&RUNTIME_EXCEPTION));
+jclass!(UNCHECKED_IO_EXCEPTION, "java.io.UncheckedIOException", Some(&RUNTIME_EXCEPTION));
+jclass!(EOF_EXCEPTION, "java.io.EOFException", Some(&IO_EXCEPTION));
+jclass!(FILE_NOT_FOUND_EXCEPTION, "java.io.FileNotFoundException", Some(&IO_EXCEPTION));
+jclass!(FILE_SYSTEM_EXCEPTION, "java.nio.file.FileSystemException", Some(&IO_EXCEPTION));
+jclass!(NO_SUCH_FILE_EXCEPTION, "java.nio.file.NoSuchFileException", Some(&FILE_SYSTEM_EXCEPTION));
+jclass!(ACCESS_DENIED_EXCEPTION, "java.nio.file.AccessDeniedException", Some(&FILE_SYSTEM_EXCEPTION));
+jclass!(FILE_ALREADY_EXISTS_EXCEPTION, "java.nio.file.FileAlreadyExistsException", Some(&FILE_SYSTEM_EXCEPTION));
+jclass!(DIRECTORY_NOT_EMPTY_EXCEPTION, "java.nio.file.DirectoryNotEmptyException", Some(&FILE_SYSTEM_EXCEPTION));
+jclass!(NOT_DIRECTORY_EXCEPTION, "java.nio.file.NotDirectoryException", Some(&FILE_SYSTEM_EXCEPTION));
+jclass!(INVALID_PATH_EXCEPTION, "java.nio.file.InvalidPathException", Some(&ILLEGAL_ARGUMENT_EXCEPTION));
+jclass!(CHARACTER_CODING_EXCEPTION, "java.nio.charset.CharacterCodingException", Some(&IO_EXCEPTION));
+jclass!(MALFORMED_INPUT_EXCEPTION, "java.nio.charset.MalformedInputException", Some(&CHARACTER_CODING_EXCEPTION));
+jclass!(UNMAPPABLE_CHARACTER_EXCEPTION, "java.nio.charset.UnmappableCharacterException", Some(&CHARACTER_CODING_EXCEPTION));
 
 /// A thrown Java exception object.
 #[derive(Debug, Clone)]
@@ -208,6 +222,20 @@ mod tests {
 		let n: Option<i32> = std::hint::black_box(None);
 		let e = java_try(|| Ok(n.unwrap())).unwrap_err();
 		assert_eq!(e.class.simple_name(), "NullPointerException");
+	}
+
+	#[test]
+	fn jdk_exception_parents() {
+		assert!(NO_SUCH_FILE_EXCEPTION.is_subclass_of(&FILE_SYSTEM_EXCEPTION));
+		assert!(ACCESS_DENIED_EXCEPTION.is_subclass_of(&IO_EXCEPTION));
+		assert!(MALFORMED_INPUT_EXCEPTION.is_subclass_of(&IO_EXCEPTION));
+		assert!(EOF_EXCEPTION.is_checked());
+		assert!(FILE_NOT_FOUND_EXCEPTION.is_checked());
+		assert!(!NEGATIVE_ARRAY_SIZE_EXCEPTION.is_checked());
+		assert!(!UNCHECKED_IO_EXCEPTION.is_checked());
+		assert!(!UNCHECKED_IO_EXCEPTION.is_subclass_of(&IO_EXCEPTION));
+		assert!(INVALID_PATH_EXCEPTION.is_subclass_of(&ILLEGAL_ARGUMENT_EXCEPTION));
+		assert_eq!(NO_SUCH_FILE_EXCEPTION.simple_name(), "NoSuchFileException");
 	}
 
 	#[test]

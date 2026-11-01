@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::exceptions::{throw, JavaThrowable, STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION};
+use super::lang;
 
 #[derive(Clone, PartialEq, Eq, Hash, Default)]
 pub struct JStr(Arc<[u16]>);
@@ -168,6 +169,157 @@ impl JStr {
 	pub fn to_string_lossy(&self) -> String {
 		String::from_utf16_lossy(&self.0)
 	}
+
+	/// `String.trim()`: strips code units `<= U+0020` from both ends.
+	pub fn trim(&self) -> JStr {
+		let u = &self.0;
+		let mut st = 0;
+		let mut len = u.len();
+		while st < len && u[st] <= 0x20 {
+			st += 1;
+		}
+		while st < len && u[len - 1] <= 0x20 {
+			len -= 1;
+		}
+		if st == 0 && len == u.len() { self.clone() } else { JStr::from_utf16(&u[st..len]) }
+	}
+
+	/// `String.toLowerCase()`. The port assumes a root-like default locale (no Turkish /
+	/// Lithuanian / Azeri tailoring), so this is `toLowerCase(Locale.ROOT)`.
+	pub fn to_lower_case(&self) -> JStr {
+		self.to_lower_case_root()
+	}
+
+	/// `String.toLowerCase(Locale.ROOT)`: simple mapping per code point, except `İ` (U+0130) →
+	/// `i̇` and the contextual final sigma (`Σ` → `ς`). Lone surrogates are kept.
+	pub fn to_lower_case_root(&self) -> JStr {
+		let u = &self.0;
+		let mut out = Vec::with_capacity(u.len());
+		let mut i = 0;
+		while i < u.len() {
+			let (cp, n) = lang::cp_at(u, i);
+			match cp {
+				0x130 => out.extend_from_slice(&[0x69, 0x307]),
+				0x3A3 => out.push(if lang::is_final_cased(u, i) { 0x3C2 } else { 0x3C3 }),
+				_ => lang::push_code_point(lang::Character::to_lower_case_int(cp), &mut out),
+			}
+			i += n;
+		}
+		JStr(Arc::from(out))
+	}
+
+	/// `String.toUpperCase()`; root-like default locale assumed (see `to_lower_case`).
+	pub fn to_upper_case(&self) -> JStr {
+		self.to_upper_case_root()
+	}
+
+	/// `String.toUpperCase(Locale.ROOT)`: full case mapping (`ß` → `SS`). Lone surrogates are kept.
+	pub fn to_upper_case_root(&self) -> JStr {
+		let u = &self.0;
+		let mut out = Vec::with_capacity(u.len());
+		let mut i = 0;
+		while i < u.len() {
+			let (cp, n) = lang::cp_at(u, i);
+			lang::push_upper_full(cp, &mut out);
+			i += n;
+		}
+		JStr(Arc::from(out))
+	}
+
+	/// `String.equalsIgnoreCase(String)` (non-null argument): same length, and each pair of
+	/// chars (code points for surrogate pairs in both) is equal, equal after
+	/// `Character.toUpperCase`, or equal after `toLowerCase(toUpperCase(..))`.
+	pub fn equals_ignore_case(&self, other: &JStr) -> bool {
+		let (a, b) = (&self.0, &other.0);
+		if a.len() != b.len() {
+			return false;
+		}
+		let mut i = 0;
+		while i < a.len() {
+			let (c1, c2) = (a[i] as i32, b[i] as i32);
+			i += 1;
+			if c1 == c2 {
+				continue;
+			}
+			let (mut cp1, mut cp2) = (c1, c2);
+			let is_hi = |c: i32| (0xD800..0xDC00).contains(&c);
+			let is_lo = |c: u16| (0xDC00..0xE000).contains(&c);
+			if is_hi(c1) && is_hi(c2) && i < a.len() && is_lo(a[i]) && is_lo(b[i]) {
+				cp1 = lang::cp_at(a, i - 1).0;
+				cp2 = lang::cp_at(b, i - 1).0;
+				i += 1;
+			} else if is_lo(c1 as u16) && is_lo(c2 as u16) && i >= 2 && is_hi(a[i - 2] as i32) && is_hi(b[i - 2] as i32) {
+				// High surrogates matched as chars; compare the pairs as code points (JDK 16+).
+				cp1 = lang::cp_at(a, i - 2).0;
+				cp2 = lang::cp_at(b, i - 2).0;
+			}
+			let u1 = lang::Character::to_upper_case_int(cp1);
+			let u2 = lang::Character::to_upper_case_int(cp2);
+			if u1 == u2 {
+				continue;
+			}
+			if lang::Character::to_lower_case_int(u1) == lang::Character::to_lower_case_int(u2) {
+				continue;
+			}
+			return false;
+		}
+		true
+	}
+
+	/// `String.split(regex)` = `split(regex, 0)`: trailing empty strings removed.
+	pub fn split(&self, regex: &JStr) -> Vec<JStr> {
+		self.split_limit(regex, 0)
+	}
+
+	/// `String.split(regex, limit)` for the regexes jadx uses: a literal (no regex
+	/// metacharacters, e.g. `" "`, `","`, `"\r\n"`) or a backslash-escaped non-alphanumeric
+	/// char (`"\\."`). Any other regex panics (unsupported). No match → `[this]` (so `""` →
+	/// `[""]`); leading and interior empty strings are kept; `limit > 0` caps the pieces (the
+	/// last holds the rest); `limit == 0` drops trailing empty strings.
+	pub fn split_limit(&self, regex: &JStr, limit: i32) -> Vec<JStr> {
+		const META: &[u8] = b".$|()[]{}^?*+\\";
+		let r = regex.as_utf16();
+		let is_meta = |c: u16| c < 0x80 && META.contains(&(c as u8));
+		let needle: &[u16] = if r.len() == 2 && r[0] == b'\\' as u16 && !(r[1] < 0x80 && (r[1] as u8).is_ascii_alphanumeric()) {
+			&r[1..]
+		} else if !r.is_empty() && !r.iter().any(|&c| is_meta(c)) {
+			r
+		} else {
+			panic!("JStr::split: unsupported regex {:?}", regex)
+		};
+		let u = &self.0;
+		let limited = limit > 0;
+		let mut list: Vec<JStr> = Vec::new();
+		let mut off = 0usize;
+		let mut found_any = false;
+		let mut pos = 0usize;
+		while pos + needle.len() <= u.len() {
+			if &u[pos..pos + needle.len()] != needle {
+				pos += 1;
+				continue;
+			}
+			found_any = true;
+			if !limited || (list.len() as i32) < limit - 1 {
+				list.push(JStr::from_utf16(&u[off..pos]));
+				off = pos + needle.len();
+				pos = off;
+			} else {
+				break;
+			}
+		}
+		if !found_any {
+			return vec![self.clone()];
+		}
+		if !limited || (list.len() as i32) < limit {
+			list.push(JStr::from_utf16(&u[off..]));
+		}
+		if limit == 0 {
+			while list.last().is_some_and(|s| s.is_empty()) {
+				list.pop();
+			}
+		}
+		list
+	}
 }
 
 /// `StringBuilder`: UTF-16, so lone surrogates from DEX strings survive into output.
@@ -276,6 +428,69 @@ mod tests {
 		assert_eq!(s.len_utf16(), 3);
 		assert_eq!(s.char_at(1), 0xD800);
 		assert_eq!(s.code_point_at(1), 0xD800);
+	}
+
+	#[test]
+	fn trim_and_case() {
+		assert_eq!(JStr::from(" \t a b \u{0} ").trim(), "a b");
+		assert_eq!(JStr::from("\u{A0}x\u{A0}").trim(), "\u{A0}x\u{A0}"); // only <= U+0020
+		assert_eq!(JStr::from("   ").trim(), "");
+		assert_eq!(JStr::from("Straße").to_upper_case_root(), "STRASSE");
+		assert_eq!(JStr::from("ǅ").to_upper_case(), "Ǆ");
+		assert_eq!(JStr::from("ᾀ").to_upper_case(), "ἈΙ");
+		assert_eq!(JStr::from("İ").to_lower_case_root(), "i\u{307}");
+		assert_eq!(JStr::from("ABC").to_lower_case(), "abc");
+		let lone = JStr::from_utf16(&[0x41, 0xD800, 0x42]);
+		assert_eq!(lone.to_lower_case().as_utf16(), &[0x61, 0xD800, 0x62]);
+		assert_eq!(JStr::from("\u{10400}").to_lower_case(), "\u{10428}");
+	}
+
+	#[test]
+	fn final_sigma_matches_jdk25() {
+		// Expected values observed on OpenJDK 25.0.4 String.toLowerCase(Locale.ROOT).
+		let cases = [
+			("AΣ", "aς"), ("A Σ", "a σ"), ("Σ", "σ"), ("A.Σ", "a.ς"), ("A..Σ", "a..σ"),
+			("AΣ.", "aς."), ("AΣ.B", "aσ.b"), ("AΣ_B", "aσ_b"), ("A_Σ", "a_ς"), ("A\u{301}Σ", "a\u{301}ς"),
+			("A\u{AD}Σ", "a\u{AD}ς"), ("A-Σ", "a-ς"), ("A:Σ", "a:σ"), ("1Σ", "1σ"), ("AΣΣ", "aσς"),
+			("AΣ1B", "aσ1b"), ("A,Σ", "a,σ"), ("A\u{2019}Σ", "a\u{2019}σ"), ("ΣA", "σa"), ("AΣ A", "aς a"),
+			("A1Σ", "a1ς"), ("AΣ1", "aς1"), ("A'Σ", "a'ς"), ("AΣ'", "aς'"), ("A1.Σ", "a1.σ"),
+			("AあΣ", "aあσ"), ("AⅠΣ", "aⅰς"), ("ʰΣ", "ʰς"), ("AⒶΣ", "aⓐσ"), ("ͺΣ", "ͺς"), ("A\u{200D}Σ", "a\u{200D}ς"),
+		];
+		for (input, expected) in cases {
+			assert_eq!(JStr::from(input).to_lower_case_root(), expected, "{}", input);
+		}
+	}
+
+	#[test]
+	fn equals_ignore_case_jdk() {
+		assert!(JStr::from("HeLLo").equals_ignore_case(&"hello".into()));
+		assert!(!JStr::from("ß").equals_ignore_case(&"SS".into()));
+		assert!(JStr::from("\u{130}").equals_ignore_case(&"i".into()));
+		assert!(JStr::from("\u{131}").equals_ignore_case(&"I".into()));
+		assert!(JStr::from("K").equals_ignore_case(&"\u{212A}".into()));
+		assert!(JStr::from("\u{10400}").equals_ignore_case(&"\u{10428}".into()));
+		assert!(!JStr::from("a").equals_ignore_case(&"ab".into()));
+		let u = |v: &[u16]| JStr::from_utf16(v);
+		assert!(!u(&[0xDC00]).equals_ignore_case(&u(&[0xDC28])));
+		assert!(u(&[0xD801, 0xD801, 0xDC00]).equals_ignore_case(&u(&[0xD801, 0xD801, 0xDC28])));
+		assert!(!u(&[0xD801, 0xDC00, 0xDC00]).equals_ignore_case(&u(&[0xD801, 0xDC28, 0xDC28])));
+	}
+
+	#[test]
+	fn split_java_semantics() {
+		let sp = |s: &str, r: &str| JStr::from(s).split(&r.into()).iter().map(|x| x.to_string()).collect::<Vec<_>>();
+		assert_eq!(sp("1.0..", "\\."), ["1", "0"]);
+		assert_eq!(sp("", "\\."), [""]);
+		assert_eq!(sp(".5", "\\."), ["", "5"]);
+		assert_eq!(sp("a..b", "\\."), ["a", "", "b"]);
+		assert_eq!(sp(",", ","), Vec::<String>::new());
+		assert_eq!(sp("ab cd", " "), ["ab", "cd"]);
+		assert_eq!(sp("a\r\nb\r\n", "\r\n"), ["a", "b"]);
+		let spl = |s: &str, r: &str, l: i32| JStr::from(s).split_limit(&r.into(), l).iter().map(|x| x.to_string()).collect::<Vec<_>>();
+		assert_eq!(spl("a/b/c", "/", 2), ["a", "b/c"]);
+		assert_eq!(spl("a,,", ",", -1), ["a", "", ""]);
+		assert_eq!(spl("a,b", ",", 1), ["a,b"]);
+		assert_eq!(spl("x", ",", 2), ["x"]);
 	}
 
 	#[test]

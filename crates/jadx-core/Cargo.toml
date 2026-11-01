@@ -7,4 +7,5 @@ license.workspace = true
 [dependencies]
 indexmap = "2"
 jadx-java = { path = "../jadx-java" }
+tracing = "0.1"
 
