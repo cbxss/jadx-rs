@@ -9,6 +9,9 @@ license = "Apache-2.0"
 # Java exceptions unwind (PORTING.md "Shared core API").
 [profile.dev]
 panic = "unwind"
+# Java int/long arithmetic wraps; safety net for sites missing wrapping_* (PORTING.md "arithmetic").
+overflow-checks = false
 
 [profile.release]
 panic = "unwind"
+overflow-checks = false
