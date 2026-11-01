@@ -1,0 +1,76 @@
+//! SPEC (wired into the crate in phase 4, when the referenced ported types exist).
+//! The context every ported method receives. Frozen: ported files use exactly this.
+
+use crate::core::dex::instructions::args::code_var::CodeVar;
+use crate::core::dex::nodes::root_node::RootNode;
+use crate::ir::{Arena, ClassId, CodeVarId, Epoch, MethodId, UnitId};
+use crate::java::exceptions::NULL_POINTER_EXCEPTION;
+use crate::jthrow;
+
+/// Decompilation unit: a top-level class with its inner/anonymous/lambda classes.
+pub struct Unit {
+	pub id: UnitId,
+	pub top: ClassId,
+	/// `None` while unloaded (`MethodNode.unload`); `Some` after `load`.
+	pub bodies: crate::java::util::LinkedHashMap<MethodId, Option<Box<MethodBody>>>,
+	pub code_vars: Arena<CodeVarId, CodeVar>,
+}
+
+/// Everything `MethodNode` holds between `load()` and `unload()`, plus its arenas.
+/// Field list: OWNERSHIP.tsv rows with scope `body(MethodBody)`; arenas for every body-scope type.
+pub struct MethodBody {
+	pub epoch: Epoch,
+	// arenas: blocks, insns, args, ssa_vars, regions, insn_containers, loops, handlers,
+	// try_blocks, conds, compares (see ids.rs). Allocation is storage only: registering an
+	// object in a Java list (e.g. `MethodNode.sVars`) is a separate explicit push, as in Java.
+	// ... (completed by the MethodNode port in phase 4)
+}
+
+/// `cx`: first parameter of every ported method that touches a unit or a method body.
+/// Methods of root-scope classes that touch only root data take `root: &RootNode` / `&mut RootNode`.
+pub struct Ctx<'a> {
+	pub root: &'a mut RootNode,
+	pub unit: &'a mut Unit,
+	/// The method whose body is being processed (Java `mth` parameter of passes).
+	pub mth: Option<MethodId>,
+}
+
+impl<'a> Ctx<'a> {
+	/// Body of `self.mth`. Missing body → NullPointerException (Java would NPE on unloaded data).
+	pub fn body(&self) -> &MethodBody {
+		self.body_of(self.mth.expect("NPE: no current method"))
+	}
+
+	pub fn body_mut(&mut self) -> &mut MethodBody {
+		let m = self.mth.expect("NPE: no current method");
+		self.body_of_mut(m)
+	}
+
+	pub fn body_of(&self, mth: MethodId) -> &MethodBody {
+		match self.unit.bodies.get(&mth) {
+			Some(Some(b)) => b,
+			_ => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
+		}
+	}
+
+	pub fn body_of_mut(&mut self, mth: MethodId) -> &mut MethodBody {
+		match self.unit.bodies.get_mut(&mth) {
+			Some(Some(b)) => b,
+			_ => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
+		}
+	}
+
+	/// Reborrow for another method of the same unit (e.g. lambda / synthetic method of this class).
+	pub fn for_mth(&mut self, mth: MethodId) -> Ctx<'_> {
+		Ctx { root: self.root, unit: self.unit, mth: Some(mth) }
+	}
+
+	/// Run `f` with another unit checked out (Java re-entry: `forceProcess`, `ensureProcessed`).
+	/// Checking out the current unit again is a Java deadlock → IllegalStateException.
+	pub fn with_unit<R>(&mut self, unit: UnitId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+		let mut other = self.root.take_unit(unit);
+		let r = f(&mut Ctx { root: self.root, unit: &mut other, mth: None });
+		self.root.put_unit(other);
+		r
+	}
+}

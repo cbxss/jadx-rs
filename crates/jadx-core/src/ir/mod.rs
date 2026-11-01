@@ -4,6 +4,8 @@
 
 pub mod arena;
 pub mod ids;
+pub mod shared;
 
 pub use arena::Arena;
 pub use ids::*;
+pub use shared::{AttrRef, Shared};
