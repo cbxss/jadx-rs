@@ -2,11 +2,13 @@
 
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
+use jadx_input_api::api::plugins::input::data::attributes::pinned_attribute::PinnedAttribute;
 
 use crate::core::dex::attributes::a_type;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Attr, Ctx};
 // OWNERSHIP.tsv: FieldInitInsnAttr.insn is `detached` -> owned `InsnTree` (PORTING.md "Object
-// graph and ownership"). crate::ir does not define/export InsnTree yet; do not replace it with a
+// graph and ownership"). crate::ir still does not define/export InsnTree under v2.2 (ir/mod.rs,
+// ir/context.rs, ir/ids.rs have no such item; it is not in TYPES.tsv); do not replace it with a
 // body InsnId, which would go stale when the originating method unloads.
 use crate::ir::{InsnTree, MethodId};
 use crate::java::{JStr, JStrBuilder};
@@ -43,16 +45,11 @@ impl FieldInitInsnAttr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("INIT{");
 		let insn: JStr = todo!(
-			"FieldInitInsnAttr.java:35: InsnNode.toString() on the detached insn needs crate::ir::InsnTree (named by PORTING.md/OWNERSHIP.tsv but not defined in the v2.1 core) and its rendering API"
+			"FieldInitInsnAttr.java:35: InsnNode.toString() on the detached insn needs crate::ir::InsnTree (OWNERSHIP.tsv type; not defined in crate::ir and not in TYPES.tsv under v2.2) and its owned-tree rendering API (InsnNode.toString = baseString + attributesString, which needs cx)"
 		);
 		sb.append(&insn);
 		sb.append_char('}' as u16);
 		sb.build()
-	}
-
-	/// Inherited `public final boolean keepLoaded()` from PinnedAttribute.java:5-7.
-	pub fn keep_loaded(&self) -> bool {
-		true
 	}
 }
 
@@ -61,15 +58,26 @@ impl IJadxAttribute for FieldInitInsnAttr {
 		FieldInitInsnAttr::get_attr_type(self)
 	}
 
-	/// PinnedAttribute.java:5-7 (final override of IJadxAttribute.keepLoaded).
+	/// Inherited `public final boolean keepLoaded()` (PinnedAttribute.java:5-7): the single body
+	/// lives in `PinnedAttribute::keep_loaded`.
 	fn keep_loaded(&self) -> bool {
-		FieldInitInsnAttr::keep_loaded(self)
+		PinnedAttribute::keep_loaded()
 	}
 
-	/// Inherited IJadxAttribute.java:17-19 delegates to FieldInitInsnAttr.toString().
+	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to FieldInitInsnAttr.toString()
+	/// (FieldInitInsnAttr.java:33-36). The input-API trait is cx-free and toString needs cx, so core
+	/// rendering goes through `Attr::to_attr_string_cx` below (context.rs v2.2 contract).
 	fn to_attr_string(&self) -> JStr {
 		todo!(
-			"FieldInitInsnAttr.java:34: IJadxAttribute.toAttrString() delegates to toString(), which renders the InsnTree (needs crate::ir::InsnTree rendering) and needs cx; the input-API trait method has no Ctx (needs a Ctx-bearing toAttrString contract)"
+			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (FieldInitInsnAttr.java:34), which needs cx to render the InsnTree; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
 		)
+	}
+}
+
+/// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` → `this.toString()`
+/// with cx, i.e. `to_jstring(cx)`.
+impl Attr for FieldInitInsnAttr {
+	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
+		self.to_jstring(cx)
 	}
 }

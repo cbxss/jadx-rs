@@ -2,25 +2,24 @@
 
 //! Java `public final class EmptyAttrStorage extends AttributeStorage`.
 //!
-//! PORTING.md v2.1 "Resolved questions" 5 (singleton subclass of a value type): the subclass is
+//! PORTING.md v2.2 "Resolved questions" 5 (singleton subclass of a value type): the subclass is
 //! the kind variant `AttributeStorageKind::EmptyAttrStorage` on the `AttributeStorage` value (it
 //! has no fields of its own, so the variant carries no data). `storage == INSTANCE` is a kind check
 //! (`matches!(storage.kind, AttributeStorageKind::EmptyAttrStorage)`), assigning `INSTANCE` assigns
 //! a fresh value of that kind (`instance()`), and the overridden `AttributeStorage` methods `match`
-//! on the kind: the `AttributeStorageKind::EmptyAttrStorage` arm of each base method in
-//! `attribute_storage.rs` carries the override body inline. The associated functions below are the
-//! per-member port of this file's `@Override` members with the base methods' exact signatures; the
-//! base `match` arms must stay identical to them. Valid because Java never mutates through the
-//! singleton (`AttrNode.initStorage` replaces it first).
+//! on the kind: the base methods in `attribute_storage.rs` match on `AttributeStorageKind` and
+//! delegate to the `EmptyAttrStorage` associated functions below, which hold the override bodies.
+//! Valid because Java never mutates through the singleton (`AttrNode.initStorage` replaces it
+//! first).
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::attr_list::AttrList;
 use crate::core::dex::attributes::attribute_storage::{AttributeStorage, AttributeStorageKind};
+use crate::ir::context::Attr;
 use crate::ir::{AttrRef, Shared};
 use crate::java::{JList, JStr};
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
-use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 /// Namespace for the `EmptyAttrStorage` overrides; the object itself is an `AttributeStorage`
 /// whose `kind` is `AttributeStorageKind::EmptyAttrStorage`.
@@ -83,8 +82,9 @@ impl EmptyAttrStorage {
 	}
 
 	/// Java `@Override public void remove(IJadxAttribute attr)`
-	/// (OVERLOADS.tsv: `remove_i_jadx_attribute`).
-	pub fn remove_i_jadx_attribute(_this: &mut AttributeStorage, _attr: &AttrRef<dyn IJadxAttribute>) {
+	/// (OVERLOADS.tsv: `remove_i_jadx_attribute`). The element type of `AttributeStorage` is
+	/// `AttrRef<dyn Attr>` (OWNERSHIP.tsv `AttributeStorage.attributes`, guide v2.2).
+	pub fn remove_i_jadx_attribute(_this: &mut AttributeStorage, _attr: &AttrRef<dyn Attr>) {
 		// ignore
 	}
 

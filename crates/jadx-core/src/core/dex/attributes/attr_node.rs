@@ -8,7 +8,10 @@
 //! `EMPTY_ATTR_STORAGE` assigns a fresh value of that kind (`empty_attr_storage::instance()`).
 //! Calls on `storage` dispatch on the kind inside `AttributeStorage` (Java virtual dispatch).
 //!
-//! Attribute objects are shared `AttrRef` handles. Rendering may reach arena-owned objects and
+//! Attribute objects are shared `AttrRef<dyn Attr>` handles (OWNERSHIP.tsv
+//! `AttributeStorage.attributes`; `ir::context::Attr`); list-attribute methods carry
+//! `AttrList<T>: Attr` (as `AttributeStorage` does; it holds when `T: JavaToString`).
+//! Rendering may reach arena-owned objects and
 //! therefore requires `Ctx`. Subclasses embedding this base implement the interface with the
 //! crate-local `forward_attribute_node!(Subclass, base_field)` macro.
 
@@ -21,12 +24,11 @@ use crate::core::dex::attributes::attribute_storage::{AttributeStorage, Attribut
 use crate::core::dex::attributes::empty_attr_storage;
 use crate::core::dex::attributes::nodes::jadx_comments_attr::JadxCommentsAttr;
 use crate::core::utils::utils;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
 use crate::java::{JList, JStr, JStrBuilder};
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
-use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 /// Java `private static final AttributeStorage EMPTY_ATTR_STORAGE = EmptyAttrStorage.INSTANCE;`
 /// (resolved question 5: each use is a fresh value of the `EmptyAttrStorage` kind).
@@ -63,7 +65,8 @@ impl AttrNode {
 		if consts::DEBUG_ATTRIBUTES {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("Add flag ");
-			sb.append(&flag.to_jstring());
+			// Java enum toString() == name() (AFlag declares no toString)
+			sb.append_str(flag.name());
 			sb.append_str(" at ");
 			sb.append(&utils::current_stack_trace_int(2));
 			self.add_debug_comment(sb.build());
@@ -71,18 +74,18 @@ impl AttrNode {
 	}
 
 	/// Java `@Override public void addAttr(IJadxAttribute attr)`.
-	pub fn add_attr_i_jadx_attribute(&mut self, attr: AttrRef<dyn IJadxAttribute>) {
+	pub fn add_attr_i_jadx_attribute(&mut self, attr: AttrRef<dyn Attr>) {
 		self.init_storage().add_i_jadx_attribute(attr);
 		if consts::DEBUG_ATTRIBUTES {
 			// Java: "Add attribute " + attr.getClass().getSimpleName()
 			//       + ": " + attr + " at " + Utils.currentStackTrace(2)
-			todo!("AttrNode.java:31-32: needs runtime getClass().getSimpleName() and Object.toString() dispatch on an erased dyn IJadxAttribute; IJadxAttribute.java declares neither, and the attribute's concrete class is not known statically here");
+			todo!("AttrNode.java:31-32: getClass().getSimpleName() of an erased dyn Attr has no literal (the concrete class is only known at runtime; ir::context::Attr exposes no simple name), and `\"\" + attr` needs JavaToString::java_to_string(cx) but IAttributeNode.addAttr takes no cx (Consts.DEBUG_ATTRIBUTES is false)");
 		}
 	}
 
 	/// Java `@Override public void addAttrs(List<IJadxAttribute> list)`.
 	/// The list is only iterated, not stored.
-	pub fn add_attrs(&mut self, list: &[AttrRef<dyn IJadxAttribute>]) {
+	pub fn add_attrs(&mut self, list: &[AttrRef<dyn Attr>]) {
 		if list.is_empty() {
 			return;
 		}
@@ -90,17 +93,31 @@ impl AttrNode {
 	}
 
 	/// Java `@Override public <T> void addAttr(IJadxAttrType<AttrList<T>> type, T obj)`.
-	pub fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T) {
+	/// Bounds mirror `AttributeStorage::add_i_jadx_attr_type_t` (`AttrList<T>: Attr`, which holds
+	/// exactly when `T: JavaToString`).
+	pub fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T)
+	where
+		AttrList<T>: Attr,
+	{
 		self.init_storage().add_i_jadx_attr_type_t(type_, obj);
 		if consts::DEBUG_ATTRIBUTES {
 			// Java: "Add attribute " + obj + " at " + Utils.currentStackTrace(2)
-			todo!("AttrNode.java:47-48: needs Object.toString() of an unbounded generic T (Java String concatenation); the IAttributeNode signature puts no to_jstring bound on T");
+			// Java string concatenation on T -> obj.java_to_string(cx), but
+			// IAttributeNode.addAttr(type, obj) takes no cx (Consts.DEBUG_ATTRIBUTES is false).
+			todo!("AttrNode.java:47-48: `\"\" + obj` needs JavaToString::java_to_string(cx) but IAttributeNode.addAttr(type, obj) has no cx parameter");
 		}
 	}
 
 	/// Java `public <T> void addAttr(IJadxAttrType<AttrList<T>> type, List<T> list)`.
 	/// PORTING.md: caller-supplied list stored by reference -> take ownership.
-	pub fn add_attr_i_jadx_attr_type_list<T: 'static>(&mut self, type_: &AttrTypeKey, list: JList<T>) {
+	/// Callers re-adding a list read with `get_all` (e.g. MethodGen around unload/load) pass
+	/// `JList::empty_list()` when `get_all` returned `None` (Java's `Collections.emptyList()`)
+	/// rather than skipping the call: Java still stores an `AttrList`, so `contains(type)` becomes
+	/// true.
+	pub fn add_attr_i_jadx_attr_type_list<T: 'static>(&mut self, type_: &AttrTypeKey, list: JList<T>)
+	where
+		AttrList<T>: Attr,
+	{
 		self.init_storage().add_attr_list(type_, list);
 	}
 
@@ -116,9 +133,9 @@ impl AttrNode {
 	/// Java `@Override public <T extends IJadxAttribute> void copyAttributeFrom(AttrNode attrNode,
 	/// AType<T> attrType)`. `T` is the attribute class carried by `AType<T>` (the key is erased in
 	/// Rust), so callers name it as in Java's static typing.
-	pub fn copy_attribute_from<T: IJadxAttribute + 'static>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
+	pub fn copy_attribute_from<T: Attr>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
 		// Java: IJadxAttribute attr = attrNode.get(attrType); (upcast keeps identity)
-		let attr: Option<AttrRef<dyn IJadxAttribute>> =
+		let attr: Option<AttrRef<dyn Attr>> =
 			attr_node.get::<T>(attr_type).map(|a| a.upcast(|a| a as _));
 		if let Some(attr) = attr {
 			self.add_attr_i_jadx_attribute(attr);
@@ -128,7 +145,7 @@ impl AttrNode {
 	/// Remove attribute in this node, add copy from other if exists.
 	/// Java `@Override public <T extends IJadxAttribute> void rewriteAttributeFrom(AttrNode
 	/// attrNode, AType<T> attrType)`.
-	pub fn rewrite_attribute_from<T: IJadxAttribute + 'static>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
+	pub fn rewrite_attribute_from<T: Attr>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
 		self.remove_i_jadx_attr_type(attr_type);
 		self.copy_attribute_from::<T>(attr_node, attr_type);
 	}
@@ -160,7 +177,7 @@ impl AttrNode {
 
 	/// Java `@Override public <T extends IJadxAttribute> T get(IJadxAttrType<T> type)`.
 	/// Returns a clone of the stored handle (same object), or `None` when absent.
-	pub fn get<T: IJadxAttribute + 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>> {
+	pub fn get<T: Attr>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>> {
 		self.storage.get::<T>(type_)
 	}
 
@@ -188,7 +205,7 @@ impl AttrNode {
 	}
 
 	/// Java `@Override public void removeAttr(IJadxAttribute attr)`.
-	pub fn remove_attr(&mut self, attr: &AttrRef<dyn IJadxAttribute>) {
+	pub fn remove_attr(&mut self, attr: &AttrRef<dyn Attr>) {
 		self.storage.remove_i_jadx_attribute(attr);
 		self.unload_if_empty();
 	}
@@ -251,17 +268,18 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::add_a_flag(&mut (*self)$(.$base)*, flag);
 			}
 
-			fn add_attr_i_jadx_attribute(&mut self, attr: $crate::ir::AttrRef<dyn jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute>) {
+			fn add_attr_i_jadx_attribute(&mut self, attr: $crate::ir::AttrRef<dyn $crate::ir::context::Attr>) {
 				$crate::core::dex::attributes::attr_node::AttrNode::add_attr_i_jadx_attribute(&mut (*self)$(.$base)*, attr);
 			}
 
-			fn add_attrs(&mut self, list: &[$crate::ir::AttrRef<dyn jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute>]) {
+			fn add_attrs(&mut self, list: &[$crate::ir::AttrRef<dyn $crate::ir::context::Attr>]) {
 				$crate::core::dex::attributes::attr_node::AttrNode::add_attrs(&mut (*self)$(.$base)*, list);
 			}
 
 			fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey, obj: T)
 			where
 				Self: Sized,
+				$crate::core::dex::attributes::attr_list::AttrList<T>: $crate::ir::context::Attr,
 			{
 				$crate::core::dex::attributes::attr_node::AttrNode::add_attr_i_jadx_attr_type_t(&mut (*self)$(.$base)*, type_, obj);
 			}
@@ -270,14 +288,14 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::copy_attributes_from_attr_node(&mut (*self)$(.$base)*, attr_node);
 			}
 
-			fn copy_attribute_from<T: jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute + 'static>(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey)
+			fn copy_attribute_from<T: $crate::ir::context::Attr>(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey)
 			where
 				Self: Sized,
 			{
 				$crate::core::dex::attributes::attr_node::AttrNode::copy_attribute_from::<T>(&mut (*self)$(.$base)*, attr_node, attr_type);
 			}
 
-			fn rewrite_attribute_from<T: jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute + 'static>(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey)
+			fn rewrite_attribute_from<T: $crate::ir::context::Attr>(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey)
 			where
 				Self: Sized,
 			{
@@ -292,7 +310,7 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::contains_i_jadx_attr_type(&(*self)$(.$base)*, type_)
 			}
 
-			fn get<T: jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute + 'static>(&self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> Option<$crate::ir::AttrRef<T>>
+			fn get<T: $crate::ir::context::Attr>(&self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> Option<$crate::ir::AttrRef<T>>
 			where
 				Self: Sized,
 			{
@@ -318,7 +336,7 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::remove_i_jadx_attr_type(&mut (*self)$(.$base)*, type_);
 			}
 
-			fn remove_attr(&mut self, attr: &$crate::ir::AttrRef<dyn jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute>) {
+			fn remove_attr(&mut self, attr: &$crate::ir::AttrRef<dyn $crate::ir::context::Attr>) {
 				$crate::core::dex::attributes::attr_node::AttrNode::remove_attr(&mut (*self)$(.$base)*, attr);
 			}
 

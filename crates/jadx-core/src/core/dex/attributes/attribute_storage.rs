@@ -7,8 +7,8 @@
 //!
 //! Value class (TYPES.tsv scope `value`): methods take `&self` / `&mut self`.
 //! Fields per OWNERSHIP.tsv: `flags: EnumSet<AFlag>`,
-//! `attributes: IdentityMap<AttrTypeKey, AttrRef<dyn IJadxAttribute>>` (the attribute trait is the
-//! port of the Java interface `IJadxAttribute`).
+//! `attributes: IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>` (`crate::ir::context::Attr`: every
+//! attribute, core or input-API, as one erased core trait over `IJadxAttribute`).
 //!
 //! Subclass `EmptyAttrStorage` (PORTING.md resolved question 5): a kind variant on this value
 //! (`AttributeStorageKind::EmptyAttrStorage`, read as the `kind` field); the methods it overrides
@@ -16,11 +16,21 @@
 
 use std::sync::LazyLock;
 
+use jadx_input_api::api::plugins::input::data::annotations::encoded_value::EncodedValue;
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
+// supertrait of `Attr` (in scope for `get_attr_type` / `keep_loaded` on `dyn Attr`); `from_input_attr`
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 use jadx_input_api::api::plugins::input::data::attributes::jadx_attr_type;
+use jadx_input_api::api::plugins::input::data::attributes::types::annotation_default_attr::AnnotationDefaultAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::annotation_default_class_attr::AnnotationDefaultClassAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::annotation_method_params_attr::AnnotationMethodParamsAttr;
 use jadx_input_api::api::plugins::input::data::attributes::types::annotations_attr::AnnotationsAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::exceptions_attr::ExceptionsAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::inner_classes_attr::InnerClassesAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::method_parameters_attr::MethodParametersAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::signature_attr::SignatureAttr;
+use jadx_input_api::api::plugins::input::data::attributes::types::source_file_attr::SourceFileAttr;
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::attr_list::AttrList;
@@ -28,10 +38,52 @@ use crate::core::dex::attributes::empty_attr_storage::EmptyAttrStorage;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::list_utils;
 use crate::core::utils::utils;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
-use crate::java::util::{EnumSet, IdentityMap};
+use crate::java::util::{EnumSet, IdentityMap, JavaEnum};
 use crate::java::{JList, JStr, JStrBuilder};
+
+// PORTING.md shared-core table: input-API attribute types (the concrete `IJadxAttribute`
+// implementors in jadx-input-api, TYPES.tsv) join the core `Attr` trait here; their text has no IR,
+// so the default `to_attr_string_cx` (= `toAttrString()`) applies. `PinnedAttribute` is abstract.
+impl Attr for EncodedValue {}
+impl Attr for AnnotationDefaultAttr {}
+impl Attr for AnnotationDefaultClassAttr {}
+impl Attr for AnnotationMethodParamsAttr {}
+impl Attr for AnnotationsAttr {}
+impl Attr for ExceptionsAttr {}
+impl Attr for InnerClassesAttr {}
+impl Attr for MethodParametersAttr {}
+impl Attr for SignatureAttr {}
+impl Attr for SourceFileAttr {}
+
+/// Bridge for `addAttrs(x.getAttributes())` (ClassNode/MethodNode/FieldNode): the input API hands
+/// out `AttrRef<dyn IJadxAttribute>`, and `Attr` is the subtrait, so the same object is re-viewed
+/// as `dyn Attr` by trying each input-API implementor above (same object, `ptr_eq` holds).
+/// Java needs no conversion; an object of any other class is Java's `ClassCastException`.
+/// Assumes `IJadxAttribute: Any` (input-api) so `|a| a` coerces to `&dyn Any`.
+pub fn from_input_attr(a: AttrRef<dyn IJadxAttribute>) -> AttrRef<dyn Attr> {
+	macro_rules! try_types {
+		($($t:ty),* $(,)?) => {$(
+			if let Some(c) = a.downcast::<$t>(|a| a) {
+				return c.upcast(|c| c as _);
+			}
+		)*};
+	}
+	try_types!(
+		EncodedValue,
+		AnnotationDefaultAttr,
+		AnnotationDefaultClassAttr,
+		AnnotationMethodParamsAttr,
+		AnnotationsAttr,
+		ExceptionsAttr,
+		InnerClassesAttr,
+		MethodParametersAttr,
+		SignatureAttr,
+		SourceFileAttr,
+	);
+	panic!("ClassCastException: input attribute is not a known IJadxAttribute implementor")
+}
 
 /// Runtime class of an `AttributeStorage` value (Java: `AttributeStorage` or its final subclass
 /// `EmptyAttrStorage`, whose only instance is `EmptyAttrStorage.INSTANCE`).
@@ -47,11 +99,11 @@ pub struct AttributeStorage {
 	/// `matches!(storage.kind, AttributeStorageKind::EmptyAttrStorage)`).
 	pub(crate) kind: AttributeStorageKind,
 	flags: EnumSet<AFlag>,
-	attributes: IdentityMap<AttrTypeKey, AttrRef<dyn IJadxAttribute>>,
+	attributes: IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>,
 }
 
 /// Java `public static AttributeStorage fromList(List<IJadxAttribute> list)`.
-pub fn from_list(list: &[AttrRef<dyn IJadxAttribute>]) -> AttributeStorage {
+pub fn from_list(list: &[AttrRef<dyn Attr>]) -> AttributeStorage {
 	let mut storage = AttributeStorage::new();
 	storage.add_list(list);
 	storage
@@ -99,7 +151,7 @@ impl AttributeStorage {
 	}
 
 	/// Java `public void add(IJadxAttribute attr)`.
-	pub fn add_i_jadx_attribute(&mut self, attr: AttrRef<dyn IJadxAttribute>) {
+	pub fn add_i_jadx_attribute(&mut self, attr: AttrRef<dyn Attr>) {
 		self.write_attributes(|map| {
 			let key = attr.get().get_attr_type();
 			map.insert(key, attr);
@@ -107,7 +159,7 @@ impl AttributeStorage {
 	}
 
 	/// Java `public void add(List<IJadxAttribute> list)`.
-	pub fn add_list(&mut self, list: &[AttrRef<dyn IJadxAttribute>]) {
+	pub fn add_list(&mut self, list: &[AttrRef<dyn Attr>]) {
 		self.write_attributes(|map| {
 			for attr in list.iter() {
 				let key = attr.get().get_attr_type();
@@ -117,7 +169,10 @@ impl AttributeStorage {
 	}
 
 	/// Java `public <T> void add(IJadxAttrType<AttrList<T>> type, T obj)`.
-	pub fn add_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T) {
+	pub fn add_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T)
+	where
+		AttrList<T>: Attr,
+	{
 		let list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
 		if let Some(list) = list {
 			list.get().get_list_mut().add(obj);
@@ -131,14 +186,15 @@ impl AttributeStorage {
 	}
 
 	/// Java `public <T> void addAttrList(IJadxAttrType<AttrList<T>> type, List<T> attrList)`.
-	pub fn add_attr_list<T: 'static>(&mut self, type_: &AttrTypeKey, attr_list: JList<T>) {
+	pub fn add_attr_list<T: 'static>(&mut self, type_: &AttrTypeKey, attr_list: JList<T>)
+	where
+		AttrList<T>: Attr,
+	{
 		let list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
 		if let Some(list) = list {
-			// Java: list.getList().addAll(attrList) — moves the caller's elements (no copy, no bound
-			// on T). The source may be an unmodifiable list (MethodGen passes getAll's view), so
-			// draining it through its own mutators would throw UOE where Java doesn't.
-			let _ = (&list, &attr_list);
-			todo!("needs crate::java::JList: owned IntoIterator / into_items() to move the elements of a (possibly unmodifiable) JList<T> into add_all without a T: Clone bound");
+			// Java: list.getList().addAll(attrList) — the caller's list is owned here and dropped
+			// after, so its elements are moved (works for an unmodifiable source too).
+			list.get().get_list_mut().add_all(attr_list.into_items());
 		} else {
 			// Java stores the caller's list by reference; ownership is taken (PORTING.md).
 			let new_list: AttrRef<AttrList<T>> =
@@ -200,7 +256,7 @@ impl AttributeStorage {
 			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::get_annotation(self, cls),
 			AttributeStorageKind::AttributeStorage => {
 				let a_list: Option<AttrRef<AnnotationsAttr>> =
-					self.get::<AnnotationsAttr>(&jadx_attr_type::ANNOTATION_LIST);
+					self.get::<AnnotationsAttr>(&*jadx_attr_type::ANNOTATION_LIST);
 				match a_list {
 					None => None,
 					Some(a_list) => a_list.get().get(cls),
@@ -218,12 +274,8 @@ impl AttributeStorage {
 		match self.kind {
 			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::get_all::<T>(self, type_),
 			AttributeStorageKind::AttributeStorage => {
-				let attr_list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
-				match attr_list {
-					None => None,
-					// Java: Collections.unmodifiableList(attrList.getList())
-					Some(attr_list) => Some(attr_list),
-				}
+				// Java: Collections.unmodifiableList(attrList.getList()), emptyList() when absent
+				self.get::<AttrList<T>>(type_)
 			}
 		}
 	}
@@ -259,14 +311,14 @@ impl AttributeStorage {
 	}
 
 	/// Java `public void remove(IJadxAttribute attr)`.
-	pub fn remove_i_jadx_attribute(&mut self, attr: &AttrRef<dyn IJadxAttribute>) {
+	pub fn remove_i_jadx_attribute(&mut self, attr: &AttrRef<dyn Attr>) {
 		match self.kind {
 			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::remove_i_jadx_attribute(self, attr),
 			AttributeStorageKind::AttributeStorage => {
 				if !self.attributes.is_empty() {
 					self.write_attributes(|map| {
 						let type_: AttrTypeKey = attr.get().get_attr_type();
-						let a: Option<&AttrRef<dyn IJadxAttribute>> = map.get(&type_);
+						let a: Option<&AttrRef<dyn Attr>> = map.get(&type_);
 						// Java: a == attr (identity; a null `a` never equals non-null `attr`)
 						if a.is_some_and(|a| a.ptr_eq(attr)) {
 							map.shift_remove(&type_);
@@ -280,7 +332,7 @@ impl AttributeStorage {
 	/// Java `private void writeAttributes(Consumer<Map<IJadxAttrType<?>, IJadxAttribute>> mapConsumer)`.
 	fn write_attributes(
 		&mut self,
-		map_consumer: impl FnOnce(&mut IdentityMap<AttrTypeKey, AttrRef<dyn IJadxAttribute>>),
+		map_consumer: impl FnOnce(&mut IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>),
 	) {
 		// JAVA: synchronized(this)
 		// Java: attributes == EMPTY_ATTRIBUTES (equivalent to "is empty", see EMPTY_ATTRIBUTES above)
@@ -321,11 +373,9 @@ impl AttributeStorage {
 		}
 		// JAVA-NONDET: IdentityHashMap value order varies per JVM run; IdentityMap iterates in
 		// insertion order (DIVERGENCES.md). toString() sorts the result.
-		// The IJadxAttribute trait lives in jadx-input-api, which cannot name crate::ir::context::Ctx,
-		// so `toAttrString()` is called without cx (implementors that need IR todo! on it).
-		let _ = cx;
 		for a in self.attributes.values() {
-			list.add(a.get().to_attr_string());
+			// Java a.toAttrString(); core attributes rendering IR override to_attr_string_cx.
+			list.add(a.get().to_attr_string_cx(cx));
 		}
 		list
 	}
@@ -352,7 +402,7 @@ impl AttributeStorage {
 		list.sort_by(|a, b| a.java_cmp(b));
 		let mut sb = JStrBuilder::new();
 		sb.append_str("A[");
-		sb.append(&utils::list_to_string_iterable(&list));
+		sb.append(&utils::list_to_string_iterable(cx, &list));
 		sb.append_char(']' as u16);
 		sb.build()
 	}

@@ -45,24 +45,9 @@ static BOX_TYPES: LazyLock<[Option<ArgType>; 11]> = LazyLock::new(|| {
 });
 
 impl PrimitiveType {
-	/// Java `PrimitiveType.values()` (declaration order).
-	pub const VALUES: [PrimitiveType; 11] = [
-		PrimitiveType::BOOLEAN,
-		PrimitiveType::CHAR,
-		PrimitiveType::BYTE,
-		PrimitiveType::SHORT,
-		PrimitiveType::INT,
-		PrimitiveType::FLOAT,
-		PrimitiveType::LONG,
-		PrimitiveType::DOUBLE,
-		PrimitiveType::OBJECT,
-		PrimitiveType::ARRAY,
-		PrimitiveType::VOID,
-	];
-
 	/// Java `Enum.name()`.
-	pub fn name(&self) -> JStr {
-		JStr::from(match self {
+	pub fn name(self) -> &'static str {
+		match self {
 			PrimitiveType::BOOLEAN => "BOOLEAN",
 			PrimitiveType::CHAR => "CHAR",
 			PrimitiveType::BYTE => "BYTE",
@@ -74,7 +59,7 @@ impl PrimitiveType {
 			PrimitiveType::OBJECT => "OBJECT",
 			PrimitiveType::ARRAY => "ARRAY",
 			PrimitiveType::VOID => "VOID",
-		})
+		}
 	}
 
 	// Java `Enum.ordinal()` is `JavaEnum::ordinal` (usize); callers needing Java `int` cast.
@@ -142,13 +127,28 @@ impl PrimitiveType {
 }
 
 impl JavaEnum for PrimitiveType {
-	const VALUES: &'static [Self] = &PrimitiveType::VALUES;
+	/// Java `PrimitiveType.values()` (declaration order).
+	const VALUES: &'static [Self] = &[
+		PrimitiveType::BOOLEAN,
+		PrimitiveType::CHAR,
+		PrimitiveType::BYTE,
+		PrimitiveType::SHORT,
+		PrimitiveType::INT,
+		PrimitiveType::FLOAT,
+		PrimitiveType::LONG,
+		PrimitiveType::DOUBLE,
+		PrimitiveType::OBJECT,
+		PrimitiveType::ARRAY,
+		PrimitiveType::VOID,
+	];
 
 	/// Java `Enum.ordinal()`.
 	fn ordinal(self) -> usize {
 		self as usize
 	}
 }
+
+crate::java_to_string_no_cx!(PrimitiveType);
 
 impl std::fmt::Display for PrimitiveType {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

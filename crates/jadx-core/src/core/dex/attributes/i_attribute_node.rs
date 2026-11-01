@@ -3,12 +3,11 @@
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 // TYPES.tsv: IJadxAttrType and AType -> AttrTypeKey.
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
-use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::attr_list::AttrList;
 use crate::core::dex::attributes::attr_node::AttrNode;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{AttrRef, Shared};
 use crate::java::{JList, JStr};
 
@@ -31,19 +30,36 @@ use crate::java::{JList, JStr};
 /// `AttrNode` parameters: Java passes a subclass node; Rust passes its embedded base (the field
 /// path given to `forward_attribute_node!`). When source and destination live in the same arena,
 /// borrow both with `Arena::get2_mut` (or clone the source `AttrNode` first).
+///
+/// Erasure rule for `AType<T>` / `IJadxAttrType<T>` keys (applied to every member): the key is
+/// `&AttrTypeKey`, and `T` is kept only where it occurs in the return type (`get`, `get_all`) or as
+/// the value type (`add_attr_i_jadx_attr_type_t`'s `obj`). `T` is dropped where it would be
+/// uninferrable (`contains_i_jadx_attr_type`, `remove_i_jadx_attr_type`, `copy_attribute_from`,
+/// `rewrite_attribute_from`). The `T extends IJadxAttribute` bound lives on `get`, which is `T: Attr`
+/// (`Attr: IJadxAttribute + Any`).
+///
+/// `copy_attribute_from` / `rewrite_attribute_from` call `addAttr` / `remove(type)` on `this`
+/// virtually in Java; the Rust impl dispatches statically to the inherent `AttrNode` methods. This
+/// is equivalent only while no subclass overrides `addAttr` or `remove` (none does in jadx-core as
+/// of this port). Re-check if an override appears.
+///
+/// `get_all` returns Java's `Collections.unmodifiableList(...)` view as the `AttrList` handle. Callers
+/// must not mutate through the returned handle (Java throws `UnsupportedOperationException`).
 pub trait IAttributeNode {
 	/// Java `void add(AFlag flag)`.
 	fn add_a_flag(&mut self, flag: AFlag);
 
 	/// Java `void addAttr(IJadxAttribute attr)`.
-	fn add_attr_i_jadx_attribute(&mut self, attr: AttrRef<dyn IJadxAttribute>);
+	/// The handle is `AttrRef<dyn Attr>` (OWNERSHIP.tsv `AttributeStorage.attributes`, guide v2.2).
+	fn add_attr_i_jadx_attribute(&mut self, attr: AttrRef<dyn Attr>);
 
 	/// Java `void addAttrs(List<IJadxAttribute> list)`.
 	/// The caller's list is only iterated (not stored), so it is borrowed.
-	fn add_attrs(&mut self, list: &[AttrRef<dyn IJadxAttribute>]);
+	fn add_attrs(&mut self, list: &[AttrRef<dyn Attr>]);
 
 	/// Java `<T> void addAttr(IJadxAttrType<AttrList<T>> type, T obj)`.
-	fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T)
+	/// `T: JavaToString` because the storage's `AttrList<T>` must render (`AttrList<T>: Attr`).
+	fn add_attr_i_jadx_attr_type_t<T: JavaToString + 'static>(&mut self, type_: &AttrTypeKey, obj: T)
 	where
 		Self: Sized;
 
@@ -51,15 +67,13 @@ pub trait IAttributeNode {
 	fn copy_attributes_from_attr_node(&mut self, attr_node: &AttrNode);
 
 	/// Java `<T extends IJadxAttribute> void copyAttributeFrom(AttrNode attrNode, AType<T> attrType)`.
-	/// `T` is the attribute class carried by `AType<T>` (the key is erased in Rust).
-	fn copy_attribute_from<T: IJadxAttribute + 'static>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey)
-	where
-		Self: Sized;
+	/// `T` is dropped (erasure rule above): the value is `attrNode.get(attrType)` as an
+	/// `IJadxAttribute`, with no downcast.
+	fn copy_attribute_from(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey);
 
 	/// Java `<T extends IJadxAttribute> void rewriteAttributeFrom(AttrNode attrNode, AType<T> attrType)`.
-	fn rewrite_attribute_from<T: IJadxAttribute + 'static>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey)
-	where
-		Self: Sized;
+	/// `T` is dropped (erasure rule above).
+	fn rewrite_attribute_from(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey);
 
 	/// Java `boolean contains(AFlag flag)`.
 	fn contains_a_flag(&self, flag: AFlag) -> bool;
@@ -69,7 +83,7 @@ pub trait IAttributeNode {
 
 	/// Java `<T extends IJadxAttribute> T get(IJadxAttrType<T> type)`.
 	/// Returns a clone of the stored handle (same object, `ptr_eq` holds), or `None` when absent.
-	fn get<T: IJadxAttribute + 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>>
+	fn get<T: Attr>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>>
 	where
 		Self: Sized;
 
@@ -91,7 +105,7 @@ pub trait IAttributeNode {
 	fn remove_i_jadx_attr_type(&mut self, type_: &AttrTypeKey);
 
 	/// Java `void removeAttr(IJadxAttribute attr)`.
-	fn remove_attr(&mut self, attr: &AttrRef<dyn IJadxAttribute>);
+	fn remove_attr(&mut self, attr: &AttrRef<dyn Attr>);
 
 	/// Java `void clearAttributes()`.
 	fn clear_attributes(&mut self);

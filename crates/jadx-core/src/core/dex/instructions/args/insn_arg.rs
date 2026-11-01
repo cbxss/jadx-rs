@@ -16,7 +16,7 @@ use crate::core::dex::instructions::insn_type::InsnType;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::{insn_remover, insn_utils};
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::{JStr, JStrBuilder};
@@ -28,7 +28,7 @@ pub struct InsnArg {
 	// Java LOG uses the tracing backend; there is no per-object logger state.
 	/// Java `@Nullable("Null for method arguments") protected InsnNode parentInsn`.
 	pub(crate) parent_insn: Option<InsnId>,
-	pub kind: InsnArgKind,
+	pub(crate) kind: InsnArgKind,
 }
 
 /// Subclass data; the inherited InsnArg / Typed / AttrNode state stays in InsnArg.
@@ -37,6 +37,18 @@ pub enum InsnArgKind {
 	LiteralArg(LiteralArg),
 	InsnWrapArg(InsnWrapArg),
 	NamedArg(NamedArg),
+}
+
+impl InsnArgKind {
+	/// Java `arg.getClass().getSimpleName()`: the literal Java simple name.
+	pub fn simple_name(&self) -> &'static str {
+		match self {
+			InsnArgKind::RegisterArg(_) => "RegisterArg",
+			InsnArgKind::LiteralArg(_) => "LiteralArg",
+			InsnArgKind::InsnWrapArg(_) => "InsnWrapArg",
+			InsnArgKind::NamedArg(_) => "NamedArg",
+		}
+	}
 }
 
 /// Java `reg(int regNum, ArgType type)`.
@@ -54,6 +66,8 @@ pub fn reg_insn_data_int_arg_type(
 	reg_int_arg_type(cx, insn.get_reg(arg_num), type_)
 }
 
+/// Java `typeImmutableIfKnownReg(InsnData insn, int argNum, ArgType type)`; `type_` is `Option`
+/// to match `RegisterArg::new` (OWNERSHIP.tsv Typed.type nullable), Java NPEs on null.
 pub fn type_immutable_if_known_reg(
 	cx: &mut Ctx,
 	insn: &dyn InsnData,
@@ -368,7 +382,8 @@ impl InsnArg {
 		false
 	}
 
-	/// Java `isSameVar(RegisterArg arg)`.
+	/// Java `isSameVar(RegisterArg arg)`; `Option` because callers pass the nullable
+	/// `InsnNode.getResult()` (MarkMethodsForInline.java:104).
 	pub fn is_same_var_register_arg(cx: &Ctx, this: ArgId, arg: Option<ArgId>) -> bool {
 		let arg = match arg {
 			Some(arg) => arg,
@@ -396,11 +411,8 @@ impl InsnArg {
 		false
 	}
 
-	pub fn is_same_code_var(cx: &Ctx, this: ArgId, arg: Option<ArgId>) -> bool {
-		let arg = match arg {
-			Some(arg) => arg,
-			None => return false,
-		};
+	pub fn is_same_code_var(cx: &Ctx, this: ArgId, arg: ArgId) -> bool {
+		// JAVA: arg == null unreachable — isSameCodeVar has no Java caller passing null (guide Q3).
 		if Self::is_register(cx, this) {
 			return RegisterArg::same_code_var(cx, this, arg);
 		}
@@ -443,8 +455,9 @@ impl InsnArg {
 
 	// Inherited virtual entry points for the closed argument hierarchy.
 
-	/// Embedded base constructor used by subclass constructors before arena allocation.
-	pub(crate) fn new(kind: InsnArgKind) -> InsnArg {
+	/// Java `super()` of the subclass constructors (guide v2.2 Q5): builds the embedded base
+	/// before arena allocation; `parentInsn` and `Typed.type` start null.
+	pub(crate) fn new_kind(kind: InsnArgKind) -> InsnArg {
 		InsnArg { typed: Typed::new(), parent_insn: None, kind }
 	}
 
@@ -459,28 +472,7 @@ impl InsnArg {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => match type_ {
 				Some(type_) => RegisterArg::set_type(cx, this, type_),
-				None => {
-					// Java RegisterArg.setType(null): the sVar null check runs first.
-					let s_var = match RegisterArg::get_s_var(cx, this) {
-						Some(s_var) => s_var,
-						None => {
-							let mut message = JStrBuilder::new();
-							message.append_str("Can't change type for register without SSA variable: ");
-							message.append(&RegisterArg::to_jstring(cx, this));
-							throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
-						}
-					};
-					// Java SSAVar.setType(null): `imType.equals(null)` is false, so an immutable type throws.
-					if let Some(im_type) = SSAVar::get_immutable_type(cx, s_var) {
-						let mut message = JStrBuilder::new();
-						message.append_str("Can't change immutable type ");
-						message.append(&im_type.to_jstring());
-						message.append_str(" to null for ");
-						message.append(&SSAVar::to_jstring(cx, s_var));
-						throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
-					}
-					todo!("InsnArg.java:139: SSAVar.updateType(null) stores null in TypeInfo.type, which OWNERSHIP.tsv types non-null; needs an overrides.tsv row if reachable")
-				}
+				None => todo!("InsnArg.java:139 / RegisterArg.java:48: RegisterArg.setType(null) -> SSAVar.setType(null); RegisterArg::set_type takes non-null ArgType per OWNERSHIP TypeInfo.type"),
 			},
 			InsnArgKind::LiteralArg(_) => LiteralArg::set_type(cx, this, type_),
 			_ => cx.body_mut().args[this].typed.set_type(type_),
@@ -498,9 +490,8 @@ impl InsnArg {
 	pub fn java_equals(cx: &Ctx, this: ArgId, other: ArgId) -> bool {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => RegisterArg::java_equals(cx, this, other),
-			// Guide v2.1 Q4: these take ArgId; literal_arg.rs / insn_wrap_arg.rs still take Option (reported).
-			InsnArgKind::LiteralArg(_) => LiteralArg::java_equals(cx, this, Some(other)),
-			InsnArgKind::InsnWrapArg(_) => InsnWrapArg::java_equals(cx, this, Some(other)),
+			InsnArgKind::LiteralArg(_) => LiteralArg::java_equals(cx, this, other),
+			InsnArgKind::InsnWrapArg(_) => InsnWrapArg::java_equals(cx, this, other),
 			InsnArgKind::NamedArg(_) => NamedArg::java_equals(cx, this, other),
 		}
 	}
@@ -521,6 +512,13 @@ impl InsnArg {
 			InsnArgKind::InsnWrapArg(_) => InsnWrapArg::to_jstring(cx, this),
 			InsnArgKind::NamedArg(_) => NamedArg::to_jstring(cx, this),
 		}
+	}
+}
+
+/// Java `Object.toString()` on an InsnArg held generically (`Utils.listToString(arguments)`).
+impl JavaToString for ArgId {
+	fn java_to_string(&self, cx: &Ctx) -> JStr {
+		InsnArg::to_jstring(cx, *self)
 	}
 }
 

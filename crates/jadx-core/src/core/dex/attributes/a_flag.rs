@@ -121,9 +121,9 @@ pub enum AFlag {
 	COMPUTE_POST_DOM,
 }
 
-impl AFlag {
+impl JavaEnum for AFlag {
 	/// Java `AFlag.values()` (declaration order).
-	pub const VALUES: [AFlag; 63] = [
+	const VALUES: &'static [Self] = &[
 		AFlag::MTH_ENTER_BLOCK,
 		AFlag::MTH_EXIT_BLOCK,
 		AFlag::TRY_ENTER,
@@ -189,19 +189,16 @@ impl AFlag {
 		AFlag::COMPUTE_POST_DOM,
 	];
 
-	/// Java `AFlag.values()`: a fresh array in declaration order.
-	pub fn values() -> [AFlag; 63] {
-		Self::VALUES
-	}
-
 	/// Java `Enum.ordinal()`.
-	pub fn ordinal(self) -> i32 {
-		self as i32
+	fn ordinal(self) -> usize {
+		self as usize
 	}
+}
 
+impl AFlag {
 	/// Java `Enum.name()`: the constant name as declared.
-	pub fn name(self) -> JStr {
-		JStr::from(match self {
+	pub fn name(self) -> &'static str {
+		match self {
 			AFlag::MTH_ENTER_BLOCK => "MTH_ENTER_BLOCK",
 			AFlag::MTH_EXIT_BLOCK => "MTH_EXIT_BLOCK",
 			AFlag::TRY_ENTER => "TRY_ENTER",
@@ -265,22 +262,16 @@ impl AFlag {
 			AFlag::DONT_UNLOAD_CLASS => "DONT_UNLOAD_CLASS",
 			AFlag::RESOLVE_JAVA_JSR => "RESOLVE_JAVA_JSR",
 			AFlag::COMPUTE_POST_DOM => "COMPUTE_POST_DOM",
-		})
+		}
 	}
 
 	/// Java `Enum.toString()` (not overridden): returns `name()`.
 	pub fn to_jstring(&self) -> JStr {
-		self.name()
+		JStr::from(self.name())
 	}
 }
 
-impl JavaEnum for AFlag {
-	const VALUES: &'static [Self] = &AFlag::VALUES;
-
-	fn ordinal(self) -> usize {
-		self as usize
-	}
-}
+crate::java_to_string_no_cx!(AFlag);
 
 impl std::fmt::Display for AFlag {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
