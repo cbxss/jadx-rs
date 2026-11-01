@@ -12,7 +12,7 @@ use crate::core::dex::instructions::args::ssa_var::{SSAVar, SSAVarKey};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, BodyRef, InsnId, MethodId, SsaVarId, UnitId};
+use crate::ir::{ArgId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::{JStr, JStrBuilder, JavaHash};
 
@@ -77,7 +77,7 @@ impl RegisterArg {
         if let Some(s_var) = Self::data(cx, this).s_var {
             return SSAVar::get_immutable_type(cx, s_var);
         }
-        if cx.body().args[this].typed.attr_node.contains_a_flag(Some(AFlag::IMMUTABLE_TYPE)) {
+        if cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::IMMUTABLE_TYPE) {
             return cx.body().args[this].typed.type_.clone();
         }
         None
@@ -87,7 +87,7 @@ impl RegisterArg {
         if let Some(s_var) = Self::data(cx, this).s_var {
             return SSAVar::is_type_immutable(cx, s_var);
         }
-        cx.body().args[this].typed.attr_node.contains_a_flag(Some(AFlag::IMMUTABLE_TYPE))
+        cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::IMMUTABLE_TYPE)
     }
 
     pub fn get_s_var(cx: &Ctx<'_>, this: ArgId) -> Option<SsaVarId> {
@@ -117,7 +117,7 @@ impl RegisterArg {
     }
 
     fn is_super(cx: &Ctx<'_>, this: ArgId) -> bool {
-        cx.body().args[this].typed.attr_node.contains_a_flag(Some(AFlag::SUPER))
+        cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::SUPER)
     }
 
     pub fn set_name(cx: &mut Ctx<'_>, this: ArgId, name: Option<JStr>) {
@@ -144,9 +144,10 @@ impl RegisterArg {
             return false;
         }
         let other_name = match &cx.body().args[arg].kind {
-            InsnArgKind::RegisterArg(_) => Self::get_name(cx, arg),
-            InsnArgKind::NamedArg(_) => Some(NamedArg::get_name(cx, arg)),
-            _ => unreachable!("ClassCastException: InsnArg does not implement Named"),
+            InsnArgKind::RegisterArg(_) => <RegisterArg as Named>::get_name(cx, arg),
+            InsnArgKind::NamedArg(_) => <NamedArg as Named>::get_name(cx, arg),
+            // Checked by the `instanceof Named` test above.
+            _ => unreachable!(),
         };
         n == other_name
     }
@@ -236,25 +237,10 @@ impl RegisterArg {
         Self::data(cx, this).reg_num == Self::get_reg_num(cx, arg)
     }
 
-    /// `this` belongs to the current body; `arg_unit` owns `arg.mth`.
-    pub fn same_type(
-        cx: &mut Ctx<'_>,
-        this: ArgId,
-        arg_unit: UnitId,
-        arg: BodyRef<ArgId>,
-    ) -> bool {
-        // Java reads this.getType() before arg.getType(), including across methods/units.
+    pub fn same_type(cx: &Ctx<'_>, this: ArgId, arg: ArgId) -> bool {
         let type_ = Self::get_type(cx, this);
-        let other_type = if cx.unit.id == arg_unit {
-            assert_eq!(cx.body_of(arg.mth).epoch, arg.epoch, "stale argument body reference");
-            InsnArg::get_type(&cx.for_mth(arg.mth), arg.id)
-        } else {
-            cx.with_unit(arg_unit, |other_cx| {
-                assert_eq!(other_cx.body_of(arg.mth).epoch, arg.epoch, "stale argument body reference");
-                InsnArg::get_type(&other_cx.for_mth(arg.mth), arg.id)
-            })
-        };
-        other_type.is_some_and(|other_type| type_ == other_type)
+        // A null arg type is equals(null), which is false.
+        InsnArg::get_type(cx, arg).is_some_and(|other_type| type_ == other_type)
     }
 
     pub fn same_code_var(cx: &Ctx<'_>, this: ArgId, arg: ArgId) -> bool {
@@ -313,10 +299,7 @@ impl RegisterArg {
         }
         if Self::get_name(cx, this).is_some() {
             sb.append_str(" '");
-            match Self::get_name(cx, this) {
-                Some(name) => { sb.append(&name); }
-                None => { sb.append_str("null"); }
-            }
+            sb.append(&Self::get_name(cx, this).expect("NPE: RegisterArg.getName() is null"));
             sb.append_char('\'' as u16);
         }
         let type_ = if Self::data(cx, this).s_var.is_some() {
@@ -378,9 +361,12 @@ impl Named for RegisterArg {
 }
 
 /// Java RegisterArg.equals/hashCode fields, distinct from ArgId object identity.
-/// Keep the representative ArgId separately (BodyRef<ArgId> outside its body).
-/// Construction needs a keyed-lifetime guarantee: setSVar/resetSSAVar can change
-/// equality even though regNum and SSAVar's regNum/version are final.
+/// Keep the representative ArgId separately (BodyRef<ArgId> outside its body). Java
+/// `HashSet<RegisterArg>.add` keeps the first-inserted instance for an equal key, and callers
+/// read that instance (e.g. ExtractFieldInit calls `reg.isThis()`), so map key -> first-inserted
+/// ArgId with insert-if-absent (`LinkedHashMap<RegisterArgKey, ArgId>` / `HashMap`).
+/// A snapshot: regNum and SSAVar's regNum/version are final, but setSVar/resetSSAVar can
+/// change Java equality later. Use only where the arg's sVar is not reassigned while keyed.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct RegisterArgKey {
     reg_num: i32,
@@ -388,8 +374,14 @@ pub struct RegisterArgKey {
 }
 
 impl RegisterArgKey {
-    pub fn of(_cx: &Ctx<'_>, _arg: ArgId) -> Self {
-        todo!("RegisterArg.java:213-215: needs crate::java::util context-aware collection equality or a guaranteed no-setSVar/resetSSAVar keyed lifetime; cannot snapshot mutable sVar equality")
+    /// Fields read by Java `RegisterArg.equals` (regNum, `Objects.equals(sVar, ..)`) and
+    /// `hashCode` (regNum).
+    pub fn of(cx: &Ctx<'_>, arg: ArgId) -> Self {
+        let data = RegisterArg::data(cx, arg);
+        Self {
+            reg_num: data.reg_num,
+            s_var: data.s_var.map(|s_var| SSAVarKey::of(cx, s_var)),
+        }
     }
 }
 

@@ -213,14 +213,10 @@ impl LiteralArg {
 	}
 
 	/// Java `@Override public boolean equals(Object o)`.
-	pub fn java_equals(cx: &Ctx, this: ArgId, o: Option<ArgId>) -> bool {
-		if Some(this) == o {
+	pub fn java_equals(cx: &Ctx, this: ArgId, o: ArgId) -> bool {
+		if this == o {
 			return true;
 		}
-		let o = match o {
-			Some(o) => o,
-			None => return false,
-		};
 		let that = match &cx.body().args[o].kind {
 			InsnArgKind::LiteralArg(l) => l,
 			_ => return false,

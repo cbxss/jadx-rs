@@ -4,11 +4,11 @@ use jadx_input_api::api::plugins::input::data::i_field_ref::IFieldRef;
 
 use crate::core::codegen::type_gen;
 use crate::core::dex::info::class_info::{self, ClassInfo};
-use crate::core::dex::info::info_storage::{FieldInfoKey, InfoStorage};
+use crate::core::dex::info::info_storage::FieldInfoKey;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::{ClassInfoId, FieldInfoId};
-use crate::java::{JStr, JStrBuilder, JavaHash};
+use crate::java::{JStr, JStrBuilder};
 
 /// Root-scope arena object; `IFieldInfoRef` represents it by `FieldInfoId`.
 pub struct FieldInfo {
@@ -18,42 +18,30 @@ pub struct FieldInfo {
     alias: JStr,
 }
 
-// The shared core specifies arena operations, but not RootNode's arena access.
-fn field(_root: &RootNode, _id: FieldInfoId) -> &FieldInfo {
-    todo!("FieldInfo.java:36-49: needs root FieldInfo arena lookup (&RootNode, FieldInfoId) -> &FieldInfo")
+fn field(root: &RootNode, id: FieldInfoId) -> &FieldInfo {
+    &root.arenas.field_infos[id]
 }
 
-fn field_mut(_root: &mut RootNode, _id: FieldInfoId) -> &mut FieldInfo {
-    todo!("FieldInfo.java:52-57: needs root FieldInfo arena lookup (&mut RootNode, FieldInfoId) -> &mut FieldInfo")
-}
-
-fn allocate_field_info(_root: &mut RootNode, _value: FieldInfo) -> FieldInfoId {
-    todo!("FieldInfo.java:18-22: needs root FieldInfo arena allocation (&mut RootNode, FieldInfo) -> FieldInfoId")
-}
-
-fn info_storage_mut(_root: &mut RootNode) -> &mut InfoStorage {
-    todo!("FieldInfo.java:27,33: needs RootNode mutable InfoStorage accessor (&mut RootNode) -> &mut InfoStorage")
-}
-
-fn intern_field_info(root: &mut RootNode, field: FieldInfoId) -> FieldInfoId {
-    let key = FieldInfoKey::new(
-        FieldInfo::get_name(root, field),
-        FieldInfo::get_type(root, field),
-        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)),
-    );
-    info_storage_mut(root).get_field(field, key)
+fn field_mut(root: &mut RootNode, id: FieldInfoId) -> &mut FieldInfo {
+    &mut root.arenas.field_infos[id]
 }
 
 impl FieldInfo {
     fn new(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgType) -> FieldInfoId {
         let alias = name.clone();
-        allocate_field_info(root, FieldInfo { decl_class, name, type_, alias })
+        root.arenas.field_infos.alloc(FieldInfo { decl_class, name, type_, alias })
     }
 }
 
 pub fn from(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgType) -> FieldInfoId {
     let field = FieldInfo::new(root, decl_class, name, type_);
-    intern_field_info(root, field)
+    // InfoStorage keys `fields` by FieldInfo's equals/hashCode (name, type, declClass.type).
+    let key = FieldInfoKey::new(
+        FieldInfo::get_name(root, field),
+        FieldInfo::get_type(root, field),
+        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)),
+    );
+    root.get_info_storage_mut().get_field(field, key)
 }
 
 pub fn from_ref(root: &mut RootNode, field_ref: &dyn IFieldRef) -> FieldInfoId {
@@ -61,7 +49,13 @@ pub fn from_ref(root: &mut RootNode, field_ref: &dyn IFieldRef) -> FieldInfoId {
     let name = field_ref.get_name();
     let type_ = arg_type::parse_string(&field_ref.get_type());
     let field = FieldInfo::new(root, decl_class, name, type_);
-    intern_field_info(root, field)
+    // InfoStorage keys `fields` by FieldInfo's equals/hashCode (name, type, declClass.type).
+    let key = FieldInfoKey::new(
+        FieldInfo::get_name(root, field),
+        FieldInfo::get_type(root, field),
+        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)),
+    );
+    root.get_info_storage_mut().get_field(field, key)
 }
 
 impl FieldInfo {
@@ -132,15 +126,14 @@ impl FieldInfo {
         this
     }
 
-    pub fn java_equals(root: &RootNode, this: FieldInfoId, o: Option<FieldInfoId>) -> bool {
-        if o == Some(this) {
+    /// Java callers never pass null (Resolved question 4).
+    pub fn java_equals(root: &RootNode, this: FieldInfoId, o: FieldInfoId) -> bool {
+        if this == o {
             return true;
         }
-        let Some(field_info) = o else {
-            return false;
-        };
-        // JAVA: getClass() != o.getClass() is unreachable for the final FieldInfo
-        // represented by a typed FieldInfoId; other object kinds cannot supply this ID.
+        // JAVA: `o == null || getClass() != o.getClass()` unreachable: callers pass a non-null
+        // FieldInfo (a typed FieldInfoId), and FieldInfo is final.
+        let field_info = o;
         field(root, this).name == field(root, field_info).name
             && field(root, this).type_ == field(root, field_info).type_
             && ClassInfo::java_equals(

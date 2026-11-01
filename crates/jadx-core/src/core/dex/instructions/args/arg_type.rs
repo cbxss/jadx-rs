@@ -1,17 +1,21 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java
 
-use std::cell::{Ref, RefCell};
 use std::fmt;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
+use crate::core::consts::{
+    CLASS_CLASS, CLASS_ENUM, CLASS_ERROR, CLASS_EXCEPTION, CLASS_OBJECT, CLASS_RUNTIME_EXCEPTION, CLASS_STRING,
+    CLASS_THROWABLE,
+};
 use crate::core::dex::info::class_info::{self, ClassInfo};
 use crate::core::dex::instructions::args::primitive_type::PrimitiveType;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+use crate::core::utils::list_utils;
 use crate::core::utils::utils;
 use crate::java::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION, UNSUPPORTED_OPERATION_EXCEPTION};
 use crate::java::fmt::int_to_hex_string;
-use crate::java::hash::list_hash;
+use crate::java::hash::{identity_hash_stand_in, list_hash};
 use crate::java::util::JavaEnum;
 use crate::java::{JavaHash, JavaThrowable, JList, JStr, JStrBuilder};
 
@@ -22,9 +26,6 @@ pub struct ArgType(Arc<ArgTypeData>);
 pub struct ArgTypeData {
     hash: i32,
     kind: ArgTypeKind,
-    // Storage for the base implementation's immutable empty getExtendTypes view.
-    // GenericType has its own cell; setExtendTypes on other kinds remains a no-op.
-    empty_extend_types: RefCell<JList<ArgType>>,
 }
 
 enum ArgTypeKind {
@@ -48,15 +49,14 @@ pub static DOUBLE: LazyLock<ArgType> = LazyLock::new(|| primitive(PrimitiveType:
 pub static LONG: LazyLock<ArgType> = LazyLock::new(|| primitive(PrimitiveType::LONG));
 pub static VOID: LazyLock<ArgType> = LazyLock::new(|| primitive(PrimitiveType::VOID));
 
-// Consts.CLASS_* literal values, from Consts.java:15-22.
-pub static OBJECT: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.Object")));
-pub static CLASS: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.Class")));
-pub static STRING: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.String")));
-pub static ENUM: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.Enum")));
-pub static THROWABLE: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.Throwable")));
-pub static ERROR: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.Error")));
-pub static EXCEPTION: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.Exception")));
-pub static RUNTIME_EXCEPTION: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from("java.lang.RuntimeException")));
+pub static OBJECT: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_OBJECT)));
+pub static CLASS: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_CLASS)));
+pub static STRING: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_STRING)));
+pub static ENUM: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_ENUM)));
+pub static THROWABLE: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_THROWABLE)));
+pub static ERROR: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_ERROR)));
+pub static EXCEPTION: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_EXCEPTION)));
+pub static RUNTIME_EXCEPTION: LazyLock<ArgType> = LazyLock::new(|| object_no_cache(&JStr::from(CLASS_RUNTIME_EXCEPTION)));
 pub static OBJECT_ARRAY: LazyLock<ArgType> = LazyLock::new(|| array_arg_type(&OBJECT));
 pub static WILDCARD: LazyLock<ArgType> = LazyLock::new(wildcard);
 
@@ -105,15 +105,15 @@ fn object_no_cache(obj: &JStr) -> ArgType {
 pub fn object(obj: &JStr) -> ArgType {
     // TODO: add caching
     let clean_object_name = utils::clean_object_name(obj);
-    if clean_object_name == "java.lang.Object" {
+    if clean_object_name == CLASS_OBJECT {
         OBJECT.clone()
-    } else if clean_object_name == "java.lang.String" {
+    } else if clean_object_name == CLASS_STRING {
         STRING.clone()
-    } else if clean_object_name == "java.lang.Class" {
+    } else if clean_object_name == CLASS_CLASS {
         CLASS.clone()
-    } else if clean_object_name == "java.lang.Throwable" {
+    } else if clean_object_name == CLASS_THROWABLE {
         THROWABLE.clone()
-    } else if clean_object_name == "java.lang.Exception" {
+    } else if clean_object_name == CLASS_EXCEPTION {
         EXCEPTION.clone()
     } else {
         ObjectType::new(&clean_object_name)
@@ -150,6 +150,8 @@ pub fn generic_arg_type_list(obj: &ArgType, generics: JList<ArgType>) -> ArgType
 }
 
 pub fn generic_arg_type_arg_type_varargs(obj: &ArgType, generics: &[ArgType]) -> ArgType {
+    // JAVA: Arrays.asList is fixed-size (add/remove throw UOE, set allowed); crate::java::JList has
+    // no fixed-size kind, and no caller mutates the generics list.
     generic_arg_type_list(obj, generics.to_vec().into())
 }
 
@@ -158,10 +160,12 @@ pub fn generic_string_list(obj: &JStr, generics: JList<ArgType>) -> ArgType {
 }
 
 pub fn generic_string_arg_type(obj: &JStr, generic: &ArgType) -> ArgType {
-    generic_string_list(obj, vec![generic.clone()].into())
+    generic_string_list(obj, JList::singleton_list(generic.clone()))
 }
 
 pub fn generic_string_arg_type_varargs(obj: &JStr, generics: &[ArgType]) -> ArgType {
+    // JAVA: Arrays.asList is fixed-size (add/remove throw UOE, set allowed); crate::java::JList has
+    // no fixed-size kind, and no caller mutates the generics list.
     generic_string_list(obj, generics.to_vec().into())
 }
 
@@ -254,22 +258,23 @@ impl ObjectType {
 
 struct GenericType {
     base: ObjectType,
-    extend_types: RefCell<JList<ArgType>>,
+    // Mutated through aliases (setExtendTypes); Sync so ArgType statics are shared.
+    extend_types: Mutex<JList<ArgType>>,
 }
 
 impl GenericType {
     fn new_string(obj: &JStr) -> ArgType {
-        Self::new_string_list(obj, JList::new())
+        Self::new_string_list(obj, JList::empty_list())
     }
 
     fn new_string_arg_type(obj: &JStr, extend_type: &ArgType) -> ArgType {
-        Self::new_string_list(obj, vec![extend_type.clone()].into())
+        Self::new_string_list(obj, JList::singleton_list(extend_type.clone()))
     }
 
     fn new_string_list(obj: &JStr, extend_types: JList<ArgType>) -> ArgType {
         ArgType::from_data(obj.java_hash(), ArgTypeKind::GenericType(Self {
             base: ObjectType { obj_name: obj.clone() },
-            extend_types: RefCell::new(extend_types),
+            extend_types: Mutex::new(extend_types),
         }))
     }
 
@@ -277,34 +282,29 @@ impl GenericType {
         true
     }
 
-    fn get_extend_types(&self) -> Ref<'_, JList<ArgType>> {
-        self.extend_types.borrow()
+    /// Snapshot of the list: Java callers never mutate it in place (only replace it through
+    /// setExtendTypes), and no lock guard may escape across calls.
+    fn get_extend_types(&self) -> JList<ArgType> {
+        self.extend_types.lock().unwrap().clone()
     }
 
     fn set_extend_types(&self, extend_types: JList<ArgType>) {
-        *self.extend_types.borrow_mut() = extend_types;
+        *self.extend_types.lock().unwrap() = extend_types;
     }
 
     fn internal_equals(&self, obj: &Self) -> bool {
         self.base.internal_equals(&obj.base)
-            && self.extend_types.borrow().as_ref() == obj.extend_types.borrow().as_ref()
+            && self.get_extend_types().as_ref() == obj.get_extend_types().as_ref()
     }
 
     fn to_jstring(&self) -> JStr {
-        let ext_types = self.extend_types.borrow();
+        let ext_types = self.get_extend_types();
         if ext_types.is_empty() {
             return self.base.obj_name.clone();
         }
         let mut out = JStrBuilder::new();
-        out.append(&self.base.obj_name).append_str(" extends ");
-        // Utils.listToString(extTypes, " & "), preserving UTF-16.
-        let mut it = ext_types.iter();
-        if let Some(first) = it.next() {
-            out.append(&first.to_jstring());
-        }
-        for type_ in it {
-            out.append_str(" & ").append(&type_.to_jstring());
-        }
+        out.append(&self.base.obj_name).append_str(" extends ")
+            .append(&utils::list_to_string_iterable_string(&ext_types, &JStr::from(" & ")));
         out.build()
     }
 }
@@ -333,15 +333,15 @@ impl WildcardBound {
             Self::SUPER => "? super ",
         })
     }
-}
 
-pub fn get_by_num(num: i32) -> WildcardBound {
-    if num == 0 {
-        WildcardBound::UNBOUND
-    } else if num == 1 {
-        WildcardBound::EXTENDS
-    } else {
-        WildcardBound::SUPER
+    pub fn get_by_num(num: i32) -> WildcardBound {
+        if num == 0 {
+            WildcardBound::UNBOUND
+        } else if num == 1 {
+            WildcardBound::EXTENDS
+        } else {
+            WildcardBound::SUPER
+        }
     }
 }
 
@@ -423,15 +423,8 @@ impl GenericObject {
 
     fn to_jstring(&self) -> JStr {
         let mut out = JStrBuilder::new();
-        out.append(&self.base.to_jstring()).append_char(b'<' as u16);
-        // Utils.listToString(generics).
-        let mut it = self.generics.iter();
-        if let Some(first) = it.next() {
-            out.append(&first.to_jstring());
-        }
-        for type_ in it {
-            out.append_str(", ").append(&type_.to_jstring());
-        }
+        out.append(&self.base.to_jstring()).append_char(b'<' as u16)
+            .append(&utils::list_to_string_iterable(&self.generics));
         out.append_char(b'>' as u16).build()
     }
 }
@@ -596,27 +589,20 @@ impl UnknownArg {
             JStr::from("??")
         } else {
             let mut out = JStrBuilder::new();
-            out.append_str("??[");
-            // Utils.arrayToStr(possibleTypes).
-            let mut it = self.possible_types.iter();
-            if let Some(first) = it.next() {
-                out.append(&first.to_jstring());
-            }
-            for type_ in it {
-                out.append_str(", ").append(&type_.to_jstring());
-            }
+            out.append_str("??[").append(&utils::array_to_str(&self.possible_types));
             out.append_char(b']' as u16).build()
         }
     }
 }
 
-fn primitive_type_identity_hash(_type: PrimitiveType) -> i32 {
-    todo!("needs crate::java::hash: PrimitiveType enum identity hash (ArgType.java:208,534); ordinal is not Object.hashCode")
+/// `PrimitiveType.hashCode()` is the enum's identity hash (TYPES.tsv `enum(identity-hash)`).
+fn primitive_type_identity_hash(type_: PrimitiveType) -> i32 {
+    identity_hash_stand_in(type_.ordinal() as usize)
 }
 
 impl ArgType {
     fn from_data(hash: i32, kind: ArgTypeKind) -> Self {
-        Self(Arc::new(ArgTypeData { hash, kind, empty_extend_types: RefCell::new(JList::new()) }))
+        Self(Arc::new(ArgTypeData { hash, kind }))
     }
 
     /// Java reference identity, distinct from equals.
@@ -702,10 +688,10 @@ impl ArgType {
         }
     }
 
-    pub fn get_extend_types(&self) -> Ref<'_, JList<ArgType>> {
+    pub fn get_extend_types(&self) -> JList<ArgType> {
         match &self.0.kind {
             ArgTypeKind::GenericType(value) => value.get_extend_types(),
-            _ => self.0.empty_extend_types.borrow(),
+            _ => JList::empty_list(), // Collections.emptyList()
         }
     }
 
@@ -871,19 +857,13 @@ pub fn convert_from_primitive_type(primitive_type: PrimitiveType) -> ArgType {
     // Java's fallback OBJECT after the exhaustive enum switch is unreachable.
 }
 
-pub fn parse_string<'a>(type_: impl Into<Option<&'a JStr>>) -> ArgType {
-    let type_ = type_.into();
-    if type_.is_none() || type_.expect("NPE: type").is_empty() {
+pub fn parse_string(type_: &JStr) -> ArgType {
+    // JAVA: type == null unreachable — no Java caller passes null (PORTING.md resolved question 3)
+    if type_.is_empty() {
         let mut message = JStrBuilder::new();
-        message.append_str("Failed to parse type string: ");
-        if let Some(type_) = type_ {
-            message.append(type_);
-        } else {
-            message.append_str("null");
-        }
+        message.append_str("Failed to parse type string: ").append(type_);
         throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
     }
-    let type_ = type_.expect("NPE: type");
     let f = type_.char_at(0);
     match f {
         0x4c => object(type_),
@@ -1049,23 +1029,14 @@ pub fn try_to_resolve_class_alias_root_node_arg_type(root: &mut RootNode, type_:
         let generic_types = type_.get_generic_types();
         if let Some(generic_types) = generic_types {
             return GenericObject::new(&base_type.get_object(),
-                try_to_resolve_class_alias_root_node_list(root, Some(generic_types)));
+                try_to_resolve_class_alias_root_node_list(root, generic_types));
         }
     }
     type_.clone()
 }
 
-pub fn try_to_resolve_class_alias_root_node_list(root: &mut RootNode, types: Option<&JList<ArgType>>) -> JList<ArgType> {
-    // ListUtils.map(types, t -> tryToResolveClassAlias(root, t)).
-    if types.is_none() || types.expect("NPE: types").is_empty() {
-        return JList::new();
-    }
-    let types = types.expect("NPE: types");
-    let mut result = JList::with_capacity(types.len());
-    for type_ in types.iter() {
-        result.add(try_to_resolve_class_alias_root_node_arg_type(root, type_));
-    }
-    result
+pub fn try_to_resolve_class_alias_root_node_list(root: &mut RootNode, types: &JList<ArgType>) -> JList<ArgType> {
+    list_utils::map(types, |t| try_to_resolve_class_alias_root_node_arg_type(root, t))
 }
 
 impl ArgType {

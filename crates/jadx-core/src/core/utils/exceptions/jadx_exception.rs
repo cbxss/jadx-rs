@@ -6,6 +6,7 @@
 //! Java `super(..)` and then set their own runtime class.
 
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::utils::errors_counter;
 use crate::ir::ids::{ClassId, MethodId};
 use crate::java::exceptions::{JavaThrowable, ThrowableClass, EXCEPTION};
 use crate::java::jstr::JStr;
@@ -17,54 +18,50 @@ pub static JADX_EXCEPTION: ThrowableClass =
 #[allow(dead_code)]
 const SERIAL_VERSION_UID: i64 = 3577449089978463557;
 
-/// Java `super(message, cause)` where `cause` may be `null` (no cause set).
-fn with_optional_cause(t: JavaThrowable, cause: Option<JavaThrowable>) -> JavaThrowable {
-	match cause {
+/// `public JadxException(String message)`: `super(message)`.
+/// No Java caller passes a null message (guide v2.1 resolved question 3).
+pub fn new_string(message: JStr) -> JavaThrowable {
+	JavaThrowable::new(&JADX_EXCEPTION, message)
+}
+
+/// `public JadxException(String message, Throwable cause)`: `super(message, cause)`.
+/// Java callers always pass a non-null message and a caught (non-null) cause.
+pub fn new_string_throwable(message: JStr, cause: JavaThrowable) -> JavaThrowable {
+	JavaThrowable::new(&JADX_EXCEPTION, message).with_cause(cause)
+}
+
+/// `public JadxException(ClassNode cls, String msg, Throwable th)`:
+/// `super(ErrorsCounter.formatMsg(cls, msg), th)`. `th` is `null` from
+/// `CodegenException(ClassNode, String)`.
+pub fn new_class_node_string_throwable(
+	root: &RootNode,
+	cls: ClassId,
+	msg: JStr,
+	th: Option<JavaThrowable>,
+) -> JavaThrowable {
+	let message = errors_counter::format_msg(root, &cls, msg);
+	let t = JavaThrowable::new(&JADX_EXCEPTION, message);
+	// JAVA: Throwable(String, Throwable) with a null cause leaves no cause set
+	match th {
 		Some(c) => t.with_cause(c),
 		None => t,
 	}
 }
 
-/// `public JadxException(String message)`: `super(message)`.
-pub fn new_string(message: Option<JStr>) -> JavaThrowable {
-	match message {
-		Some(message) => JavaThrowable::new(&JADX_EXCEPTION, message),
-		None => JavaThrowable::without_message(&JADX_EXCEPTION),
-	}
-}
-
-/// `public JadxException(String message, Throwable cause)`: `super(message, cause)`.
-pub fn new_string_throwable(message: Option<JStr>, cause: Option<JavaThrowable>) -> JavaThrowable {
-	let throwable = match message {
-		Some(message) => JavaThrowable::new(&JADX_EXCEPTION, message),
-		None => JavaThrowable::without_message(&JADX_EXCEPTION),
-	};
-	with_optional_cause(throwable, cause)
-}
-
-/// `public JadxException(ClassNode cls, String msg, Throwable th)`:
-/// `super(ErrorsCounter.formatMsg(cls, msg), th)`. `th` may be `null` in Java.
-pub fn new_class_node_string_throwable(
-	root: &RootNode,
-	cls: ClassId,
-	msg: Option<JStr>,
-	th: Option<JavaThrowable>,
-) -> JavaThrowable {
-	let msg = msg.unwrap_or_else(|| JStr::from("null"));
-	let message: JStr = todo!("JadxException.java:20: needs authoritative IDexNode representation and ErrorsCounter.formatMsg contract for root, cls, and msg");
-	with_optional_cause(JavaThrowable::new(&JADX_EXCEPTION, message), th)
-}
-
 /// `public JadxException(MethodNode mth, String msg, Throwable th)`:
-/// `super(ErrorsCounter.formatMsg(mth, msg), th)`. `th` may be `null` in Java
-/// (`DecodeException(MethodNode, String)` passes `null`).
+/// `super(ErrorsCounter.formatMsg(mth, msg), th)`. `th` is `null` from
+/// `DecodeException(MethodNode, String)` / `CodegenException(MethodNode, String)`.
 pub fn new_method_node_string_throwable(
 	root: &RootNode,
 	mth: MethodId,
-	msg: Option<JStr>,
+	msg: JStr,
 	th: Option<JavaThrowable>,
 ) -> JavaThrowable {
-	let msg = msg.unwrap_or_else(|| JStr::from("null"));
-	let message: JStr = todo!("JadxException.java:24: needs authoritative IDexNode representation and ErrorsCounter.formatMsg contract for root, mth, and msg");
-	with_optional_cause(JavaThrowable::new(&JADX_EXCEPTION, message), th)
+	let message = errors_counter::format_msg(root, &mth, msg);
+	let t = JavaThrowable::new(&JADX_EXCEPTION, message);
+	// JAVA: Throwable(String, Throwable) with a null cause leaves no cause set
+	match th {
+		Some(c) => t.with_cause(c),
+		None => t,
+	}
 }

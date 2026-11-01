@@ -7,8 +7,12 @@
 //!
 //! Value class (TYPES.tsv scope `value`): methods take `&self` / `&mut self`.
 //! Fields per OWNERSHIP.tsv: `flags: EnumSet<AFlag>`,
-//! `attributes: IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>` (the attribute trait is the port of
-//! the Java interface `IJadxAttribute`).
+//! `attributes: IdentityMap<AttrTypeKey, AttrRef<dyn IJadxAttribute>>` (the attribute trait is the
+//! port of the Java interface `IJadxAttribute`).
+//!
+//! Subclass `EmptyAttrStorage` (PORTING.md resolved question 5): a kind variant on this value
+//! (`AttributeStorageKind::EmptyAttrStorage`, read as the `kind` field); the methods it overrides
+//! `match` on the kind and delegate to the `EmptyAttrStorage::*` associated functions.
 
 use std::sync::LazyLock;
 
@@ -20,16 +24,28 @@ use jadx_input_api::api::plugins::input::data::attributes::types::annotations_at
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::attr_list::AttrList;
+use crate::core::dex::attributes::empty_attr_storage::EmptyAttrStorage;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::list_utils;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
-use crate::ir::AttrRef;
+use crate::ir::{AttrRef, Shared};
 use crate::java::util::{EnumSet, IdentityMap};
 use crate::java::{JList, JStr, JStrBuilder};
 
+/// Runtime class of an `AttributeStorage` value (Java: `AttributeStorage` or its final subclass
+/// `EmptyAttrStorage`, whose only instance is `EmptyAttrStorage.INSTANCE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttributeStorageKind {
+	AttributeStorage,
+	EmptyAttrStorage,
+}
+
 /// Java `public class AttributeStorage`.
 pub struct AttributeStorage {
+	/// Runtime class (resolved question 5: `storage == EmptyAttrStorage.INSTANCE` →
+	/// `matches!(storage.kind, AttributeStorageKind::EmptyAttrStorage)`).
+	pub(crate) kind: AttributeStorageKind,
 	flags: EnumSet<AFlag>,
 	attributes: IdentityMap<AttrTypeKey, AttrRef<dyn IJadxAttribute>>,
 }
@@ -62,8 +78,15 @@ static FLAGS_COUNT_CHECK: LazyLock<()> = LazyLock::new(|| {
 impl AttributeStorage {
 	/// Java `public AttributeStorage()`.
 	pub fn new() -> AttributeStorage {
+		AttributeStorage::new_kind(AttributeStorageKind::AttributeStorage)
+	}
+
+	/// Java `AttributeStorage()` run as the superclass constructor of a subclass (`kind`):
+	/// `EmptyAttrStorage()` → `new_kind(AttributeStorageKind::EmptyAttrStorage)`.
+	pub fn new_kind(kind: AttributeStorageKind) -> AttributeStorage {
 		LazyLock::force(&FLAGS_COUNT_CHECK);
 		AttributeStorage {
+			kind,
 			flags: EnumSet::none_of(),
 			// attributes = EMPTY_ATTRIBUTES
 			attributes: IdentityMap::default(),
@@ -94,34 +117,33 @@ impl AttributeStorage {
 	}
 
 	/// Java `public <T> void add(IJadxAttrType<AttrList<T>> type, T obj)`.
-	pub fn add_i_jadx_attr_type_t<T: Clone + 'static>(&mut self, type_: &AttrTypeKey, obj: T) {
-		let list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(Some(type_));
+	pub fn add_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T) {
+		let list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
 		if let Some(list) = list {
 			list.get().get_list_mut().add(obj);
 		} else {
-			let new_list: AttrList<T> = AttrList::new_i_jadx_attr_type_list(
+			let new_list: AttrRef<AttrList<T>> = Shared::new(AttrList::new_i_jadx_attr_type_list(
 				type_.clone(),
 				list_utils::mutable_list_of_t(obj),
-			);
-			let _ = new_list;
-			self.add_i_jadx_attribute(todo!(
-				"needs crate::ir::Shared: construct AttrRef<dyn IJadxAttribute> from AttrList<T> (unsized coercion of Shared)"
 			));
+			self.add_i_jadx_attribute(new_list.upcast(|a| a as _));
 		}
 	}
 
 	/// Java `public <T> void addAttrList(IJadxAttrType<AttrList<T>> type, List<T> attrList)`.
-	pub fn add_attr_list<T: Clone + 'static>(&mut self, type_: &AttrTypeKey, attr_list: JList<T>) {
-		let list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(Some(type_));
+	pub fn add_attr_list<T: 'static>(&mut self, type_: &AttrTypeKey, attr_list: JList<T>) {
+		let list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
 		if let Some(list) = list {
-			list.get().get_list_mut().add_all(attr_list.iter().cloned());
+			// Java: list.getList().addAll(attrList) — moves the caller's elements (no copy, no bound
+			// on T). The source may be an unmodifiable list (MethodGen passes getAll's view), so
+			// draining it through its own mutators would throw UOE where Java doesn't.
+			let _ = (&list, &attr_list);
+			todo!("needs crate::java::JList: owned IntoIterator / into_items() to move the elements of a (possibly unmodifiable) JList<T> into add_all without a T: Clone bound");
 		} else {
 			// Java stores the caller's list by reference; ownership is taken (PORTING.md).
-			let new_list: AttrList<T> = AttrList::new_i_jadx_attr_type_list(type_.clone(), attr_list);
-			let _ = new_list;
-			self.add_i_jadx_attribute(todo!(
-				"needs crate::ir::Shared: construct AttrRef<dyn IJadxAttribute> from AttrList<T> (unsized coercion of Shared)"
-			));
+			let new_list: AttrRef<AttrList<T>> =
+				Shared::new(AttrList::new_i_jadx_attr_type_list(type_.clone(), attr_list));
+			self.add_i_jadx_attribute(new_list.upcast(|a| a as _));
 		}
 	}
 
@@ -139,66 +161,80 @@ impl AttributeStorage {
 	}
 
 	/// Java `public boolean contains(AFlag flag)`.
-	pub fn contains_a_flag(&self, flag: Option<AFlag>) -> bool {
-		flag.is_some_and(|flag| self.flags.contains(flag))
+	pub fn contains_a_flag(&self, flag: AFlag) -> bool {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::contains_a_flag(self, flag),
+			AttributeStorageKind::AttributeStorage => self.flags.contains(flag),
+		}
 	}
 
 	/// Java `public <T extends IJadxAttribute> boolean contains(IJadxAttrType<T> type)`.
-	pub fn contains_i_jadx_attr_type(&self, type_: Option<&AttrTypeKey>) -> bool {
-		match type_ {
-			Some(type_) => self.attributes.contains_key(type_),
-			None if self.attributes.is_empty() => false,
-			None => todo!(
-				"AttributeStorage.java:94: needs crate::java nullable attribute-key contract: IdentityHashMap accepts null keys, but OWNERSHIP.tsv attributes and IJadxAttribute.getAttrType use non-null AttrTypeKey"
-			),
+	pub fn contains_i_jadx_attr_type(&self, type_: &AttrTypeKey) -> bool {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::contains_i_jadx_attr_type(self, type_),
+			AttributeStorageKind::AttributeStorage => self.attributes.contains_key(type_),
 		}
 	}
 
 	/// Java `public <T extends IJadxAttribute> T get(IJadxAttrType<T> type)` (unchecked cast).
-	pub fn get<T: 'static>(&self, type_: Option<&AttrTypeKey>) -> Option<AttrRef<T>> {
-		let attr = match type_ {
-			Some(type_) => self.attributes.get(type_),
-			None if self.attributes.is_empty() => None,
-			None => todo!(
-				"AttributeStorage.java:99: needs crate::java nullable attribute-key contract: preserve null keys returned by IJadxAttribute.getAttrType without a sentinel"
-			),
-		};
-		match attr {
-			None => None,
-			Some(_attr) => todo!(
-				"needs crate::ir::Shared: downcast AttrRef<dyn IJadxAttribute> -> AttrRef<T> (Java unchecked cast (T))"
-			),
+	/// Java's erased `(T)` cast fails only later, at the caller's use (and never for an `AttrList<T>`
+	/// element-type mismatch); here a mismatched type panics earlier, inside `get` itself, at the
+	/// downcast. The downcast locks the attribute: callers must not hold that attribute's guard
+	/// while calling `get` / `add_i_jadx_attr_type_t` / `add_attr_list` / `get_all` (deadlock where
+	/// Java works). If the early panic ever triggers in tests, record it in DIVERGENCES.md.
+	pub fn get<T: 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>> {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::get::<T>(self, type_),
+			AttributeStorageKind::AttributeStorage => self.attributes.get(type_).map(|attr| {
+				attr.downcast::<T>(|a| a)
+					.expect("ClassCastException: attribute is not of the requested type")
+			}),
 		}
 	}
 
 	/// Java `public IAnnotation getAnnotation(String cls)`.
-	pub fn get_annotation(&self, cls: &JStr) -> Option<IAnnotation> {
-		let a_list: Option<AttrRef<AnnotationsAttr>> =
-			self.get::<AnnotationsAttr>(Some(&jadx_attr_type::ANNOTATION_LIST));
-		match a_list {
-			None => None,
-			Some(a_list) => a_list.get().get(cls),
+	/// `IAnnotation` is an identity interface (TYPES.tsv): the shared handle `AnnotationsAttr.get`
+	/// returns is passed through (same object).
+	pub fn get_annotation(&self, cls: &JStr) -> Option<Shared<dyn IAnnotation>> {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::get_annotation(self, cls),
+			AttributeStorageKind::AttributeStorage => {
+				let a_list: Option<AttrRef<AnnotationsAttr>> =
+					self.get::<AnnotationsAttr>(&jadx_attr_type::ANNOTATION_LIST);
+				match a_list {
+					None => None,
+					Some(a_list) => a_list.get().get(cls),
+				}
+			}
 		}
 	}
 
 	/// Java `public <T> List<T> getAll(IJadxAttrType<AttrList<T>> type)`.
 	///
-	/// Java returns an unmodifiable live view, not a snapshot. The shared core needs a read-only
-	/// view retaining the AttrRef and re-reading its list under short-lived guards.
-	pub fn get_all<T: Clone + 'static>(&self, type_: Option<&AttrTypeKey>) -> &[T] {
-		let attr_list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
-		match attr_list {
-			None => &[],
-			Some(_attr_list) => todo!(
-				"AttributeStorage.java:112: needs crate::java read-only live list view retaining AttrRef<AttrList<T>> and re-reading through short-lived Shared guards; a borrowed slice cannot outlive the guard"
-			),
+	/// PORTING.md resolved question 6: Java returns an unmodifiable live view of the list inside the
+	/// shared `AttrList`, so this returns the handle (`None` for Java's `Collections.emptyList()`);
+	/// callers read via `get().get_list()` and don't mutate through it.
+	pub fn get_all<T: 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<AttrList<T>>> {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::get_all::<T>(self, type_),
+			AttributeStorageKind::AttributeStorage => {
+				let attr_list: Option<AttrRef<AttrList<T>>> = self.get::<AttrList<T>>(type_);
+				match attr_list {
+					None => None,
+					// Java: Collections.unmodifiableList(attrList.getList())
+					Some(attr_list) => Some(attr_list),
+				}
+			}
 		}
 	}
 
 	/// Java `public void remove(AFlag flag)`.
-	pub fn remove_a_flag(&mut self, flag: Option<AFlag>) {
-		if let Some(flag) = flag {
-			self.flags.remove(flag);
+	pub fn remove_a_flag(&mut self, flag: AFlag) {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::remove_a_flag(self, flag),
+			AttributeStorageKind::AttributeStorage => {
+				self.flags.remove(flag);
+			}
 		}
 	}
 
@@ -208,33 +244,36 @@ impl AttributeStorage {
 	}
 
 	/// Java `public <T extends IJadxAttribute> void remove(IJadxAttrType<T> type)`.
-	pub fn remove_i_jadx_attr_type(&mut self, type_: Option<&AttrTypeKey>) {
-		if !self.attributes.is_empty() {
-			self.write_attributes(|map| {
-				match type_ {
-					Some(type_) => {
+	pub fn remove_i_jadx_attr_type(&mut self, type_: &AttrTypeKey) {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::remove_i_jadx_attr_type(self, type_),
+			AttributeStorageKind::AttributeStorage => {
+				if !self.attributes.is_empty() {
+					self.write_attributes(|map| {
 						// Java Map.remove; shift_remove keeps the remaining insertion order.
 						map.shift_remove(type_);
-					}
-					None => todo!(
-						"AttributeStorage.java:125: needs crate::java nullable attribute-key contract: remove the null-key entry if present, otherwise leave the map unchanged"
-					),
+					});
 				}
-			});
+			}
 		}
 	}
 
 	/// Java `public void remove(IJadxAttribute attr)`.
 	pub fn remove_i_jadx_attribute(&mut self, attr: &AttrRef<dyn IJadxAttribute>) {
-		if !self.attributes.is_empty() {
-			self.write_attributes(|map| {
-				let type_: AttrTypeKey = attr.get().get_attr_type();
-				let a: Option<&AttrRef<dyn IJadxAttribute>> = map.get(&type_);
-				// Java: a == attr (identity; a null `a` never equals non-null `attr`)
-				if a.is_some_and(|a| a.ptr_eq(attr)) {
-					map.shift_remove(&type_);
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::remove_i_jadx_attribute(self, attr),
+			AttributeStorageKind::AttributeStorage => {
+				if !self.attributes.is_empty() {
+					self.write_attributes(|map| {
+						let type_: AttrTypeKey = attr.get().get_attr_type();
+						let a: Option<&AttrRef<dyn IJadxAttribute>> = map.get(&type_);
+						// Java: a == attr (identity; a null `a` never equals non-null `attr`)
+						if a.is_some_and(|a| a.ptr_eq(attr)) {
+							map.shift_remove(&type_);
+						}
+					});
 				}
-			});
+			}
 		}
 	}
 
@@ -267,12 +306,14 @@ impl AttributeStorage {
 	}
 
 	/// Java `public List<String> getAttributeStrings()`.
-	/// Attribute text can read body/unit objects, so rendering needs Ctx even for this value class.
-	pub fn get_attribute_strings(&self, _cx: &Ctx<'_>) -> JList<JStr> {
+	/// Takes `cx`: attribute strings render body-scope objects (LOOP, PHI_LIST, EDGE_INSN).
+	pub fn get_attribute_strings(&self, cx: &Ctx<'_>) -> JList<JStr> {
+		if self.kind == AttributeStorageKind::EmptyAttrStorage {
+			return EmptyAttrStorage::get_attribute_strings(self);
+		}
 		let size: usize = self.flags.len() + self.attributes.len();
 		if size == 0 {
-			// Java: Collections.emptyList()
-			return JList::new();
+			return JList::empty_list();
 		}
 		let mut list: JList<JStr> = JList::with_capacity(size);
 		for a in self.flags.iter() {
@@ -280,21 +321,30 @@ impl AttributeStorage {
 		}
 		// JAVA-NONDET: IdentityHashMap value order varies per JVM run; IdentityMap iterates in
 		// insertion order (DIVERGENCES.md). toString() sorts the result.
-		for _a in self.attributes.values() {
-			list.add(todo!(
-				"AttributeStorage.java:170: needs crate::java context-aware IJadxAttribute.toAttrString dispatch receiving crate::ir::context::Ctx after type erasure; the input-api interface cannot depend on core Ctx"
-			));
+		// The IJadxAttribute trait lives in jadx-input-api, which cannot name crate::ir::context::Ctx,
+		// so `toAttrString()` is called without cx (implementors that need IR todo! on it).
+		let _ = cx;
+		for a in self.attributes.values() {
+			list.add(a.get().to_attr_string());
 		}
 		list
 	}
 
 	/// Java `public boolean isEmpty()`.
 	pub fn is_empty(&self) -> bool {
-		self.flags.is_empty() && self.attributes.is_empty()
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::is_empty(self),
+			AttributeStorageKind::AttributeStorage => {
+				self.flags.is_empty() && self.attributes.is_empty()
+			}
+		}
 	}
 
 	/// Java `public String toString()`.
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+		if self.kind == AttributeStorageKind::EmptyAttrStorage {
+			return EmptyAttrStorage::to_jstring(self);
+		}
 		let mut list: JList<JStr> = self.get_attribute_strings(cx);
 		if list.is_empty() {
 			return JStr::from("");

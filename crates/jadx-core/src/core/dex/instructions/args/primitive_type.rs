@@ -1,6 +1,8 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/instructions/args/PrimitiveType.java
 
-use crate::core::dex::instructions::args::arg_type::ArgType;
+use std::sync::LazyLock;
+
+use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::java::jstr::JStr;
 use crate::java::util::JavaEnum;
 
@@ -21,6 +23,26 @@ pub enum PrimitiveType {
 	ARRAY,
 	VOID,
 }
+
+/// Constructor argument `boxType` per constant, in declaration order, computed once (Java captures
+/// one `ArgType` reference per constant at enum init).
+static BOX_TYPES: LazyLock<[Option<ArgType>; 11]> = LazyLock::new(|| {
+	[
+		Some(arg_type::object(&JStr::from("java.lang.Boolean"))),
+		Some(arg_type::object(&JStr::from("java.lang.Character"))),
+		Some(arg_type::object(&JStr::from("java.lang.Byte"))),
+		Some(arg_type::object(&JStr::from("java.lang.Short"))),
+		Some(arg_type::object(&JStr::from("java.lang.Integer"))),
+		Some(arg_type::object(&JStr::from("java.lang.Float"))),
+		Some(arg_type::object(&JStr::from("java.lang.Long"))),
+		Some(arg_type::object(&JStr::from("java.lang.Double"))),
+		// JAVA: ArgType.OBJECT read while still null (ArgType initializes first)
+		None,
+		// JAVA: ArgType.OBJECT_ARRAY read while still null (ArgType initializes first)
+		None,
+		Some(arg_type::object(&JStr::from("java.lang.Void"))),
+	]
+});
 
 impl PrimitiveType {
 	/// Java `PrimitiveType.values()` (declaration order).
@@ -55,12 +77,10 @@ impl PrimitiveType {
 		})
 	}
 
-	/// Java `Enum.ordinal()`.
-	pub fn ordinal(&self) -> i32 {
-		*self as i32
-	}
+	// Java `Enum.ordinal()` is `JavaEnum::ordinal` (usize); callers needing Java `int` cast.
 
-	/// Constructor argument `shortName`.
+	/// Constructor argument `shortName` (OWNERSHIP.tsv field `shortName: JStr`), stored as a
+	/// per-variant constant instead of a field; `get_short_name` wraps it in a `JStr`.
 	fn short_name_str(&self) -> &'static str {
 		match self {
 			PrimitiveType::BOOLEAN => "Z",
@@ -77,7 +97,8 @@ impl PrimitiveType {
 		}
 	}
 
-	/// Constructor argument `longName`.
+	/// Constructor argument `longName` (OWNERSHIP.tsv field `longName: JStr`), stored as a
+	/// per-variant constant instead of a field; `get_long_name` wraps it in a `JStr`.
 	fn long_name_str(&self) -> &'static str {
 		match self {
 			PrimitiveType::BOOLEAN => "boolean",
@@ -103,10 +124,11 @@ impl PrimitiveType {
 	}
 
 	/// Java `getBoxType()`: returns the reference captured during enum construction.
-	pub fn get_box_type(&self) -> ArgType {
-		// JAVA: ArgType-first initialization captures null for OBJECT/ARRAY; PrimitiveType-first
-		// initialization fails in ArgType.java:208. OWNERSHIP.tsv currently requires non-null ArgType.
-		todo!("PrimitiveType.java:4-23,34-35: needs shared Java circular class initialization and boxType nullability decision; see ArgType.java:25-43,206-208")
+	/// `None` for OBJECT/ARRAY: ArgType always initializes first, so `ArgType.OBJECT` /
+	/// `ArgType.OBJECT_ARRAY` are still null when the enum constants are built (PORTING.md
+	/// resolved question 7; OWNERSHIP.tsv PrimitiveType.boxType override).
+	pub fn get_box_type(&self) -> Option<ArgType> {
+		BOX_TYPES[*self as usize].clone()
 	}
 
 	/// Java `toString()`: returns `longName`.
@@ -122,6 +144,7 @@ impl PrimitiveType {
 impl JavaEnum for PrimitiveType {
 	const VALUES: &'static [Self] = &PrimitiveType::VALUES;
 
+	/// Java `Enum.ordinal()`.
 	fn ordinal(self) -> usize {
 		self as usize
 	}

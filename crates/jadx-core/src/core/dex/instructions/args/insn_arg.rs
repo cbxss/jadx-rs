@@ -1,11 +1,9 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/instructions/args/InsnArg.java
 
-use std::ops::{Deref, DerefMut};
-
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
 use crate::core::dex::attributes::a_flag::AFlag;
-use crate::core::dex::attributes::attr_node::AttrNode;
+use crate::core::dex::attributes::attr_node::forward_attribute_node;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_wrap_arg::InsnWrapArg;
@@ -161,7 +159,7 @@ impl InsnArg {
 	pub fn wrap_instruction_method_node_insn_node(
 		cx: &mut Ctx,
 		this: ArgId,
-		mth: Option<MethodId>,
+		mth: MethodId,
 		insn: InsnId,
 	) -> Option<ArgId> {
 		Self::wrap_instruction_method_node_insn_node_boolean(cx, this, mth, insn, true)
@@ -171,7 +169,7 @@ impl InsnArg {
 	pub fn wrap_instruction_method_node_insn_node_boolean(
 		cx: &mut Ctx,
 		this: ArgId,
-		mth: Option<MethodId>,
+		mth: MethodId,
 		insn: InsnId,
 		unbind: bool,
 	) -> Option<ArgId> {
@@ -213,13 +211,13 @@ impl InsnArg {
 			Self::set_type(cx, arg, old_type);
 		}
 		InsnNode::set_arg(cx, parent, i, arg);
-		insn_remover::unbind_arg_usage(cx, mth, old_arg);
+		insn_remover::unbind_arg_usage(cx, Some(mth), old_arg);
 		if unbind {
-			insn_remover::unbind_arg_usage(cx, mth, this);
+			insn_remover::unbind_arg_usage(cx, Some(mth), this);
 		}
 		if res_arg.is_some() && !cx.body().insns[insn].contains_a_flag(AFlag::FORCE_ASSIGN_INLINE) {
 			// Result is not needed in the wrapped instruction.
-			insn_remover::unbind_result(cx, mth, insn);
+			insn_remover::unbind_result(cx, Some(mth), insn);
 			InsnNode::set_result(cx, insn, None);
 		}
 		Some(arg)
@@ -332,12 +330,12 @@ impl InsnArg {
 	}
 
 	pub fn is_this(cx: &Ctx, this: ArgId) -> bool {
-		cx.body().args[this].typed.attr_node.contains_a_flag(Some(AFlag::THIS))
+		cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::THIS)
 	}
 
 	/// Includes 'this' from other classes, often found in anonymous classes.
 	pub fn is_any_this(cx: &Ctx, this: ArgId) -> bool {
-		if cx.body().args[this].typed.attr_node.contains_a_flag(Some(AFlag::THIS)) {
+		if cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::THIS) {
 			return true;
 		}
 		let wrapped_insn = Self::unwrap(cx, this);
@@ -415,11 +413,9 @@ impl InsnArg {
 
 	/// Java protected final generic method: an ArgId retains the subclass of the copy.
 	pub(crate) fn copy_common_params(cx: &mut Ctx, this: ArgId, copy: ArgId) -> ArgId {
-		if copy != this {
-			let (copy_data, this_data) = cx.body_mut().args.get2_mut(copy, this);
-			copy_data.typed.attr_node.copy_attributes_from_attr_node(&this_data.typed.attr_node);
-		}
-		// Attribute self-copy is idempotent; still perform the virtual parent setter.
+		// JAVA: copy == this unreachable — copyCommonParams is only called from duplicate() with a fresh arg.
+		let (copy_data, this_data) = cx.body_mut().args.get2_mut(copy, this);
+		copy_data.typed.attr_node.copy_attributes_from_attr_node(&this_data.typed.attr_node);
 		let parent_insn = cx.body().args[this].parent_insn;
 		Self::set_parent_insn(cx, copy, parent_insn);
 		copy
@@ -463,7 +459,28 @@ impl InsnArg {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => match type_ {
 				Some(type_) => RegisterArg::set_type(cx, this, type_),
-				None => todo!("RegisterArg.java:48-52: nullable setType dispatch needs nullable RegisterArg/SSAVar setter APIs and reconciliation of OWNERSHIP.tsv TypeInfo.type; preserve the missing-SSA and immutable-type checks before storage"),
+				None => {
+					// Java RegisterArg.setType(null): the sVar null check runs first.
+					let s_var = match RegisterArg::get_s_var(cx, this) {
+						Some(s_var) => s_var,
+						None => {
+							let mut message = JStrBuilder::new();
+							message.append_str("Can't change type for register without SSA variable: ");
+							message.append(&RegisterArg::to_jstring(cx, this));
+							throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
+						}
+					};
+					// Java SSAVar.setType(null): `imType.equals(null)` is false, so an immutable type throws.
+					if let Some(im_type) = SSAVar::get_immutable_type(cx, s_var) {
+						let mut message = JStrBuilder::new();
+						message.append_str("Can't change immutable type ");
+						message.append(&im_type.to_jstring());
+						message.append_str(" to null for ");
+						message.append(&SSAVar::to_jstring(cx, s_var));
+						throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
+					}
+					todo!("InsnArg.java:139: SSAVar.updateType(null) stores null in TypeInfo.type, which OWNERSHIP.tsv types non-null; needs an overrides.tsv row if reachable")
+				}
 			},
 			InsnArgKind::LiteralArg(_) => LiteralArg::set_type(cx, this, type_),
 			_ => cx.body_mut().args[this].typed.set_type(type_),
@@ -477,12 +494,14 @@ impl InsnArg {
 		}
 	}
 
+	/// Java `equals(Object)`: virtual dispatch; no caller passes null (guide v2.1 question 4).
 	pub fn java_equals(cx: &Ctx, this: ArgId, other: ArgId) -> bool {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => RegisterArg::java_equals(cx, this, other),
+			// Guide v2.1 Q4: these take ArgId; literal_arg.rs / insn_wrap_arg.rs still take Option (reported).
 			InsnArgKind::LiteralArg(_) => LiteralArg::java_equals(cx, this, Some(other)),
 			InsnArgKind::InsnWrapArg(_) => InsnWrapArg::java_equals(cx, this, Some(other)),
-			InsnArgKind::NamedArg(_) => NamedArg::java_equals(cx, this, Some(other)),
+			InsnArgKind::NamedArg(_) => NamedArg::java_equals(cx, this, other),
 		}
 	}
 
@@ -505,17 +524,5 @@ impl InsnArg {
 	}
 }
 
-/// Inherited value-only attribute operations access the embedded AttrNode directly.
-impl Deref for InsnArg {
-	type Target = AttrNode;
-
-	fn deref(&self) -> &AttrNode {
-		&self.typed.attr_node
-	}
-}
-
-impl DerefMut for InsnArg {
-	fn deref_mut(&mut self) -> &mut AttrNode {
-		&mut self.typed.attr_node
-	}
-}
+// Java `InsnArg extends Typed extends AttrNode`: IAttributeNode through the embedded base.
+forward_attribute_node!(InsnArg, typed, attr_node);

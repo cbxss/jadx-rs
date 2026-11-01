@@ -40,10 +40,11 @@ impl NamedArg {
 	/// Allocates the new arg in the current method body's `args` arena (storage only; no list
 	/// registration, as in Java). `parentInsn` starts null and the `AttrNode` part empty, from
 	/// the implicit `InsnArg`/`Typed`/`AttrNode` super constructors.
-	pub fn new(cx: &mut Ctx, name: JStr, r#type: Option<ArgType>) -> ArgId {
+	/// `type` is `@NotNull` (PORTING.md resolved question 3; every Java caller passes non-null).
+	pub fn new(cx: &mut Ctx, name: JStr, r#type: ArgType) -> ArgId {
 		let mut arg = InsnArg::new(InsnArgKind::NamedArg(NamedArg { name }));
 		// Java: this.name = name; (done above)  this.type = type;
-		arg.typed.type_ = r#type;
+		arg.typed.type_ = Some(r#type);
 		cx.body_mut().args.alloc(arg)
 	}
 
@@ -66,7 +67,12 @@ impl NamedArg {
 	/// `return copyCommonParams(new NamedArg(name, type));`
 	pub fn duplicate(cx: &mut Ctx, this: ArgId) -> ArgId {
 		let name = NamedArg::data(cx, this).name.clone();
-		let r#type = cx.body().args[this].typed.type_.clone();
+		// JAVA: `new NamedArg(name, type)` would copy a null `type` silently. A NamedArg's type is
+		// never null, though: the constructor's `type` param is `@NotNull`, all four Java `new
+		// NamedArg` sites pass a non-null type, and no Java code calls `setType(null)`. OWNERSHIP.tsv
+		// Typed.type is nullable only because other subclasses leave it unset. So, per PORTING.md
+		// resolved question 3, `new` takes a plain `ArgType` and this `None` arm cannot be reached.
+		let r#type = cx.body().args[this].typed.type_.clone().expect("NPE: NamedArg.type is null");
 		let copy = NamedArg::new(cx, name, r#type);
 		InsnArg::copy_common_params(cx, this, copy)
 	}
@@ -77,9 +83,17 @@ impl NamedArg {
 	}
 
 	/// Java `@Override public boolean equals(Object o)`.
-	/// The nullable operand remains opaque until the shared core provides Java Object references.
-	pub fn java_equals<O>(_cx: &Ctx, _this: ArgId, _o: Option<O>) -> bool {
-		todo!("NamedArg.java:41-48: needs crate::java::ObjectRef: nullable Object operand, Java identity and instanceof NamedArg before argument-arena access")
+	/// PORTING.md resolved question 4: callers pass an `InsnArg` (`ArgId`), never null; the
+	/// `instanceof NamedArg` is a kind check.
+	pub fn java_equals(cx: &Ctx, this: ArgId, o: ArgId) -> bool {
+		if this == o {
+			return true;
+		}
+		let other = match &cx.body().args[o].kind {
+			InsnArgKind::NamedArg(n) => n,
+			_ => return false,
+		};
+		NamedArg::data(cx, this).name == other.name
 	}
 
 	/// Java `@Override public String toShortString()`: `return name;`
@@ -117,11 +131,8 @@ impl Named for NamedArg {
 	}
 
 	fn set_name(cx: &mut Ctx, this: ArgId, name: Option<JStr>) {
-		match name {
-			Some(name) => NamedArg::set_name(cx, this, name),
-			None => {
-				todo!("NamedArg.java:26-27: Java stores null; OWNERSHIP.tsv NamedArg.name is non-null JStr; needs coordinator ownership override/regeneration before nullable storage and original dereference points can be ported")
-			}
-		}
+		// `NamedArg.setName` is `@NotNull` (PORTING.md resolved question 3): no Java caller passes
+		// null to a NamedArg, so `None` here is the NPE Java would hit on first use of `name`.
+		NamedArg::set_name(cx, this, name.expect("NPE: NamedArg.setName(null)"));
 	}
 }

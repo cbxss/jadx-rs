@@ -1,18 +1,18 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/instructions/args/SSAVar.java
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use crate::core::consts;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::reg_debug_info_attr::RegDebugInfoAttr;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::code_var::CodeVar;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
 use crate::core::dex::instructions::insn_type::InsnType;
-use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::visitors::typeinference::type_info::TypeInfo;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::string_utils;
@@ -37,7 +37,7 @@ pub struct SSAVar {
     use_list: JList<ArgId>,
     used_in_phi: Option<JList<InsnId>>,
 
-    pub(crate) type_info: TypeInfo,
+    type_info: TypeInfo,
 
     // Set in InitCodeVariables pass.
     code_var: Option<CodeVarId>,
@@ -108,7 +108,7 @@ impl SSAVar {
         cx.body().args[assign]
             .typed
             .attr_node
-            .contains_a_flag(Some(AFlag::IMMUTABLE_TYPE))
+            .contains_a_flag(AFlag::IMMUTABLE_TYPE)
     }
 
     pub fn mark_as_immutable(cx: &mut Ctx<'_>, this: SsaVarId, type_: ArgType) {
@@ -213,12 +213,9 @@ impl SSAVar {
             let parent_insn = InsnArg::get_parent_insn(cx, reg);
             if let Some(parent_insn) = parent_insn {
                 if InsnNode::get_type(cx, parent_insn) == InsnType::PHI {
-                    let phi_insn: InsnId = {
-                        let _ = parent_insn;
-                        // BLOCKED: InsnType::PHI alone is not a checked PhiInsn cast
-                        // (InsnNode.java:35-40 permits base nodes with that type).
-                        // InsnNode/PhiInsn ports have not established the kind variant.
-                        todo!("SSAVar.java:163: needs InsnNode subclass-kind check accepting PhiInsn with the same InsnId and rejecting other subclasses with ClassCastException")
+                    let phi_insn: InsnId = match cx.body().insns[parent_insn].kind {
+                        InsnNodeKind::PhiInsn(..) => parent_insn,
+                        _ => panic!("ClassCastException: InsnNode cannot be cast to PhiInsn"),
                     };
                     Self::add_used_in_phi(cx, this, phi_insn);
                 }
@@ -244,22 +241,19 @@ impl SSAVar {
 
     /// Concat assign PHI insn and usedInPhi.
     ///
-    /// BLOCKED: Cow is only a provisional return type, not Java's list/view contract.
-    /// Java returns immutable empty/singleton lists, a fresh mutable concatenation,
-    /// or the live used_in_phi list. JList has no immutable variants, and Cow::to_mut
-    /// clones a borrowed list instead of mutating its owner; those branches stay TODO.
-    pub fn get_phi_list<'a>(cx: &'a Ctx<'_>, this: SsaVarId) -> Cow<'a, JList<InsnId>> {
+    /// Java returns an immutable empty/singleton list, a fresh concatenation, or the live
+    /// `usedInPhi` list (a copy here). Callers (InitCodeVariables) only read the result.
+    pub fn get_phi_list(cx: &Ctx<'_>, this: SsaVarId) -> JList<InsnId> {
         let assign = Self::get_assign(cx, this);
         let assign_insn = InsnArg::get_parent_insn(cx, assign);
         if let Some(assign_insn) = assign_insn {
             if InsnNode::get_type(cx, assign_insn) == InsnType::PHI {
-                let assign_phi: InsnId = {
-                    let _ = assign_insn;
-                    // BLOCKED by the same missing subclass-kind contract as line 163.
-                    todo!("SSAVar.java:189: needs InsnNode subclass-kind check accepting PhiInsn with the same InsnId and rejecting other subclasses with ClassCastException")
+                let assign_phi: InsnId = match cx.body().insns[assign_insn].kind {
+                    InsnNodeKind::PhiInsn(..) => assign_insn,
+                    _ => panic!("ClassCastException: InsnNode cannot be cast to PhiInsn"),
                 };
                 if cx.body().ssa_vars[this].used_in_phi.is_none() {
-                    todo!("SSAVar.java:191: needs crate::java::list immutable singletonList contract; a mutable JList is not equivalent");
+                    return JList::singleton_list(assign_phi);
                 }
                 let count = cx.body().ssa_vars[this]
                     .used_in_phi
@@ -276,13 +270,18 @@ impl SSAVar {
                         .iter()
                         .copied(),
                 );
-                return Cow::Owned(list);
+                return list;
             }
         }
         if cx.body().ssa_vars[this].used_in_phi.is_none() {
-            todo!("SSAVar.java:199: needs crate::java::list immutable emptyList contract; a mutable JList is not equivalent");
+            return JList::empty_list();
         }
-        todo!("SSAVar.java:201: needs crate::java::list live returned-list mutation contract; Cow::to_mut detaches from usedInPhi")
+        // JAVA: returns the live usedInPhi list; no caller mutates or aliases it.
+        cx.body().ssa_vars[this]
+            .used_in_phi
+            .as_ref()
+            .expect("NPE: usedInPhi")
+            .clone()
     }
 
     pub fn is_assign_in_phi(cx: &Ctx<'_>, this: SsaVarId) -> bool {
@@ -322,6 +321,10 @@ impl SSAVar {
         &cx.body().ssa_vars[this].type_info
     }
 
+    pub fn get_type_info_mut<'a>(cx: &'a mut Ctx<'_>, this: SsaVarId) -> &'a mut TypeInfo {
+        &mut cx.body_mut().ssa_vars[this].type_info
+    }
+
     pub fn get_code_var(cx: &Ctx<'_>, this: SsaVarId) -> CodeVarId {
         if cx.body().ssa_vars[this].code_var.is_none() {
             let mut message = JStrBuilder::new();
@@ -350,10 +353,7 @@ impl SSAVar {
         if !Self::is_type_immutable(cx, this) {
             Self::update_type(cx, this, arg_type::UNKNOWN.clone());
         }
-        // BLOCKED: TypeInfo.java:24-25 returns its original bounds set. Its Rust
-        // port is not present, so a mutable accessor cannot be assumed. Clear that
-        // set for immutable vars too, after update_type and before clearing code_var.
-        todo!("SSAVar.java:254: needs TypeInfo mutable bounds live-view accessor to clear the existing set, not a clone or a replacement TypeInfo");
+        cx.body_mut().ssa_vars[this].type_info.get_bounds_mut().clear();
         cx.body_mut().ssa_vars[this].code_var = None;
     }
 
@@ -363,27 +363,20 @@ impl SSAVar {
 
     pub fn get_detailed_var_info(cx: &Ctx<'_>, this: SsaVarId, mth: MethodId) -> JStr {
         let mut types: HashSet<ArgType> = HashSet::new();
-        let mut names: HashSet<JStr> = HashSet::new();
+        let mut names: HashSet<JStr> = HashSet::new(); // JAVA: Collections.emptySet()
 
         let count = cx.body().ssa_vars[this].use_list.len() as i32;
         let mut use_args = JList::with_capacity(1i32.wrapping_add(count) as usize);
         use_args.add(cx.body().ssa_vars[this].assign);
         use_args.add_all(cx.body().ssa_vars[this].use_list.iter().copied());
 
-        let has_local_vars_debug_info: bool = {
-            let _ = (mth, &a_type::LOCAL_VARS_DEBUG_INFO);
-            // BLOCKED: Ctx exposes root, but the RootNode/MethodNode ports and
-            // their root-arena access path are not present. Query the supplied mth,
-            // not cx.mth or body_of(mth); attributes belong to the root-owned node.
-            todo!("SSAVar.java:270: needs root-owned MethodNode access for supplied mth and its LOCAL_VARS_DEBUG_INFO contains check, preserving both diagnostic branches")
-        };
-        if has_local_vars_debug_info {
+        if cx.root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::LOCAL_VARS_DEBUG_INFO) {
             names = HashSet::new();
             for &arg in use_args.iter() {
                 let debug_info_attr = cx.body().args[arg]
                     .typed
                     .attr_node
-                    .get::<RegDebugInfoAttr>(Some(&a_type::REG_DEBUG_INFO));
+                    .get::<RegDebugInfoAttr>(&a_type::REG_DEBUG_INFO);
                 if let Some(debug_info_attr) = debug_info_attr {
                     let name = debug_info_attr.get().get_name();
                     names.add(name);

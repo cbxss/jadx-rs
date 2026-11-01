@@ -29,6 +29,13 @@ impl<T> AttrList<T> {
 	/// PORTING.md: caller-supplied list stored by reference -> take ownership.
 	/// (Java callers: `AttributeStorage.add(type, obj)` passes a fresh `ListUtils.mutableListOf(obj)`;
 	/// `AttributeStorage.addAttrList(type, attrList)` passes the caller's list.)
+	/// The `AttrNode.addAttr(type, list)` callers (BlockExceptionHandler.java:63,
+	/// MarkFinallyVisitor.java:154, MethodGen.java:405) were checked: none mutates or reads the list
+	/// through its own reference after storing it, so no caller relies on the aliasing.
+	/// `JList` keeps the unmodifiable flag, so a stored immutable list still throws UOE on a later
+	/// `getList().add(..)`. A caller that re-stores a `getAll()` result (MethodGen.java:392-405) must
+	/// map Rust's `None` to `JList::empty_list()` (Java's `Collections.emptyList()`), not
+	/// `JList::new()`, to keep that UOE.
 	pub fn new_i_jadx_attr_type_list(type_: AttrTypeKey, attr_list: JList<T>) -> AttrList<T> {
 		AttrList { type_, list: attr_list }
 	}
@@ -57,36 +64,34 @@ impl<T> AttrList<T> {
 
 	/// Java `@Override public String toString()`.
 	/// Elements use their actual Java `toString()` (or `"null"`), never a caller-selected formatter.
-	pub fn to_jstring(&self, _cx: &Ctx<'_>) -> JStr {
-		// Java: Utils.listToString(list, ", ")
-		let comma_delimited: JStr = todo!(
-			"AttrList.java:38: needs crate::java generic context-aware Objects.toString dispatch for Utils.listToString(list, \", \") (including null elements)"
-		);
+	/// Takes `cx` because elements render other objects: `AType.LOOP` is `AttrList<LoopInfo>`, and
+	/// `LoopInfo` is body scope (TYPES.tsv `LoopId`), so its toString is `LoopInfo::to_jstring(cx, this)`.
+	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+		// Java: Utils.listToString(list, joiner) -> crate::core::utils::utils::list_to_string_iterable_string
+		let list_to_string = |joiner: JStr| -> JStr {
+			let _ = (cx, &self.list, joiner);
+			todo!(
+				"AttrList.java:38: needs crate::java::<ToJString trait>: Utils.listToString(list, joiner) (crate::core::utils::utils::list_to_string_iterable_string) applies Objects::toString to a generic T; core has no shared element-toString contract (with cx for body-scope elements like LoopInfo, \"null\" for null)"
+			)
+		};
+		let comma_delimited: JStr = list_to_string(JStr::from(", "));
 		// if the comma delimited list is too long, use newlines instead to maintain readability
 		if comma_delimited.len_utf16() as i32 > MAX_ATTRLIST_LENGTH {
-			// Java: Utils.listToString with newline followed by four spaces.
-			return todo!(
-				"AttrList.java:41: needs crate::java generic context-aware Objects.toString dispatch for Utils.listToString(list, \"\\n    \") (including null elements)"
-			);
+			return list_to_string(JStr::from("\n    "));
 		}
 		comma_delimited
 	}
 }
 
-impl<T> IJadxAttribute for AttrList<T> {
+impl<T: 'static> IJadxAttribute for AttrList<T> {
 	fn get_attr_type(&self) -> AttrTypeKey {
 		AttrList::get_attr_type(self)
 	}
 
-	/// Inherited IJadxAttribute.java:13-15.
-	fn keep_loaded(&self) -> bool {
-		false
-	}
-
-	/// Inherited IJadxAttribute.java:17-18 delegates to AttrList.toString().
+	/// Inherited IJadxAttribute.java:17-18: `return this.toString();` -> `self.to_jstring(cx)`.
 	fn to_attr_string(&self) -> JStr {
 		todo!(
-			"AttrList.java:37: IJadxAttribute.java:18 delegates to toString(); needs a shared context-bearing IJadxAttribute rendering contract to call AttrList::to_jstring after type erasure"
+			"AttrList.java:37: IJadxAttribute.java:18 delegates to toString(), but the trait method has no Ctx while AttrList::to_jstring needs cx (body-scope elements such as LoopInfo); needs a Ctx-bearing IJadxAttribute::to_attr_string contract"
 		)
 	}
 }

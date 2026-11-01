@@ -1,30 +1,36 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/attributes/IAttributeNode.java
 
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
-// TYPES.tsv: IJadxAttrType -> AttrTypeKey. port-map.tsv: IJadxAttrType.java ->
-// jadx-input-api/src/api/plugins/input/data/attributes/i_jadx_attr_type.rs.
-// PORTING.md:27-31 derives the replacement type's module from that Java file's mapped path.
+// TYPES.tsv: IJadxAttrType and AType -> AttrTypeKey.
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::attr_list::AttrList;
 use crate::core::dex::attributes::attr_node::AttrNode;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, Shared};
-use crate::java::jstr::JStr;
-use crate::java::list::JList;
+use crate::java::{JList, JStr};
 
-/// Java `interface IAttributeNode` (open implementors -> Rust trait).
+/// Java `public interface IAttributeNode` (open implementors -> Rust trait).
 ///
-/// Attribute objects are shared handles; copying them must preserve Java object identity.
-/// Rendering can dereference body-backed attributes and therefore also takes `cx`.
-/// Arena callers must re-fetch the node by ID rather than retain a node borrow across calls.
+/// All members are abstract in Java, so all are required here; `AttrNode` implements them and
+/// embedding subclasses forward to it. Attribute objects are `AttrRef` handles: returning or
+/// copying one clones the handle (Java aliasing), never the attribute.
+/// Rendering may reach body-backed attribute objects and therefore takes `cx`.
+/// Generic members carry `where Self: Sized` (Rust trait-object rule); the non-generic members
+/// remain callable through `dyn IAttributeNode`. Java callers holding a plain `IAttributeNode` that
+/// call a generic member are generic over `N: IAttributeNode`; a runtime `instanceof` on such a
+/// node is answered by the caller's concrete type / node-ID enum, not by this trait.
 ///
-/// GUIDE-GAP (IAttributeNode.java:9): the guide supplies neither a polymorphic reference covering
-/// root/body/value implementors nor its subtype-specific Java equality/hash dispatch. Retained
-/// heterogeneous references (ErrorsCounter.java:25,27) remain blocked. `Self: Sized` on generic
-/// methods permits a trait object for the non-generic operations only; it is not a replacement
-/// for that reference contract or for typed generic calls through such references.
+/// Arena nodes: the trait applies to the resolved struct (`cx.body().insns[id]`, `root.arenas…`).
+/// ID-referenced implementors (`Container`, `ArgId`, `CondId`) resolve their ID to the struct before
+/// calling these members. Java identity of a node (`HashSet<IAttributeNode>`) is the caller's node ID,
+/// not something this trait exposes.
+///
+/// `AttrNode` parameters: Java passes a subclass node; Rust passes its embedded base (the field
+/// path given to `forward_attribute_node!`). When source and destination live in the same arena,
+/// borrow both with `Arena::get2_mut` (or clone the source `AttrNode` first).
 pub trait IAttributeNode {
 	/// Java `void add(AFlag flag)`.
 	fn add_a_flag(&mut self, flag: AFlag);
@@ -37,75 +43,60 @@ pub trait IAttributeNode {
 	fn add_attrs(&mut self, list: &[AttrRef<dyn IJadxAttribute>]);
 
 	/// Java `<T> void addAttr(IJadxAttrType<AttrList<T>> type, T obj)`.
-	fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: Option<&AttrTypeKey>, obj: T)
+	fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T)
 	where
 		Self: Sized;
 
 	/// Java `void copyAttributesFrom(AttrNode attrNode)`.
-	/// BLOCKED: this borrowed signature cannot express source == destination. Do not snapshot the
-	/// source or wrap arena nodes in Shared; the mixed-scope reference contract is unspecified.
-	fn copy_attributes_from_attr_node(&mut self, attr_node: &AttrNode) {
-		todo!("IAttributeNode.java:19: needs identity-bearing receiver/source references and context dispatch allowing self-copy without overlapping node borrows");
-	}
+	fn copy_attributes_from_attr_node(&mut self, attr_node: &AttrNode);
 
 	/// Java `<T extends IJadxAttribute> void copyAttributeFrom(AttrNode attrNode, AType<T> attrType)`.
-	/// BLOCKED for the same aliasing case as copy_attributes_from_attr_node.
-	fn copy_attribute_from(&mut self, attr_node: &AttrNode, attr_type: Option<&AttrTypeKey>) {
-		todo!("IAttributeNode.java:21: needs identity-bearing receiver/source references allowing self-copy; copy the existing attribute handle, not its value");
-	}
-
-	/// Java `<T extends IJadxAttribute> void rewriteAttributeFrom(AttrNode attrNode, AType<T> attrType)`.
-	/// AttrNode.java:77-78 removes first and only then reads the source. With identical receiver
-	/// and source, the attribute stays absent; an eagerly captured source changes that behavior.
-	fn rewrite_attribute_from(&mut self, attr_node: &AttrNode, attr_type: Option<&AttrTypeKey>) {
-		todo!("IAttributeNode.java:23: needs identity-bearing receiver/source references; remove from destination before resolving and looking up the source attribute");
-	}
-
-	/// Java `boolean contains(AFlag flag)`. A null flag is absent, not an NPE.
-	fn contains_a_flag(&self, flag: Option<AFlag>) -> bool;
-
-	/// Java `<T extends IJadxAttribute> boolean contains(IJadxAttrType<T> type)`.
-	/// Null is a valid identity-map lookup key.
-	fn contains_i_jadx_attr_type(&self, type_: Option<&AttrTypeKey>) -> bool;
-
-	/// Java `<T extends IJadxAttribute> T get(IJadxAttrType<T> type)`.
-	/// Returns the existing shared handle, or None when absent, including null-key lookups.
-	fn get<T: IJadxAttribute + ?Sized + 'static>(&self, type_: Option<&AttrTypeKey>) -> Option<AttrRef<T>>
+	/// `T` is the attribute class carried by `AType<T>` (the key is erased in Rust).
+	fn copy_attribute_from<T: IJadxAttribute + 'static>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey)
 	where
 		Self: Sized;
 
-	/// Java `IAnnotation getAnnotation(String cls)`.
-	/// Both the map lookup key and the result may be null. Clone the reference, not the annotation.
-	fn get_annotation(&self, cls: Option<&JStr>) -> Option<Shared<dyn IAnnotation>>;
+	/// Java `<T extends IJadxAttribute> void rewriteAttributeFrom(AttrNode attrNode, AType<T> attrType)`.
+	fn rewrite_attribute_from<T: IJadxAttribute + 'static>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey)
+	where
+		Self: Sized;
+
+	/// Java `boolean contains(AFlag flag)`.
+	fn contains_a_flag(&self, flag: AFlag) -> bool;
+
+	/// Java `<T extends IJadxAttribute> boolean contains(IJadxAttrType<T> type)`.
+	fn contains_i_jadx_attr_type(&self, type_: &AttrTypeKey) -> bool;
+
+	/// Java `<T extends IJadxAttribute> T get(IJadxAttrType<T> type)`.
+	/// Returns a clone of the stored handle (same object, `ptr_eq` holds), or `None` when absent.
+	fn get<T: IJadxAttribute + 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>>
+	where
+		Self: Sized;
+
+	/// Java `IAnnotation getAnnotation(String cls)`. Java null result -> `None`.
+	fn get_annotation(&self, cls: &JStr) -> Option<Shared<dyn IAnnotation>>;
 
 	/// Java `<T> List<T> getAll(IJadxAttrType<AttrList<T>> type)`.
-	/// Required contract: a read-only view of the backing list, or an empty slice when absent;
-	/// callers re-read the owner across mutations (PORTING.md). No element copying/Clone bound.
-	/// BLOCKED: Shared::get returns a MutexGuard, so a slice cannot outlive that temporary guard.
-	/// This signature records the required borrowed result; it does not implement a live view.
-	fn get_all<T: 'static>(&self, type_: Option<&AttrTypeKey>) -> &[T]
+	/// PORTING.md resolved question 6: the list lives inside a shared `AttrList`, so the handle is
+	/// returned (`None` for Java's `Collections.emptyList()`); callers read via `get()` and don't
+	/// hold the guard across calls.
+	fn get_all<T: 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<AttrList<T>>>
 	where
-		Self: Sized,
-	{
-		todo!("IAttributeNode.java:33: needs crate::ir::Shared read-only list projection/live-view facility retaining the AttrList handle and guard lifetime; never return an owned snapshot");
-	}
+		Self: Sized;
 
-	/// Java `void remove(AFlag flag)`. Removing a null flag is a no-op.
-	fn remove_a_flag(&mut self, flag: Option<AFlag>);
+	/// Java `void remove(AFlag flag)`.
+	fn remove_a_flag(&mut self, flag: AFlag);
 
 	/// Java `<T extends IJadxAttribute> void remove(IJadxAttrType<T> type)`.
-	/// Null must be passed through to the underlying identity-map removal.
-	fn remove_i_jadx_attr_type(&mut self, type_: Option<&AttrTypeKey>);
+	fn remove_i_jadx_attr_type(&mut self, type_: &AttrTypeKey);
 
 	/// Java `void removeAttr(IJadxAttribute attr)`.
-	/// Empty storage ignores null; nonempty storage dereferences it (NPE).
-	fn remove_attr(&mut self, attr: Option<&AttrRef<dyn IJadxAttribute>>);
+	fn remove_attr(&mut self, attr: &AttrRef<dyn IJadxAttribute>);
 
 	/// Java `void clearAttributes()`.
 	fn clear_attributes(&mut self);
 
 	/// Java `List<String> getAttributesStringsList()`.
-	/// Resolve body-backed attribute objects through cx; do not render IDs/debug text.
 	fn get_attributes_strings_list(&self, cx: &Ctx<'_>) -> JList<JStr>;
 
 	/// Java `String getAttributesString()`.

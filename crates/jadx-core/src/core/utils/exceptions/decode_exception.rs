@@ -25,17 +25,17 @@ fn as_decode_exception(mut t: JavaThrowable) -> JavaThrowable {
 }
 
 /// `public DecodeException(String message)`: `super(message)`.
-pub fn new_string(message: Option<JStr>) -> JavaThrowable {
+pub fn new_string(message: JStr) -> JavaThrowable {
 	as_decode_exception(jadx_exception::new_string(message))
 }
 
 /// `public DecodeException(String message, Throwable cause)`: `super(message, cause)`.
-pub fn new_string_throwable(message: Option<JStr>, cause: Option<JavaThrowable>) -> JavaThrowable {
+pub fn new_string_throwable(message: JStr, cause: JavaThrowable) -> JavaThrowable {
 	as_decode_exception(jadx_exception::new_string_throwable(message, cause))
 }
 
 /// `public DecodeException(MethodNode mth, String msg)`: `super(mth, msg, null)`.
-pub fn new_method_node_string(root: &RootNode, mth: MethodId, msg: Option<JStr>) -> JavaThrowable {
+pub fn new_method_node_string(root: &RootNode, mth: MethodId, msg: JStr) -> JavaThrowable {
 	as_decode_exception(jadx_exception::new_method_node_string_throwable(root, mth, msg, None))
 }
 
@@ -43,7 +43,7 @@ pub fn new_method_node_string(root: &RootNode, mth: MethodId, msg: Option<JStr>)
 pub fn new_method_node_string_throwable(
 	root: &RootNode,
 	mth: MethodId,
-	msg: Option<JStr>,
+	msg: JStr,
 	th: Option<JavaThrowable>,
 ) -> JavaThrowable {
 	as_decode_exception(jadx_exception::new_method_node_string_throwable(root, mth, msg, th))

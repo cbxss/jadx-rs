@@ -82,14 +82,11 @@ impl InsnWrapArg {
 		InsnNode::hash_code(cx, wrapped_insn)
 	}
 
-	/// Nullable argument-object equality; Java null fails the `instanceof` check.
-	pub fn java_equals(cx: &Ctx, this: ArgId, o: Option<ArgId>) -> bool {
-		if Some(this) == o {
+	/// Java `equals(Object)`; no caller passes null (PORTING.md resolved question 4).
+	pub fn java_equals(cx: &Ctx, this: ArgId, o: ArgId) -> bool {
+		if this == o {
 			return true;
 		}
-		let Some(o) = o else {
-			return false;
-		};
 		if !matches!(&cx.body().args[o].kind, InsnArgKind::InsnWrapArg(_)) {
 			return false;
 		}

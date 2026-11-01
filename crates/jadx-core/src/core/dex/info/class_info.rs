@@ -21,23 +21,9 @@ pub struct ClassInfo {
     alias: Option<ClassAliasInfo>,
 }
 
-// RootNode owns these arena objects, but the frozen shared core does not specify
-// the root arena's field/accessor names. Keep that integration gap explicit.
-fn cls(_root: &RootNode, _id: ClassInfoId) -> &ClassInfo {
-    todo!("ClassInfo.java:27: needs root ClassInfo arena lookup (&RootNode, ClassInfoId) -> &ClassInfo")
-}
-
-fn cls_mut(_root: &mut RootNode, _id: ClassInfoId) -> &mut ClassInfo {
-    todo!("ClassInfo.java:82: needs root ClassInfo arena lookup (&mut RootNode, ClassInfoId) -> &mut ClassInfo")
-}
-
-fn allocate_class_info(_root: &mut RootNode, _value: ClassInfo) -> ClassInfoId {
-    todo!("ClassInfo.java:26: needs root ClassInfo arena allocation (&mut RootNode, ClassInfo) -> ClassInfoId")
-}
-
 impl ClassInfo {
     fn new(root: &mut RootNode, type_: ArgType, can_be_inner: bool) -> ClassInfoId {
-        let this = allocate_class_info(root, ClassInfo {
+        let this = root.arenas.class_infos.alloc(ClassInfo {
             type_: type_.clone(),
             name: None,
             pkg: None,
@@ -50,7 +36,7 @@ impl ClassInfo {
     }
 }
 
-pub fn from_type(root: &mut RootNode, type_: Option<&ArgType>) -> ClassInfoId {
+pub fn from_type(root: &mut RootNode, type_: &ArgType) -> ClassInfoId {
     let cls_type = check_class_type(type_);
     let cls = root.get_info_storage().get_cls(&cls_type);
     if let Some(cls) = cls {
@@ -60,22 +46,20 @@ pub fn from_type(root: &mut RootNode, type_: Option<&ArgType>) -> ClassInfoId {
     let new_cls_info = ClassInfo::new(root, cls_type.clone(), can_be_inner);
     // InfoStorage::put_cls takes the type before borrowing root-owned storage mutably.
     let cls_type = ClassInfo::get_type(root, new_cls_info);
-    root.get_info_storage().put_cls(new_cls_info, cls_type)
+    root.get_info_storage_mut().put_cls(new_cls_info, cls_type)
 }
 
 pub fn from_name(root: &mut RootNode, cls_name: &JStr) -> ClassInfoId {
-    from_type(root, Some(&arg_type::object(cls_name)))
+    from_type(root, &arg_type::object(cls_name))
 }
 
 pub fn from_name_without_cache(root: &mut RootNode, full_cls_name: &JStr, can_be_inner: bool) -> ClassInfoId {
+    // JAVA: temporary object, GC'd after ClassNode.rename (ClassNode.java:634); arena slot is orphaned
     ClassInfo::new(root, arg_type::object(full_cls_name), can_be_inner)
 }
 
-fn check_class_type(type_: Option<&ArgType>) -> ArgType {
-    if type_.is_none() {
-        throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, "Null class type"));
-    }
-    let type_ = type_.expect("NPE: type");
+fn check_class_type(type_: &ArgType) -> ArgType {
+    // JAVA: type == null unreachable — non-null param (resolved q3); no Java caller passes null
     if type_.is_array() {
         // TODO: check case with method declared in array class like ( clone in int[])
         return (*arg_type::OBJECT).clone();
@@ -96,7 +80,7 @@ impl ClassInfo {
     pub fn change_short_name(root: &mut RootNode, this: ClassInfoId, alias_name: Option<&JStr>) {
         let mut new_alias;
         let alias_pkg = Self::get_alias_pkg(root, this);
-        let name = cls(root, this).name.clone();
+        let name = root.arenas.class_infos[this].name.clone();
         if name.as_ref() == alias_name || string_utils::is_empty(alias_name) {
             if Some(Self::get_package(root, this)) == alias_pkg {
                 new_alias = None;
@@ -115,7 +99,7 @@ impl ClassInfo {
         if let Some(alias) = new_alias.as_mut() {
             Self::fill_alias_full_name(root, this, alias);
         }
-        cls_mut(root, this).alias = new_alias;
+        root.arenas.class_infos[this].alias = new_alias;
     }
 
     pub fn change_pkg(root: &mut RootNode, this: ClassInfoId, alias_pkg: Option<&JStr>) {
@@ -131,7 +115,7 @@ impl ClassInfo {
                 Some(Self::get_alias_short_name(root, this)),
             );
             Self::fill_alias_full_name(root, this, &mut new_alias);
-            cls_mut(root, this).alias = Some(new_alias);
+            root.arenas.class_infos[this].alias = Some(new_alias);
         }
     }
 
@@ -146,11 +130,11 @@ impl ClassInfo {
         }
         let mut new_alias = ClassAliasInfo::new(alias_pkg.cloned(), alias_short_name.cloned());
         Self::fill_alias_full_name(root, this, &mut new_alias);
-        cls_mut(root, this).alias = Some(new_alias);
+        root.arenas.class_infos[this].alias = Some(new_alias);
     }
 
     fn fill_alias_full_name(root: &RootNode, this: ClassInfoId, alias: &mut ClassAliasInfo) {
-        if cls(root, this).parent_class.is_none() {
+        if root.arenas.class_infos[this].parent_class.is_none() {
             let full_name = make_full_cls_name(root, alias.get_pkg(), alias.get_short_name(), None, true, false);
             alias.set_full_name(Some(full_name));
         }
@@ -158,30 +142,30 @@ impl ClassInfo {
 
     pub fn get_alias_pkg(root: &RootNode, this: ClassInfoId) -> Option<JStr> {
         if Self::is_inner(root, this) {
-            return Self::get_alias_pkg(root, cls(root, this).parent_class.expect("NPE: parentClass"));
+            return Self::get_alias_pkg(root, root.arenas.class_infos[this].parent_class.expect("NPE: parentClass"));
         }
-        match &cls(root, this).alias {
+        match &root.arenas.class_infos[this].alias {
             None => Some(Self::get_package(root, this)),
             Some(alias) => alias.get_pkg().cloned(),
         }
     }
 
     pub fn get_alias_short_name(root: &RootNode, this: ClassInfoId) -> JStr {
-        match &cls(root, this).alias {
+        match &root.arenas.class_infos[this].alias {
             None => Self::get_short_name(root, this),
             Some(alias) => alias.get_short_name().clone(),
         }
     }
 
     pub fn get_alias_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
-        if let Some(alias) = &cls(root, this).alias {
+        if let Some(alias) = &root.arenas.class_infos[this].alias {
             let alias_full_name = alias.get_full_name();
             if alias_full_name.is_none() {
                 return Self::make_alias_full_name(root, this);
             }
             return alias_full_name.expect("NPE: aliasFullName").clone();
         }
-        if let Some(parent_class) = cls(root, this).parent_class {
+        if let Some(parent_class) = root.arenas.class_infos[this].parent_class {
             if Self::has_alias(root, parent_class) {
                 return Self::make_alias_full_name(root, this);
             }
@@ -190,13 +174,13 @@ impl ClassInfo {
     }
 
     pub fn has_alias(root: &RootNode, this: ClassInfoId) -> bool {
-        if let Some(alias) = &cls(root, this).alias {
+        if let Some(alias) = &root.arenas.class_infos[this].alias {
             // String.equals(null) is false; name keeps its nullable table type.
-            if Some(alias.get_short_name()) != cls(root, this).name.as_ref() {
+            if Some(alias.get_short_name()) != root.arenas.class_infos[this].name.as_ref() {
                 return true;
             }
         }
-        cls(root, this).parent_class.is_some_and(|parent_class| Self::has_alias(root, parent_class))
+        root.arenas.class_infos[this].parent_class.is_some_and(|parent_class| Self::has_alias(root, parent_class))
     }
 
     pub fn has_alias_pkg(root: &RootNode, this: ClassInfoId) -> bool {
@@ -204,7 +188,7 @@ impl ClassInfo {
     }
 
     pub fn remove_alias(root: &mut RootNode, this: ClassInfoId) {
-        cls_mut(root, this).alias = None;
+        root.arenas.class_infos[this].alias = None;
     }
 
     fn split_and_apply_names(root: &mut RootNode, this: ClassInfoId, type_: &ArgType, can_be_inner: bool) {
@@ -232,20 +216,20 @@ impl ClassInfo {
                 if cls_pkg.is_empty() {
                     par_cls_name = cls_name.substring(0, sep);
                 }
-                cls_mut(root, this).pkg = None;
+                root.arenas.class_infos[this].pkg = None;
                 let parent_class = from_name(root, &par_cls_name);
-                cls_mut(root, this).parent_class = Some(parent_class);
+                root.arenas.class_infos[this].parent_class = Some(parent_class);
                 cls_name = cls_name.substring_from(sep.wrapping_add(1));
                 inner_cls = true;
             }
         }
         if !inner_cls {
-            cls_mut(root, this).pkg = Some(cls_pkg);
-            cls_mut(root, this).parent_class = None;
+            root.arenas.class_infos[this].pkg = Some(cls_pkg);
+            root.arenas.class_infos[this].parent_class = None;
         }
-        cls_mut(root, this).name = Some(cls_name);
+        root.arenas.class_infos[this].name = Some(cls_name);
         let full_name = Self::make_full_name(root, this);
-        cls_mut(root, this).full_name = Some(full_name);
+        root.arenas.class_infos[this].full_name = Some(full_name);
     }
 }
 
@@ -294,7 +278,7 @@ fn make_full_cls_name(
 impl ClassInfo {
     fn make_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
         let (pkg, name, parent_class) = {
-            let class = cls(root, this);
+            let class = &root.arenas.class_infos[this];
             (class.pkg.clone(), class.name.clone(), class.parent_class)
         };
         make_full_cls_name(
@@ -309,7 +293,7 @@ impl ClassInfo {
 
     pub fn make_raw_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
         let (pkg, name, parent_class) = {
-            let class = cls(root, this);
+            let class = &root.arenas.class_infos[this];
             (class.pkg.clone(), class.name.clone(), class.parent_class)
         };
         make_full_cls_name(
@@ -325,14 +309,14 @@ impl ClassInfo {
     pub fn make_alias_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
         let alias_pkg = Self::get_alias_pkg(root, this);
         let alias_short_name = Self::get_alias_short_name(root, this);
-        let parent_class = cls(root, this).parent_class;
+        let parent_class = root.arenas.class_infos[this].parent_class;
         make_full_cls_name(root, alias_pkg.as_ref(), &alias_short_name, parent_class, true, false)
     }
 
     pub fn make_alias_raw_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
         let alias_pkg = Self::get_alias_pkg(root, this);
         let alias_short_name = Self::get_alias_short_name(root, this);
-        let parent_class = cls(root, this).parent_class;
+        let parent_class = root.arenas.class_infos[this].parent_class;
         make_full_cls_name(root, alias_pkg.as_ref(), &alias_short_name, parent_class, true, true)
     }
 
@@ -355,21 +339,21 @@ impl ClassInfo {
     pub fn get_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
         // The table preserves Java's initially-null field; the constructor assigns
         // it through splitAndApplyNames before publishing the ClassInfo.
-        cls(root, this).full_name.clone().expect("NPE: ClassInfo.fullName")
+        root.arenas.class_infos[this].full_name.clone().expect("NPE: ClassInfo.fullName")
     }
 
     pub fn get_short_name(root: &RootNode, this: ClassInfoId) -> JStr {
-        cls(root, this).name.clone().expect("NPE: ClassInfo.name")
+        root.arenas.class_infos[this].name.clone().expect("NPE: ClassInfo.name")
     }
 
     pub fn get_package(root: &RootNode, this: ClassInfoId) -> JStr {
-        if let Some(parent_class) = cls(root, this).parent_class {
+        if let Some(parent_class) = root.arenas.class_infos[this].parent_class {
             return Self::get_package(root, parent_class);
         }
-        if cls(root, this).pkg.is_none() {
+        if root.arenas.class_infos[this].pkg.is_none() {
             throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, "Package is null for not inner class"));
         }
-        cls(root, this).pkg.clone().expect("NPE: pkg")
+        root.arenas.class_infos[this].pkg.clone().expect("NPE: pkg")
     }
 
     pub fn is_default_package(root: &RootNode, this: ClassInfoId) -> bool {
@@ -377,14 +361,14 @@ impl ClassInfo {
     }
 
     pub fn get_raw_name(root: &RootNode, this: ClassInfoId) -> JStr {
-        cls(root, this).type_.get_object()
+        root.arenas.class_infos[this].type_.get_object()
     }
 
     pub fn get_alias_name_without_package(root: &RootNode, this: ClassInfoId) -> JStr {
-        if cls(root, this).parent_class.is_none() {
+        if root.arenas.class_infos[this].parent_class.is_none() {
             return Self::get_alias_short_name(root, this);
         }
-        let parent_class = cls(root, this).parent_class.expect("NPE: parentClass");
+        let parent_class = root.arenas.class_infos[this].parent_class.expect("NPE: parentClass");
         let mut builder = JStrBuilder::new();
         builder.append(&Self::get_alias_name_without_package(root, parent_class));
         builder.append_char('.' as u16);
@@ -394,12 +378,12 @@ impl ClassInfo {
 
     /// Return the outer class of the class represented by this ClassInfo.
     pub fn get_parent_class(root: &RootNode, this: ClassInfoId) -> Option<ClassInfoId> {
-        cls(root, this).parent_class
+        root.arenas.class_infos[this].parent_class
     }
 
     /// Return the top outer class of the class represented by this ClassInfo.
     pub fn get_top_parent_class(root: &RootNode, this: ClassInfoId) -> Option<ClassInfoId> {
-        if let Some(parent_class) = cls(root, this).parent_class {
+        if let Some(parent_class) = root.arenas.class_infos[this].parent_class {
             let top_cls = Self::get_top_parent_class(root, parent_class);
             return if top_cls.is_some() { top_cls } else { Some(parent_class) };
         }
@@ -407,31 +391,31 @@ impl ClassInfo {
     }
 
     pub fn is_inner(root: &RootNode, this: ClassInfoId) -> bool {
-        cls(root, this).parent_class.is_some()
+        root.arenas.class_infos[this].parent_class.is_some()
     }
 
     pub fn not_inner(root: &mut RootNode, this: ClassInfoId) {
-        let type_ = cls(root, this).type_.clone();
+        let type_ = root.arenas.class_infos[this].type_.clone();
         Self::split_and_apply_names(root, this, &type_, false);
-        cls_mut(root, this).parent_class = None;
+        root.arenas.class_infos[this].parent_class = None;
     }
 
     pub fn convert_to_inner(root: &mut RootNode, this: ClassInfoId, parent: ClassId) {
         // JAVA: parent.root() is the root context passed here.
-        let type_ = cls(root, this).type_.clone();
+        let type_ = root.arenas.class_infos[this].type_.clone();
         Self::split_and_apply_names(root, this, &type_, true);
         let parent_info = ClassNode::get_class_info(root, parent);
-        cls_mut(root, this).parent_class = Some(parent_info);
+        root.arenas.class_infos[this].parent_class = Some(parent_info);
     }
 
     pub fn update_names(root: &mut RootNode, this: ClassInfoId) {
-        let type_ = cls(root, this).type_.clone();
+        let type_ = root.arenas.class_infos[this].type_.clone();
         let is_inner = Self::is_inner(root, this);
         Self::split_and_apply_names(root, this, &type_, is_inner);
     }
 
     pub fn get_type(root: &RootNode, this: ClassInfoId) -> ArgType {
-        cls(root, this).type_.clone()
+        root.arenas.class_infos[this].type_.clone()
     }
 
     pub fn to_jstring(root: &RootNode, this: ClassInfoId) -> JStr {
@@ -439,17 +423,18 @@ impl ClassInfo {
     }
 
     pub fn java_hash(root: &RootNode, this: ClassInfoId) -> i32 {
-        cls(root, this).type_.java_hash()
+        root.arenas.class_infos[this].type_.java_hash()
     }
 
-    /// `obj` is the result of narrowing Java Object to ClassInfo: None for null
-    /// or a different Java class, Some(id) for a ClassInfo object.
+    /// `obj` is `Option` (guide v2.1 resolved question 4): ClassGen.isBothClassesInOneTopClass
+    /// (ClassGen.java:777,780) passes `extClsInfo.getTopParentClass()`, null for a top-level class.
     pub fn java_equals(root: &RootNode, this: ClassInfoId, obj: Option<ClassInfoId>) -> bool {
-        if Some(this) == obj {
+        if obj == Some(this) {
             return true;
         }
+        // JAVA: obj instanceof ClassInfo — false for null
         if let Some(obj) = obj {
-            return cls(root, this).type_ == cls(root, obj).type_;
+            return root.arenas.class_infos[this].type_ == root.arenas.class_infos[obj].type_;
         }
         false
     }

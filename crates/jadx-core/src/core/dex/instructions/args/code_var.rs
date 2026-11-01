@@ -30,7 +30,7 @@ impl CodeVar {
         cx.unit.code_vars.alloc(CodeVar {
             name: None,
             type_: None,
-            ssa_vars: JList::new(),
+            ssa_vars: JList::empty_list(),
             is_final: false,
             is_this: false,
             is_declared: false,
@@ -58,10 +58,7 @@ pub fn from_mth_arg(cx: &mut Ctx<'_>, mth_arg: ArgId, link_register: bool) -> Co
             epoch: cx.body().epoch,
             id: ssa_var,
         };
-        let ssa_vars: JList<BodyRef<SsaVarId>> = {
-            let _ = ssa_var;
-            todo!("needs crate::java::JList: CodeVar.java:28: immutable Collections.singletonList (later add must throw UnsupportedOperationException)")
-        };
+        let ssa_vars = JList::singleton_list(ssa_var);
         CodeVar::set_ssa_vars(cx, var, ssa_vars);
     }
     var
@@ -84,7 +81,7 @@ impl CodeVar {
         cx.unit.code_vars[this].type_ = type_;
     }
 
-    pub fn get_ssa_vars<'a>(cx: &'a Ctx<'_>, this: CodeVarId) -> &'a JList<BodyRef<SsaVarId>> {
+    pub fn get_ssa_vars<'a>(cx: &'a Ctx<'_>, this: CodeVarId) -> &'a [BodyRef<SsaVarId>] {
         &cx.unit.code_vars[this].ssa_vars
     }
 
@@ -92,13 +89,15 @@ impl CodeVar {
         if cx.unit.code_vars[this].ssa_vars.is_empty() {
             cx.unit.code_vars[this].ssa_vars = JList::with_capacity(3);
         }
-        // List.contains invokes SSAVar.equals, not BodyRef/ID equality. In particular,
-        // regNum + version compare equal even when the variables belong to different methods.
+        // List.contains invokes SSAVar.equals (SSAVar.java:312), not BodyRef/ID equality.
+        // SSAVar::java_equals only compares IDs within cx.body(), so the cross-body form is
+        // inlined here: identity first, then regNum + version, which compare equal even when
+        // the variables belong to different methods.
+        assert_eq!(cx.body_of(ssa_var.mth).epoch, ssa_var.epoch, "stale SSA variable body reference");
         let mut contains = false;
         let mut i = 0;
         while i < cx.unit.code_vars[this].ssa_vars.len() {
             let other = cx.unit.code_vars[this].ssa_vars[i];
-            assert_eq!(cx.body_of(ssa_var.mth).epoch, ssa_var.epoch, "stale SSA variable body reference");
             assert_eq!(cx.body_of(other.mth).epoch, other.epoch, "stale SSA variable body reference");
             let equal = if ssa_var == other {
                 true

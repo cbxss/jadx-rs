@@ -3,7 +3,8 @@
 //! `public class CodegenException extends JadxException` (checked: returned as `Err(..)` from
 //! methods declaring `throws CodegenException`). The Java constructors are free functions
 //! building the shared exception object. Node constructors delegate to `JadxException` and set
-//! the runtime class; plain constructors retain nullable messages in the shared representation.
+//! the runtime class. Messages are non-null (the only non-literal caller, InsnGen.java:698,
+//! passes a non-null String).
 
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_exception::{self, JADX_EXCEPTION};
@@ -25,17 +26,17 @@ fn as_codegen_exception(mut t: JavaThrowable) -> JavaThrowable {
 }
 
 /// `public CodegenException(String message)`: `super(message)`.
-pub fn new_string(message: Option<JStr>) -> JavaThrowable {
-	JavaThrowable { class: &CODEGEN_EXCEPTION, message, cause: None }
+pub fn new_string(message: JStr) -> JavaThrowable {
+	as_codegen_exception(jadx_exception::new_string(message))
 }
 
 /// `public CodegenException(String message, Throwable cause)`: `super(message, cause)`.
-pub fn new_string_throwable(message: Option<JStr>, cause: Option<JavaThrowable>) -> JavaThrowable {
-	JavaThrowable { class: &CODEGEN_EXCEPTION, message, cause: cause.map(Box::new) }
+pub fn new_string_throwable(message: JStr, cause: JavaThrowable) -> JavaThrowable {
+	as_codegen_exception(jadx_exception::new_string_throwable(message, cause))
 }
 
 /// `public CodegenException(ClassNode mth, String msg)`: `super(mth, msg, null)`.
-pub fn new_class_node_string(root: &RootNode, mth: ClassId, msg: Option<JStr>) -> JavaThrowable {
+pub fn new_class_node_string(root: &RootNode, mth: ClassId, msg: JStr) -> JavaThrowable {
 	as_codegen_exception(jadx_exception::new_class_node_string_throwable(root, mth, msg, None))
 }
 
@@ -43,14 +44,14 @@ pub fn new_class_node_string(root: &RootNode, mth: ClassId, msg: Option<JStr>) -
 pub fn new_class_node_string_throwable(
 	root: &RootNode,
 	mth: ClassId,
-	msg: Option<JStr>,
+	msg: JStr,
 	th: Option<JavaThrowable>,
 ) -> JavaThrowable {
 	as_codegen_exception(jadx_exception::new_class_node_string_throwable(root, mth, msg, th))
 }
 
 /// `public CodegenException(MethodNode mth, String msg)`: `super(mth, msg, null)`.
-pub fn new_method_node_string(root: &RootNode, mth: MethodId, msg: Option<JStr>) -> JavaThrowable {
+pub fn new_method_node_string(root: &RootNode, mth: MethodId, msg: JStr) -> JavaThrowable {
 	as_codegen_exception(jadx_exception::new_method_node_string_throwable(root, mth, msg, None))
 }
 
@@ -58,7 +59,7 @@ pub fn new_method_node_string(root: &RootNode, mth: MethodId, msg: Option<JStr>)
 pub fn new_method_node_string_throwable(
 	root: &RootNode,
 	mth: MethodId,
-	msg: Option<JStr>,
+	msg: JStr,
 	th: Option<JavaThrowable>,
 ) -> JavaThrowable {
 	as_codegen_exception(jadx_exception::new_method_node_string_throwable(root, mth, msg, th))
