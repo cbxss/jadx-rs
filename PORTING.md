@@ -36,24 +36,56 @@ input, the GUI and Java SPI loading are out of scope; the DEX input is wired in 
 
 ## Object graph and ownership
 
-jadx's IR is a cyclic, mutable, garbage-collected graph. In Rust it is **arenas + typed IDs**.
-See `OWNERSHIP.tsv` for every field; the rules are:
+jadx's IR is a cyclic, mutable, garbage-collected graph. In Rust it is **arenas + typed IDs**,
+in three scopes. `OWNERSHIP.tsv` gives every field a scope.
 
-- `RootNode` owns arenas of `ClassNode`, `MethodNode`, `FieldNode`, `PackageNode`, addressed by
-  `ClassId`, `MethodId`, `FieldId`, `PackageId` (`u32` newtypes). Back-references
-  (`ClassNode.root`, `MethodNode.parentClass`) become IDs or an explicit `&RootNode` parameter.
-- A method body (blocks, instructions, args, SSA vars, regions, loops, exception handlers) lives
-  in a per-method `MethodBody` arena owned by `MethodNode`, addressed by `BlockId`, `InsnId`,
-  `ArgId`, `SsaVarId`, `RegionId`. `MethodNode.unload()` drops the arena, as in Java.
-- Java `a == b` on a node is **ID equality**. Java `a.equals(b)` is a separately ported
-  `fn equals(...)`/`PartialEq` impl with exactly Java's logic. Never confuse the two
-  (e.g. `SSAVar.removeUse` uses identity; `RegisterArg.equals` compares regNum + sVar).
-- Value types (`ArgType`, `AccessInfo`, literal values) become Rust value types: `enum` +
-  `Arc` for shared payloads, cheap `Clone`.
-- `ClassInfo` / `MethodInfo` / `FieldInfo` are interned in `InfoStorage` and have mutable alias
-  fields: interned by ID in root-owned storage (`ClassInfoId` etc.), not `Arc` with interior
-  mutability.
-- No `Rc<RefCell<…>>` graphs and no `unsafe` unless a reviewer agrees there is no ID design.
+**Root** — `RootNode` owns `ClassNode`, `MethodNode`, `FieldNode`, `PackageNode` (`ClassId`,
+`MethodId`, `FieldId`, `PackageId`, `u32` newtypes) and the interned `ClassInfo`/`MethodInfo`/
+`FieldInfo` (`ClassInfoId`…; aliases are mutable fields in root storage).
+`ClassInfo.fromNameWithoutCache` is a temporary parsed value, not an interned ID. Back-references
+(`ClassNode.root`, `MethodNode.parentClass`) are IDs or an explicit `&RootNode` parameter. Fields
+that are never null in Java are not `Option`. `ClassNode.deepUnload` reloads methods/fields into
+the **same** slots (a deviation: stale Java holders kept old objects; listed in `DIVERGENCES.md`).
+
+**Unit** — a top-level class plus its inner/anonymous/lambda classes: Java's lock unit
+(`ProcessClass` synchronizes on the top class), unload unit and codegen unit. It owns:
+- one `MethodBody` sub-arena per method (blocks, insns, args, SSA vars, regions, loops, handlers →
+  `BlockId`, `InsnId`, `ArgId`, `SsaVarId`, `RegionId`, `LoopId`, `HandlerId`). Each body has an
+  `epoch` bumped by `MethodNode.unload/reload`;
+- `CodeVar`s (`CodeVarId`). They are shared across bodies in the unit (lambda and anonymous-ctor
+  inlining, `InsnGen`), so `CodeVar.ssaVars` is `Vec<(MethodId, SsaVarId)>`;
+- attribute objects (`AttrId`). `copyAttributesFrom` aliases attribute objects and `AttrList.add`
+  mutates in place, so a copied insn shares `AttrId`s with the original, as in Java;
+- a reference from one body to another body is `(MethodId, epoch, local id)`, checked on use.
+
+Units live in take/put-back slots on `RootNode` (`Option<Box<Unit>>`). A pass checks out its unit,
+gets `&mut Unit` + `&RootNode`. jadx re-enters processing of *other* classes from inside passes
+(`InlineMethods` → `MarkMethodsForInline.process`/`forceProcess`; `InsnGen` → `ensureProcessed`
+during codegen): that checks out the other unit; re-entering the same unit is an error, as it is a
+Java deadlock. Never hold a body borrow across such a call; re-fetch after it.
+
+**Detached** — anything that crosses a unit or survives unload holds root IDs only, never body IDs:
+`MethodInlineAttr.insn` and `FieldInitInsnAttr` become a self-contained owned `InsnTree` (own small
+insn/arg arena, no SSA links) with `copy_into(&InsnTree, &mut MethodBody)`; `MethodOverrideAttr`,
+`VarNode` code metadata, `JavaClass`/`JavaMethod` wrappers hold root IDs. **Rule: a pinned
+attribute (`keepLoaded()`) never holds a body-scoped ID.**
+
+Identity and equality:
+- Java `a == b` on a node is ID equality. `ArgId` is the arg object's identity: one arg can sit in
+  two parents' lists (`wrapInsnIntoArg`, `InsnNode.wrapArg`); `parentInsn` means "last attached".
+  Never free args on remove.
+- Java `a.equals(b)` is a separately ported `equals`/`PartialEq` with Java's exact logic.
+  Collection operations (`contains`, `remove(Object)`, `indexOf`, hash keys, sorted keys) use the
+  element type's Java `equals`/`hashCode`/`compareTo`, not ID order — e.g. `RegisterArg` hashes by
+  `regNum`; `BlockNode` by `cid`; `MethodNode` sorts by `mthInfo`; two distinct
+  `ExceptionHandler`s can be equal keys. Wrap such keys in a type implementing the Java semantics.
+  Only types that don't override `equals` use ID equality.
+- `ArgType` is `Arc<ArgTypeData>`. Java `==` → `ArgType::same` (`Arc::ptr_eq`); its singletons
+  (`INT`, `OBJECT`, `UNKNOWN`, …) are shared statics; `unknown()`/`array()` always allocate.
+  `GenericType.extendTypes` is mutated in place through aliases (`TypeUtils`), so it is a cell
+  inside `ArgTypeData`; the cached hash ignores it, as in Java.
+- No `Rc<RefCell<…>>` graphs and no `unsafe` unless both reviewers agree there's no ID design.
+- Pass list: `Jadx.getPassesList(args)` is ported with every condition, in the same order.
 
 ## Java → Rust patterns
 
@@ -64,23 +96,41 @@ See `OWNERSHIP.tsv` for every field; the rules are:
 | interface used as a closed sum (`IContainer`, `IRegion`, `InsnArg` subclasses) | `enum` |
 | `null` | `Option<T>`; don't use sentinel values |
 | exceptions (`JadxRuntimeException`, `DecodeException`) | `Result<T, JadxError>` + `?`; keep catch sites where Java catches. A `catch (Exception e)` that reports and continues stays an `Err` match at that same place |
-| `StackOverflowError` catches | keep the Java behavior: an explicit recursion-depth guard feeding the same error path |
+| unchecked exceptions (NPE, IndexOutOfBounds, ClassCast, Arithmetic, IllegalState) | panics. Every Java site that catches `Exception`/`RuntimeException`/`Throwable` uses `catch_unwind` at that same place (plus the `Err` arm) and recovers a `JavaThrowable { simple_name, message, cause }` naming the Java class (`Option` unwrap → `NullPointerException`, index → `IndexOutOfBoundsException`/`ArrayIndexOutOfBoundsException`, failed downcast → `ClassCastException`). `panic = "unwind"`. Never catch panics where Java doesn't catch |
+| `StackOverflowError` catches | port Java's explicit depth limits exactly (`RegionStack`, `RegionMaker`); run decompile work on large-stack threads so Rust never aborts. Don't invent depth numbers to imitate the JVM; list SOE-dependent cases in `DIVERGENCES.md` |
+| stack traces in output (`Utils.getStackTrace`, `CodeGenUtils.addError`) | first line `<fqcn>: <message>` exact; frame lines in one fixed form, listed in `DIVERGENCES.md` |
+| `getClass().getSimpleName()` (pass names, error text, `PassMerge` ordering) | string literal of the exact Java simple class name; every pass has `fn name() -> &'static str` returning it |
 | `int` / `long` / `short` / `byte` / `char` / `boolean` | `i32` / `i64` / `i16` / `i8` / `u16` / `bool` |
-| arithmetic that can overflow | `wrapping_*` (Java wraps silently); `>>>` → unsigned shift of the same width |
-| `String` | `String` / `&str`. Code comparing or indexing chars by UTF-16 unit must use UTF-16 explicitly |
+| arithmetic that can overflow | `wrapping_*` (Java wraps silently): `+ - *`, `/ %` → `wrapping_div/rem`, `Math.abs` → `wrapping_abs`, shifts mask the count → `wrapping_shl/shr`; `>>>` → unsigned shift of the same width |
+| `Float/Double.toString`, `Float.compare`, `Float.equals` | ported `java_fmt` matching the reference JDK (E-notation outside [1e-3, 1e7), always `.0`); compare/equals ported exactly (−0.0 < 0.0, NaN greatest), not `==`/`partial_cmp` |
+| `String` | `JStr`: UTF-16 (`Arc<[u16]>`), preserving lone surrogates (MUTF-8 DEX strings contain them). Has `java_cmp` (UTF-16 unit order), `java_hash` (`String.hashCode`, printed into deobf names), `len_utf16`, `char_at`, `code_point_at`. Native `str` ordering/len/slicing is forbidden on Java strings |
+| `Character.isJavaIdentifierPart` / `getType` / `isWhitespace` etc. | ported Unicode-table functions matching the reference JDK version |
 | `List`/`ArrayList` | `Vec` |
-| `HashMap`/`HashSet` used only for lookup | `HashMap`/`HashSet` |
-| `HashMap`/`HashSet` **iterated** where order can reach output | mark `// JAVA-ORDER:` and reproduce Java's order (often the result is sorted later; otherwise replicate Java's hash order) |
+| `HashMap`/`HashSet` | one shared `java_util::HashMap`/`HashSet` port with Java's table sizing, `h ^ (h >>> 16)` spreading and resize order, so iteration order matches Java. Keys implement `JavaHash` = the exact Java `hashCode` |
+| hash keys with identity/enum `hashCode` (no override, enum fields) iterated into output | Java's own order varies run to run: mark `// JAVA-NONDET:` and list in `DIVERGENCES.md`; don't invent an order |
+| `EnumSet`/`EnumMap` | ordinal order |
+| `IdentityHashMap` | map keyed by ID / `Arc::as_ptr`; lookup only |
+| `Set.of`/`Map.of` (randomized per JVM), `.distinct()`, `Collectors.toSet/groupingBy` | `Set.of` used only for lookup → plain set; `.distinct()` keeps first occurrence by Java `equals`; collectors → the `java_util` types they produce |
 | `LinkedHashMap`/`LinkedHashSet` | `indexmap::IndexMap`/`IndexSet` |
 | `TreeMap`/`TreeSet` | `BTreeMap`/`BTreeSet` with an `Ord` matching the Java comparator |
 | `Collections.sort` / `List.sort` (stable) | `sort_by` (stable). Never `sort_unstable*` |
 | `BitSet` | `fixedbitset` or a small local port with the same semantics |
 | streams | iterators |
+| mutating a list while iterating (`ListIterator`, `removeIf`, index loop with `remove(i)`) | index loops re-read the length each iteration on the live list; `ListIterator` → explicit index cursor. Snapshot a for-each only if the body never structurally modifies that list; otherwise reproduce Java, `ConcurrentModificationException` included |
 | `StringBuilder` | `String` + `write!`/`push_str` |
 | `equals`/`hashCode`/`compareTo`/`toString` | `PartialEq`/`Hash`/`Ord`/`Display` with Java's exact logic (toString reaches output and comments) |
 | static mutable state / singletons | field on `RootNode`, or `static` `OnceLock` for immutable tables |
 | attribute storage (`Map<AType, Attr>` + flags) | `AttributeStorage { flags: AFlag bitset, attrs: map AType→Attr enum }`; attrs that hold nodes hold IDs |
 | `log.warn/debug` | `tracing` macros at the same level and message |
+
+- Pass list: `Jadx.getPassesList(args)` is ported with every condition, in the same order.
+
+## Known divergences
+
+Some Java behavior can't be reproduced bit-for-bit (JVM stack frames, stack-overflow depth,
+identity-hash iteration order). Each one goes in `DIVERGENCES.md` with the Java site and what the
+Rust port does instead. The test phase decides how comparisons treat them; implementers don't
+mask output on their own.
 
 ## Rules
 
@@ -93,9 +143,13 @@ See `OWNERSHIP.tsv` for every field; the rules are:
   `clean`, `rebase`.
 - Cargo (phases 4–5 only): `CARGO_BUILD_JOBS=2 TMPDIR=$PWD/target/tmp`.
 
-## Open decisions (resolve in prep review)
+## Open decisions (for the user, before freezing)
 
-1. Threading: jadx decompiles classes in parallel (`TaskExecutor`, `ProcessClass`). Port the
-   structure single-threaded first, or make arenas `Sync` from the start?
-2. Per-method arena vs. per-class arena, given inner-class inlining and cross-method passes.
-3. Which plugin APIs (`jadx.api.plugins`) must exist in v1 for the DEX path to work.
+1. Threading: single-threaded first (jadx's own tests force 1 thread), with unit slots designed so
+   `Sync` can be added later — or `Sync` from the start?
+2. `OWNERSHIP.tsv` is a regex draft: it misses nested classes (all `ArgType` variants,
+   `EnumField`, `CaseInfo`…), annotated fields, inherited `AttrNode` fields, and truncates generics.
+   Regenerate with a real Java parser and add columns `scope`, `pinned`, `inherited_from`,
+   `eq/hash/order`, then review again.
+3. v1 test inputs: jadx's tests compile Java/smali sources with Java tooling. Pre-build those test
+   inputs to DEX once with Java jadx's toolchain (inputs only, never expected output).
