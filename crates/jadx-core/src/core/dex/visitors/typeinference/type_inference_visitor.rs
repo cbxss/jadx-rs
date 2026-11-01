@@ -91,21 +91,13 @@ impl NewTypeBound {
 
 /// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`, OWNERSHIP.tsv) for a new bound.
 fn bound_key(bound: Shared<dyn ITypeBound>) -> TypeBoundKey {
-	let _ = bound;
-	todo!(
-		"TypeInferenceVisitor.java:196: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; \
-		 needs a constructor from Shared<dyn ITypeBound> (Java equals/hashCode, identity for TypeBoundCheckCastAssign)"
-	)
+	TypeBoundKey::new(bound)
 }
 
 /// Java `bound.getType()` on an element of `TypeInfo.bounds` (`ITypeBound` dynamic dispatch; the
 /// dynamic bounds read IR, so it takes `cx`). `None` is Java's null type.
 fn bound_key_get_type(cx: &Ctx<'_>, bound: &TypeBoundKey) -> Option<ArgType> {
-	let _ = (cx, bound);
-	todo!(
-		"TypeInferenceVisitor.java:164: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; \
-		 needs ITypeBound.getType() with cx (dynamic bounds use get_type_cx)"
-	)
+	bound.bound().get_ref().get_type_cx(cx)
 }
 
 /// Java `(RegisterArg) arg`.
@@ -447,7 +439,13 @@ impl TypeInferenceVisitor {
 
 			InsnType::INVOKE => {
 				// JAVA: (InvokeNode) insn — every INVOKE insn is an InvokeNode or a subclass of it.
-				if !InvokeNode::instance_of(&cx.body().insns[insn].kind) {
+				if !matches!(
+					cx.body().insns[insn].kind,
+					InsnNodeKind::InvokeNode(_)
+						| InsnNodeKind::InvokeCustomNode(_)
+						| InsnNodeKind::InvokeCustomRawNode(_)
+						| InsnNodeKind::InvokePolymorphicNode(_)
+				) {
 					panic!("ClassCastException: InsnNode cannot be cast to InvokeNode");
 				}
 				let bound = self.make_assign_invoke_bound(cx, insn);
@@ -518,11 +516,11 @@ impl TypeInferenceVisitor {
 
 	/// Java `private ITypeBound makeAssignInvokeBound(InvokeNode invokeNode)`.
 	fn make_assign_invoke_bound(&self, cx: &mut Ctx<'_>, invoke_node: InsnId) -> NewTypeBound {
+		let call_mth = InvokeNode::get_call_mth(cx, invoke_node);
+		let mut bound_type: ArgType = MethodInfo::get_return_type(&*cx.root, call_mth);
+		let method_utils = cx.root.get_method_utils().clone();
+		let generic_return_type: Option<ArgType> = method_utils.get_method_generic_return_type(cx, invoke_node);
 		let cxr: &Ctx<'_> = cx;
-		let call_mth = InvokeNode::get_call_mth(cxr, invoke_node);
-		let mut bound_type: ArgType = MethodInfo::get_return_type(&*cxr.root, call_mth);
-		let generic_return_type: Option<ArgType> =
-			cxr.root.get_method_utils().get_method_generic_return_type(cxr, invoke_node);
 		if let Some(generic_return_type) = generic_return_type {
 			if generic_return_type.contains_type_variable() {
 				let invoke_type: InvokeType = InvokeNode::get_invoke_type(cxr, invoke_node);
@@ -543,7 +541,16 @@ impl TypeInferenceVisitor {
 	fn make_use_bound(&self, cx: &mut Ctx<'_>, reg_arg: ArgId) -> Option<NewTypeBound> {
 		let insn: InsnId = InsnArg::get_parent_insn(cx, reg_arg)?;
 		// JAVA: insn instanceof BaseInvokeNode
-		let is_base_invoke = BaseInvokeNode::instance_of(&cx.body().insns[insn].kind);
+		// (BaseInvokeNode subclasses: InvokeNode, InvokeCustomNode, InvokeCustomRawNode,
+		// InvokePolymorphicNode, ConstructorInsn)
+		let is_base_invoke = matches!(
+			cx.body().insns[insn].kind,
+			InsnNodeKind::InvokeNode(_)
+				| InsnNodeKind::InvokeCustomNode(_)
+				| InsnNodeKind::InvokeCustomRawNode(_)
+				| InsnNodeKind::InvokePolymorphicNode(_)
+				| InsnNodeKind::ConstructorInsn(_)
+		);
 		if is_base_invoke {
 			let invoke_use_bound: Option<NewTypeBound> = self.make_invoke_use_bound(cx, reg_arg, insn);
 			if invoke_use_bound.is_some() {
@@ -564,11 +571,11 @@ impl TypeInferenceVisitor {
 
 	/// Java `private ITypeBound makeInvokeUseBound(RegisterArg regArg, BaseInvokeNode invoke)`.
 	fn make_invoke_use_bound(&self, cx: &mut Ctx<'_>, reg_arg: ArgId, invoke: InsnId) -> Option<NewTypeBound> {
-		let cxr: &Ctx<'_> = cx;
-		let instance_arg: ArgId = BaseInvokeNode::get_instance_arg(cxr, invoke)?;
+		let instance_arg: ArgId = BaseInvokeNode::get_instance_arg(cx, invoke)?;
 		// JAVA: MethodUtils methodUtils = root.getMethodUtils();
-		let method_details: MethodDetails =
-			cxr.root.get_method_utils().get_method_details_base_invoke_node(cxr, invoke)?;
+		let method_utils = cx.root.get_method_utils().clone();
+		let method_details: MethodDetails = method_utils.get_method_details_base_invoke_node(cx, invoke)?;
+		let cxr: &Ctx<'_> = cx;
 		if instance_arg != reg_arg {
 			let arg_index: i32 = InsnNode::get_arg_index(cxr, invoke, reg_arg)
 				.wrapping_sub(BaseInvokeNode::get_first_arg_offset(cxr, invoke));

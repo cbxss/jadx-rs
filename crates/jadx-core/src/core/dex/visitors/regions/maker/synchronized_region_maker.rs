@@ -22,7 +22,7 @@ use crate::core::utils::insn_remover;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, InsnId, MethodId, RegionId};
-use crate::java::util::{HashSet, LinkedHashSet};
+use crate::java::util::LinkedHashSet;
 use crate::java::{JStr, JStrBuilder};
 
 // Java `private static final Logger LOG = LoggerFactory.getLogger(SynchronizedRegionMaker.class);`
@@ -51,12 +51,14 @@ impl<'a> SynchronizedRegionMaker<'a> {
 	/// `RegionMaker.traverse`, passes its own field), so it is not a separate parameter here: it is
 	/// re-fetched from the region maker at each use (`get_stack_mut()`), which is the same object.
 	pub(crate) fn process(&mut self, cx: &mut Ctx<'_>, cur_region: RegionId, block: BlockId, insn: InsnId) -> Option<BlockId> {
-		let synch_region: RegionId = SynchronizedRegion::new(cx, Some(cur_region), insn);
+		let synch_region: RegionId = SynchronizedRegion::new(cx, cur_region, insn);
 		SynchronizedRegion::get_sub_blocks_mut(cx, synch_region).push(Container::BlockNode(block));
 		i_region::get_sub_blocks_mut(cx, cur_region).push(Container::AbstractRegion(synch_region));
 
 		let mut exits: LinkedHashSet<BlockId> = LinkedHashSet::new();
-		let mut cache_set: HashSet<BlockId> = HashSet::new();
+		// JAVA: `Set<BlockNode> cacheSet = new HashSet<>();` -- only used for membership checks (never
+		// iterated), so an insertion-ordered set is behaviorally identical; `BlockId` has no `JavaHash`.
+		let mut cache_set: LinkedHashSet<BlockId> = LinkedHashSet::new();
 		let arg0: ArgId = InsnNode::get_arg(cx, insn, 0);
 		traverse_monitor_exits(cx, synch_region, arg0, block, &mut exits, &mut cache_set);
 
@@ -95,7 +97,7 @@ impl<'a> SynchronizedRegionMaker<'a> {
 			let exits_list: Vec<BlockId> = exits.iter().copied().collect();
 			for &exit_block in exits_list.iter() {
 				// don't add exit blocks which leads to method end blocks ('return', 'throw', etc)
-				let list: Vec<BlockId> = block_utils::build_simple_path(cx, exit_block).to_vec();
+				let list: Vec<BlockId> = block_utils::build_simple_path(cx, Some(exit_block)).to_vec();
 				if list.is_empty()
 					|| !block_utils::is_exit_block_method_node_block_node(
 						cx,
@@ -125,9 +127,9 @@ fn traverse_monitor_exits(
 	arg: ArgId,
 	block: BlockId,
 	exits: &mut LinkedHashSet<BlockId>,
-	visited: &mut HashSet<BlockId>,
+	visited: &mut LinkedHashSet<BlockId>,
 ) {
-	visited.add(block);
+	visited.insert(block);
 	let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
 	for &insn in insns.iter() {
 		if InsnNode::get_type(cx, insn) == InsnType::MONITOR_EXIT
@@ -155,9 +157,9 @@ fn traverse_monitor_exits_cross(
 	cx: &Ctx<'_>,
 	block: BlockId,
 	exits: &LinkedHashSet<BlockId>,
-	visited: &mut HashSet<BlockId>,
+	visited: &mut LinkedHashSet<BlockId>,
 ) -> Option<BlockId> {
-	visited.add(block);
+	visited.insert(block);
 	let clean_successors: Vec<BlockId> = BlockNode::get_clean_successors(cx, block).to_vec();
 	for &node in clean_successors.iter() {
 		let mut cross: bool = true;

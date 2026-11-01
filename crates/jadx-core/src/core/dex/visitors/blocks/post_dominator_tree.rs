@@ -4,6 +4,7 @@
 //! method is a free function, PORTING.md "Java → Rust patterns").
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::{self, BlockNode};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::visitors::blocks::dominator_tree;
@@ -59,7 +60,7 @@ pub fn compute(cx: &mut Ctx<'_>, mth: MethodId) {
 			let block: BlockId = sorted[i as usize];
 			let mut bs = BitSet::new_int(blocks_count);
 			{
-				let post_doms_bs: &BitSet = BlockNode::get_post_doms(cx, block).expect("NPE: block.getPostDoms()");
+				let post_doms_bs: &BitSet = BlockNode::get_post_doms(cx, block);
 				post_doms_bs.stream().for_each(|n| {
 					bs.set_int(pos_mapping[n as usize]);
 				});
@@ -77,7 +78,14 @@ pub fn compute(cx: &mut Ctx<'_>, mth: MethodId) {
 				.expect("NPE: mth.getBasicBlocks()")
 				.to_vec();
 			for block in all_blocks {
-				if BlockNode::get_post_doms(cx, block).is_none() {
+				// JAVA: `block.getPostDoms() == null` — the field is initialized to EmptyBitSet.EMPTY and
+				// every setPostDoms call passes a non-null BitSet, so it is never null (non-Option field
+				// in BlockNode); the check is always false.
+				let post_doms_is_null: bool = {
+					let _ = BlockNode::get_post_doms(cx, block);
+					false
+				};
+				if post_doms_is_null {
 					BlockNode::set_post_doms(cx, block, empty_bit_set::empty());
 					BlockNode::set_i_post_dom(cx, block, None);
 					let insns = BlockNode::get_instructions(cx, block).len() as i32;
@@ -90,7 +98,7 @@ pub fn compute(cx: &mut Ctx<'_>, mth: MethodId) {
 			sb.append_str(", insns: ");
 			sb.append_str(&insns_count.to_string());
 			let comment: JStr = sb.build();
-			cx.root.arenas.methods[mth].add_info_comment(comment);
+			MethodNode::add_info_comment(cx.root, mth, comment);
 		}
 		Ok(())
 	});

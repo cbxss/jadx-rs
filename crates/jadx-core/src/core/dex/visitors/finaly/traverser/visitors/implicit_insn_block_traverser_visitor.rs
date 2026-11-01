@@ -16,6 +16,7 @@ use crate::core::dex::visitors::finaly::traverser::visitors::abstract_block_trav
 };
 use crate::ir::context::Ctx;
 use crate::ir::ids::{BlockId, InsnId};
+use crate::ir::Shared;
 
 /// Java `public final class ImplicitInsnBlockTraverserVisitor`. No instance data of its own; an
 /// instance is an `AbstractBlockTraverserVisitor` whose kind is
@@ -34,7 +35,7 @@ pub fn is_instruction_implicit(cx: &Ctx<'_>, node: InsnId) -> bool {
 
 impl ImplicitInsnBlockTraverserVisitor {
 	/// Java `public ImplicitInsnBlockTraverserVisitor(TraverserState state)`: `super(state)`.
-	pub fn new(state: TraverserState) -> AbstractBlockTraverserVisitor {
+	pub fn new(state: Shared<TraverserState>) -> AbstractBlockTraverserVisitor {
 		AbstractBlockTraverserVisitor::new_kind(
 			AbstractBlockTraverserVisitorKind::ImplicitInsnBlockTraverserVisitor,
 			state,
@@ -43,35 +44,36 @@ impl ImplicitInsnBlockTraverserVisitor {
 
 	/// Java `@Override public TraverserState visit(BlockNode block)`. The override is dispatched from
 	/// the base's `visit`; `block` is unused, as in Java.
-	pub(crate) fn visit(
-		this: &mut AbstractBlockTraverserVisitor,
-		cx: &Ctx<'_>,
-		_block: BlockId,
-	) -> TraverserState {
-		// JAVA: getState().getBlockInsnInfo() is @Nullable and dereferenced unchecked.
-		let insn_info = this
-			.get_state_mut()
-			.get_block_insn_info_mut()
-			.expect("NullPointerException: TraverserState.getBlockInsnInfo() is null");
-		let insns = insn_info.get_insns_slice(cx);
+	///
+	/// Java mutates the block insn info of `getState()` in place and returns that same state;
+	/// `get_state()` hands out a handle to the same shared object.
+	pub(crate) fn visit(cx: &Ctx<'_>, this: &AbstractBlockTraverserVisitor, _block: BlockId) -> Shared<TraverserState> {
+		let state = this.get_state();
+		{
+			let mut guard = state.get();
+			// JAVA: getState().getBlockInsnInfo() is @Nullable and dereferenced unchecked.
+			let insn_info = guard
+				.get_block_insn_info_mut()
+				.expect("NullPointerException: TraverserState.getBlockInsnInfo() is null");
+			let insns = insn_info.get_insns_slice(cx);
 
-		// The number of instructions that have been identified as "implicit" instructions.
-		let mut bottom_delta: i32 = 0;
-		// JAVA: ListIterator(insns.size()) walked with previous(); iterate the slice in reverse.
-		for &insn in insns.iter().rev() {
-			if !is_instruction_implicit(cx, insn) {
-				break;
+			// The number of instructions that have been identified as "implicit" instructions.
+			let mut bottom_delta: i32 = 0;
+			// JAVA: ListIterator(insns.size()) walked with previous(); iterate the slice in reverse.
+			for &insn in insns.iter().rev() {
+				if !is_instruction_implicit(cx, insn) {
+					break;
+				}
+				bottom_delta = bottom_delta.wrapping_add(1);
 			}
-			bottom_delta = bottom_delta.wrapping_add(1);
+			let bottom_offset = insn_info.get_bottom_offset().wrapping_add(bottom_delta);
+			insn_info.set_bottom_offset(bottom_offset);
+			// JAVA: the Java source passes `getBottomImplicitCount() + bottomDelta` to
+			// setBottomImplicitOffset; ported as written.
+			let bottom_implicit_count = insn_info.get_bottom_implicit_count().wrapping_add(bottom_delta);
+			insn_info.set_bottom_implicit_offset(bottom_implicit_count);
 		}
-		let bottom_offset = insn_info.get_bottom_offset().wrapping_add(bottom_delta);
-		insn_info.set_bottom_offset(bottom_offset);
-		// JAVA: the Java source passes `getBottomImplicitCount() + bottomDelta` to
-		// setBottomImplicitOffset; ported as written.
-		let bottom_implicit_count = insn_info.get_bottom_implicit_count().wrapping_add(bottom_delta);
-		insn_info.set_bottom_implicit_offset(bottom_implicit_count);
-		// JAVA: return getState(); the same state object. The caller discards this visitor and
-		// continues with the returned state.
-		this.get_state().clone()
+		// JAVA: return getState();
+		this.get_state()
 	}
 }

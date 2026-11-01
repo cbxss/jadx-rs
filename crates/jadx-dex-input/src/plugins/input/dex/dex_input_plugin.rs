@@ -42,6 +42,8 @@ pub struct DexInputPlugin {
 	loader: DexFileLoader,
 }
 
+jadx_java::java_object!(DexInputPlugin, "jadx.plugins.input.dex.DexInputPlugin");
+
 impl DexInputPlugin {
 	/// Java implicit `public DexInputPlugin()`: field initializers in declaration order.
 	pub fn new() -> DexInputPlugin {

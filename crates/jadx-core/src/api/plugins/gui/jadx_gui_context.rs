@@ -4,6 +4,7 @@ use crate::api::gui::tree::i_tree_node::ITreeNode;
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::plugins::gui::jadx_gui_settings::JadxGuiSettings;
 use crate::ir::Shared;
+use crate::java::ext::gui::{ImageIcon, JFrame};
 use crate::java::JStr;
 
 /// Java `public interface JadxGuiContext`.
@@ -30,9 +31,8 @@ use crate::java::JStr;
 /// Java runs popup actions on a background executor (jadx-gui CodePopupAction.java:62-63), so a
 /// later `Sync` pass must revisit these signatures together with TaskExecutor.
 ///
-/// `javax.swing.JFrame` / `javax.swing.ImageIcon` have no TYPES.tsv row and no shared-core type;
-/// the two methods keep the Java names as unresolved return types, with a `todo!` default body
-/// (see guide_gaps).
+/// `javax.swing.JFrame` / `javax.swing.ImageIcon` map to the uninhabited shared-core stand-ins in
+/// `java::ext::gui` (PORTING.md "GUI types"); both methods stay abstract as in Java.
 ///
 /// No overloads in OVERLOADS.tsv for this interface; members are in Java order.
 pub trait JadxGuiContext {
@@ -87,11 +87,7 @@ pub trait JadxGuiContext {
 
 	/// Main window component.
 	/// Can be used as a parent for creating new windows or dialogs.
-	///
-	/// `javax.swing.JFrame` has no TYPES.tsv row (unresolved; see guide_gaps).
-	fn get_main_frame(&self) -> JFrame {
-		todo!("JadxGuiContext.java:69: javax.swing.JFrame has no TYPES.tsv row")
-	}
+	fn get_main_frame(&self) -> JFrame;
 
 	/// Load SVG icon from jadx resources.
 	/// All available icons can be found in "jadx-gui/src/main/resources/icons".
@@ -100,12 +96,7 @@ pub trait JadxGuiContext {
 	/// * `name` - short name in form: "category/iconName", example: "nodes/publicClass"
 	///
 	/// Returns loaded and cached icon, if icon not found returns default icon: "ui/error"
-	///
-	/// `javax.swing.ImageIcon` has no TYPES.tsv row (unresolved; see guide_gaps).
-	fn get_svg_icon(&self, name: JStr) -> ImageIcon {
-		let _ = name;
-		todo!("JadxGuiContext.java:80: javax.swing.ImageIcon has no TYPES.tsv row")
-	}
+	fn get_svg_icon(&self, name: JStr) -> ImageIcon;
 
 	/// `None` = Java `null`: the GUI implementation returns null when there is no code area or no
 	/// node under the caret (jadx-gui GuiPluginContext.java:158).

@@ -47,6 +47,12 @@ impl Default for MoveInlineVisitor {
 	}
 }
 
+impl crate::java::JavaObject for MoveInlineVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.MoveInlineVisitor"
+	}
+}
+
 impl IDexTreeVisitor for MoveInlineVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
@@ -64,7 +70,7 @@ impl IDexTreeVisitor for MoveInlineVisitor {
 	}
 
 	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
-		if cx.root.arenas.methods[mth].is_no_code() {
+		if MethodNode::is_no_code(&*cx.root, mth) {
 			return Ok(());
 		}
 		move_inline(cx, mth);

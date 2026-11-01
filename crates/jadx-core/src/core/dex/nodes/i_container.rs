@@ -24,7 +24,7 @@ use crate::core::dex::regions::switch_region::SwitchRegion;
 use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
 use crate::core::dex::regions::try_catch_region::TryCatchRegion;
 use crate::core::utils::exceptions::codegen_exception;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{BlockId, InsnContainerId, RegionId, Shared};
 use crate::java::exceptions::JavaThrowable;
 use crate::java::{JResult, JStr, JStrBuilder};
@@ -52,6 +52,25 @@ pub fn base_string(cx: &Ctx<'_>, this: Container) -> JStr {
 			AbstractRegionKind::IfRegion(..) => IfRegion::base_string(cx, region),
 			AbstractRegionKind::LoopRegion(..) => LoopRegion::base_string(cx, region),
 		},
+	}
+}
+
+/// Java `Object.toString()` on an `IContainer`: virtual dispatch to the implementor's `toString`
+/// (`BlockNode`, `InsnContainer`, or the matching region kind behind `AbstractRegion`).
+impl JavaToString for Container {
+	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
+		match *self {
+			Container::BlockNode(block) => BlockNode::to_jstring(cx, block),
+			Container::InsnContainer(container) => InsnContainer::to_jstring(cx, container),
+			Container::AbstractRegion(region) => match &cx.body().regions[region].kind {
+				AbstractRegionKind::Region(..) => Region::to_jstring(cx, region),
+				AbstractRegionKind::SwitchRegion(..) => SwitchRegion::to_jstring(cx, region),
+				AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::to_jstring(cx, region),
+				AbstractRegionKind::TryCatchRegion(..) => TryCatchRegion::to_jstring(cx, region),
+				AbstractRegionKind::IfRegion(..) => IfRegion::to_jstring(cx, region),
+				AbstractRegionKind::LoopRegion(..) => LoopRegion::to_jstring(cx, region),
+			},
+		}
 	}
 }
 

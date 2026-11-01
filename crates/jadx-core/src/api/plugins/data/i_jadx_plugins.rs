@@ -22,8 +22,9 @@ use crate::java::JStr;
 ///
 /// `getInstance(Class<P>)` is a generic method: `Class<P>` only fixes the type parameter, so it is
 /// `PhantomData<P>` (same convention as `option_string_class`). The Java `(P)` cast is checked at
-/// the implementor with `Shared::downcast`, hence the `Any` bound. A generic method makes the trait
-/// non-object-safe; nothing in Java uses `IJadxPlugins` as a dynamic type.
+/// the implementor with `Shared::downcast`, hence the `Any` bound. Java
+/// `JadxPluginContext.plugins()` returns `IJadxPlugins` as an interface handle, so the trait must
+/// be dyn-compatible (`Shared<dyn IJadxPlugins>`): the generic method is gated by `Self: Sized`.
 pub trait IJadxPlugins {
 	/// Java `JadxPluginRuntimeData getById(String pluginId)`.
 	fn get_by_id(&self, plugin_id: JStr) -> Shared<dyn JadxPluginRuntimeData>;
@@ -32,5 +33,7 @@ pub trait IJadxPlugins {
 	fn get_providing(&self, provide_id: JStr) -> Shared<dyn JadxPluginRuntimeData>;
 
 	/// Java `<P extends JadxPlugin> P getInstance(Class<P> pluginCls)`.
-	fn get_instance<P: JadxPlugin + Any>(&self, plugin_cls: PhantomData<P>) -> Shared<P>;
+	fn get_instance<P: JadxPlugin + Any>(&self, plugin_cls: PhantomData<P>) -> Shared<P>
+	where
+		Self: Sized;
 }

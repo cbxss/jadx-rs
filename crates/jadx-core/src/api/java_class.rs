@@ -6,13 +6,14 @@ use crate::api::java_field::JavaField;
 use crate::api::java_method::JavaMethod;
 use crate::api::java_node::JavaNode;
 use crate::api::java_package::JavaPackage;
-use crate::api::jadx_decompiler;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_metadata::ICodeMetadata;
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::metadata::impl_::code_metadata_storage::CodeMetadataStorage;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
+use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 use crate::core::dex::attributes::nodes::anonymous_class_attr::AnonymousClassAttr;
 use crate::core::dex::attributes::nodes::inlined_attr::InlinedAttr;
 use crate::core::dex::info::access_info::AccessInfo;
@@ -201,7 +202,7 @@ impl JavaClass {
 			let mut list: Vec<JavaClass> = Vec::with_capacity(in_cls_count);
 			for inner in inner_classes {
 				if !root.arenas.classes[inner].contains_a_flag(AFlag::DONT_GENERATE) {
-					let java_class: JavaClass = jadx_decompiler::convert_class_node_with(&root_decompiler, root, inner);
+					let java_class: JavaClass = JadxDecompiler::convert_class_node(&root_decompiler, root, inner);
 					java_class.load_lists(root);
 					list.push(java_class);
 				}
@@ -213,7 +214,7 @@ impl JavaClass {
 		if inlined_cls_count != 0 {
 			let mut list: Vec<JavaClass> = Vec::with_capacity(inlined_cls_count);
 			for inner in inlined_classes {
-				let java_class: JavaClass = jadx_decompiler::convert_class_node_with(&root_decompiler, root, inner);
+				let java_class: JavaClass = JadxDecompiler::convert_class_node(&root_decompiler, root, inner);
 				java_class.load_lists(root);
 				list.push(java_class);
 			}
@@ -226,7 +227,7 @@ impl JavaClass {
 			let mut flds: Vec<JavaField> = Vec::with_capacity(fields_count);
 			for f in cls_fields {
 				if !root.arenas.fields[f].contains_a_flag(AFlag::DONT_GENERATE) {
-					flds.push(jadx_decompiler::convert_field_node_with(&root_decompiler, root, f));
+					flds.push(JadxDecompiler::convert_field_node(&root_decompiler, root, f));
 				}
 			}
 			self.state.get().fields = Shared::new(JList::unmodifiable(flds));
@@ -238,7 +239,7 @@ impl JavaClass {
 			let mut mths: Vec<JavaMethod> = Vec::with_capacity(methods_count);
 			for m in cls_methods {
 				if !root.arenas.methods[m].contains_a_flag(AFlag::DONT_GENERATE) {
-					mths.push(jadx_decompiler::convert_method_node_with(&root_decompiler, root, m));
+					mths.push(JadxDecompiler::convert_method_node(&root_decompiler, root, m));
 				}
 			}
 			{
@@ -297,9 +298,7 @@ impl JavaClass {
 			// obj instanceof ICodeNodeRef
 			if let Some(node_ref) = obj.downcast::<CodeNodeRef>(|a| a as &dyn std::any::Any) {
 				let node_ref: CodeNodeRef = node_ref.get_ref().clone();
-				// GUIDE GAP: JadxDecompiler has no lock-free `get_java_node_by_ref_with`; `get_ref`
-				// panics if the caller holds the decompiler's exclusive guard.
-				let node: Option<Box<dyn JavaNode>> = self.get_root_decompiler().get_ref().get_java_node_by_ref(root, &node_ref);
+				let node: Option<Box<dyn JavaNode>> = JadxDecompiler::get_java_node_by_ref(&self.get_root_decompiler(), root, &node_ref);
 				if let Some(node) = node {
 					result_map.insert(code_position, node);
 				}
@@ -393,12 +392,12 @@ impl JavaClass {
 		if let Some(anonymous_cls_attr) = anonymous_cls_attr {
 			// moved to usage class
 			let outer_cls: ClassId = anonymous_cls_attr.get_ref().get_outer_cls();
-			return Some(jadx_decompiler::convert_class_node_with(&self.get_root_decompiler(), root, outer_cls));
+			return Some(JadxDecompiler::convert_class_node(&self.get_root_decompiler(), root, outer_cls));
 		}
 		let inlined_attr: Option<AttrRef<InlinedAttr>> = root.arenas.classes[self.cls].get::<InlinedAttr>(&a_type::INLINED);
 		if let Some(inlined_attr) = inlined_attr {
 			let inline_cls: ClassId = inlined_attr.get_ref().get_inline_cls();
-			return Some(jadx_decompiler::convert_class_node_with(&self.get_root_decompiler(), root, inline_cls));
+			return Some(JadxDecompiler::convert_class_node(&self.get_root_decompiler(), root, inline_cls));
 		}
 		self.parent.as_deref().cloned()
 	}
@@ -439,7 +438,7 @@ impl JavaClass {
 			None => return None,
 			Some(m) => m,
 		};
-		Some(jadx_decompiler::convert_method_node_with(&self.get_root_decompiler(), root, method_node))
+		Some(JadxDecompiler::convert_method_node(&self.get_root_decompiler(), root, method_node))
 	}
 
 	/// Java `List<JavaClass> getDependencies()`.
@@ -447,7 +446,7 @@ impl JavaClass {
 		let d: Shared<JadxDecompiler> = self.get_root_decompiler();
 		// Copy the IDs out: the conversion needs `&mut RootNode`.
 		let deps: Vec<ClassId> = ClassNode::get_dependencies(root, self.cls).to_vec();
-		list_utils::map(&deps, |c: &ClassId| jadx_decompiler::convert_class_node_with(&d, root, *c))
+		list_utils::map(&deps, |c: &ClassId| JadxDecompiler::convert_class_node(&d, root, *c))
 	}
 
 	/// Java `int getTotalDepsCount()`.
@@ -478,7 +477,7 @@ crate::java_to_string_root!(JavaClass);
 
 /// `Shared::downcast` never calls its `as_any` argument (the type is recorded at `new`);
 /// `ICodeMetadata` has no `Any` supertrait to coerce through.
-fn metadata_as_any(_: &dyn ICodeMetadata) -> &dyn std::any::Any {
+fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn std::any::Any {
 	unreachable!("Shared::downcast never calls as_any")
 }
 
@@ -523,15 +522,10 @@ impl JavaNode for JavaClass {
 		self.parent.as_deref()
 	}
 
-	/// Java `JavaClass getTopParentClass()` through the `JavaNode` trait. The inherent
-	/// `JavaClass::get_top_parent_class(&mut RootNode) -> JavaClass` is the port of the body;
-	/// once the trait method is `(&self, &mut RootNode) -> Option<JavaClass>` this delegates to it
-	/// as `Some(JavaClass::get_top_parent_class(self, root))` (guide gap).
-	fn get_top_parent_class<'a>(&'a self, root: &'a RootNode) -> Option<&'a JavaClass> {
-		let _ = root;
-		todo!(
-			"JavaClass.java:289: getTopParentClass via getCodeParent calls JadxDecompiler.convertClassNode, which caches into ClassNode.javaNode and needs &mut RootNode; the JavaNode trait signature gives &RootNode and a borrowed result"
-		)
+	/// Java `JavaClass getTopParentClass()` through the `JavaNode` trait; delegates to the
+	/// inherent `JavaClass::get_top_parent_class` (never null for a class).
+	fn get_top_parent_class(&self, root: &mut RootNode) -> Option<JavaClass> {
+		Some(JavaClass::get_top_parent_class(self, root))
 	}
 
 	/// Java `int getDefPos()`.
@@ -539,17 +533,12 @@ impl JavaNode for JavaClass {
 		root.arenas.classes[self.cls].get_def_position()
 	}
 
-	/// Java `List<JavaNode> getUseIn()`.
-	///
-	/// Body once the trait is `(&self, root: &mut RootNode) -> JList<Box<dyn JavaNode>>` (guide gap):
-	/// `ClassNode::get_use_in(root, self.cls)` mapped to `CodeNodeRef::Class` (Java passes
-	/// `List<ClassNode>` as `Collection<? extends ICodeNodeRef>`), then
-	/// `getRootDecompiler().convertNodes(..)`.
-	fn get_use_in<'a>(&'a self, root: &'a RootNode) -> JList<&'a dyn JavaNode> {
-		let _ = root;
-		todo!(
-			"JavaClass.java:244: getRootDecompiler().convertNodes(cls.getUseIn()): JadxDecompiler.convert_nodes takes &mut RootNode and returns JList<Box<dyn JavaNode>>; the JavaNode trait gives &RootNode and JList<&dyn JavaNode>"
-		)
+	/// Java `List<JavaNode> getUseIn()`: `getRootDecompiler().convertNodes(cls.getUseIn())`.
+	/// Java passes `List<ClassNode>` as `Collection<? extends ICodeNodeRef>`, so the ids are
+	/// mapped to `CodeNodeRef::Class` (collected first: `convert_nodes` needs `&mut RootNode`).
+	fn get_use_in(&self, root: &mut RootNode) -> JList<Box<dyn JavaNode>> {
+		let use_in: Vec<CodeNodeRef> = ClassNode::get_use_in(root, self.cls).iter().map(|c| CodeNodeRef::Class(*c)).collect();
+		JadxDecompiler::convert_nodes(&self.get_root_decompiler(), root, &use_in)
 	}
 
 	/// Java `void removeAlias()`.

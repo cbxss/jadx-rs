@@ -16,9 +16,10 @@
 //! `RootNode` reached through `cx.root` (OWNERSHIP.tsv `InsnGen.root`: `&RootNode` param).
 //!
 //! `ICodeWriter` is passed as the handle `&Shared<dyn ICodeWriter>` (as MethodGen, ConditionGen and
-//! the region `generate` functions do), with one short `code.get()` guard per statement. The
-//! InsnGen members are called with the same handle, never with a long-lived `&mut *code.get()`
-//! (nested codegen reaches ConditionGen / InsnCodeOffset, which take `code.get()` again).
+//! the region `generate` functions do), with one short `code.get()` guard per statement. InsnGen
+//! members take the handle too (insn_gen.rs), so no guard is held across them (they may re-enter
+//! the writer). `ConditionGen.add` also takes the handle; `InsnCodeOffset.attach` and `CodeGenUtils.addCodeComments` take
+//! `&mut dyn ICodeWriter`, via a guard held only for that call.
 
 use crate::api::comments_level::CommentsLevel;
 use crate::api::i_code_writer::ICodeWriter;
@@ -134,13 +135,13 @@ impl<'a> RegionGen<'a> {
 
 	/// Java `public void makeSimpleBlock(IBlock block, ICodeWriter code) throws CodegenException`.
 	pub fn make_simple_block(&self, cx: &mut Ctx<'_>, block: BlockRef, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
-		if container_contains_a_flag(cx, block_as_container(block), AFlag::DONT_GENERATE) {
+		if container_contains_a_flag(cx, block_as_container(block.clone()), AFlag::DONT_GENERATE) {
 			return Ok(());
 		}
 
 		// JAVA: for-each over block.getInstructions(); codegen does not modify the list (Java would
 		// throw ConcurrentModificationException), so a snapshot iterates the same elements.
-		let insns: Vec<InsnId> = BlockRef::get_instructions(cx, block).to_vec();
+		let insns: Vec<InsnId> = BlockRef::get_instructions(cx, block.clone()).to_vec();
 		for insn in insns {
 			if !cx.body().insns[insn].contains_a_flag(AFlag::DONT_GENERATE) {
 				self.insn_gen.make_insn_insn_node_i_code_writer(cx, insn, code)?;
@@ -186,7 +187,7 @@ impl<'a> RegionGen<'a> {
 			if !condition_blocks.is_empty() {
 				let block_node: BlockId = condition_blocks[0];
 				let last_insn: Option<InsnId> = block_utils::get_last_insn(cx, Some(BlockRef::BlockNode(block_node)));
-				InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, last_insn);
+				InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), last_insn);
 				let cxr: &Ctx<'_> = cx;
 				add_code_comments(&*cxr.root, code, self.insn_gen.mth, last_insn.map(|i| &cxr.body().insns[i]));
 			}
@@ -261,7 +262,7 @@ impl<'a> RegionGen<'a> {
 			Some(condition) => condition,
 		};
 		let cond_insn: Option<InsnId> = IfCondition::get_first_insn(cx, condition);
-		InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, cond_insn);
+		InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), cond_insn);
 
 		let condition_gen = ConditionGen::new(&self.insn_gen);
 		/// Data read out of `region.getType()` (the `LoopType` borrow cannot be held across calls).
@@ -361,7 +362,7 @@ impl<'a> RegionGen<'a> {
 		self.insn_gen.add_arg_i_code_writer_insn_arg(cx, code, arg0)?;
 		code.get().add_string(&JStr::from(") {"));
 
-		InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, Some(monitor_enter_insn));
+		InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), Some(monitor_enter_insn));
 		{
 			let cxr: &Ctx<'_> = cx;
 			add_code_comments(&*cxr.root, code, self.insn_gen.mth, Some(&cxr.body().insns[monitor_enter_insn]));
@@ -389,7 +390,7 @@ impl<'a> RegionGen<'a> {
 		code.get().start_line_string(&JStr::from("switch ("));
 		self.insn_gen.add_arg_i_code_writer_insn_arg_boolean(cx, code, arg, false)?;
 		code.get().add_string(&JStr::from(") {"));
-		InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, Some(insn));
+		InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), Some(insn));
 		{
 			let cxr: &Ctx<'_> = cx;
 			add_code_comments(&*cxr.root, code, self.insn_gen.mth, Some(&cxr.body().insns[insn]));
@@ -477,7 +478,7 @@ impl<'a> RegionGen<'a> {
 		} else {
 			let root: &RootNode = &*cx.root;
 			let decl_type = ClassInfo::get_type(root, FieldInfo::get_decl_class(root, fld_info));
-			let cls_details = root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(&decl_type);
+			let cls_details = root.get_clsp().get_cls_details(&decl_type);
 			is_enum = match cls_details {
 				Some(cls_details) => ClspClass::has_acc_flag(root, cls_details, access_flags::ENUM),
 				None => false,
@@ -524,7 +525,7 @@ impl<'a> RegionGen<'a> {
 			TryCatchRegion::get_try_catch_block(cx, region).expect("NPE: TryCatchRegion.getTryCatchBlock() is null");
 		let first_block: Option<BlockId> = utils::first_list(TryCatchBlockAttr::get_blocks(cx, try_catch_block)).copied();
 		let insn: Option<InsnId> = block_utils::get_first_insn(cx, first_block.map(BlockRef::BlockNode));
-		InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, insn);
+		InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), insn);
 		{
 			let cxr: &Ctx<'_> = cx;
 			add_code_comments(&*cxr.root, code, self.insn_gen.mth, insn.map(|i| &cxr.body().insns[i]));
@@ -626,7 +627,7 @@ impl<'a> RegionGen<'a> {
 		code.get().add_string(&JStr::from(") {"));
 
 		let handler_offset = ExceptionHandler::get_handler_offset(cx, handler);
-		InsnCodeOffset::attach_i_code_writer_int(code, handler_offset);
+		InsnCodeOffset::attach_i_code_writer_int(&mut *code.get(), handler_offset);
 		{
 			let cxr: &Ctx<'_> = cx;
 			let handler_block: Option<BlockId> = ExceptionHandler::get_handler_block(cxr, handler);

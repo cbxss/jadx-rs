@@ -4,6 +4,7 @@ use crate::core::codegen::type_gen;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_arg::{InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::primitive_type::PrimitiveType;
+use crate::core::dex::instructions::args::typed::Typed;
 use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_EXCEPTION};
 use crate::core::utils::string_utils;
 use crate::ir::context::Ctx;
@@ -86,7 +87,7 @@ pub struct LiteralArg {
 impl LiteralArg {
 	/// Read the `LiteralArg` data of the arg `this`. Java code only reaches these methods
 	/// on a `LiteralArg` instance, so another kind here is a ClassCastException.
-	fn data(cx: &Ctx, this: ArgId) -> &LiteralArg {
+	fn data<'c>(cx: &'c Ctx<'_>, this: ArgId) -> &'c LiteralArg {
 		match &cx.body().args[this].kind {
 			InsnArgKind::LiteralArg(l) => l,
 			_ => panic!("ClassCastException: InsnArg is not LiteralArg"),
@@ -114,7 +115,12 @@ impl LiteralArg {
 			exceptions::throw(jadx_runtime_exception::new_string(Some(sb.build())));
 		}
 		// Java: this.literal = value;
-		let mut arg = InsnArg::new(InsnArgKind::LiteralArg(LiteralArg { literal: value }));
+		// Implicit `InsnArg`/`Typed`/`AttrNode` super constructors: null parentInsn, empty attrs.
+		let mut arg = InsnArg {
+			typed: Typed::new(),
+			parent_insn: None,
+			kind: InsnArgKind::LiteralArg(LiteralArg { literal: value }),
+		};
 		// Java: this.type = type;
 		arg.typed.type_ = r#type;
 		cx.body_mut().args.alloc(arg)
@@ -291,5 +297,13 @@ fn append_type(sb: &mut JStrBuilder, r#type: Option<&ArgType>) {
 		None => {
 			sb.append_str("null");
 		}
+	}
+}
+
+/// Detached copy of the `LiteralArg` subclass data (PORTING.md insn trees): `literal` is a plain
+/// value, so no ids need remapping.
+impl crate::ir::insn_tree::DetachedCopy for LiteralArg {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		LiteralArg { literal: self.literal }
 	}
 }

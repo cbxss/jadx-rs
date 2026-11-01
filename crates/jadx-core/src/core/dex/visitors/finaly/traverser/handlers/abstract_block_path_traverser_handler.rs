@@ -14,12 +14,13 @@
 //! methods declare no checked exception in Java, so they return `()`; the base wraps them in `Ok`.
 
 use crate::core::dex::visitors::finaly::traverser::handlers::base_block_traverser_handler::BaseBlockTraverserHandler;
-use crate::core::dex::visitors::finaly::traverser::handlers::predecessor_block_path_traverser_handler::PredecessorBlockPathTraverserHandler;
+use crate::core::dex::visitors::finaly::traverser::handlers::predecessor_block_path_traverser_handler;
 use crate::core::dex::visitors::finaly::traverser::state::i_source_block_state::ISourceBlockState;
+use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::TraverserStateRef;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_state::TraverserState;
 use crate::ir::context::Ctx;
 use crate::ir::Shared;
-use crate::java::{AtomicRef, JResult};
+use crate::java::JResult;
 
 /// Java `public abstract class AbstractBlockPathTraverserHandler`.
 ///
@@ -34,11 +35,11 @@ pub struct AbstractBlockPathTraverserHandler {
 /// Each variant holds the base field `stateRef` (Java `super(initialState)` / `super(initialStateRef)`).
 pub enum AbstractBlockPathTraverserHandlerKind {
 	/// Java `BaseBlockTraverserHandler extends AbstractBlockPathTraverserHandler`.
-	BaseBlockTraverserHandler(AtomicRef<TraverserState>),
+	BaseBlockTraverserHandler(TraverserStateRef),
 	/// Java `PredecessorBlockPathTraverserHandler<T> extends AbstractBlockPathTraverserHandler`.
 	/// The second field is the subclass's own `sourceBlockState`. It is typed
 	/// `Shared<dyn ISourceBlockState>` per PORTING.md rule 9 (see `i_source_block_state.rs`).
-	PredecessorBlockPathTraverserHandler(AtomicRef<TraverserState>, Shared<dyn ISourceBlockState>),
+	PredecessorBlockPathTraverserHandler(TraverserStateRef, Shared<dyn ISourceBlockState>),
 }
 
 impl AbstractBlockPathTraverserHandler {
@@ -51,18 +52,18 @@ impl AbstractBlockPathTraverserHandler {
 	/// Java `AbstractBlockPathTraverserHandler(TraverserState initialState)`: `this.stateRef =
 	/// new AtomicReference<>(initialState);`. The base's only field is the reference, so the
 	/// superclass constructor yields that field; the subclass constructor stores it in its kind.
-	pub(crate) fn new_traverser_state(initial_state: TraverserState) -> AtomicRef<TraverserState> {
-		AtomicRef::new(initial_state)
+	pub(crate) fn new_traverser_state(initial_state: Shared<TraverserState>) -> TraverserStateRef {
+		Shared::new(Some(initial_state))
 	}
 
 	/// Java `AbstractBlockPathTraverserHandler(AtomicReference<? extends TraverserState>
 	/// initialStateRef)`: `this.stateRef = initialStateRef;` (the same reference, not a copy).
-	pub(crate) fn new_atomic_reference(initial_state_ref: AtomicRef<TraverserState>) -> AtomicRef<TraverserState> {
+	pub(crate) fn new_atomic_reference(initial_state_ref: TraverserStateRef) -> TraverserStateRef {
 		initial_state_ref
 	}
 
 	/// Reads the private final field `stateRef` of the active variant.
-	fn state_ref(&self) -> &AtomicRef<TraverserState> {
+	fn state_ref(&self) -> &TraverserStateRef {
 		match &self.kind {
 			AbstractBlockPathTraverserHandlerKind::BaseBlockTraverserHandler(state_ref)
 			| AbstractBlockPathTraverserHandlerKind::PredecessorBlockPathTraverserHandler(state_ref, _) => state_ref,
@@ -78,7 +79,8 @@ impl AbstractBlockPathTraverserHandler {
 				Ok(())
 			}
 			AbstractBlockPathTraverserHandlerKind::PredecessorBlockPathTraverserHandler(_, _) => {
-				PredecessorBlockPathTraverserHandler::handle(cx, self);
+				// The subclass file ports `PredecessorBlockPathTraverserHandler` as free functions (no struct).
+				predecessor_block_path_traverser_handler::handle(cx, self);
 				Ok(())
 			}
 		}
@@ -90,13 +92,14 @@ impl AbstractBlockPathTraverserHandler {
 	}
 
 	/// Java `public final TraverserState getState() { return stateRef.get(); }`
-	pub fn get_state(&self) -> TraverserState {
-		self.state_ref().get()
+	/// States have identity (held as `Shared`); a null reference is a Java NPE on later use.
+	pub fn get_state(&self) -> Shared<TraverserState> {
+		self.state_ref().get_ref().clone().expect("NullPointerException: stateRef holds null")
 	}
 
 	/// Java `public final AtomicReference<? extends TraverserState> getStateReference()`: returns
 	/// the same reference object (a handle clone, so callers can still compare identity).
-	pub fn get_state_reference(&self) -> AtomicRef<TraverserState> {
+	pub fn get_state_reference(&self) -> TraverserStateRef {
 		self.state_ref().clone()
 	}
 }

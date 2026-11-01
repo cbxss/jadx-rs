@@ -70,6 +70,9 @@ impl IJadxAttribute for ExcSplitCrossAttr {
 	}
 }
 
+/// Java `Object.getClass()` for `ExcSplitCrossAttr` (required by the core `Attr` view).
+crate::java_object!(ExcSplitCrossAttr, "jadx.core.dex.attributes.nodes.ExcSplitCrossAttr");
+
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.
 impl Attr for ExcSplitCrossAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {

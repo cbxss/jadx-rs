@@ -4,7 +4,7 @@
 //!
 //! Java `public class AndroidResourcesUtils` (private constructor, static members only) → free
 //! functions. `ClassNode`/`FieldNode`/`ClassInfo`/`FieldInfo` are root arena objects, so the
-//! functions take `root` (or `cx` where `ClassGen` codegen is involved).
+//! functions take `root`.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -26,10 +26,9 @@ use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::i_field_info_ref::FieldInfoRef;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::xmlgen::resource_storage::ResourceStorage;
-use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, ClassId, ClassInfoId, FieldId};
 use crate::java::util::HashMap;
-use crate::java::{JStr, JStrBuilder, JavaBoxed};
+use crate::java::{JList, JStr, JStrBuilder, JavaBoxed};
 
 /// `TreeMap<String, ..>` key: natural `String.compareTo` order (PORTING.md: TreeMap → BTreeMap with
 /// a key wrapper whose `Ord` is the Java comparator).
@@ -77,7 +76,7 @@ pub fn search_app_res_class(root: &mut RootNode, res_storage: &ResourceStorage) 
 		return res_cls;
 	}
 	tracing::debug!("Can't find 'R' class in app package: {}", str_or_null(app_package.as_ref()));
-	let candidates: Vec<ClassId> = root.search_class_by_short_name(&JStr::from("R"));
+	let candidates: JList<ClassId> = root.search_class_by_short_name(&JStr::from("R"));
 	if candidates.len() == 1 {
 		let res_cls_candidate = candidates[0];
 		add_resource_fields(root, res_cls_candidate, res_storage, true);
@@ -110,18 +109,18 @@ pub fn search_app_res_class(root: &mut RootNode, res_storage: &ResourceStorage) 
 }
 
 /// Java `public static boolean handleAppResField(ICodeWriter code, ClassGen clsGen, ClassInfo declClass)`.
-pub fn handle_app_res_field<W: ICodeWriter + ?Sized>(
-	cx: &mut Ctx<'_>,
-	code: &mut W,
-	cls_gen: &mut ClassGen,
+pub fn handle_app_res_field(
+	root: &RootNode,
+	code: &mut dyn ICodeWriter,
+	cls_gen: &ClassGen,
 	decl_class: ClassInfoId,
 ) -> bool {
-	let parent_class: Option<ClassInfoId> = ClassInfo::get_parent_class(cx.root, decl_class);
+	let parent_class: Option<ClassInfoId> = ClassInfo::get_parent_class(root, decl_class);
 	if let Some(parent_class) = parent_class {
-		if ClassInfo::get_short_name(cx.root, parent_class) == "R" {
-			cls_gen.use_class_i_code_writer_class_info(cx, code, parent_class);
+		if ClassInfo::get_short_name(root, parent_class) == "R" {
+			cls_gen.use_class_i_code_writer_class_info(root, code, parent_class);
 			code.add_char('.' as u16);
-			let alias_short_name = ClassInfo::get_alias_short_name(cx.root, decl_class);
+			let alias_short_name = ClassInfo::get_alias_short_name(root, decl_class);
 			code.add_string(&alias_short_name);
 			return true;
 		}

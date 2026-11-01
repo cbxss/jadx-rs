@@ -19,7 +19,7 @@ use crate::core::dex::nodes::insn_container::InsnContainer;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{BlockId, InsnContainerId, InsnId, Shared};
 use crate::java::hash::identity_hash_stand_in;
-use crate::java::{JResult, JStr};
+use crate::java::{JList, JResult, JStr};
 
 /// Java `IBlock` as a closed sum of its implementors `BlockNode` and `InsnContainer`. The payload
 /// is the implementor's arena ID.
@@ -42,7 +42,8 @@ impl BlockRef {
 
 	/// Mutating twin of `getInstructions()` (line 5): Java callers call `add`, `remove`, `clear`
 	/// and similar on the returned live list (`insn_remover`, `process_variables` callers).
-	pub fn get_instructions_mut<'a>(cx: &'a mut Ctx<'_>, this: BlockRef) -> &'a mut Vec<InsnId> {
+	/// Both implementors hold a Java `ArrayList`, ported as `JList` (`BlockNode.instructions`).
+	pub fn get_instructions_mut<'a>(cx: &'a mut Ctx<'_>, this: BlockRef) -> &'a mut JList<InsnId> {
 		match this {
 			BlockRef::BlockNode(block) => BlockNode::get_instructions_mut(cx, block),
 			BlockRef::InsnContainer(container) => InsnContainer::get_instructions_mut(cx, container),

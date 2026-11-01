@@ -11,7 +11,10 @@ use crate::api::plugins::jadx_plugin_info::JadxPluginInfo;
 ///
 /// The Java javadoc `{@link JadxPreparePass}` / `{@link JadxAfterLoadPass}` references are links
 /// only and need no import here.
-pub trait JadxPlugin {
+///
+/// `JavaObject` supertrait (PORTING.md "Erased values"): `JadxPluginManager.addPlugin` reads
+/// `plugin.getClass()` in its exception text.
+pub trait JadxPlugin: crate::java::object::JavaObject {
 	/// Java `JadxPluginInfo getPluginInfo()`: plugin information, like name and description.
 	/// Can be invoked several times, so it takes `&self`.
 	fn get_plugin_info(&self) -> JadxPluginInfo;

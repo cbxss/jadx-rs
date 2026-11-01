@@ -10,15 +10,13 @@
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::nodes::i_region;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::regions::abstract_region::{AbstractRegion, AbstractRegionKind};
-use crate::core::dex::regions::conditions::if_region::IfRegion;
 use crate::core::dex::regions::loops::loop_region::LoopRegion;
 use crate::core::dex::regions::region::Region;
-use crate::core::dex::regions::switch_region::SwitchRegion;
-use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
 use crate::core::dex::regions::try_catch_region::TryCatchRegion;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
@@ -27,7 +25,7 @@ use crate::core::dex::visitors::regions::i_region_iterative_visitor::IRegionIter
 use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{BlockId, HandlerId, MethodId, RegionId, TryBlockId};
-use crate::java::{JList, JStr, JStrBuilder};
+use crate::java::{JList, JStrBuilder};
 
 /// Java `public class ProcessTryCatchRegions extends AbstractRegionVisitor` (no state).
 pub struct ProcessTryCatchRegions;
@@ -64,7 +62,7 @@ fn collect_try_catch_blocks(cx: &Ctx<'_>, mth: MethodId) -> JList<TryBlockId> {
 	// Java `mth.getAll(AType.TRY_BLOCKS_LIST)`: absent attribute -> `Collections.emptyList()`.
 	// The list is only copied (`new ArrayList<>(list)`), so a snapshot of its elements is equivalent.
 	let list: Vec<TryBlockId> = match cx.root.arenas.methods[mth].get_all::<TryBlockId>(&a_type::TRY_BLOCKS_LIST) {
-		Some(list) => list.get().get_list().to_vec(),
+		Some(list) => list.get().get_list().iter().copied().collect(),
 		None => Vec::new(),
 	};
 	if list.is_empty() {
@@ -103,7 +101,7 @@ fn check_and_wrap(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &mut JList<TryBlo
 			if !wrap_blocks(cx, Some(region), tb, top_splitter) {
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Can't wrap try/catch for region: ");
-				msg.append(&region_to_jstring(cx, region));
+				msg.append(&i_region::to_jstring(cx, region));
 				MethodNode::add_warn(&mut *cx.root, mth, msg.build());
 			}
 			// Java `tryBlocks.remove(tb)`: `List.remove(Object)` uses `TryCatchBlockAttr.equals`.
@@ -112,18 +110,6 @@ fn check_and_wrap(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &mut JList<TryBlo
 		}
 	}
 	false
-}
-
-/// Java `"" + region` on an `IRegion`: dispatch to the concrete region kind's `toString()`.
-fn region_to_jstring(cx: &Ctx<'_>, region: RegionId) -> JStr {
-	match &cx.body().regions[region].kind {
-		AbstractRegionKind::Region(..) => Region::to_jstring(cx, region),
-		AbstractRegionKind::SwitchRegion(..) => SwitchRegion::to_jstring(cx, region),
-		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::to_jstring(cx, region),
-		AbstractRegionKind::TryCatchRegion(..) => TryCatchRegion::to_jstring(cx, region),
-		AbstractRegionKind::IfRegion(..) => IfRegion::to_jstring(cx, region),
-		AbstractRegionKind::LoopRegion(..) => LoopRegion::to_jstring(cx, region),
-	}
 }
 
 /// Java `private static boolean wrapBlocks(IRegion replaceRegion, TryCatchBlockAttr tb, BlockNode dominator)`.

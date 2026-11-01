@@ -35,7 +35,8 @@ pub struct IfInfo {
 	then_block: Option<BlockId>,
 	/// Java `private final BlockNode elseBlock` (null from `IfRegionMaker.restructureIf`).
 	else_block: Option<BlockId>,
-	/// Java `private final Set<BlockNode> skipBlocks` (`HashSet`).
+	/// Java `private final Set<BlockNode> skipBlocks` (`HashSet`). Key hash is `BlockNode.hashCode()`
+	/// = `cid`; needs `impl JavaHash for BlockId` (block_node.rs, shared with `LoopInfo.loopBlocks`).
 	skip_blocks: HashSet<BlockId>,
 	/// Java `private final List<InsnNode> forceInlineInsns` (`ArrayList`).
 	force_inline_insns: JList<InsnId>,

@@ -53,7 +53,8 @@ pub struct InstructionActivePathTraverserHandler;
 
 impl InstructionActivePathTraverserHandler {
 	/// Java `public InstructionActivePathTraverserHandler(TraverserActivePathState state) { super(state); }`
-	pub fn new(state: TraverserActivePathState) -> AbstractActivePathTraverserHandler {
+	pub fn new(state: Shared<TraverserActivePathState>) -> AbstractActivePathTraverserHandler {
+		// The state is an aliased Java object (held by the awaiting state and by this handler).
 		AbstractActivePathTraverserHandler::new_kind(
 			AbstractActivePathTraverserHandlerKind::InstructionActivePathTraverserHandler(state),
 		)
@@ -104,13 +105,8 @@ impl InstructionActivePathTraverserHandler {
 		// branch is kept and always taken.
 		{
 			// JAVA: commonState.addCachedStateFor(finallyBlock, candidateBlock, List.of(newState));
-			// todo: TraverserGlobalCommonState::add_cached_state_for takes `Vec<TraverserActivePathState>`
-			// (value), so the cached List.of(newState) cannot alias the returned `Shared` handle; a clone
-			// would break the Java identity between the cache entry and the returned state.
-			let _ = (&common_state, finally_block, candidate_block, &new_state);
-			todo!(
-				"InstructionActivePathTraverserHandler.java:42: commonState.addCachedStateFor takes Vec<TraverserActivePathState> (value) in traverser_global_common_state.rs; List.of(newState) cannot alias the returned Shared<TraverserActivePathState>"
-			);
+			// List.of(newState) aliases the returned handle (same Java object in cache and result).
+			common_state.get().add_cached_state_for(cx, finally_block, candidate_block, vec![new_state.clone()]);
 		}
 		// JAVA: return List.of(newState);
 		Ok(JList::singleton_list(new_state))

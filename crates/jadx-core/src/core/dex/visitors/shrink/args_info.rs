@@ -197,8 +197,12 @@ impl ArgsInfo {
 		sb.append_str(&self.inline_border.to_string());
 		sb.append_str(" ->");
 		match &self.inlined_insn {
-			None => sb.append_str("-"),
-			Some(inlined) => sb.append_str(&inlined.get().pos.to_string()),
+			None => {
+				sb.append_str("-");
+			}
+			Some(inlined) => {
+				sb.append_str(&inlined.get().pos.to_string());
+			}
 		}
 		sb.append_char(' ' as u16);
 		// JAVA: List.toString (AbstractCollection): "[" + elements joined by ", " + "]".

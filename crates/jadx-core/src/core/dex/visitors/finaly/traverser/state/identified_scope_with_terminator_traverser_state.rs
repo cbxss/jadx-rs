@@ -62,15 +62,15 @@ impl TraverserStateFactory for IdentifiedScopeWithTerminatorStateFactory {
 
 	/// Java `@Override public IdentifiedScopeWithTerminatorTraverserState
 	/// generateInternalState(TraverserActivePathState state)`.
-	fn generate_internal_state(&self, state: &TraverserActivePathState) -> TraverserState {
+	fn generate_internal_state(&self, state: Shared<TraverserActivePathState>) -> TraverserState {
 		// Java: return new IdentifiedScopeWithTerminatorTraverserState(state, centralityState, roots, scopeTerminator);
-		// JAVA: the same CentralityState object is handed to every generated state; CentralityState
-		// is a non-Clone value type here, so each state would get `self.centrality_state.duplicate()`.
-		let _ = (state, &self.centrality_state, &self.roots, self.scope_terminator);
-		todo!(
-			"IdentifiedScopeWithTerminatorTraverserState.java:36: TraverserStateFactory trait passes \
-			 &TraverserActivePathState but TraverserState::new_kind needs Shared<TraverserActivePathState> \
-			 (the same comparator object)"
+		// JAVA-ALIAS: the same CentralityState object / roots list is handed to every generated state;
+		// CentralityState is a non-Clone value type here, so each state gets a duplicate()/clone().
+		IdentifiedScopeWithTerminatorTraverserState::new(
+			state,
+			self.centrality_state.duplicate(),
+			self.roots.clone(),
+			self.scope_terminator,
 		)
 	}
 }

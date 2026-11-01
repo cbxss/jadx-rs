@@ -15,6 +15,7 @@ use crate::core::dex::instructions::index_insn_node::{IndexInsnNode, InsnIndex};
 use crate::core::dex::instructions::insn_type::InsnType;
 use crate::core::dex::instructions::mods::constructor_insn::ConstructorInsn;
 use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::nodes::i_usage_info_node::IUsageInfoNode;
 use crate::core::dex::nodes::method_node::MethodNode;
@@ -24,7 +25,7 @@ use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, BodyRef, ClassId, FieldId, FieldInfoId, InsnId, MethodId, MethodInfoId, SsaVarId};
 use crate::java::util::LinkedHashMap;
-use crate::java::{JList, JResult, JStr};
+use crate::java::{JList, JResult, JStr, JavaHash};
 
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "AnonymousClassVisitor", desc = "Prepare anonymous class for inline",
@@ -37,6 +38,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// Java `public class AnonymousClassVisitor extends AbstractVisitor` (stateless; TYPES.tsv scope
 /// `value`, identity equality: no `PartialEq`).
 pub struct AnonymousClassVisitor;
+
+crate::java_object!(AnonymousClassVisitor, "jadx.core.dex.visitors.AnonymousClassVisitor");
 
 impl AnonymousClassVisitor {
 	/// Implicit default constructor.
@@ -55,7 +58,7 @@ impl AnonymousClassVisitor {
 		if cx.root.arenas.classes[cls].contains_i_jadx_attr_type(&a_type::ANONYMOUS_CLASS) {
 			// The loop breaks right after the only call that mutates anything, and the class's
 			// method list itself is never modified here: iterating a snapshot is equivalent.
-			let methods: Vec<MethodId> = cx.root.arenas.classes[cls].get_methods().to_vec();
+			let methods: Vec<MethodId> = ClassNode::get_methods(cx.root, cls).to_vec();
 			for mth in methods {
 				if cx.root.arenas.methods[mth].contains_a_flag(AFlag::ANONYMOUS_CONSTRUCTOR) {
 					let mut mcx = cx.for_mth(mth);
@@ -101,7 +104,18 @@ impl IDexTreeVisitor for AnonymousClassVisitor {
 /// Java `Map<InsnArg, FieldNode>` built as a `LinkedHashMap` keyed by `RegisterArg.equals` /
 /// `hashCode` (every key is a `RegisterArg` from `mth.getArgRegs()`). The value keeps the
 /// first-inserted key instance (Java `put` keeps the original key object) and the field.
-type ArgsMap = LinkedHashMap<RegisterArgKey, (ArgId, Option<FieldId>)>;
+type ArgsMap = LinkedHashMap<ArgsMapKey, (ArgId, Option<FieldId>)>;
+
+/// `RegisterArgKey` with Rust `Hash` (from Java `hashCode`, i.e. `regNum`), as required by the
+/// `LinkedHashMap` shim. Consistent with the derived `Eq` (equal keys have equal regNum).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ArgsMapKey(RegisterArgKey);
+
+impl std::hash::Hash for ArgsMapKey {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		state.write_i32(self.0.java_hash());
+	}
+}
 
 /// Java `private static void processAnonymousConstructor(MethodNode mth)`.
 fn process_anonymous_constructor(cx: &mut Ctx<'_>, mth: MethodId) {
@@ -134,15 +148,15 @@ fn process_anonymous_constructor(cx: &mut Ctx<'_>, mth: MethodId) {
 
 /// Java `private static Map<InsnArg, FieldNode> getArgsToFieldsMapping(MethodNode mth, List<InsnNode> usedInsns)`.
 fn get_args_to_fields_mapping(cx: &mut Ctx<'_>, mth: MethodId, used_insns: &mut JList<InsnId>) -> ArgsMap {
-	let call_mth: MethodInfoId = cx.root.arenas.methods[mth].get_method_info();
-	let cls: ClassId = cx.root.arenas.methods[mth].get_parent_class();
+	let call_mth: MethodInfoId = MethodNode::get_method_info(cx.root, mth);
+	let cls: ClassId = MethodNode::get_parent_class(cx.root, mth);
 	// Java holds the live list; it is not modified below, so a snapshot is equivalent.
 	let arg_list: Vec<ArgId> = MethodNode::get_arg_regs(cx, mth).to_vec();
 	let use_in_mth: MethodId = <MethodNode as IUsageInfoNode>::get_use_in(cx.root, mth)[0];
-	let outer_cls: ClassId = cx.root.arenas.methods[use_in_mth].get_parent_class();
+	let outer_cls: ClassId = MethodNode::get_parent_class(cx.root, use_in_mth);
 	let mut start_arg: i32 = 0;
 	if MethodInfo::get_args_count(cx.root, call_mth) != 0 && {
-		let outer_cls_info = cx.root.arenas.classes[outer_cls].get_class_info();
+		let outer_cls_info = ClassNode::get_class_info(cx.root, outer_cls);
 		let outer_type: ArgType = ClassInfo::get_type(cx.root, outer_cls_info);
 		MethodInfo::get_arguments_types(cx.root, call_mth)[0] == outer_type
 	} {
@@ -164,19 +178,19 @@ fn get_args_to_fields_mapping(cx: &mut Ctx<'_>, mth: MethodId, used_insns: &mut 
 					panic!("ClassCastException: InsnNode cannot be cast to IndexInsnNode");
 				}
 				let field_info: FieldInfoId = match IndexInsnNode::get_index(cx, use_insn) {
-					InsnIndex::Field(fi) => fi,
+					InsnIndex::Field(fi) => *fi,
 					_ => panic!("ClassCastException: index cannot be cast to FieldInfo"),
 				};
 				let field_node: Option<FieldId> = ClassNode::search_field(cx.root, cls, field_info);
 				match field_node {
 					None => return LinkedHashMap::new(),
-					Some(f) if !cx.root.arenas.fields[f].get_access_flags().is_synthetic() => {
+					Some(f) if !FieldNode::get_access_flags(cx.root, f).is_synthetic() => {
 						return LinkedHashMap::new();
 					}
 					Some(_) => {}
 				}
 				// Java `map.put(arg, fieldNode)`: replaces the value, keeps the original key.
-				let key = RegisterArgKey::of(cx, arg);
+				let key = ArgsMapKey(RegisterArgKey::of(cx, arg));
 				map.entry(key).and_modify(|v| v.1 = field_node).or_insert((arg, field_node));
 				used_insns.add(use_insn);
 			}

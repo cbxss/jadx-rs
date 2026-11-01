@@ -177,7 +177,10 @@ impl TryCatchRegion {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Try: ").append(&data.try_region.java_to_string(cx));
 		if !data.catch_regions.is_empty() {
-			sb.append_str(" catches: ").append(&utils::list_to_string_iterable(cx, data.catch_regions.values()));
+			sb.append_str(" catches: ").append(&utils::list_to_string_iterable_function(
+				data.catch_regions.values().copied(),
+				|c| c.java_to_string(cx),
+			));
 		}
 		if let Some(finally_region) = data.finally_region {
 			sb.append_str(" finally: ").append(&finally_region.java_to_string(cx));

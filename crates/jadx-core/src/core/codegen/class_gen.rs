@@ -12,9 +12,15 @@
 //! (`new AnnotationGen(cls, this)`), which a Rust struct cannot own. `AnnotationGen` has no state
 //! besides `cls` and `classGen`, so `get_annotation_gen()` builds the same object on each use.
 //!
-//! `ICodeWriter` parameters are `&mut dyn ICodeWriter` (as in `code_gen_utils.rs`; no Java codegen
-//! callee stores the writer, PORTING rule 13h). Methods that touch only root data take `root`;
-//! methods that generate method code (bodies) take `cx`.
+//! `ICodeWriter` parameters: the body-generating methods (`add_class_code`, `add_class_body_*`,
+//! `add_inner_cls_and_methods`, `add_inner_class`, `add_method`, `add_method_code`, `add_fields`,
+//! `add_field`, `add_enum_fields`, `add_insn_body`) take the writer handle
+//! `&Shared<dyn ICodeWriter>`, because they pass it on to `InsnGen` (which takes the handle) and
+//! re-enter themselves for inlined anonymous classes; each write locks the handle only for that
+//! statement. Leaf helpers (`use_type`, `use_class_*`, `add_cls_name`, declarations) take
+//! `&mut dyn ICodeWriter` (as in `code_gen_utils.rs`; no Java codegen callee stores the writer,
+//! PORTING rule 13h). Methods that touch only root data take `root`; methods that generate method
+//! code (bodies) take `cx`.
 //!
 //! `use_type`, `use_class_*(ArgType/String)`, `add_generic_type_parameters` and
 //! `add_class_declaration` take `root: &mut RootNode`: `class_info::from_type` / `from_name` intern
@@ -68,6 +74,7 @@ use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, ClassId, ClassInfoId, FieldId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
+use crate::java::hash::JavaHash;
 use crate::java::util::HashSet;
 use crate::java::{fmt, JStr, JStrBuilder};
 
@@ -83,6 +90,62 @@ fn str_equals(this: &Option<JStr>, other: &Option<JStr>) -> bool {
 	match other {
 		Some(o) => this == o,
 		None => false,
+	}
+}
+
+/// Key of Java's `Set<ClassInfo> imports` (PORTING.md "XKey"): `ClassInfo.equals` compares
+/// `type` and ClassInfo is interned, so equality is ID equality; `ClassInfo.hashCode()` is
+/// `type.hashCode()` (`type` is final), cached here because hashing needs the root.
+#[derive(Clone, Copy, Debug)]
+struct ClassInfoKey {
+	id: ClassInfoId,
+	hash: i32,
+}
+
+impl PartialEq for ClassInfoKey {
+	fn eq(&self, other: &Self) -> bool {
+		self.id == other.id
+	}
+}
+
+impl Eq for ClassInfoKey {}
+
+impl JavaHash for ClassInfoKey {
+	fn java_hash(&self) -> i32 {
+		self.hash
+	}
+}
+
+/// Java `HashSet<ClassInfo>` (the `imports` field), in Java's iteration order.
+#[derive(Debug, Default)]
+pub struct ImportSet {
+	set: HashSet<ClassInfoKey>,
+}
+
+impl ImportSet {
+	pub fn new() -> Self {
+		ImportSet { set: HashSet::new() }
+	}
+
+	/// `Set.add`: true if newly added.
+	pub fn add(&mut self, root: &RootNode, class_info: ClassInfoId) -> bool {
+		self.set.add(ClassInfoKey { id: class_info, hash: ClassInfo::java_hash(root, class_info) })
+	}
+
+	pub fn len(&self) -> usize {
+		self.set.len()
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.set.is_empty()
+	}
+
+	pub fn clear(&mut self) {
+		self.set.clear()
+	}
+
+	pub fn iter(&self) -> impl Iterator<Item = &ClassInfoId> {
+		self.set.iter().map(|k| &k.id)
 	}
 }
 
@@ -103,7 +166,7 @@ pub struct ClassGen<'a> {
 	show_inconsistent_code: bool,
 	integer_format: IntegerFormat,
 
-	imports: RefCell<HashSet<ClassInfoId>>,
+	imports: RefCell<ImportSet>,
 	cls_decl_offset: Cell<i32>,
 
 	body_gen_started: Cell<bool>,
@@ -155,7 +218,7 @@ impl<'a> ClassGen<'a> {
 			use_imports,
 			show_inconsistent_code: show_bad_code,
 			integer_format,
-			imports: RefCell::new(HashSet::new()),
+			imports: RefCell::new(ImportSet::new()),
 			cls_decl_offset: Cell::new(0),
 			body_gen_started: Cell::new(false),
 			outer_name_gen: None,
@@ -173,10 +236,7 @@ impl<'a> ClassGen<'a> {
 			return Ok(self.make_package_info(cx.root));
 		}
 		let cls_body = cx.root.make_code_writer();
-		{
-			let mut cls_body_w = cls_body.get();
-			self.add_class_code(cx, &mut *cls_body_w)?;
-		}
+		self.add_class_code(cx, &cls_body)?;
 
 		let cls_code = cx.root.make_code_writer();
 		let mut cls_code_w = cls_code.get();
@@ -238,7 +298,7 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `public void addClassCode(ICodeWriter code) throws CodegenException`.
-	pub fn add_class_code(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter) -> JResult<()> {
+	pub fn add_class_code(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		if cx.root.arenas.classes[self.cls].contains_a_flag(AFlag::DONT_GENERATE) {
 			return Ok(());
 		}
@@ -246,7 +306,7 @@ impl<'a> ClassGen<'a> {
 			// JAVA: addClassUsageInfo(code, cls);
 			unreachable!("DEBUG-only (DEBUG_USAGE = false): ClassGen.java:157");
 		}
-		self.add_class_declaration(cx.root, code);
+		self.add_class_declaration(cx.root, &mut *code.get());
 		self.add_class_body_i_code_writer(cx, code)
 	}
 
@@ -358,7 +418,7 @@ impl<'a> ClassGen<'a> {
 							&& root.get_args().is_use_imports()
 						{
 							let ci = class_info::from_type(root, g);
-							self.add_import(ci);
+							self.add_import(root, ci);
 						}
 					}
 					if it.peek().is_some() {
@@ -373,7 +433,7 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `public void addClassBody(ICodeWriter clsCode) throws CodegenException`.
-	pub fn add_class_body_i_code_writer(&self, cx: &mut Ctx<'_>, cls_code: &mut dyn ICodeWriter) -> JResult<()> {
+	pub fn add_class_body_i_code_writer(&self, cx: &mut Ctx<'_>, cls_code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		self.add_class_body_i_code_writer_boolean(cx, cls_code, false)
 	}
 
@@ -384,29 +444,32 @@ impl<'a> ClassGen<'a> {
 	pub fn add_class_body_i_code_writer_boolean(
 		&self,
 		cx: &mut Ctx<'_>,
-		cls_code: &mut dyn ICodeWriter,
+		cls_code: &Shared<dyn ICodeWriter>,
 		print_class_name: bool,
 	) -> JResult<()> {
-		cls_code.add_char(b'{' as u16);
+		cls_code.get().add_char(b'{' as u16);
 		if print_class_name
 			&& cx.root.arenas.classes[self.cls].notification_attr_node.check_comments_level(cx.root, CommentsLevel::INFO)
 		{
 			let full_name = ClassInfo::get_full_name(cx.root, ClassNode::get_class_info(cx.root, self.cls));
-			cls_code.add_string(&JStr::from(" // from class: ").concat(&full_name));
+			cls_code.get().add_string(&JStr::from(" // from class: ").concat(&full_name));
 		}
 		self.set_body_gen_started(true);
-		self.cls_decl_offset.set(cls_code.get_length());
-		cls_code.inc_indent();
+		self.cls_decl_offset.set(cls_code.get().get_length());
+		cls_code.get().inc_indent();
 		self.add_fields(cx, cls_code)?;
 		self.add_inner_cls_and_methods(cx, cls_code);
-		cls_code.dec_indent();
-		cls_code.start_line_char(b'}' as u16);
-		cls_code.attach_annotation_i_code_annotation(Shared::new(NodeEnd::VALUE).upcast(|a| a as _));
+		{
+			let mut w = cls_code.get();
+			w.dec_indent();
+			w.start_line_char(b'}' as u16);
+			w.attach_annotation_i_code_annotation(Shared::new(NodeEnd::VALUE).upcast(|a| a as _));
+		}
 		Ok(())
 	}
 
 	/// Java `private void addInnerClsAndMethods(ICodeWriter clsCode)`.
-	fn add_inner_cls_and_methods(&self, cx: &mut Ctx<'_>, cls_code: &mut dyn ICodeWriter) {
+	fn add_inner_cls_and_methods(&self, cx: &mut Ctx<'_>, cls_code: &Shared<dyn ICodeWriter>) {
 		// `Stream.of(innerClasses, methods).flatMap(..).filter(..).sorted(..)`: the sort is a
 		// barrier, so filtering and sorting complete before the first `forEach` call.
 		let mut nodes: Vec<(i32, InnerNode)> = Vec::new();
@@ -446,17 +509,17 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `private void addInnerClass(ICodeWriter code, ClassNode innerCls)`.
-	fn add_inner_class(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter, inner_cls: ClassId) {
+	fn add_inner_class(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, inner_cls: ClassId) {
 		let result = java_try(|| {
 			let in_cl_gen = ClassGen::new_class_node_class_gen(inner_cls, self.get_parent_gen());
-			code.new_line();
+			code.get().new_line();
 			in_cl_gen.add_class_code(cx, code)?;
 			// `imports.addAll(inClGen.getImports())`: copied out first — `getImports()` may be
 			// this very set (when `this` is the top generator).
 			let inner_imports: Vec<ClassInfoId> = in_cl_gen.get_imports().borrow().iter().copied().collect();
 			let mut imports = self.imports.borrow_mut();
 			for ci in inner_imports {
-				imports.add(ci);
+				imports.add(cx.root, ci);
 			}
 			Ok(())
 		});
@@ -481,14 +544,14 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `private void addMethod(ICodeWriter code, MethodNode mth)`.
-	fn add_method(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter, mth: MethodId) {
+	fn add_method(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, mth: MethodId) {
 		if self.skip_method(cx, mth) {
 			return;
 		}
-		if code.get_length() != self.cls_decl_offset.get() {
-			code.new_line();
+		if code.get().get_length() != self.cls_decl_offset.get() {
+			code.get().new_line();
 		}
-		let saved_indent = code.get_indent();
+		let saved_indent = code.get().get_indent();
 		match java_try(|| self.add_method_code(cx, code, mth)) {
 			Ok(()) => {}
 			// JAVA: catch (Exception e)
@@ -501,8 +564,8 @@ impl<'a> ClassGen<'a> {
 					));
 				}
 				NotificationAttrNode::add_error(cx.root, mth, JStr::from("Method generation error"), e);
-				code_gen_utils::add_errors(cx.root, code, &cx.root.arenas.methods[mth].notification_attr_node);
-				code.set_indent(saved_indent);
+				code_gen_utils::add_errors(cx.root, &mut *code.get(), &cx.root.arenas.methods[mth].notification_attr_node);
+				code.get().set_indent(saved_indent);
 			}
 			Err(e) => throw(e),
 		}
@@ -569,15 +632,16 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `public void addMethodCode(ICodeWriter code, MethodNode mth) throws CodegenException`.
-	pub fn add_method_code(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter, mth: MethodId) -> JResult<()> {
-		code_gen_utils::add_errors_and_comments(cx.root, code, &cx.root.arenas.methods[mth].notification_attr_node);
+	pub fn add_method_code(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, mth: MethodId) -> JResult<()> {
+		code_gen_utils::add_errors_and_comments(cx.root, &mut *code.get(), &cx.root.arenas.methods[mth].notification_attr_node);
 		// MethodGen / InsnGen read the method body through `cx.body()`.
 		let mut mcx = cx.for_mth(mth);
 		let cx = &mut mcx;
 		if MethodNode::is_no_code(cx.root, mth) {
 			let mut mth_gen = MethodGen::new(cx.root, self, mth);
-			mth_gen.add_definition(cx, code);
-			code.add_char(b';' as u16);
+			// `MethodGen` takes `&mut dyn ICodeWriter`: the handle stays locked for the call.
+			mth_gen.add_definition(cx, &mut *code.get());
+			code.get().add_char(b';' as u16);
 		} else {
 			let mut bad_code = cx.root.arenas.methods[mth].contains_a_flag(AFlag::INCONSISTENT_CODE);
 			if bad_code && self.show_inconsistent_code {
@@ -591,21 +655,24 @@ impl<'a> ClassGen<'a> {
 			} else {
 				MethodGen::new(cx.root, self, mth)
 			};
-			if mth_gen.add_definition(cx, code) {
-				code.add_char(b' ' as u16);
+			// `MethodGen` takes `&mut dyn ICodeWriter`: the handle stays locked for each call.
+			let has_definition = mth_gen.add_definition(cx, &mut *code.get());
+			if has_definition {
+				code.get().add_char(b' ' as u16);
 			}
-			code.add_char(b'{' as u16);
-			code.inc_indent();
-			mth_gen.add_instructions(cx, code)?;
-			code.dec_indent();
-			code.start_line_char(b'}' as u16);
-			code.attach_annotation_i_code_annotation(Shared::new(NodeEnd::VALUE).upcast(|a| a as _));
+			code.get().add_char(b'{' as u16);
+			code.get().inc_indent();
+			mth_gen.add_instructions(cx, &mut *code.get())?;
+			let mut w = code.get();
+			w.dec_indent();
+			w.start_line_char(b'}' as u16);
+			w.attach_annotation_i_code_annotation(Shared::new(NodeEnd::VALUE).upcast(|a| a as _));
 		}
 		Ok(())
 	}
 
 	/// Java `private void addFields(ICodeWriter code) throws CodegenException`.
-	fn add_fields(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter) -> JResult<()> {
+	fn add_fields(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		self.add_enum_fields(cx, code)?;
 		let fields: Vec<FieldId> = ClassNode::get_fields(cx.root, self.cls).to_vec();
 		for f in fields {
@@ -615,7 +682,7 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `public void addField(ICodeWriter code, FieldNode f)`.
-	pub fn add_field(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter, f: FieldId) {
+	pub fn add_field(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, f: FieldId) {
 		if cx.root.arenas.fields[f].contains_a_flag(AFlag::DONT_GENERATE) {
 			return;
 		}
@@ -625,40 +692,48 @@ impl<'a> ClassGen<'a> {
 			|| cx.root.arenas.fields[f].contains_i_jadx_attr_type(&a_type::CODE_COMMENTS)
 			|| field_has_alias(cx.root)
 		{
-			code.new_line();
+			code.get().new_line();
 		}
 		if consts::DEBUG_USAGE {
 			// JAVA: addFieldUsageInfo(code, f);
 			unreachable!("DEBUG-only (DEBUG_USAGE = false): ClassGen.java:445");
 		}
-		code_gen_utils::add_comments(cx.root, code, &cx.root.arenas.fields[f].notification_attr_node);
+		code_gen_utils::add_comments(cx.root, &mut *code.get(), &cx.root.arenas.fields[f].notification_attr_node);
 		if field_has_alias(cx.root) {
 			let name = FieldNode::get_name(cx.root, f);
-			code_gen_utils::add_renamed_comment(cx.root, code, &cx.root.arenas.fields[f].notification_attr_node, &name);
+			code_gen_utils::add_renamed_comment(
+				cx.root,
+				&mut *code.get(),
+				&cx.root.arenas.fields[f].notification_attr_node,
+				&name,
+			);
 		}
-		self.get_annotation_gen().add_for_field(cx.root, code, f);
+		self.get_annotation_gen().add_for_field(cx.root, &mut *code.get(), f);
 
 		let show_hidden = cx.root.arenas.fields[f].notification_attr_node.check_comments_level(cx.root, CommentsLevel::INFO);
-		code.start_line_string(&FieldNode::get_access_flags(cx.root, f).make_string(show_hidden));
 		let f_type = FieldNode::get_type(cx.root, f);
-		self.use_type(cx.root, code, &f_type);
-		code.add_char(b' ' as u16);
-		code.attach_definition(CodeNodeRef::Field(f));
-		code.add_string(&FieldNode::get_alias(cx.root, f));
+		{
+			let mut w = code.get();
+			w.start_line_string(&FieldNode::get_access_flags(cx.root, f).make_string(show_hidden));
+			self.use_type(cx.root, &mut *w, &f_type);
+			w.add_char(b' ' as u16);
+			w.attach_definition(CodeNodeRef::Field(f));
+			w.add_string(&FieldNode::get_alias(cx.root, f));
+		}
 
 		let init_insn_attr = cx.root.arenas.fields[f].get::<FieldInitInsnAttr>(&a_type::FIELD_INIT_INSN);
 		if let Some(init_insn_attr) = init_insn_attr {
 			let insn_mth = init_insn_attr.get_ref().get_insn_mth();
 			let insn_mgen = self.make_insn_gen(cx.root, insn_mth);
 			let insn_gen = InsnGen::new(&insn_mgen, false);
-			code.add_string(&JStr::from(" = "));
+			code.get().add_string(&JStr::from(" = "));
 			self.add_insn_body(cx, &insn_gen, code, insn_mth, &init_insn_attr);
 		} else {
 			let const_val = cx.root.arenas.fields[f].get::<EncodedValue>(&jadx_attr_type::CONSTANT_VALUE);
 			if let Some(const_val) = const_val {
-				code.add_string(&JStr::from(" = "));
+				code.get().add_string(&JStr::from(" = "));
 				if const_val.get_ref().get_type() == EncodedType::ENCODED_NULL {
-					code.add_string(&type_gen::literal_to_string_long_arg_type_i_dex_node_boolean::<ClassNode>(
+					code.get().add_string(&type_gen::literal_to_string_long_arg_type_i_dex_node_boolean::<ClassNode>(
 						cx.root,
 						0,
 						Some(&f_type),
@@ -680,7 +755,7 @@ impl<'a> ClassGen<'a> {
 				}
 			}
 		}
-		code.add_char(b';' as u16);
+		code.get().add_char(b';' as u16);
 	}
 
 	/// Java `private String getIntegerString(long lit, ArgType type)`.
@@ -706,7 +781,7 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `private void addEnumFields(ICodeWriter code) throws CodegenException`.
-	fn add_enum_fields(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter) -> JResult<()> {
+	fn add_enum_fields(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		let enum_fields = cx.root.arenas.classes[self.cls].get::<EnumClassAttr>(&a_type::ENUM_CLASS);
 		let Some(enum_fields) = enum_fields else {
 			return Ok(());
@@ -728,8 +803,8 @@ impl<'a> ClassGen<'a> {
 		let mut igen_mgen: Option<MethodGen<'_>> = None;
 		let count = fields.len();
 		for (idx, (field, constr_insn, f_cls)) in fields.into_iter().enumerate() {
-			code_gen_utils::add_comments(cx.root, code, &cx.root.arenas.fields[field].notification_attr_node);
-			code.start_line_string(&FieldNode::get_alias(cx.root, field));
+			code_gen_utils::add_comments(cx.root, &mut *code.get(), &cx.root.arenas.fields[field].notification_attr_node);
+			code.get().start_line_string(&FieldNode::get_alias(cx.root, field));
 			// `constrInsn` lives in the body of the class' static init method.
 			let (call_mth_info, constr_args_count) = {
 				let cx2 = cx.for_mth(constr_insn.mth);
@@ -749,20 +824,20 @@ impl<'a> ClassGen<'a> {
 				igen.generate_method_arguments(&mut cx2, code, constr_insn.id, 0, call_mth)?;
 			}
 			if let Some(f_cls) = f_cls {
-				code.add_char(b' ' as u16);
+				code.get().add_char(b' ' as u16);
 				ClassGen::new_class_node_class_gen(f_cls, self).add_class_body_i_code_writer_boolean(cx, code, true)?;
 			}
 			if idx + 1 < count {
-				code.add_char(b',' as u16);
+				code.get().add_char(b',' as u16);
 			}
 		}
 		if self.is_methods_presents(cx.root) || self.is_fields_presents(cx.root) || self.is_inner_classes_presents(cx.root) {
 			if enum_fields.get_ref().get_fields().is_empty() {
-				code.start_line();
+				code.get().start_line();
 			}
-			code.add_char(b';' as u16);
+			code.get().add_char(b';' as u16);
 			if self.is_fields_presents(cx.root) {
-				code.new_line();
+				code.get().new_line();
 			}
 		}
 		Ok(())
@@ -796,7 +871,7 @@ impl<'a> ClassGen<'a> {
 		&self,
 		cx: &mut Ctx<'_>,
 		insn_gen: &InsnGen<'_>,
-		code: &mut dyn ICodeWriter,
+		code: &Shared<dyn ICodeWriter>,
 		insn_mth: MethodId,
 		insn: &AttrRef<FieldInitInsnAttr>,
 	) {
@@ -940,7 +1015,7 @@ impl<'a> ClassGen<'a> {
 	pub fn add_cls_short_name_forced(&self, root: &RootNode, code: &mut dyn ICodeWriter, class_info: ClassInfoId) {
 		code.add_string(&ClassInfo::get_alias_short_name(root, class_info));
 		if !is_both_classes_in_one_top_class(root, ClassNode::get_class_info(root, self.cls), class_info) {
-			self.add_import(class_info);
+			self.add_import(root, class_info);
 		}
 	}
 
@@ -1006,7 +1081,7 @@ impl<'a> ClassGen<'a> {
 				}
 			}
 		}
-		self.add_import(ext_cls_info);
+		self.add_import(root, ext_cls_info);
 		short_name
 	}
 
@@ -1034,7 +1109,7 @@ impl<'a> ClassGen<'a> {
 					return ClassInfo::get_alias_full_name(root, ext_cls_info);
 				}
 			} else {
-				self.add_import(top);
+				self.add_import(root, top);
 			}
 		}
 		utils::list_to_string_iterable_string_function(cls_list.iter(), &JStr::from("."), |c: &ClassInfoId| {
@@ -1043,16 +1118,16 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `private void addImport(ClassInfo classInfo)`.
-	fn add_import(&self, class_info: ClassInfoId) {
+	fn add_import(&self, root: &RootNode, class_info: ClassInfoId) {
 		if let Some(parent_gen) = self.parent_gen {
-			parent_gen.add_import(class_info);
+			parent_gen.add_import(root, class_info);
 		} else {
-			self.imports.borrow_mut().add(class_info);
+			self.imports.borrow_mut().add(root, class_info);
 		}
 	}
 
 	/// Java `public Set<ClassInfo> getImports()` (live set of the top generator).
-	pub fn get_imports(&self) -> &RefCell<HashSet<ClassInfoId>> {
+	pub fn get_imports(&self) -> &RefCell<ImportSet> {
 		if let Some(parent_gen) = self.parent_gen {
 			parent_gen.get_imports()
 		} else {
@@ -1161,7 +1236,8 @@ fn check_in_package_collision(root: &RootNode, use_cls: ClassInfoId, search_cls:
 	sb.append(current_pkg.as_ref().expect("NPE: currentPkg"))
 		.append_char(b'.' as u16)
 		.append(&short_name);
-	root.get_clsp().expect("NPE: ClassGen.java:821: root.getClsp()").is_cls_known(&sb.build())
+	// JAVA: root.getClsp() (RootNode::get_clsp panics with NPE when unset)
+	root.get_clsp().is_cls_known(&sb.build())
 }
 
 /// Java `private static void addClassUsageInfo(ICodeWriter code, ClassNode cls)`.

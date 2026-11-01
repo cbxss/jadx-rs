@@ -82,7 +82,7 @@ impl SkipMethodArgsAttr {
 	/// Java `private SkipMethodArgsAttr(MethodNode mth)`. Single constructor, so the name is `new`.
 	/// `new BitSet(mth.getMethodInfo().getArgsCount())`.
 	fn new(root: &RootNode, mth: MethodId) -> SkipMethodArgsAttr {
-		let mth_info = root.arenas.methods[mth].get_method_info();
+		let mth_info = MethodNode::get_method_info(root, mth);
 		SkipMethodArgsAttr {
 			skip_args: BitSet::new_int(MethodInfo::get_args_count(root, mth_info)),
 		}
@@ -90,12 +90,12 @@ impl SkipMethodArgsAttr {
 
 	/// Java `public void skip(int argNum)`.
 	pub fn skip(&mut self, arg_num: i32) {
-		self.skip_args.set(arg_num);
+		self.skip_args.set_int(arg_num);
 	}
 
 	/// Java `public boolean isSkip(int argNum)`.
 	pub fn is_skip_int(&self, arg_num: i32) -> bool {
-		self.skip_args.get(arg_num)
+		self.skip_args.get_int(arg_num)
 	}
 
 	/// Java `public int getSkipCount()`: `skipArgs.cardinality()`.
@@ -137,9 +137,20 @@ impl IJadxAttribute for SkipMethodArgsAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for SkipMethodArgsAttr {}
+/// Java `Object.getClass()` for `SkipMethodArgsAttr` (required by the core `Attr` view).
+impl crate::java::JavaObject for SkipMethodArgsAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.SkipMethodArgsAttr"
+	}
+}
+
+/// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`;
+/// the rendering needs no IR, so `cx` is unused.
+impl Attr for SkipMethodArgsAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(SkipMethodArgsAttr);
 

@@ -23,10 +23,9 @@ use crate::core::dex::visitors::finaly::traverser::state::traverser_state::{
 use crate::ir::Shared;
 
 /// Java `public static TraverserStateFactory<RecoveredFromCacheTraverserState> getFactory(TraverserState underlying)`.
-pub fn get_factory(underlying: TraverserState) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
-	Box::new(RecoveredFromCacheStateFactory {
-		underlying: Shared::new(underlying),
-	})
+pub fn get_factory(underlying: Shared<TraverserState>) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
+	// JAVA: the factory keeps the passed (aliased) object itself.
+	Box::new(RecoveredFromCacheStateFactory { underlying })
 }
 
 /// Java `private static final class RecoveredFromCacheStateFactory extends TraverserStateFactory<RecoveredFromCacheTraverserState>`.
@@ -39,7 +38,7 @@ impl TraverserStateFactory for RecoveredFromCacheStateFactory {
 	type State = TraverserState;
 
 	/// Java `@Override protected RecoveredFromCacheTraverserState generateInternalState(TraverserActivePathState state)`.
-	fn generate_internal_state(&self, _state: &TraverserActivePathState) -> TraverserState {
+	fn generate_internal_state(&self, _state: Shared<TraverserActivePathState>) -> TraverserState {
 		RecoveredFromCacheTraverserState::new_shared(self.underlying.clone())
 	}
 }
@@ -60,7 +59,8 @@ impl RecoveredFromCacheTraverserState {
 	/// The constructor body for an already shared `underlying` (Java passes the same object).
 	fn new_shared(underlying: Shared<TraverserState>) -> TraverserState {
 		// Java: super(underlying.getComparatorState());
-		let comparator_state: TraverserActivePathState = underlying.get().get_comparator_state().clone();
+		// JAVA: the same comparator state object as the underlying's (handle, not a copy).
+		let comparator_state: Shared<TraverserActivePathState> = underlying.get().get_comparator_state();
 		// Java: this.underlying = underlying;
 		TraverserState::new_kind(
 			TraverserStateKind::RecoveredFromCacheTraverserState(RecoveredFromCacheTraverserState { underlying }),
@@ -76,13 +76,13 @@ impl RecoveredFromCacheTraverserState {
 	}
 
 	/// Java `@Override public @Nullable AbstractBlockTraverserHandler getNextHandler()`.
-	pub fn get_next_handler(_this: &TraverserState) -> Option<AbstractBlockTraverserHandler> {
+	pub fn get_next_handler(_this: &Shared<TraverserState>) -> Option<AbstractBlockTraverserHandler> {
 		None
 	}
 
 	/// Java `@Override public ComparisonState getCompareState()`.
 	pub fn get_compare_state(_this: &TraverserState) -> ComparisonState {
-		ComparisonState::NOT_READY
+		ComparisonState::NotReady
 	}
 
 	/// Java `@Override public boolean isTerminal()`.
@@ -95,15 +95,25 @@ impl RecoveredFromCacheTraverserState {
 		None
 	}
 
+	/// `_mut` twin of `getUnderlyingCentralityState`.
+	pub(crate) fn get_underlying_centrality_state_mut(_this: &mut TraverserState) -> Option<&mut CentralityState> {
+		None
+	}
+
 	/// Java `@Override protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()`.
 	pub(crate) fn get_underlying_block_insn_info(_this: &TraverserState) -> Option<&TraverserBlockInfo> {
+		None
+	}
+
+	/// `_mut` twin of `getUnderlyingBlockInsnInfo`.
+	pub(crate) fn get_underlying_block_insn_info_mut(_this: &mut TraverserState) -> Option<&mut TraverserBlockInfo> {
 		None
 	}
 
 	/// Java `@Override protected TraverserState duplicateInternalState(TraverserActivePathState comparatorState)`.
 	pub(crate) fn duplicate_internal_state(
 		this: &TraverserState,
-		_comparator_state: &TraverserActivePathState,
+		_comparator_state: Shared<TraverserActivePathState>,
 	) -> TraverserState {
 		// JAVA: the comparatorState argument is not used; the duplicate wraps the same underlying
 		// object, so its comparator is the underlying's comparator.

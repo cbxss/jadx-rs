@@ -21,7 +21,8 @@ use crate::java::util::HashSet;
 /// Java `null` (`TypeUtils.replaceTypeVariablesUsingMap` is `@Nullable`).
 pub type ReturnTypeSupplier = Box<dyn Fn(&Ctx<'_>) -> Option<ArgType>>;
 /// Java `Function<Integer, ArgType>` (OWNERSHIP.tsv `Box<dyn Fn/*Function<i32, ArgType>*/>`).
-pub type ArgTypeFunction = Box<dyn Fn(&Ctx<'_>, i32) -> Option<ArgType>>;
+/// Receives `&mut Ctx`: `TypeUtils.replaceClassGenerics` caches `ClassTypeVarsAttr` on the root.
+pub type ArgTypeFunction = Box<dyn Fn(&mut Ctx<'_>, i32) -> Option<ArgType>>;
 
 /// Java `public class InvokeUpdateCallback implements ITypeUpdateCallback` (value class, identity
 /// equality). Handles are `Shared<InvokeUpdateCallback>`; Java passes `this` on as the callback
@@ -178,7 +179,7 @@ impl InvokeUpdateCallback {
 	}
 
 	/// Java `private boolean getNextArg()`.
-	fn get_next_arg(&self, cx: &Ctx<'_>) -> bool {
+	fn get_next_arg(&self, cx: &mut Ctx<'_>) -> bool {
 		loop {
 			self.current_arg.set(self.current_arg.get().wrapping_add(1));
 			let i = self.current_arg.get();

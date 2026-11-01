@@ -346,7 +346,12 @@ impl IAliasProvider for PresetsAliasProvider {
 	}
 
 	/// Java `public String forClass(ClassNode cls)`.
-	fn for_class(&mut self, root: &RootNode, cls: ClassId) -> Option<JStr> {
+	///
+	/// `&mut RootNode` matches the trait (DeobfAliasProvider.forClass may intern a ClassInfo); this
+	/// impl only reads. Returns `Option<JStr>`: Java returns `null` for "no preset", which
+	/// `DeobfuscatorVisitor.process` checks (`alias != null`).
+	fn for_class(&mut self, root: &mut RootNode, cls: ClassId) -> Option<JStr> {
+		let root: &RootNode = root;
 		self.presets.get_for_cls(root, ClassNode::get_class_info(root, cls))
 	}
 

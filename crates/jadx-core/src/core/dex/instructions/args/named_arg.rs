@@ -22,7 +22,7 @@ pub struct NamedArg {
 impl NamedArg {
 	/// Read the `NamedArg` data of the arg `this`. Java code only reaches these methods
 	/// on a `NamedArg` instance, so another kind here is a ClassCastException.
-	fn data(cx: &Ctx, this: ArgId) -> &NamedArg {
+	fn data<'c>(cx: &'c Ctx, this: ArgId) -> &'c NamedArg {
 		match &cx.body().args[this].kind {
 			InsnArgKind::NamedArg(n) => n,
 			_ => panic!("ClassCastException: InsnArg is not NamedArg"),
@@ -42,7 +42,7 @@ impl NamedArg {
 	/// the implicit `InsnArg`/`Typed`/`AttrNode` super constructors.
 	/// `type` is `@NotNull` (PORTING.md resolved question 3; every Java caller passes non-null).
 	pub fn new(cx: &mut Ctx, name: JStr, r#type: ArgType) -> ArgId {
-		let mut arg = InsnArg::new(InsnArgKind::NamedArg(NamedArg { name }));
+		let mut arg = InsnArg::new_kind(InsnArgKind::NamedArg(NamedArg { name }));
 		// Java: this.name = name; (done above)  this.type = type;
 		arg.typed.type_ = Some(r#type);
 		cx.body_mut().args.alloc(arg)
@@ -134,5 +134,13 @@ impl Named for NamedArg {
 		// `NamedArg.setName` is `@NotNull` (PORTING.md resolved question 3): no Java caller passes
 		// null to a NamedArg, so `None` here is the NPE Java would hit on first use of `name`.
 		NamedArg::set_name(cx, this, name.expect("NPE: NamedArg.setName(null)"));
+	}
+}
+
+/// Detached copy of the `NamedArg` subclass data (`InsnArgKind::NamedArg`), used when an
+/// `InsnArg` is copied out of a method body. `name` is an immutable `JStr`: plain clone.
+impl crate::ir::insn_tree::DetachedCopy for NamedArg {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		NamedArg { name: self.name.clone() }
 	}
 }

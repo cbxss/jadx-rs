@@ -1,7 +1,5 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodInlineAttr.java
 
-use std::sync::LazyLock;
-
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 use jadx_input_api::api::plugins::input::data::attributes::pinned_attribute::PinnedAttribute;
@@ -13,10 +11,9 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::context::{Attr, Ctx};
 // OWNERSHIP.tsv: MethodInlineAttr.insn is `detached` -> owned `InsnTree` (PORTING.md "Object graph
-// and ownership"). crate::ir does not define/export InsnTree yet; same situation as
-// FieldInitInsnAttr. Do not store a body InsnId here: it would go stale when the method unloads.
+// and ownership", resolved question 11f); same as FieldInitInsnAttr. Do not store a body InsnId
+// here: it would go stale when the method unloads.
 use crate::ir::{ArgId, AttrRef, InsnId, InsnTree, MethodId, Shared};
-use crate::java::util::JList;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `private static final MethodInlineAttr INLINE_NOT_NEEDED = new MethodInlineAttr(null, null);`
@@ -26,9 +23,17 @@ use crate::java::{JStr, JStrBuilder};
 // JAVA: `new MethodInlineAttr(null, null)` leaves argsRegNums null; OWNERSHIP.tsv gives
 // `Box<[i32]>` (non-null), so the sentinel holds an empty box. Java reads argsRegNums only after
 // notNeeded() is false, so the empty box is never observed (see guide_gaps).
-static INLINE_NOT_NEEDED: LazyLock<AttrRef<MethodInlineAttr>> = LazyLock::new(|| {
-	Shared::new(MethodInlineAttr::new(None, Box::default()))
-});
+// `MethodInlineAttr` holds an `InsnTree` (InsnNode attribute storage contains `Shared<dyn ..>`),
+// so it is not `Sync`: the single instance lives in a `thread_local!` with an accessor
+// (PORTING.md rule 16).
+thread_local! {
+	static INLINE_NOT_NEEDED: AttrRef<MethodInlineAttr> = Shared::new(MethodInlineAttr::new(None, Box::default()));
+}
+
+/// Accessor for the Java constant `MethodInlineAttr.INLINE_NOT_NEEDED` (identity preserved).
+fn inline_not_needed_const() -> AttrRef<MethodInlineAttr> {
+	INLINE_NOT_NEEDED.with(|a| a.clone())
+}
 
 /// Java `public class MethodInlineAttr extends PinnedAttribute`.
 ///
@@ -44,31 +49,33 @@ pub struct MethodInlineAttr {
 	args_regs_nums: Box<[i32]>,
 }
 
+crate::java_object!(MethodInlineAttr, "jadx.core.dex.attributes.nodes.MethodInlineAttr");
+
 impl MethodInlineAttr {
 	/// Java `public static MethodInlineAttr markForInline(MethodNode mth, InsnNode replaceInsn)`.
 	pub fn mark_for_inline(cx: &mut Ctx<'_>, mth: MethodId, replace_insn: InsnId) -> AttrRef<MethodInlineAttr> {
 		// Java: Objects.requireNonNull(replaceInsn). `InsnId` is non-null by type.
-		let all_arg_regs: JList<ArgId> = MethodNode::get_all_arg_regs(cx, mth);
+		let all_arg_regs: Vec<ArgId> = MethodNode::get_all_arg_regs(cx, mth).into_owned();
 		let args_count = all_arg_regs.len();
 		let mut reg_nums: Vec<i32> = vec![0; args_count];
 		for i in 0..args_count {
 			let reg: ArgId = all_arg_regs[i];
 			reg_nums[i] = RegisterArg::get_reg_num(cx, reg);
 		}
-		let inl_insn: InsnTree = todo!(
-			"MethodInlineAttr.java:25: copy the body InsnNode `replaceInsn` into the owned detached InsnTree (OWNERSHIP.tsv MethodInlineAttr.insn; copy_into(&InsnTree, &mut MethodBody)); crate::ir has no InsnTree type or InsnId->InsnTree copy API yet"
-		);
+		// JAVA: `new MethodInlineAttr(replaceInsn, regNums)` stores the insn reference -> owned
+		// detached copy (ir/insn_tree.rs: "Java site that stores the insn ... markForInline").
+		let inl_insn: InsnTree = InsnTree::copy_from(cx, replace_insn);
 		let mia: AttrRef<MethodInlineAttr> = AttrRef::new(MethodInlineAttr::new(Some(inl_insn), reg_nums.into_boxed_slice()));
 		cx.root.arenas.methods[mth].add_attr_i_jadx_attribute(mia.clone().upcast(|a| a as _));
-		// Java: mth.addDebugComment(...) is NotificationAttrNode.addDebugComment (public).
-		cx.root.arenas.methods[mth].add_debug_comment(JStr::from("Marked for inline"));
+		MethodNode::add_debug_comment(cx.root, mth, JStr::from("Marked for inline"));
 		mia
 	}
 
 	/// Java `public static MethodInlineAttr inlineNotNeeded(MethodNode mth)`.
 	pub fn inline_not_needed(root: &mut RootNode, mth: MethodId) -> AttrRef<MethodInlineAttr> {
-		root.arenas.methods[mth].add_attr_i_jadx_attribute(INLINE_NOT_NEEDED.clone().upcast(|a| a as _));
-		INLINE_NOT_NEEDED.clone()
+		let inline_not_needed: AttrRef<MethodInlineAttr> = inline_not_needed_const();
+		root.arenas.methods[mth].add_attr_i_jadx_attribute(inline_not_needed.clone().upcast(|a| a as _));
+		inline_not_needed
 	}
 
 	/// Java `private MethodInlineAttr(InsnNode insn, int[] argsRegNums)`. Single constructor, so the
@@ -97,21 +104,19 @@ impl MethodInlineAttr {
 
 	/// Java `public AType<MethodInlineAttr> getAttrType()`: `return AType.METHOD_INLINE;`.
 	pub fn get_attr_type(&self) -> AttrTypeKey {
-		*a_type::METHOD_INLINE
+		a_type::METHOD_INLINE.clone()
 	}
 
 	/// Java `public String toString()`:
 	/// `"INLINE_NOT_NEEDED"` or `"INLINE: " + insn`.
-	pub fn to_jstring(&self, _cx: &Ctx<'_>) -> JStr {
-		if self.not_needed() {
+	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+		let Some(insn) = &self.insn else {
 			return JStr::from("INLINE_NOT_NEEDED");
-		}
+		};
 		let mut sb = JStrBuilder::new();
 		sb.append_str("INLINE: ");
-		let insn_str: JStr = todo!(
-			"MethodInlineAttr.java:70: InsnNode.toString() on the detached insn (self.insn, non-null here) needs the owned-tree rendering API (InsnNode.toString = baseString + attributesString, which needs cx); not defined yet for crate::ir::InsnTree"
-		);
-		sb.append(&insn_str);
+		// JAVA: insn (InsnNode.toString) -> InsnTree::to_jstring (DIVERGENCES.md "InsnTree debug_string")
+		sb.append(&insn.to_jstring(&*cx.root));
 		sb.build()
 	}
 }
@@ -128,14 +133,8 @@ impl IJadxAttribute for MethodInlineAttr {
 		PinnedAttribute::keep_loaded()
 	}
 
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to MethodInlineAttr.toString()
-	/// (MethodInlineAttr.java:66-71), which needs cx to render the InsnTree. The input-API trait is
-	/// cx-free, so core rendering goes through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (MethodInlineAttr.java:66-71), which needs cx to render the InsnTree; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// IJadxAttribute.java:17-19 toAttrString() -> toString(): core attributes never implement the
+	// cx-free `to_attr_string` (PORTING.md 17a); the text lives in `Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`

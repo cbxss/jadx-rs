@@ -47,6 +47,13 @@ impl ProcessVariables {
 	}
 }
 
+/// Java `Object.getClass()` for `ProcessVariables`.
+impl crate::java::JavaObject for ProcessVariables {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.variables.ProcessVariables"
+	}
+}
+
 impl IDexTreeVisitor for ProcessVariables {
 	/// Java `AbstractVisitor.getName()`: `getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
@@ -200,7 +207,9 @@ impl RemoveUnusedResultsVisitor {
 			{
 				// Java: mth.root().getMethodUtils().resolveMethod((ConstructorInsn) parentInsn).
 				// The type check above guarantees the ConstructorInsn kind; the ID is unchanged.
-				let resolve_mth: Option<MethodId> = cx.root.get_method_utils().resolve_method(&*cx, parent_insn);
+				// MethodUtils is stateless (Clone); clone it to release the borrow of cx.root.
+				let method_utils = cx.root.get_method_utils().clone();
+				let resolve_mth: Option<MethodId> = method_utils.resolve_method(cx, parent_insn);
 				if let Some(resolve_mth) = resolve_mth {
 					if cx.root.arenas.methods[resolve_mth].contains_i_jadx_attr_type(&a_type::SKIP_MTH_ARGS) {
 						let insn_pos: i32 = InsnNode::get_arg_index(cx, parent_insn, arg);

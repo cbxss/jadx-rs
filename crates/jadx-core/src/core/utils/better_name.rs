@@ -27,7 +27,7 @@ fn get_better_name(first_name: &JStr, second_name: &JStr) -> JStr {
 	}
 
 	if string_utils::is_empty(Some(first_name)) || string_utils::is_empty(Some(second_name)) {
-		return if string_utils::not_empty(first_name) {
+		return if string_utils::not_empty(Some(first_name)) {
 			first_name.clone()
 		} else {
 			second_name.clone()
@@ -153,11 +153,11 @@ fn different_chars_count(str: &JStr) -> i32 {
 }
 
 /// `Character.isDigit(int codePoint)` (Unicode general category Nd).
-fn character_is_digit(_cp: i32) -> bool {
-	todo!("BetterName.java:70: needs crate::java::<Character>::is_digit(i32): Character.isDigit(int) (Unicode category Nd)")
+fn character_is_digit(cp: i32) -> bool {
+	crate::java::lang::Character::is_digit(cp)
 }
 
 /// `String.toLowerCase(Locale.ROOT)`.
-fn jstr_to_lower_case_root(_s: &JStr) -> JStr {
-	todo!("BetterName.java:130: needs crate::java::JStr::to_lower_case_root: String.toLowerCase(Locale.ROOT)")
+fn jstr_to_lower_case_root(s: &JStr) -> JStr {
+	s.to_lower_case_root()
 }

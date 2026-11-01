@@ -31,6 +31,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// `value`, identity equality: no `PartialEq`).
 pub struct CollectConstValues;
 
+crate::java_object!(CollectConstValues, "jadx.core.dex.visitors.prepare.CollectConstValues");
+
 impl CollectConstValues {
 	/// Implicit default constructor.
 	pub fn new() -> CollectConstValues {

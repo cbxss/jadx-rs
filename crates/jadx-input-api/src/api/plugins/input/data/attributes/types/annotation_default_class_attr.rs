@@ -22,6 +22,8 @@ pub struct AnnotationDefaultClassAttr {
 	values: HashMap<JStr, EncodedValue>,
 }
 
+jadx_java::java_object!(AnnotationDefaultClassAttr, "jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr");
+
 impl AnnotationDefaultClassAttr {
 	/// Java `public AnnotationDefaultClassAttr(Map<String, EncodedValue> values)`. Single
 	/// constructor, so the name is `new`. The map is taken by value, as the Java field is only

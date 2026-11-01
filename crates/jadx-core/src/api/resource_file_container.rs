@@ -12,6 +12,9 @@ use crate::java::JStr;
 
 /// Java `public class ResourceFileContainer extends ResourceFile`. Subclass data of
 /// `ResourceFileKind::ResourceFileContainer` (PORTING.md resolved question 5).
+/// `Clone` so that `ResourceFile` (whose kind enum holds this, boxed) can be `Clone`, which
+/// `ResContainer: Clone` needs via `ResData::ResLink(ResourceFile)`.
+#[derive(Clone)]
 pub struct ResourceFileContainer {
 	/// Java `private final ResContainer container`.
 	container: ResContainer,
@@ -19,10 +22,11 @@ pub struct ResourceFileContainer {
 
 impl ResourceFileContainer {
 	/// Java `public ResourceFileContainer(String name, ResourceType type, ResContainer container)`:
-	/// `super(null, name, type)` (no decompiler), then stores `container`.
+	/// `super(null, name, type)` (no decompiler), then stores `container`. Boxed: the kind variant
+	/// holds `Box<ResourceFileContainer>` to break the ResourceFile -> ResContainer size cycle.
 	pub fn new(name: JStr, type_: ResourceType, container: ResContainer) -> ResourceFile {
 		ResourceFile::new_kind(
-			ResourceFileKind::ResourceFileContainer(ResourceFileContainer { container }),
+			ResourceFileKind::ResourceFileContainer(Box::new(ResourceFileContainer { container })),
 			None,
 			name,
 			type_,

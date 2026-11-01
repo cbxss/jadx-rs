@@ -1,9 +1,11 @@
 // Ported from jadx-core/src/main/java/jadx/api/JavaField.java
 
+use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::java_class::JavaClass;
 use crate::api::java_node::JavaNode;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
+use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 use crate::core::dex::info::access_info::AccessInfo;
 use crate::core::dex::info::field_info::FieldInfo;
 use crate::core::dex::instructions::args::arg_type::{try_to_resolve_class_alias_root_node_arg_type, ArgType};
@@ -17,6 +19,7 @@ use crate::java::{JList, JStr, JStrBuilder};
 /// TYPES.tsv: value scope, `java` equality. `field` is a root arena node (`FieldId`), so every
 /// member reading it takes `root`. `equals` / `hashCode` / `toString` delegate to `FieldNode`,
 /// which reads the root: they are `java_equals`, `java_hash` and `to_jstring` taking `root`.
+#[derive(Clone)]
 pub struct JavaField {
 	field: FieldId,
 	parent: JavaClass,
@@ -37,8 +40,9 @@ impl JavaField {
 
 	// getDeclaringClass / getTopParentClass: see `impl JavaNode for JavaField` below.
 
-	/// Java `AccessInfo getAccessFlags()` (returns the field's own object).
-	pub fn get_access_flags<'a>(&self, root: &'a RootNode) -> &'a AccessInfo {
+	/// Java `AccessInfo getAccessFlags()`. TYPES.tsv: `AccessInfo` is value scope (immutable;
+	/// `FieldNode.getAccessFlags` returns a clone).
+	pub fn get_access_flags(&self, root: &RootNode) -> AccessInfo {
 		FieldNode::get_access_flags(root, self.field)
 	}
 
@@ -100,8 +104,9 @@ impl JavaNode for JavaField {
 	}
 
 	/// Java `JavaClass getTopParentClass()`.
-	fn get_top_parent_class<'a>(&'a self, root: &'a RootNode) -> Option<&'a JavaClass> {
-		self.parent.get_top_parent_class(root)
+	fn get_top_parent_class(&self, root: &mut RootNode) -> Option<JavaClass> {
+		// Inherent `JavaClass::get_top_parent_class(&mut RootNode) -> JavaClass`.
+		Some(self.parent.get_top_parent_class(root))
 	}
 
 	/// Java `int getDefPos()`.
@@ -110,12 +115,13 @@ impl JavaNode for JavaField {
 	}
 
 	/// Java `List<JavaNode> getUseIn()`.
-	fn get_use_in<'a>(&'a self, root: &'a RootNode) -> JList<&'a dyn JavaNode> {
-		let decl_cls: &'a JavaClass = self.get_declaring_class().expect("NPE: JavaField.getDeclaringClass");
+	fn get_use_in(&self, root: &mut RootNode) -> JList<Box<dyn JavaNode>> {
+		let decl_cls: &JavaClass = self.get_declaring_class().expect("NPE: JavaField.getDeclaringClass");
 		let use_in: &[MethodId] = FieldNode::get_use_in(root, self.field);
 		// Java passes `List<MethodNode>` as `Collection<? extends ICodeNodeRef>`.
-		let nodes_list: JList<CodeNodeRef> = JList::from(use_in.iter().map(|m| CodeNodeRef::Method(*m)).collect::<Vec<_>>());
-		decl_cls.get_root_decompiler().convert_nodes(root, &nodes_list)
+		let nodes_list: Vec<CodeNodeRef> = use_in.iter().map(|m| CodeNodeRef::Method(*m)).collect();
+		// JAVA: return declCls.getRootDecompiler().convertNodes(field.getUseIn());
+		JadxDecompiler::convert_nodes(&decl_cls.get_root_decompiler(), root, &nodes_list)
 	}
 
 	/// Java `void removeAlias()`.

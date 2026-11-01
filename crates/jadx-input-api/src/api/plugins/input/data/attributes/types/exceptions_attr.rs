@@ -19,6 +19,8 @@ pub struct ExceptionsAttr {
 	list: Vec<JStr>,
 }
 
+jadx_java::java_object!(ExceptionsAttr, "jadx.api.plugins.input.data.attributes.types.ExceptionsAttr");
+
 impl ExceptionsAttr {
 	/// Java `public ExceptionsAttr(List<String> list)`. Single constructor, so the name is `new`.
 	pub fn new(list: Vec<JStr>) -> ExceptionsAttr {

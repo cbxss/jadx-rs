@@ -12,8 +12,9 @@ use crate::java::JList;
 /// `PartialEq`; callers hold it as `Shared<dyn ICodeData>` and compare with `ptr_eq`.
 /// OWNERSHIP.tsv: `comments` is `List<ICodeComment>` (empty by default) and `renames` is
 /// `List<ICodeRename>` (empty by default), both owned by value. `ICodeComment` has identity
-/// equality (empty Rust column in TYPES.tsv), so its elements are `Shared` handles; `ICodeRename`
-/// has Java `equals` equality, so its elements are owned trait objects.
+/// equality (empty Rust column in TYPES.tsv), so its elements are `Shared` handles. `ICodeRename`
+/// elements are `Shared` handles too, matching `ICodeData::get_renames` (visitors such as
+/// `CodeRenameVisitor` alias the same element objects, like Java's `clsRenamesMap`).
 ///
 /// Both fields are `JList` (not `Vec`) so that the default `Collections.emptyList()` keeps its
 /// `UnsupportedOperationException` on mutation, and so that a list handed to `set_*` keeps its
@@ -22,7 +23,7 @@ pub struct JadxCodeData {
 	/// Java `private List<ICodeComment> comments = Collections.emptyList();`
 	comments: JList<Shared<dyn ICodeComment>>,
 	/// Java `private List<ICodeRename> renames = Collections.emptyList();`
-	renames: JList<Box<dyn ICodeRename>>,
+	renames: JList<Shared<dyn ICodeRename>>,
 }
 
 impl JadxCodeData {
@@ -54,20 +55,20 @@ impl JadxCodeData {
 	}
 
 	/// Java `getRenames()`: a live view of the internal list, returned as a slice.
-	pub fn get_renames(&self) -> &[Box<dyn ICodeRename>] {
+	pub fn get_renames(&self) -> &[Shared<dyn ICodeRename>] {
 		&self.renames
 	}
 
 	/// Java `getRenames()` for callers that mutate the returned list (e.g.
 	/// `getCodeData().getRenames().add(..)` in IntegrationTest). Returns the owned field, so `add`
 	/// on the default list throws UOE like Java.
-	pub fn get_renames_mut(&mut self) -> &mut JList<Box<dyn ICodeRename>> {
+	pub fn get_renames_mut(&mut self) -> &mut JList<Shared<dyn ICodeRename>> {
 		&mut self.renames
 	}
 
 	/// Java `setRenames(List<ICodeRename> renames)`: stores the caller's list by reference, so the
 	/// list is taken by value.
-	pub fn set_renames(&mut self, renames: JList<Box<dyn ICodeRename>>) {
+	pub fn set_renames(&mut self, renames: JList<Shared<dyn ICodeRename>>) {
 		self.renames = renames;
 	}
 
@@ -82,7 +83,7 @@ impl ICodeData for JadxCodeData {
 		JadxCodeData::get_comments(self)
 	}
 
-	fn get_renames(&self) -> &[Box<dyn ICodeRename>] {
+	fn get_renames(&self) -> &[Shared<dyn ICodeRename>] {
 		JadxCodeData::get_renames(self)
 	}
 

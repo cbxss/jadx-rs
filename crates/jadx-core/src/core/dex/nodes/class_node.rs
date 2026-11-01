@@ -48,6 +48,7 @@ use crate::api::metadata::annotations::node_declare_ref::NodeDeclareRef;
 use crate::api::metadata::annotations::var_ref::VarRef;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_metadata::ICodeMetadata;
+use crate::api::metadata::impl_::code_metadata_storage::CodeMetadataStorage;
 use crate::api::usage::i_usage_info_cache::IUsageInfoCache;
 use crate::api::usage::i_usage_info_data::IUsageInfoData;
 use crate::core::consts;
@@ -312,7 +313,10 @@ impl ClassNode {
 	/// that reach this class's `clsData` again (`restoreUsageData`, ...) are not blocked.
 	fn load_i_class_data_boolean(root: &mut RootNode, this: ClassId, cls: &Shared<dyn IClassData>, reloading: bool) {
 		let r = java_try(|| {
-			root.arenas.classes[this].add_attrs(&attribute_storage::from_input_attrs(cls.get_ref().get_attributes()));
+			// JAVA: addAttrs(cls.getAttributes());
+			let attrs: Vec<AttrRef<dyn Attr>> =
+				cls.get_ref().get_attributes().iter().cloned().map(attribute_storage::from_input_attr).collect();
+			root.arenas.classes[this].add_attrs(&attrs);
 			let access_flags = AccessInfo::new(ClassNode::get_access_flags_i_class_data(root, this, &*cls.get_ref()), AFType::CLASS);
 			root.arenas.classes[this].access_flags = Some(access_flags);
 			let super_class = ClassNode::check_super_type(root, this, &*cls.get_ref());
@@ -793,8 +797,13 @@ fn process_definition_annotations(root: &mut RootNode, code_info: &Shared<dyn IC
 	}
 	// validate var refs
 	let root_ref: &RootNode = root;
-	let mut md = metadata.get();
-	md.get_as_map_mut().retain(|_, v| {
+	// `getAsMap()` returns the live map; `ICodeMetadata` only exposes the read view, so the mutable
+	// twin is reached on the concrete class (its only implementor, `CodeMetadataStorage`).
+	let storage: Shared<CodeMetadataStorage> = metadata
+		.downcast::<CodeMetadataStorage>(|_| unreachable!("Shared::downcast does not call as_any"))
+		.expect("ICodeMetadata implementor is not CodeMetadataStorage");
+	let mut md = storage.get();
+	md.get_as_map_mut().retain(|_, v: &mut Shared<dyn ICodeAnnotation>| {
 		let remove = {
 			if v.get().get_ann_type() == AnnType::VAR_REF {
 				let var_ref: Shared<VarRef> = v
@@ -1644,8 +1653,6 @@ impl IRenameNode for ClassNode {
 
 /// Java `IDexNode` overrides; each delegates to the inherent function of the same name above.
 impl IDexNode for ClassNode {
-	type Id = ClassId;
-
 	fn type_name(root: &RootNode, this: ClassId) -> JStr {
 		ClassNode::type_name(root, this)
 	}

@@ -16,7 +16,7 @@ use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::InsnId;
 use crate::java::hash::{identity_hash_stand_in, objects_hash};
-use crate::java::{JStr, JStrBuilder, JavaHash};
+use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class BlockInsnPair`.
 #[derive(Clone)]
@@ -59,11 +59,23 @@ impl PartialEq for BlockInsnPair {
 
 impl Eq for BlockInsnPair {}
 
-impl JavaHash for BlockInsnPair {
+impl BlockInsnPair {
+	/// Java `public boolean equals(Object o)` with the context-aware `IBlock.equals` dispatch
+	/// (`BlockNode.equals` compares `cid`).
+	pub fn java_equals(&self, cx: &Ctx<'_>, other: &BlockInsnPair) -> bool {
+		// Java: if (this == o) return true;
+		if std::ptr::eq(self, other) {
+			return true;
+		}
+		// Java: block.equals(that.block) && insn.equals(that.insn)
+		BlockRef::java_equals(cx, self.block.clone(), other.block.clone()) && self.insn == other.insn
+	}
+
 	/// Java `public int hashCode()`: `Objects.hash(block, insn)`.
-	/// `InsnNode.hashCode()` is the identity hash; folded via the arena-index stand-in.
-	fn java_hash(&self) -> i32 {
-		objects_hash(&[self.block.java_hash(), identity_hash_stand_in(self.insn.0 as usize)])
+	/// `IBlock.hashCode()` needs `cx` (`BlockNode.hashCode` is `cid`), so this is not a `JavaHash`
+	/// impl. `InsnNode.hashCode()` is the identity hash; folded via the arena-index stand-in.
+	pub fn hash_code(&self, cx: &Ctx<'_>) -> i32 {
+		objects_hash(&[BlockRef::hash_code(cx, self.block.clone()), identity_hash_stand_in(self.insn.0 as usize)])
 	}
 }
 

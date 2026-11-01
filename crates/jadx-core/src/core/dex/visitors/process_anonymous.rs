@@ -133,7 +133,7 @@ impl ProcessAnonymous {
 				deps.extend(added.iter().map(|k| k.id));
 				// Collections.sort(deps): stable sort by ClassNode.compareTo
 				deps.sort_by(|a, b| ClassNode::compare_to(&*root, *a, *b));
-				ClassNode::set_codegen_deps(root, cls, deps);
+				ClassNode::set_codegen_deps(root, cls, JList::from(deps));
 			}
 		}
 	}
@@ -189,7 +189,7 @@ impl ProcessAnonymous {
 		for add in added.iter() {
 			deps.push(ClassNode::get_top_parent_class(&*root, add.id));
 		}
-		ClassNode::set_codegen_deps(root, top_node, deps);
+		ClassNode::set_codegen_deps(root, top_node, JList::from(deps));
 	}
 }
 
@@ -292,7 +292,7 @@ fn mark_anonymous_class(root: &mut RootNode, cls: ClassId) {
 			ClassNode::get_use_in(r, outer_cls).iter().position(|&e| ClassNode::java_equals(r, cls, e))
 		};
 		if let Some(idx) = idx {
-			<ClassNode as IUsageInfoNode>::get_use_in_mut(root, outer_cls).remove(idx);
+			<ClassNode as IUsageInfoNode>::get_use_in_mut(root, outer_cls).remove_at(idx);
 		}
 	}
 
@@ -311,9 +311,9 @@ fn undo_anonymous_mark(root: &mut RootNode, cls: ClassId) {
 	let outer_cls: ClassId = attr.get().get_outer_cls();
 	let outer_top: ClassId = ClassNode::get_top_parent_class(&*root, outer_cls);
 	let deps = list_utils::safe_add(JList::from(ClassNode::get_dependencies(&*root, cls).to_vec()), outer_top);
-	ClassNode::set_dependencies(root, cls, deps.into_items());
+	ClassNode::set_dependencies(root, cls, deps);
 	let use_in = list_utils::safe_add(JList::from(ClassNode::get_use_in(&*root, outer_cls).to_vec()), cls);
-	ClassNode::set_use_in(root, outer_cls, use_in.into_items());
+	ClassNode::set_use_in(root, outer_cls, use_in);
 
 	root.arenas.classes[cls].remove_i_jadx_attr_type(&a_type::ANONYMOUS_CLASS);
 	root.arenas.classes[cls].remove_a_flag(AFlag::DONT_GENERATE);
@@ -513,7 +513,6 @@ fn get_base_type(root: &RootNode, cls: ClassId) -> Option<ArgType> {
 	let interface_type: ArgType = ClassNode::get_interfaces(root, cls)[0].clone();
 	if root
 		.get_clsp()
-		.expect("NPE: ProcessAnonymous.java:361: cls.root().getClsp()")
 		.is_implements(&super_cls.get_object(), &interface_type.get_object())
 	{
 		return Some(super_cls);

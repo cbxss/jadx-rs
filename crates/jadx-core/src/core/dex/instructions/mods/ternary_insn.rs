@@ -171,3 +171,14 @@ impl TernaryInsn {
 		}
 	}
 }
+
+/// Detached copy of the `TernaryInsn` payload: `condition` is a body `CondId` kept as-is
+/// (same as Java `copy()`, which shares the `IfCondition` reference).
+impl crate::ir::insn_tree::DetachedCopy for TernaryInsn {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		if self.condition.is_some() {
+			m.body_ref("TernaryInsn.condition");
+		}
+		TernaryInsn { condition: self.condition }
+	}
+}

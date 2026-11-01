@@ -323,7 +323,10 @@ fn deduplicate_block_insns(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) -> b
 					// getLastInsns(pred, sameInsnCount).clear()
 					let instructions = BlockNode::get_instructions_mut(cx, pred);
 					let size = instructions.len();
-					instructions.truncate(size - same_insn_count as usize);
+					// subList(size - sameInsnCount, size).clear()
+					for i in (size - same_insn_count as usize..size).rev() {
+						instructions.remove_at(i);
+					}
 				}
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Move duplicate insns, count: ");
@@ -357,7 +360,7 @@ fn insert_at_start(cx: &mut Ctx<'_>, block: BlockId, insns: &[InsnId]) {
 
 	let block_insns = BlockNode::get_instructions_mut(cx, block);
 	block_insns.clear();
-	block_insns.extend(new_insn_list);
+	block_insns.add_all(new_insn_list);
 }
 
 /// Java `private static int getSameLastInsnCount(List<BlockNode> predecessors)`.
@@ -589,7 +592,7 @@ fn merge_const_return(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 /// Java `private static void mergeConstAndReturnBlocks(MethodNode mth, BlockNode retBlock, BlockNode pred)`.
 fn merge_const_and_return_blocks(cx: &mut Ctx<'_>, mth: MethodId, ret_block: BlockId, pred: BlockId) {
 	let ret_insns: Vec<InsnId> = BlockNode::get_instructions(cx, ret_block).to_vec();
-	BlockNode::get_instructions_mut(cx, pred).extend(ret_insns);
+	BlockNode::get_instructions_mut(cx, pred).add_all(ret_insns);
 	copy_block_attributes_from(cx, pred, ret_block);
 	block_splitter::remove_connection(cx, pred, ret_block);
 	BlockNode::get_instructions_mut(cx, ret_block).clear();
@@ -650,7 +653,7 @@ fn duplicate_simple_move_block(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) 
 					for old_insn in old_insns {
 						let copy_insn: InsnId = InsnNode::copy_without_ssa(cx, old_insn);
 						cx.body_mut().insns[copy_insn].add_a_flag(AFlag::SYNTHETIC);
-						BlockNode::get_instructions_mut(cx, new_block).push(copy_insn);
+						BlockNode::get_instructions_mut(cx, new_block).add(copy_insn);
 					}
 					copy_block_attributes_from(cx, new_block, block);
 					block_splitter::replace_connection(cx, pred, block, new_block);
@@ -930,7 +933,7 @@ fn split_return(cx: &mut Ctx<'_>, mth: MethodId, return_block: BlockId) -> bool 
 			for old_insn in old_insns {
 				let copy_insn: InsnId = InsnNode::copy_without_ssa(cx, old_insn);
 				cx.body_mut().insns[copy_insn].add_a_flag(AFlag::SYNTHETIC);
-				BlockNode::get_instructions_mut(cx, new_ret_block).push(copy_insn);
+				BlockNode::get_instructions_mut(cx, new_ret_block).add(copy_insn);
 			}
 			block_splitter::replace_connection(cx, pred, return_block, new_ret_block);
 		}
@@ -995,7 +998,7 @@ fn split_throw(cx: &mut Ctx<'_>, mth: MethodId, exit_block: BlockId) -> bool {
 			for old_insn in old_insns {
 				let copy_insn: InsnId = InsnNode::copy_without_ssa(cx, old_insn);
 				cx.body_mut().insns[copy_insn].add_a_flag(AFlag::SYNTHETIC);
-				BlockNode::get_instructions_mut(cx, new_throw_block).push(copy_insn);
+				BlockNode::get_instructions_mut(cx, new_throw_block).add(copy_insn);
 			}
 			copy_block_attributes_from(cx, new_throw_block, exit_block);
 			let exc_handler_attr: Option<AttrRef<ExcHandlerAttr>> = handlers_map.get(&pred).cloned();

@@ -91,3 +91,10 @@ impl FilledNewArrayNode {
 		sb.build()
 	}
 }
+
+/// `FilledNewArrayNode` holds no arena IDs (only an `ArgType`), so a detached copy is a plain clone.
+impl crate::ir::insn_tree::DetachedCopy for FilledNewArrayNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		FilledNewArrayNode { elem_type: self.elem_type.clone() }
+	}
+}

@@ -15,6 +15,7 @@ use jadx_input_api::api::plugins::input::data::method_handle_type::MethodHandleT
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::{self, ClassInfo};
 use crate::core::dex::info::method_info::{self, MethodInfo};
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};

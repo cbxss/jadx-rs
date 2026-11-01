@@ -148,8 +148,8 @@ impl TraverserController {
 			let candidate_state_producer = terminal_traverser_state::get_factory(TerminationReason::UNRESOLVABLE_STATES);
 			return Ok(Some(JList::unmodifiable(vec![traverser_active_path_state::produce_from_factories(
 				state,
-				finally_state_producer,
-				candidate_state_producer,
+				&*finally_state_producer,
+				&*candidate_state_producer,
 			)])));
 		}
 		*previous_finally_state = Some(finally_state.clone());
@@ -167,8 +167,8 @@ impl TraverserController {
 		let finally_compare_state = finally_state.get().get_compare_state();
 		let candidate_compare_state = candidate_state.get().get_compare_state();
 		if finally_class == candidate_class
-			&& matches!(finally_compare_state, ComparisonState::READY_TO_COMPARE)
-			&& matches!(candidate_compare_state, ComparisonState::READY_TO_COMPARE)
+			&& matches!(finally_compare_state, ComparisonState::ReadyToCompare)
+			&& matches!(candidate_compare_state, ComparisonState::ReadyToCompare)
 		{
 			let finally_block: Option<BlockId>;
 			let candidate_block: Option<BlockId>;
@@ -183,7 +183,7 @@ impl TraverserController {
 			}
 			let is_cached: bool;
 			if let (Some(f), Some(c)) = (finally_block, candidate_block) {
-				is_cached = common_state.get().has_blocks_been_cached(f, c);
+				is_cached = common_state.get().has_blocks_been_cached(cx, f, c);
 			} else {
 				is_cached = false;
 			}
@@ -193,7 +193,7 @@ impl TraverserController {
 				// mergeWith), so a copy of the handles is observationally the same.
 				let dup_states: Vec<Shared<TraverserActivePathState>> = common_state
 					.get()
-					.get_cached_state_for(f, c)
+					.get_cached_state_for(cx, f, c)
 					.expect("NullPointerException: cached state list is null")
 					.to_vec();
 				let mut recovered_from_cache_states: JList<Shared<TraverserActivePathState>> =
@@ -205,10 +205,10 @@ impl TraverserController {
 					let candidate_state_producer = recovered_from_cache_traverser_state::get_factory(reused_candidate_state);
 					let recovered_from_cache_state = traverser_active_path_state::produce_from_factories(
 						state,
-						finally_state_producer,
-						candidate_state_producer,
+						&*finally_state_producer,
+						&*candidate_state_producer,
 					);
-					recovered_from_cache_state.get().merge_with(&dup_states);
+					recovered_from_cache_state.get().merge_with(cx, &dup_states);
 					recovered_from_cache_states.add(recovered_from_cache_state);
 				}
 				return Ok(Some(recovered_from_cache_states));
@@ -216,8 +216,8 @@ impl TraverserController {
 			let handler = TraverserState::get_next_handler(&candidate_state);
 			return process_handler_implementations(cx, state, handler).map(Some);
 		}
-		let has_ready_to_compare = matches!(finally_compare_state, ComparisonState::READY_TO_COMPARE)
-			|| matches!(candidate_compare_state, ComparisonState::READY_TO_COMPARE);
+		let has_ready_to_compare = matches!(finally_compare_state, ComparisonState::ReadyToCompare)
+			|| matches!(candidate_compare_state, ComparisonState::ReadyToCompare);
 		let finally_state_aborted = self.advance_single_state(cx, state, &finally_state, has_ready_to_compare)?;
 		let candidate_state_aborted = self.advance_single_state(cx, state, &candidate_state, has_ready_to_compare)?;
 		if finally_state_aborted && candidate_state_aborted {
@@ -243,8 +243,8 @@ impl TraverserController {
 		if self.state_abort_condition.is_none() || !state_aborted {
 			// Java re-calls getCompareState() for each operand; it is a pure getter.
 			let compare_state = single_state.get().get_compare_state();
-			if matches!(compare_state, ComparisonState::NOT_READY)
-				|| matches!(compare_state, ComparisonState::AWAITING_OPTIONAL_PREDECESSOR_MERGE) && has_ready_to_compare
+			if matches!(compare_state, ComparisonState::NotReady)
+				|| matches!(compare_state, ComparisonState::AwaitingOptionalPredecessorMerge) && has_ready_to_compare
 			{
 				let handler = TraverserState::get_next_handler(single_state);
 				let results = process_handler_implementations(cx, active_path_state, handler)?;

@@ -21,6 +21,7 @@ use crate::api::resource_type::ResourceType;
 use crate::api::resources_loader::{self, ResourcesLoader};
 use crate::core::clsp::clsp_graph::ClspGraph;
 use crate::core::dex::attributes::attribute_storage::AttributeStorage;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::{self, ClassInfo};
 use crate::core::dex::info::const_storage::ConstStorage;
 use crate::core::dex::info::field_info::FieldInfo;
@@ -28,7 +29,7 @@ use crate::core::dex::info::info_storage::InfoStorage;
 use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::info::package_info::PackageInfo;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType, WildcardBound};
-use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::class_node::{self, ClassNode};
 use crate::core::dex::nodes::i_code_data_update_listener::ICodeDataUpdateListener;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::package_node::PackageNode;
@@ -178,7 +179,7 @@ impl RootNode {
 	/// Java `private RootNode(@Nullable JadxDecompiler decompiler, JadxArgs args)`.
 	fn new_jadx_decompiler_jadx_args(decompiler: Option<WeakShared<JadxDecompiler>>, args: JadxArgs) -> RootNode {
 		// field initializers (Java runs them before the constructor body)
-		let errors_counter = ErrorsCounter::new();
+		let errors_counter = ErrorsCounter::default();
 		let info_storage = InfoStorage::new();
 		let cache_storage = CacheStorage::new();
 		let attributes = AttributeStorage::new();
@@ -375,7 +376,7 @@ impl RootNode {
 				}
 			};
 			let access_flags = class_data.get().get_access_flags();
-			let cls_node = ClassNode::add_synthetic_class_root_node_string_int(&mut *self, &name, access_flags);
+			let cls_node = class_node::add_synthetic_class_root_node_string_int(&mut *self, &name, access_flags);
 			errors_counter::error(&mut *self, cls_node, JStr::from("Load error"), Some(exc.clone()));
 			Ok(())
 		});
@@ -545,12 +546,9 @@ impl RootNode {
 		let start: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:285");
 		let mut renamed_count: i32 = 0;
 		let res_storage: &ResourceStorage = parser.get_res_storage();
-		let _ = (parser.get_strings(), res_storage.get_resources_names());
-		let mut values_parser: ValuesParser = todo!(
-			"RootNode.java:288: new ValuesParser(parser.getStrings(), ..) shares the parser's BinaryXMLStrings \
-			 object; ValuesParser::new takes BinaryXMLStrings by value and BinaryXMLStrings is not Clone"
-		);
-		#[allow(unreachable_code)]
+		// JAVA: ValuesParser shares parser.getStrings(); BinaryXMLStrings is immutable here, so a clone is equivalent
+		let mut values_parser: ValuesParser =
+			ValuesParser::new(parser.get_strings().cloned(), res_storage.get_resources_names());
 		{
 			let mut entry_names: HashMap<JStr, Shared<ResourceEntry>> = HashMap::new();
 			for res_entry in res_storage.get_resources().iter() {
@@ -745,7 +743,7 @@ impl RootNode {
 		let classes: Vec<ClassId> = self.classes.clone();
 		for cls in classes {
 			self.with_class_unit(cls, |cx| ClassNode::unload(cx, cls));
-			ClassNode::clear_attributes(self, cls);
+			self.arenas.classes[cls].clear_attributes();
 			ClassNode::unload_from_cache(self, cls);
 		}
 		self.run_pre_decompile_stage();

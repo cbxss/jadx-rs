@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/InitCodeVariables.java
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::code_var::CodeVar;
 use crate::core::dex::instructions::args::insn_arg::InsnArgKind;
@@ -8,10 +9,11 @@ use crate::core::dex::instructions::args::register_arg::{self, RegisterArg};
 use crate::core::dex::instructions::args::ssa_var::{SSAVar, SSAVarKey};
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, CodeVarId, InsnId, MethodId, SsaVarId};
+use crate::ir::{ArgId, ClassId, CodeVarId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JResult, JavaThrowable};
 use crate::java::util::LinkedHashMap;
 use crate::java::{JList, JStr, JStrBuilder};
@@ -25,10 +27,24 @@ pub const JADX_VISITOR_DESC: &str = "Initialize code variables";
 /// Java `public class InitCodeVariables extends AbstractVisitor`.
 pub struct InitCodeVariables;
 
+crate::java_object!(InitCodeVariables, "jadx.core.dex.visitors.InitCodeVariables");
+
 impl IDexTreeVisitor for InitCodeVariables {
 	/// Java `AbstractVisitor.getName()`: `getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
 		JStr::from("InitCodeVariables")
+	}
+
+	/// Inherited `AbstractVisitor.init(RootNode)`: no op implementation.
+	fn init(&mut self, _root: &mut RootNode) -> JResult<()> {
+		// no op implementation
+		Ok(())
+	}
+
+	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
+	fn visit_class_node(&mut self, _cx: &mut Ctx<'_>, _cls: ClassId) -> JResult<bool> {
+		// no op implementation
+		Ok(true)
 	}
 
 	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {

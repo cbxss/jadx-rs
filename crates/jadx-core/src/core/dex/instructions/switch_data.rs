@@ -102,3 +102,11 @@ impl SwitchData {
 		sb.build()
 	}
 }
+
+/// Detached copy of the subclass fields (Java `InsnNode.copy()` path for `SwitchData`, which
+/// has no `copy()` override; the base `InsnNode` copy carries the kind-specific state).
+impl crate::ir::insn_tree::DetachedCopy for SwitchData {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		SwitchData { size: self.size, keys: self.keys.clone(), targets: self.targets.clone() }
+	}
+}

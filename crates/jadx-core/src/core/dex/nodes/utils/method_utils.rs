@@ -5,10 +5,13 @@
 //! TYPES.tsv: scope `value`, equality `identity`. Its only field `root` is the `RootNode`
 //! back-reference (OWNERSHIP.tsv `MethodUtils.root`: `/*&RootNode param*/`), so the struct has no
 //! fields and every method takes `root` (or `cx` when it reads a method body) as a parameter.
+//! Methods reaching `RootNode.resolveMethod` / `resolveClass(ArgType)` take `&mut` because those
+//! intern `ClassInfo` (Java `ClassInfo.fromType` cache) and so take `&mut RootNode`.
 
 use crate::core::clsp::clsp_class::ClspClass;
 use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::method_bridge_attr::MethodBridgeAttr;
 use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
 use crate::core::dex::attributes::nodes::skip_method_args_attr::SkipMethodArgsAttr;
@@ -37,7 +40,7 @@ impl MethodUtils {
 	}
 
 	/// Java `@Nullable public IMethodDetails getMethodDetails(BaseInvokeNode invokeNode)`.
-	pub fn get_method_details_base_invoke_node(&self, cx: &Ctx<'_>, invoke_node: InsnId) -> Option<MethodDetails> {
+	pub fn get_method_details_base_invoke_node(&self, cx: &mut Ctx<'_>, invoke_node: InsnId) -> Option<MethodDetails> {
 		// Java: IMethodDetails methodDetails = invokeNode.get(AType.METHOD_DETAILS);
 		let method_details: Option<MethodDetails> = {
 			let _ = (&cx.body().insns[invoke_node], &*a_type::METHOD_DETAILS);
@@ -51,20 +54,21 @@ impl MethodUtils {
 		if let Some(method_details) = method_details {
 			return Some(method_details);
 		}
-		self.get_method_details_method_info(&*cx.root, BaseInvokeNode::get_call_mth(cx, invoke_node))
+		let call_mth: MethodInfoId = BaseInvokeNode::get_call_mth(cx, invoke_node);
+		self.get_method_details_method_info(&mut *cx.root, call_mth)
 	}
 
 	/// Java `@Nullable public IMethodDetails getMethodDetails(MethodInfo callMth)`.
-	pub fn get_method_details_method_info(&self, root: &RootNode, call_mth: MethodInfoId) -> Option<MethodDetails> {
+	pub fn get_method_details_method_info(&self, root: &mut RootNode, call_mth: MethodInfoId) -> Option<MethodDetails> {
 		let mth_node: Option<MethodId> = root.resolve_method(call_mth);
 		if let Some(mth_node) = mth_node {
 			return Some(MethodDetails::Mth(mth_node));
 		}
-		root.get_clsp().expect("NPE: RootNode.clsp").get_method_details(root, call_mth)
+		root.get_clsp().get_method_details(root, call_mth)
 	}
 
 	/// Java `@Nullable public MethodNode resolveMethod(BaseInvokeNode invokeNode)`.
-	pub fn resolve_method(&self, cx: &Ctx<'_>, invoke_node: InsnId) -> Option<MethodId> {
+	pub fn resolve_method(&self, cx: &mut Ctx<'_>, invoke_node: InsnId) -> Option<MethodId> {
 		let method_details: Option<MethodDetails> = self.get_method_details_base_invoke_node(cx, invoke_node);
 		// Java: if (methodDetails instanceof MethodNode) return (MethodNode) methodDetails;
 		if let Some(MethodDetails::Mth(mth)) = method_details {
@@ -74,7 +78,7 @@ impl MethodUtils {
 	}
 
 	/// Java `public boolean isSkipArg(BaseInvokeNode invokeNode, InsnArg arg)`.
-	pub fn is_skip_arg(&self, cx: &Ctx<'_>, invoke_node: InsnId, arg: ArgId) -> bool {
+	pub fn is_skip_arg(&self, cx: &mut Ctx<'_>, invoke_node: InsnId, arg: ArgId) -> bool {
 		let mth: Option<MethodId> = self.resolve_method(cx, invoke_node);
 		let mth = match mth {
 			None => return false,
@@ -94,7 +98,7 @@ impl MethodUtils {
 	///
 	/// Search methods with same name and args count in class hierarchy starting from {@code startCls}
 	/// Beware {@code startCls} can be different from {@code mthInfo.getDeclClass()}
-	pub fn is_method_args_overloaded(&self, root: &RootNode, start_cls: &ArgType, mth_info: MethodInfoId) -> bool {
+	pub fn is_method_args_overloaded(&self, root: &mut RootNode, start_cls: &ArgType, mth_info: MethodInfoId) -> bool {
 		self.process_method_args_overloaded(root, Some(start_cls), mth_info, None)
 	}
 
@@ -102,7 +106,7 @@ impl MethodUtils {
 	/// `startCls` can be null (MethodInvokeVisitor passes a `@Nullable` call class).
 	pub fn collect_overloaded_methods(
 		&self,
-		root: &RootNode,
+		root: &mut RootNode,
 		start_cls: Option<&ArgType>,
 		mth_info: MethodInfoId,
 	) -> JList<MethodDetails> {
@@ -112,7 +116,7 @@ impl MethodUtils {
 	}
 
 	/// Java `@Nullable public ArgType getMethodGenericReturnType(BaseInvokeNode invokeNode)`.
-	pub fn get_method_generic_return_type(&self, cx: &Ctx<'_>, invoke_node: InsnId) -> Option<ArgType> {
+	pub fn get_method_generic_return_type(&self, cx: &mut Ctx<'_>, invoke_node: InsnId) -> Option<ArgType> {
 		let method_details: Option<MethodDetails> = self.get_method_details_base_invoke_node(cx, invoke_node);
 		if let Some(method_details) = method_details {
 			let return_type: ArgType = i_method_details::get_return_type(&*cx.root, &method_details);
@@ -128,7 +132,7 @@ impl MethodUtils {
 	/// @Nullable List<IMethodDetails> collectedMths)`.
 	fn process_method_args_overloaded(
 		&self,
-		root: &RootNode,
+		root: &mut RootNode,
 		start_cls: Option<&ArgType>,
 		mth_info: MethodInfoId,
 		mut collected_mths: Option<&mut JList<MethodDetails>>,
@@ -166,7 +170,7 @@ impl MethodUtils {
 				}
 			}
 		} else {
-			let cls_details: Option<ClspClassId> = root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(start_cls);
+			let cls_details: Option<ClspClassId> = root.get_clsp().get_cls_details(start_cls);
 			let cls_details = match cls_details {
 				// class info not available
 				None => return false,

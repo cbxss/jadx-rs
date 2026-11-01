@@ -6,7 +6,7 @@ use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::special_edge_attr::{SpecialEdgeAttr, SpecialEdgeType};
 use crate::core::dex::instructions::args::insn_arg::{InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
-use crate::core::dex::instructions::args::ssa_var::SsaVar;
+use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::instructions::insn_type::InsnType;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::insn_node::InsnNode;
@@ -43,7 +43,7 @@ impl AdjustForIfMergeVisitor {
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
 	/// The Java override declares no checked exception; the trait impl wraps it in `Ok`.
 	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
-		if cx.root.arenas.methods[mth].is_no_code() || MethodNode::get_basic_blocks(cx, mth).is_none() {
+		if MethodNode::is_no_code(cx.root, mth) || MethodNode::get_basic_blocks(cx, mth).is_none() {
 			return;
 		}
 		// Find candidates for adjustment by selecting blocks between two if statements
@@ -131,7 +131,7 @@ impl AdjustForIfMergeVisitor {
 				let target: ArgId = InsnNode::get_result(cx, insn).expect("NPE: insn.getResult()");
 
 				let uses: Vec<ArgId> =
-					SsaVar::get_use_list(cx, RegisterArg::get_s_var(cx, target).expect("NPE: target.getSVar()")).to_vec();
+					SSAVar::get_use_list(cx, RegisterArg::get_s_var(cx, target).expect("NPE: target.getSVar()")).to_vec();
 				for use_ in uses {
 					// JAVA: BlockUtils.blockContains(succ, null) returns false (no block insn is null)
 					let contains = match InsnArg::get_parent_insn(cx, use_) {
@@ -214,6 +214,13 @@ impl AdjustForIfMergeVisitor {
 impl Default for AdjustForIfMergeVisitor {
 	fn default() -> Self {
 		AdjustForIfMergeVisitor::new()
+	}
+}
+
+/// Java `Object.getClass()` for `AdjustForIfMergeVisitor`.
+impl crate::java::JavaObject for AdjustForIfMergeVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.AdjustForIfMergeVisitor"
 	}
 }
 

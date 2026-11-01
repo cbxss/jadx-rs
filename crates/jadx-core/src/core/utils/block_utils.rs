@@ -10,7 +10,7 @@
 //!   `BlockNode.equals` (cid) → `list_contains_block` (`BlockNode::java_equals`).
 //! - `Set<BlockNode>` in public signatures is `java_util::HashSet<BlockId>` (OWNERSHIP.tsv
 //!   convention, e.g. `LoopInfo.loopBlocks`). Its iteration order matches Java's only if
-//!   `JavaHash for BlockId` returns `cid` (`BlockNode.hashCode()`); no such impl exists yet.
+//!   `JavaHash for BlockId` returns `cid` (`BlockNode.hashCode()`); implemented in block_node.rs.
 //!   Local sets whose order picks a result (`getBottomCommonPredecessor`, `getTopCommonSuccessor`)
 //!   are keyed by `block_node::BlockKey` (hash = cid) instead.
 //!
@@ -20,8 +20,8 @@
 //!   `next_set_bit`, `or`, `and`, `and_not`, `cardinality`, `clear`, ...) follow OVERLOADS-style
 //!   snake_case of the JDK API and must be reconciled in phase 4.
 //! - `HashSet<BlockId>` (`getAllPathsBlocks`, `followEmptyUpPathWithinSet`'s `traversedBlocks`,
-//!   `Set<BlockNode>` params) needs `JavaHash for BlockId` = `cid` for Java iteration order
-//!   (`LoopRegionMaker.java:167` iterates `getAllPathsBlocks` into the region body).
+//!   `Set<BlockNode>` params) relies on `JavaHash for BlockId` = `cid` (block_node.rs) for Java
+//!   iteration order (`LoopRegionMaker.java:167` iterates `getAllPathsBlocks` into the region body).
 //! - `Consumer<BlockNode>` / `Predicate<BlockNode>` callbacks receive `&Ctx` (read-only callers);
 //!   `visitPredecessorsUntil` receives `&mut Ctx` because `ResolveJavaJSR.resolveForRetBlock`
 //!   mutates the body inside its predicate.

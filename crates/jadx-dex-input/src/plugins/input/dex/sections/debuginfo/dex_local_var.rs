@@ -17,8 +17,8 @@ const PARAM_START_OFFSET: i32 = -1;
 /// derived: Java `==` on a `DexLocalVar` is pointer identity of the holder.
 pub struct DexLocalVar {
 	reg_num: i32,
-	name: JStr,
-	type_: JStr,
+	name: Option<JStr>,
+	type_: Option<JStr>,
 	sign: Option<JStr>,
 
 	is_end: bool,
@@ -38,26 +38,18 @@ impl DexLocalVar {
 		let name = dex.get_string(name_id);
 		let type_ = dex.get_type(type_id);
 		let sign = dex.get_string(sign_id);
-		// OWNERSHIP.tsv types `name`/`type` as non-null JStr, but `getString`/`getType` return
-		// null for NO_INDEX (DebugInfoParser.java:122 can pass nameId == -1).
-		let name = match name {
-			Some(n) => n,
-			None => todo!("DexLocalVar.java:23: null name from getString(NO_INDEX); OWNERSHIP.tsv DexLocalVar.name non-null"),
-		};
-		let type_ = match type_ {
-			Some(t) => t,
-			None => todo!("DexLocalVar.java:23: null type from getType(NO_INDEX); OWNERSHIP.tsv DexLocalVar.type non-null"),
-		};
+		// `name` and `type` are Option<JStr> (OWNERSHIP.tsv:182-183): getString/getType return
+		// null for NO_INDEX, passed straight through as in Java.
 		DexLocalVar::new_int_string_string_string(reg_num, name, type_, sign)
 	}
 
 	/// Java `public DexLocalVar(int regNum, String name, String type)`.
-	pub fn new_int_string_string(reg_num: i32, name: JStr, type_: JStr) -> DexLocalVar {
+	pub fn new_int_string_string(reg_num: i32, name: Option<JStr>, type_: Option<JStr>) -> DexLocalVar {
 		DexLocalVar::new_int_string_string_string(reg_num, name, type_, None)
 	}
 
 	/// Java `public DexLocalVar(int regNum, String name, String type, @Nullable String sign)`.
-	pub fn new_int_string_string_string(reg_num: i32, name: JStr, type_: JStr, sign: Option<JStr>) -> DexLocalVar {
+	pub fn new_int_string_string_string(reg_num: i32, name: Option<JStr>, type_: Option<JStr>, sign: Option<JStr>) -> DexLocalVar {
 		DexLocalVar { reg_num, name, type_, sign, is_end: false, start_offset: 0, end_offset: 0 }
 	}
 
@@ -84,13 +76,13 @@ impl DexLocalVar {
 	}
 
 	/// Java `public String getName()`.
-	pub fn get_name(&self) -> &JStr {
-		&self.name
+	pub fn get_name(&self) -> Option<&JStr> {
+		self.name.as_ref()
 	}
 
 	/// Java `public String getType()`.
-	pub fn get_type(&self) -> &JStr {
-		&self.type_
+	pub fn get_type(&self) -> Option<&JStr> {
+		self.type_.as_ref()
 	}
 
 	/// Java `@Nullable public String getSignature()`.
@@ -143,9 +135,25 @@ impl DexLocalVar {
 		sb.append_str(": r");
 		sb.append_str(&self.reg_num.to_string());
 		sb.append_str(" '");
-		sb.append(&self.name);
+		// Java string concat renders a null name as "null".
+		match &self.name {
+			Some(name) => {
+				sb.append(name);
+			}
+			None => {
+				sb.append_str("null");
+			}
+		}
 		sb.append_str("' ");
-		sb.append(&self.type_);
+		// Java string concat renders a null type as "null".
+		match &self.type_ {
+			Some(type_) => {
+				sb.append(type_);
+			}
+			None => {
+				sb.append_str("null");
+			}
+		}
 		if let Some(sign) = &self.sign {
 			sb.append_str(", signature: ");
 			sb.append(sign);
@@ -155,7 +163,7 @@ impl DexLocalVar {
 }
 
 impl ILocalVar for DexLocalVar {
-	fn get_name(&self) -> &JStr {
+	fn get_name(&self) -> Option<&JStr> {
 		DexLocalVar::get_name(self)
 	}
 
@@ -163,7 +171,7 @@ impl ILocalVar for DexLocalVar {
 		DexLocalVar::get_reg_num(self)
 	}
 
-	fn get_type(&self) -> &JStr {
+	fn get_type(&self) -> Option<&JStr> {
 		DexLocalVar::get_type(self)
 	}
 

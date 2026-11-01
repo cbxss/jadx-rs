@@ -10,9 +10,13 @@
 //! `getFallbackMethodGen` builds a `ClassGen` that only the returned `MethodGen` refers to
 //! (`ClassGenRef::Owned`; needs an `overrides.tsv` row, see guide gaps).
 //!
-//! `ICodeWriter` parameters are `&Shared<dyn ICodeWriter>` (`RegionGen`, `InsnCodeOffset.attach`
-//! and `ICodeWriter.add(ICodeWriter)` take the handle). Callees taking `&mut dyn ICodeWriter`
-//! get a guard held for that one call.
+//! The public entry points (`addDefinition`, `addInstructions`, `addRegionInsns`,
+//! `dumpInstructions`, `addFallbackMethodCode`) take the writer handle `&Shared<dyn ICodeWriter>`,
+//! like `RegionGen`, `InsnGen` and `addFallbackInsns`: these re-enter each other (inlined lambdas
+//! and anonymous classes write through the same handle), so the handle is locked only for each
+//! individual write, never across a call into another generator. Private helpers that never
+//! re-enter (`addOverrideAnnotation`, `addMethodArguments`, `addCatchComment`) take
+//! `&mut dyn ICodeWriter` from a short lock.
 //!
 //! Body reads go through `cx.body()`: callers run codegen of a method with `cx.mth == Some(mth)`.
 
@@ -146,17 +150,20 @@ impl<'a> MethodGen<'a> {
 
 	/// Java `public boolean addDefinition(ICodeWriter code)`.
 	pub fn add_definition(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> bool {
+		// nothing called here re-enters the writer handle, so it stays locked for the whole definition
+		let mut code_guard = code.get();
+		let code: &mut dyn ICodeWriter = &mut *code_guard;
 		let mth = self.mth;
 		if MethodInfo::is_class_init(cx.root, MethodNode::get_method_info(cx.root, mth)) {
-			code.get().start_line();
-			code.get().attach_definition(CodeNodeRef::Method(mth));
-			code.get().add_string(&JStr::from("static"));
+			code.start_line();
+			code.attach_definition(CodeNodeRef::Method(mth));
+			code.add_string(&JStr::from("static"));
 			return true;
 		}
 		if cx.root.arenas.methods[mth].contains_a_flag(AFlag::ANONYMOUS_CONSTRUCTOR) {
 			// don't add method name and arguments
-			code.get().start_line();
-			code.get().attach_definition(CodeNodeRef::Method(mth));
+			code.start_line();
+			code.attach_definition(CodeNodeRef::Method(mth));
 			return false;
 		}
 		if consts::DEBUG_USAGE {
@@ -164,7 +171,7 @@ impl<'a> MethodGen<'a> {
 			unreachable!("DEBUG-only (DEBUG_USAGE = false): MethodGen.java:95");
 		}
 		self.add_override_annotation(&*cx.root, code, mth);
-		self.annotation_gen().add_for_method(cx.root, &mut *code.get(), mth);
+		self.annotation_gen().add_for_method(cx.root, code, mth);
 
 		let cls_acc_flags: AccessInfo =
 			ClassNode::get_access_flags(cx.root, MethodNode::get_parent_class(cx.root, mth));
@@ -183,72 +190,72 @@ impl<'a> MethodGen<'a> {
 			let node: &NotificationAttrNode = &root.arenas.methods[mth].notification_attr_node;
 			if MethodInfo::has_alias(root, MethodNode::get_method_info(root, mth)) && !ai.is_constructor() {
 				let name = MethodNode::get_name(root, mth);
-				code_gen_utils::add_renamed_comment(root, &mut *code.get(), node, &name);
+				code_gen_utils::add_renamed_comment(root, code, node, &name);
 			}
 			if root.arenas.methods[mth].contains_a_flag(AFlag::INCONSISTENT_CODE)
 				&& node.check_comments_level(root, CommentsLevel::ERROR)
 			{
-				code.get().start_line_string(&JStr::from("/*"));
-				code.get().inc_indent();
-				code.get().start_line_string(&JStr::from("Code decompiled incorrectly, please refer to instructions dump."));
+				code.start_line_string(&JStr::from("/*"));
+				code.inc_indent();
+				code.start_line_string(&JStr::from("Code decompiled incorrectly, please refer to instructions dump."));
 				if !root.get_args().is_show_inconsistent_code() {
-					let metadata_supported = code.get().is_metadata_supported();
+					let metadata_supported = code.is_metadata_supported();
 					if metadata_supported {
-						code.get().start_line_string(&JStr::from(
+						code.start_line_string(&JStr::from(
 							"To view partially-correct code enable 'Show inconsistent code' option in preferences",
 						));
 					} else {
-						code.get().start_line_string(&JStr::from("To view partially-correct add '--show-bad-code' argument"));
+						code.start_line_string(&JStr::from("To view partially-correct add '--show-bad-code' argument"));
 					}
 				}
-				code.get().dec_indent();
-				code.get().start_line_string(&JStr::from("*/"));
+				code.dec_indent();
+				code.start_line_string(&JStr::from("*/"));
 			}
 
 			let source_line = root.arenas.methods[mth].get_source_line();
-			code.get().start_line_with_num(source_line);
+			code.start_line_with_num(source_line);
 			let acc_str = ai.make_string(node.check_comments_level(root, CommentsLevel::INFO));
-			code.get().add_string(&acc_str);
+			code.add_string(&acc_str);
 			if cls_acc_flags.is_interface()
 				&& !MethodNode::is_no_code(root, mth)
 				&& !MethodNode::get_access_flags(root, mth).is_static()
 			{
 				// add 'default' for method with code in interface
-				code.get().add_string(&JStr::from("default "));
+				code.add_string(&JStr::from("default "));
 			}
 		}
 
 		// JAVA: mth.getTypeParameters() list passed by reference; addGenericTypeParameters only reads it.
 		let type_parameters: Vec<ArgType> = MethodNode::get_type_parameters(cx.root, mth).to_vec();
-		if self.class_gen.add_generic_type_parameters(cx.root, &mut *code.get(), &type_parameters, false) {
-			code.get().add_char(' ' as u16);
+		if self.class_gen.add_generic_type_parameters(cx.root, code, &type_parameters, false) {
+			code.add_char(' ' as u16);
 		}
 		if ai.is_constructor() {
-			code.get().attach_definition(CodeNodeRef::Method(mth));
+			code.attach_definition(CodeNodeRef::Method(mth));
 			let short_name = ClassNode::get_short_name(cx.root, self.class_gen.get_class_node());
-			code.get().add_string(&short_name); // constructor
+			code.add_string(&short_name); // constructor
 		} else {
 			let return_type: ArgType = MethodNode::get_return_type(cx.root, mth);
-			self.class_gen.use_type(cx.root, &mut *code.get(), &return_type);
-			code.get().add_char(' ' as u16);
+			self.class_gen.use_type(cx.root, code, &return_type);
+			code.add_char(' ' as u16);
 			let def_mth: MethodId = self.get_method_for_definition(&*cx.root);
-			code.get().attach_definition(CodeNodeRef::Method(def_mth));
+			code.attach_definition(CodeNodeRef::Method(def_mth));
 			let alias = MethodNode::get_alias(cx.root, def_mth);
-			code.get().add_string(&alias);
+			code.add_string(&alias);
 		}
-		code.get().add_char('(' as u16);
+		code.add_char('(' as u16);
 		self.add_method_arguments(cx, code);
-		code.get().add_char(')' as u16);
+		code.add_char(')' as u16);
 
-		self.annotation_gen().add_throws(cx.root, mth, &mut *code.get());
+		self.annotation_gen().add_throws(cx.root, mth, code);
 
 		// add default value for annotation class
 		if ClassNode::get_access_flags(cx.root, MethodNode::get_parent_class(cx.root, mth)).is_annotation() {
 			let def: Option<EncodedValue> = self.annotation_gen().get_annotation_default_value(&*cx.root, mth);
 			if let Some(def) = def {
-				code.get().add_string(&JStr::from(" default "));
+				code.add_string(&JStr::from(" default "));
 				// JAVA: annotationGen.encodeValue(mth.root(), code, def) — mth.root() is this root.
-				self.annotation_gen().encode_value(cx.root, &mut *code.get(), &def);
+				self.annotation_gen().encode_value(cx.root, code, &def);
 			}
 		}
 		true
@@ -264,16 +271,23 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `private void addOverrideAnnotation(ICodeWriter code, MethodNode mth)`.
-	fn add_override_annotation(&self, root: &RootNode, code: &Shared<dyn ICodeWriter>, mth: MethodId) {
+	fn add_override_annotation(&self, root: &RootNode, code: &mut dyn ICodeWriter, mth: MethodId) {
 		let override_attr = root.arenas.methods[mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
 		let override_attr = match override_attr {
 			None => return,
 			Some(a) => a,
 		};
-		if !override_attr.get().get_base_methods().contains(&MethodDetails::Mth(mth)) {
-			code.get().start_line_string(&JStr::from("@Override"));
+		// JAVA: baseMethods.contains(mth) — HashSet lookup by MethodNode.equals: same class
+		// (MethodNode) and `mthInfo.equals(other.mthInfo)`; MethodInfo is interned, so ID equality.
+		let mth_info = MethodNode::get_method_info(root, mth);
+		let contains = override_attr.get().get_base_methods().iter().any(|md| match md {
+			MethodDetails::Mth(m) => MethodNode::get_method_info(root, *m) == mth_info,
+			_ => false,
+		});
+		if !contains {
+			code.start_line_string(&JStr::from("@Override"));
 			if root.arenas.methods[mth].notification_attr_node.check_comments_level(root, CommentsLevel::INFO) {
-				code.get().add_string(&JStr::from(" // "));
+				code.add_string(&JStr::from(" // "));
 				let s = {
 					let attr = override_attr.get();
 					utils::list_to_string_iterable_string_function(attr.get_override_list(), &JStr::from(", "), |md| {
@@ -283,7 +297,7 @@ impl<'a> MethodGen<'a> {
 						)
 					})
 				};
-				code.get().add_string(&s);
+				code.add_string(&s);
 			}
 		}
 		if consts::DEBUG {
@@ -294,7 +308,7 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `private void addMethodArguments(ICodeWriter code)`.
-	fn add_method_arguments(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) {
+	fn add_method_arguments(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter) {
 		let mth = self.mth;
 		// JAVA: for-each over mth.getArgRegs(); the loop body never changes the argument list.
 		let args: Vec<_> = MethodNode::get_arg_regs(cx, mth).to_vec();
@@ -311,7 +325,7 @@ impl<'a> MethodGen<'a> {
 			if first {
 				first = false;
 			} else {
-				code.get().add_string(&JStr::from(", "));
+				code.add_string(&JStr::from(", "));
 			}
 			let ssa_var = RegisterArg::get_s_var(cx, mth_arg);
 			let var = match ssa_var {
@@ -324,10 +338,10 @@ impl<'a> MethodGen<'a> {
 
 			// add argument annotation
 			if let Some(params_annotation) = &params_annotation {
-				self.annotation_gen().add_for_parameter(cx.root, &mut *code.get(), params_annotation, arg_num);
+				self.annotation_gen().add_for_parameter(cx.root, code, params_annotation, arg_num);
 			}
 			if CodeVar::is_final(cx, var) {
-				code.get().add_string(&JStr::from("final "));
+				code.add_string(&JStr::from("final "));
 			}
 			let arg_type: ArgType;
 			let var_type: Option<ArgType> = CodeVar::get_type(cx, var);
@@ -344,27 +358,27 @@ impl<'a> MethodGen<'a> {
 				// change last array argument to varargs
 				if arg_type.is_array() {
 					let el_type: ArgType = arg_type.get_array_element().expect("NPE: ArgType.getArrayElement() is null");
-					self.class_gen.use_type(cx.root, &mut *code.get(), &el_type);
-					code.get().add_string(&JStr::from("..."));
+					self.class_gen.use_type(cx.root, code, &el_type);
+					code.add_string(&JStr::from("..."));
 				} else {
 					let mut msg = JStr::from("Last argument in varargs method is not array: ");
 					msg = msg.concat(&CodeVar::to_jstring(cx, var));
 					cx.root.arenas.methods[mth].notification_attr_node.add_warn_comment_string(msg);
-					self.class_gen.use_type(cx.root, &mut *code.get(), &arg_type);
+					self.class_gen.use_type(cx.root, code, &arg_type);
 				}
 			} else {
-				self.class_gen.use_type(cx.root, &mut *code.get(), &arg_type);
+				self.class_gen.use_type(cx.root, code, &arg_type);
 			}
-			code.get().add_char(' ' as u16);
+			code.add_char(' ' as u16);
 			let var_name: JStr = self.name_gen.borrow_mut().assign_arg(cx, var);
-			let metadata_supported = code.get().is_metadata_supported();
+			let metadata_supported = code.is_metadata_supported();
 			if metadata_supported && ssa_var.is_some() /* for fallback mode */ {
 				// JAVA: attachDefinition(null) is a no-op (AnnotatedCodeWriter returns early).
 				if let Some(var_node) = var_node::get_method_node_code_var(cx, mth, var) {
-					code.get().attach_definition(CodeNodeRef::Var(var_node));
+					code.attach_definition(CodeNodeRef::Var(var_node));
 				}
 			}
-			code.get().add_string(&var_name);
+			code.add_string(&var_name);
 		}
 	}
 
@@ -515,9 +529,9 @@ impl<'a> MethodGen<'a> {
 							CodeVar::set_declared(cx, code_var, true);
 						}
 					}
-					InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, Some(insn));
-					insn_gen.make_insn_insn_node_i_code_writer(cx, insn, &mut *code.get())?;
-					self.add_catch_comment(cx, code, insn, false);
+					InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), Some(insn));
+					insn_gen.make_insn_insn_node_i_code_writer(cx, insn, code)?;
+					self.add_catch_comment(cx, &mut *code.get(), insn, false);
 					{
 						let root: &RootNode = &*cx.root;
 						code_gen_utils::add_code_comments_i_code_writer_notification_attr_node_i_attribute_node(
@@ -556,9 +570,12 @@ impl<'a> MethodGen<'a> {
 			ClassInfo::get_alias_full_name(root, ClassNode::get_class_info(root, MethodNode::get_parent_class(root, mth)));
 		let mth_alias = MethodNode::get_alias(root, mth);
 		let mth_info = MethodNode::get_method_info(root, mth);
-		let args_str = utils::list_to_string_iterable(cxr, MethodInfo::get_arguments_types(root, mth_info));
+		// JAVA: Utils.listToString(mthInfo.getArgumentsTypes()) -> ArgType.toString() per element
+		let args_str =
+			utils::list_to_string_iterable_function(MethodInfo::get_arguments_types(root, mth_info), |t| t.to_jstring());
 		let ret_type_str = MethodInfo::get_return_type(root, mth_info).to_jstring();
-		code.get()
+		code
+			.get()
 			.start_line_string(&JStr::from("throw new UnsupportedOperationException(\"Method not decompiled: "))
 			.add_string(&cls_alias_full_name)
 			.add_char('.' as u16)
@@ -616,8 +633,8 @@ impl<'a> MethodGen<'a> {
 				// load original instructions
 				MethodNode::unload(cx, mth);
 				MethodNode::load(cx, mth)?;
-				for mut visitor in jadx::get_fallback_passes_list() {
-					depth_traversal::visit_i_dex_tree_visitor_method_node(&mut *visitor, cx, mth);
+				for visitor in jadx::get_fallback_passes_list() {
+					depth_traversal::visit_i_dex_tree_visitor_method_node(&mut *visitor.get(), cx, mth);
 				}
 				Ok(())
 			});
@@ -705,7 +722,7 @@ impl<'a> MethodGen<'a> {
 				let source_line = cx.body().insns[insn].get_source_line();
 				code.get().start_line_with_num(source_line);
 			}
-			InsnCodeOffset::attach_i_code_writer_insn_node(cx, code, Some(insn));
+			InsnCodeOffset::attach_i_code_writer_insn_node(cx, &mut *code.get(), Some(insn));
 			let res_arg = InsnNode::get_result(cx, insn);
 			if let Some(res_arg) = res_arg {
 				let var_type: ArgType =
@@ -714,12 +731,12 @@ impl<'a> MethodGen<'a> {
 					code.get().add_string(&var_type.to_jstring()).add_char(' ' as u16);
 				}
 			}
-			insn_gen.make_insn_insn_node_i_code_writer_flags(cx, insn, &mut *code.get(), Some(Flags::INLINE))?;
+			insn_gen.make_insn_insn_node_i_code_writer_flags(cx, insn, code, Some(Flags::INLINE))?;
 			if escape_comment {
 				code.get().start_line_string(&JStr::from("/*"));
 				code.get().inc_indent();
 			}
-			self.add_catch_comment(cx, code, insn, true);
+			self.add_catch_comment(cx, &mut *code.get(), insn, true);
 			{
 				let root: &RootNode = &*cx.root;
 				code_gen_utils::add_code_comments_i_code_writer_notification_attr_node_i_attribute_node(
@@ -748,28 +765,28 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `private void addCatchComment(ICodeWriter code, InsnNode insn, boolean raw)`.
-	fn add_catch_comment(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, insn: InsnId, raw: bool) {
+	fn add_catch_comment(&self, cx: &mut Ctx<'_>, code: &mut dyn ICodeWriter, insn: InsnId, raw: bool) {
 		let catch_attr = cx.body().insns[insn].get::<CatchAttr>(&a_type::EXC_CATCH);
 		let catch_attr = match catch_attr {
 			None => return,
 			Some(a) => a,
 		};
-		code.get().add_string(&JStr::from("     // Catch:"));
+		code.add_string(&JStr::from("     // Catch:"));
 		// JAVA: for-each over catchAttr.getHandlers() (the attribute's own list, not modified here).
 		let handlers = catch_attr.get().get_handlers().to_vec();
 		for handler in handlers {
-			code.get().add_char(' ' as u16);
+			code.add_char(' ' as u16);
 			let handler_type: ArgType = ExceptionHandler::get_arg_type(cx, handler);
-			self.class_gen.use_class_i_code_writer_arg_type(cx.root, &mut *code.get(), &handler_type);
-			code.get().add_string(&JStr::from(" -> "));
+			self.class_gen.use_class_i_code_writer_arg_type(cx.root, code, &handler_type);
+			code.add_string(&JStr::from(" -> "));
 			if raw {
 				let label = get_label_name_int(ExceptionHandler::get_handler_offset(cx, handler));
-				code.get().add_string(&label);
+				code.add_string(&label);
 			} else {
 				let handler_block = ExceptionHandler::get_handler_block(cx, handler)
 					.expect("NPE: ExceptionHandler.getHandlerBlock() is null");
 				let label = get_label_name_block_node(cx, handler_block);
-				code.get().add_string(&label);
+				code.add_string(&label);
 			}
 		}
 	}

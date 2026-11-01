@@ -335,6 +335,576 @@ pub type IdentityMap<K, V> = indexmap::IndexMap<K, V>;
 pub type LinkedHashMap<K, V> = indexmap::IndexMap<K, V>;
 pub type LinkedHashSet<K> = indexmap::IndexSet<K>;
 
+/// `java.util.BitSet`, ported from the JDK implementation (`long[] words`, `wordsInUse`,
+/// `sizeIsSticky`), so `size()`, `length()`, `hashCode()`, `equals()` and `toString()` match Java.
+///
+/// Also carries the `jadx.core.utils.EmptyBitSet` subclass as a kind flag (PORTING.md resolved
+/// question 5): `new_empty_kind()` builds it, `clone()` keeps it, the overridden mutators
+/// (`set*`, `and`, `or`, `xor`, `and_not`) throw `UnsupportedOperationException`, the overridden
+/// queries return their constant values, and `equals`/`hashCode`/`toString` ignore the flag (as
+/// Java's `BitSet` versions do). Non-overridden methods (`clear*`, `flip*`) behave as in `BitSet`.
+#[derive(Debug)]
+pub struct BitSet {
+	words: Vec<u64>,
+	words_in_use: usize,
+	size_is_sticky: bool,
+	empty_kind: bool,
+}
+
+const ADDRESS_BITS_PER_WORD: u32 = 6;
+const BITS_PER_WORD: i32 = 1 << ADDRESS_BITS_PER_WORD;
+const WORD_MASK: u64 = u64::MAX;
+
+fn word_index(bit_index: i32) -> usize {
+	(bit_index >> ADDRESS_BITS_PER_WORD) as usize
+}
+
+fn bitset_ioobe(msg: String) -> ! {
+	super::exceptions::throw(super::JavaThrowable::new(&super::exceptions::INDEX_OUT_OF_BOUNDS_EXCEPTION, msg))
+}
+
+fn check_range(from_index: i32, to_index: i32) {
+	if from_index < 0 {
+		bitset_ioobe(format!("fromIndex < 0: {from_index}"));
+	}
+	if to_index < 0 {
+		bitset_ioobe(format!("toIndex < 0: {to_index}"));
+	}
+	if from_index > to_index {
+		bitset_ioobe(format!("fromIndex: {from_index} > toIndex: {to_index}"));
+	}
+}
+
+impl Default for BitSet {
+	fn default() -> Self {
+		BitSet::new()
+	}
+}
+
+impl BitSet {
+	/// `new BitSet()`.
+	pub fn new() -> BitSet {
+		BitSet { words: vec![0; word_index(BITS_PER_WORD - 1) + 1], words_in_use: 0, size_is_sticky: false, empty_kind: false }
+	}
+
+	/// `new BitSet(int nbits)`.
+	pub fn with_capacity(nbits: i32) -> BitSet {
+		if nbits < 0 {
+			super::exceptions::throw(super::JavaThrowable::new(
+				&super::exceptions::NEGATIVE_ARRAY_SIZE_EXCEPTION,
+				format!("nbits < 0: {nbits}"),
+			));
+		}
+		let len = if nbits == 0 { 0 } else { word_index(nbits - 1) + 1 };
+		BitSet { words: vec![0; len], words_in_use: 0, size_is_sticky: true, empty_kind: false }
+	}
+
+	/// `new BitSet(int nbits)` (overload-suffixed alias of `with_capacity`).
+	pub fn new_int(nbits: i32) -> BitSet {
+		BitSet::with_capacity(nbits)
+	}
+
+	/// `new EmptyBitSet()` (`super(0)`): the immutable-empty kind.
+	pub fn new_empty_kind() -> BitSet {
+		let mut s = BitSet::with_capacity(0);
+		s.empty_kind = true;
+		s
+	}
+
+	/// `instanceof EmptyBitSet`.
+	pub fn is_empty_kind(&self) -> bool {
+		self.empty_kind
+	}
+
+	fn unsupported_if_empty_kind(&self) {
+		if self.empty_kind {
+			super::exceptions::throw(super::JavaThrowable::without_message(
+				&super::exceptions::UNSUPPORTED_OPERATION_EXCEPTION,
+			));
+		}
+	}
+
+	/// `BitSet.valueOf(long[])`.
+	pub fn value_of(longs: &[i64]) -> BitSet {
+		let mut n = longs.len();
+		while n > 0 && longs[n - 1] == 0 {
+			n -= 1;
+		}
+		let words: Vec<u64> = longs[..n].iter().map(|&l| l as u64).collect();
+		BitSet { words_in_use: words.len(), words, size_is_sticky: false, empty_kind: false }
+	}
+
+	/// `toLongArray()`.
+	pub fn to_long_array(&self) -> Vec<i64> {
+		self.words[..self.words_in_use].iter().map(|&w| w as i64).collect()
+	}
+
+	fn recalculate_words_in_use(&mut self) {
+		let mut i = self.words_in_use;
+		while i > 0 && self.words[i - 1] == 0 {
+			i -= 1;
+		}
+		self.words_in_use = i;
+	}
+
+	fn ensure_capacity(&mut self, words_required: usize) {
+		if self.words.len() < words_required {
+			let request = (2 * self.words.len()).max(words_required);
+			self.words.resize(request, 0);
+			self.size_is_sticky = false;
+		}
+	}
+
+	fn expand_to(&mut self, word_index: usize) {
+		let words_required = word_index + 1;
+		if self.words_in_use < words_required {
+			self.ensure_capacity(words_required);
+			self.words_in_use = words_required;
+		}
+	}
+
+	fn trim_to_size(&mut self) {
+		if self.words_in_use != self.words.len() {
+			self.words.truncate(self.words_in_use);
+			self.words.shrink_to_fit();
+		}
+	}
+
+	/// `flip(int bitIndex)`.
+	pub fn flip_int(&mut self, bit_index: i32) {
+		if bit_index < 0 {
+			bitset_ioobe(format!("bitIndex < 0: {bit_index}"));
+		}
+		let wi = word_index(bit_index);
+		self.expand_to(wi);
+		self.words[wi] ^= 1u64 << (bit_index & 63);
+		self.recalculate_words_in_use();
+	}
+
+	/// `flip(int fromIndex, int toIndex)`.
+	pub fn flip_int_int(&mut self, from_index: i32, to_index: i32) {
+		check_range(from_index, to_index);
+		if from_index == to_index {
+			return;
+		}
+		let start = word_index(from_index);
+		let end = word_index(to_index - 1);
+		self.expand_to(end);
+		let first_mask = WORD_MASK << (from_index & 63);
+		let last_mask = WORD_MASK >> ((-to_index) & 63);
+		if start == end {
+			self.words[start] ^= first_mask & last_mask;
+		} else {
+			self.words[start] ^= first_mask;
+			for i in start + 1..end {
+				self.words[i] ^= WORD_MASK;
+			}
+			self.words[end] ^= last_mask;
+		}
+		self.recalculate_words_in_use();
+	}
+
+	/// `set(int bitIndex)`.
+	pub fn set_int(&mut self, bit_index: i32) {
+		// JAVA: EmptyBitSet.set(int) throws UnsupportedOperationException
+		self.unsupported_if_empty_kind();
+		if bit_index < 0 {
+			bitset_ioobe(format!("bitIndex < 0: {bit_index}"));
+		}
+		let wi = word_index(bit_index);
+		self.expand_to(wi);
+		self.words[wi] |= 1u64 << (bit_index & 63);
+	}
+
+	/// `set(int bitIndex, boolean value)`.
+	pub fn set_int_boolean(&mut self, bit_index: i32, value: bool) {
+		self.unsupported_if_empty_kind();
+		if value { self.set_int(bit_index) } else { self.clear_int(bit_index) }
+	}
+
+	/// `set(int fromIndex, int toIndex)`.
+	pub fn set_int_int(&mut self, from_index: i32, to_index: i32) {
+		self.unsupported_if_empty_kind();
+		check_range(from_index, to_index);
+		if from_index == to_index {
+			return;
+		}
+		let start = word_index(from_index);
+		let end = word_index(to_index - 1);
+		self.expand_to(end);
+		let first_mask = WORD_MASK << (from_index & 63);
+		let last_mask = WORD_MASK >> ((-to_index) & 63);
+		if start == end {
+			self.words[start] |= first_mask & last_mask;
+		} else {
+			self.words[start] |= first_mask;
+			for i in start + 1..end {
+				self.words[i] = WORD_MASK;
+			}
+			self.words[end] |= last_mask;
+		}
+	}
+
+	/// `set(int fromIndex, int toIndex, boolean value)`.
+	pub fn set_int_int_boolean(&mut self, from_index: i32, to_index: i32, value: bool) {
+		self.unsupported_if_empty_kind();
+		if value { self.set_int_int(from_index, to_index) } else { self.clear_int_int(from_index, to_index) }
+	}
+
+	/// `clear(int bitIndex)`.
+	pub fn clear_int(&mut self, bit_index: i32) {
+		if bit_index < 0 {
+			bitset_ioobe(format!("bitIndex < 0: {bit_index}"));
+		}
+		let wi = word_index(bit_index);
+		if wi >= self.words_in_use {
+			return;
+		}
+		self.words[wi] &= !(1u64 << (bit_index & 63));
+		self.recalculate_words_in_use();
+	}
+
+	/// `clear(int fromIndex, int toIndex)`.
+	pub fn clear_int_int(&mut self, from_index: i32, mut to_index: i32) {
+		check_range(from_index, to_index);
+		if from_index == to_index {
+			return;
+		}
+		let start = word_index(from_index);
+		if start >= self.words_in_use {
+			return;
+		}
+		let mut end = word_index(to_index - 1);
+		if end >= self.words_in_use {
+			to_index = self.length();
+			end = self.words_in_use - 1;
+		}
+		let first_mask = WORD_MASK << (from_index & 63);
+		let last_mask = WORD_MASK >> ((-to_index) & 63);
+		if start == end {
+			self.words[start] &= !(first_mask & last_mask);
+		} else {
+			self.words[start] &= !first_mask;
+			for i in start + 1..end {
+				self.words[i] = 0;
+			}
+			self.words[end] &= !last_mask;
+		}
+		self.recalculate_words_in_use();
+	}
+
+	/// `clear()`.
+	pub fn clear(&mut self) {
+		while self.words_in_use > 0 {
+			self.words_in_use -= 1;
+			self.words[self.words_in_use] = 0;
+		}
+	}
+
+	/// `get(int bitIndex)`.
+	pub fn get_int(&self, bit_index: i32) -> bool {
+		// JAVA: EmptyBitSet.get(int) returns false (no index check)
+		if self.empty_kind {
+			return false;
+		}
+		if bit_index < 0 {
+			bitset_ioobe(format!("bitIndex < 0: {bit_index}"));
+		}
+		let wi = word_index(bit_index);
+		wi < self.words_in_use && (self.words[wi] & (1u64 << (bit_index & 63))) != 0
+	}
+
+	/// `get(int fromIndex, int toIndex)`.
+	pub fn get_int_int(&self, from_index: i32, mut to_index: i32) -> BitSet {
+		// JAVA: EmptyBitSet.get(int, int) returns EMPTY
+		if self.empty_kind {
+			return BitSet::new_empty_kind();
+		}
+		check_range(from_index, to_index);
+		let len = self.length();
+		if len <= from_index || from_index == to_index {
+			return BitSet::with_capacity(0);
+		}
+		if to_index > len {
+			to_index = len;
+		}
+		let mut result = BitSet::with_capacity(to_index - from_index);
+		let target_words = word_index(to_index - from_index - 1) + 1;
+		let mut source_index = word_index(from_index);
+		let word_aligned = (from_index & 63) == 0;
+		let shift = (from_index & 63) as u32;
+		for i in 0..target_words - 1 {
+			result.words[i] = if word_aligned {
+				self.words[source_index]
+			} else {
+				(self.words[source_index] >> shift) | (self.words[source_index + 1] << ((64 - shift) & 63))
+			};
+			source_index += 1;
+		}
+		let last_word_mask = WORD_MASK >> ((-to_index) & 63);
+		result.words[target_words - 1] = if ((to_index - 1) & 63) < (from_index & 63) {
+			(self.words[source_index] >> shift) | ((self.words[source_index + 1] & last_word_mask) << ((64 - shift) & 63))
+		} else {
+			(self.words[source_index] & last_word_mask) >> shift
+		};
+		result.words_in_use = target_words;
+		result.recalculate_words_in_use();
+		result
+	}
+
+	/// `nextSetBit(int fromIndex)`.
+	pub fn next_set_bit(&self, from_index: i32) -> i32 {
+		// JAVA: EmptyBitSet.nextSetBit returns -1
+		if self.empty_kind {
+			return -1;
+		}
+		if from_index < 0 {
+			bitset_ioobe(format!("fromIndex < 0: {from_index}"));
+		}
+		let mut u = word_index(from_index);
+		if u >= self.words_in_use {
+			return -1;
+		}
+		let mut word = self.words[u] & (WORD_MASK << (from_index & 63));
+		loop {
+			if word != 0 {
+				return (u as i32) * BITS_PER_WORD + word.trailing_zeros() as i32;
+			}
+			u += 1;
+			if u == self.words_in_use {
+				return -1;
+			}
+			word = self.words[u];
+		}
+	}
+
+	/// `nextClearBit(int fromIndex)`.
+	pub fn next_clear_bit(&self, from_index: i32) -> i32 {
+		if from_index < 0 {
+			bitset_ioobe(format!("fromIndex < 0: {from_index}"));
+		}
+		let mut u = word_index(from_index);
+		if u >= self.words_in_use {
+			return from_index;
+		}
+		let mut word = !self.words[u] & (WORD_MASK << (from_index & 63));
+		loop {
+			if word != 0 {
+				return (u as i32) * BITS_PER_WORD + word.trailing_zeros() as i32;
+			}
+			u += 1;
+			if u == self.words_in_use {
+				return self.words_in_use as i32 * BITS_PER_WORD;
+			}
+			word = !self.words[u];
+		}
+	}
+
+	/// `previousSetBit(int fromIndex)`.
+	pub fn previous_set_bit(&self, from_index: i32) -> i32 {
+		if from_index < 0 {
+			if from_index == -1 {
+				return -1;
+			}
+			bitset_ioobe(format!("fromIndex < -1: {from_index}"));
+		}
+		let mut u = word_index(from_index) as isize;
+		if u as usize >= self.words_in_use {
+			return self.length() - 1;
+		}
+		let mut word = self.words[u as usize] & (WORD_MASK >> (-(from_index + 1) & 63));
+		loop {
+			if word != 0 {
+				return (u as i32 + 1) * BITS_PER_WORD - 1 - word.leading_zeros() as i32;
+			}
+			if u == 0 {
+				return -1;
+			}
+			u -= 1;
+			word = self.words[u as usize];
+		}
+	}
+
+	/// `length()`.
+	pub fn length(&self) -> i32 {
+		// JAVA: EmptyBitSet.length returns 0
+		if self.empty_kind || self.words_in_use == 0 {
+			return 0;
+		}
+		BITS_PER_WORD * (self.words_in_use as i32 - 1)
+			+ (BITS_PER_WORD - self.words[self.words_in_use - 1].leading_zeros() as i32)
+	}
+
+	/// `isEmpty()`.
+	pub fn is_empty(&self) -> bool {
+		// JAVA: EmptyBitSet.isEmpty returns true
+		self.empty_kind || self.words_in_use == 0
+	}
+
+	/// `intersects(BitSet)`.
+	pub fn intersects(&self, set: &BitSet) -> bool {
+		let n = self.words_in_use.min(set.words_in_use);
+		(0..n).any(|i| self.words[i] & set.words[i] != 0)
+	}
+
+	/// `cardinality()`.
+	pub fn cardinality(&self) -> i32 {
+		// JAVA: EmptyBitSet.cardinality returns 0
+		if self.empty_kind {
+			return 0;
+		}
+		self.words[..self.words_in_use].iter().map(|w| w.count_ones() as i32).sum()
+	}
+
+	/// `and(BitSet)`. (Java's `this == set` early return can't occur: `&mut self` and `&set` never alias.)
+	pub fn and(&mut self, set: &BitSet) {
+		self.unsupported_if_empty_kind();
+		while self.words_in_use > set.words_in_use {
+			self.words_in_use -= 1;
+			self.words[self.words_in_use] = 0;
+		}
+		for i in 0..self.words_in_use {
+			self.words[i] &= set.words[i];
+		}
+		self.recalculate_words_in_use();
+	}
+
+	/// `or(BitSet)`.
+	pub fn or(&mut self, set: &BitSet) {
+		self.unsupported_if_empty_kind();
+		let words_in_common = self.words_in_use.min(set.words_in_use);
+		if self.words_in_use < set.words_in_use {
+			self.ensure_capacity(set.words_in_use);
+			self.words_in_use = set.words_in_use;
+		}
+		for i in 0..words_in_common {
+			self.words[i] |= set.words[i];
+		}
+		if words_in_common < set.words_in_use {
+			self.words[words_in_common..set.words_in_use].copy_from_slice(&set.words[words_in_common..set.words_in_use]);
+		}
+	}
+
+	/// `xor(BitSet)`.
+	pub fn xor(&mut self, set: &BitSet) {
+		self.unsupported_if_empty_kind();
+		let words_in_common = self.words_in_use.min(set.words_in_use);
+		if self.words_in_use < set.words_in_use {
+			self.ensure_capacity(set.words_in_use);
+			self.words_in_use = set.words_in_use;
+		}
+		for i in 0..words_in_common {
+			self.words[i] ^= set.words[i];
+		}
+		if words_in_common < set.words_in_use {
+			self.words[words_in_common..set.words_in_use].copy_from_slice(&set.words[words_in_common..set.words_in_use]);
+		}
+		self.recalculate_words_in_use();
+	}
+
+	/// `andNot(BitSet)`.
+	pub fn and_not(&mut self, set: &BitSet) {
+		self.unsupported_if_empty_kind();
+		let n = self.words_in_use.min(set.words_in_use);
+		for i in (0..n).rev() {
+			self.words[i] &= !set.words[i];
+		}
+		self.recalculate_words_in_use();
+	}
+
+	/// `size()`.
+	pub fn size(&self) -> i32 {
+		// JAVA: EmptyBitSet.size returns 0
+		if self.empty_kind {
+			return 0;
+		}
+		self.words.len() as i32 * BITS_PER_WORD
+	}
+
+	/// `stream()`: indices of set bits in ascending order.
+	pub fn stream(&self) -> impl Iterator<Item = i32> + '_ {
+		self.iter()
+	}
+
+	/// Iterate set bit indices ascending (Java `for (i = nextSetBit(0); i >= 0; i = nextSetBit(i + 1))`).
+	pub fn iter(&self) -> impl Iterator<Item = i32> + '_ {
+		let mut next = self.next_set_bit(0);
+		std::iter::from_fn(move || {
+			if next < 0 {
+				return None;
+			}
+			let cur = next;
+			next = if cur == i32::MAX { -1 } else { self.next_set_bit(cur + 1) };
+			Some(cur)
+		})
+	}
+
+	/// `toString()`: `{0, 2, 4}`.
+	pub fn to_jstring(&self) -> super::JStr {
+		super::JStr::from(self.to_string())
+	}
+}
+
+/// `clone()`: trims to size unless the size is sticky; keeps the EmptyBitSet kind.
+impl Clone for BitSet {
+	fn clone(&self) -> Self {
+		let mut result = BitSet {
+			words: self.words.clone(),
+			words_in_use: self.words_in_use,
+			size_is_sticky: self.size_is_sticky,
+			empty_kind: self.empty_kind,
+		};
+		if !result.size_is_sticky {
+			result.trim_to_size();
+		}
+		result
+	}
+}
+
+/// `equals(Object)`: compares set bits only (kind and capacity ignored, as in Java).
+impl PartialEq for BitSet {
+	fn eq(&self, other: &Self) -> bool {
+		self.words_in_use == other.words_in_use && self.words[..self.words_in_use] == other.words[..other.words_in_use]
+	}
+}
+
+impl Eq for BitSet {}
+
+impl std::hash::Hash for BitSet {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		self.words[..self.words_in_use].hash(state);
+	}
+}
+
+/// `hashCode()`.
+impl JavaHash for BitSet {
+	fn java_hash(&self) -> i32 {
+		let mut h: i64 = 1234;
+		let mut i = self.words_in_use;
+		while i > 0 {
+			i -= 1;
+			h ^= (self.words[i] as i64).wrapping_mul(i as i64 + 1);
+		}
+		((h >> 32) ^ h) as i32
+	}
+}
+
+/// `toString()`.
+impl std::fmt::Display for BitSet {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str("{")?;
+		let mut first = true;
+		for i in self.iter() {
+			if !first {
+				f.write_str(", ")?;
+			}
+			first = false;
+			write!(f, "{i}")?;
+		}
+		f.write_str("}")
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -375,3 +945,683 @@ pub use super::enum_map::EnumMap;
 pub use super::lang::Arrays;
 pub use super::zip;
 pub use super::props::Properties;
+
+/// `java.util.concurrent` subset: `ExecutorService` (a `ThreadPoolExecutor` with a fixed number of
+/// core threads and an unbounded `LinkedBlockingQueue`, as built by `Executors.newFixedThreadPool`
+/// / `newSingleThreadExecutor`), `ThreadFactory`, `TimeUnit`, and the `java.lang.Thread` surface
+/// they need (named threads, uncaught-exception handlers, interrupt flags).
+///
+/// Interruption is cooperative, as in Java: `interrupt()` sets the target thread's flag, which
+/// `is_interrupted()` / `Thread::interrupted()` report; blocking calls of this module
+/// (`await_termination`) poll the flag and throw `InterruptedException`.
+pub mod concurrent {
+	use std::cell::RefCell;
+	use std::collections::VecDeque;
+	use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+	use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+	use std::time::{Duration, Instant};
+
+	use crate::java::exceptions::{self, java_try, ThrowableClass, INTERRUPTED_EXCEPTION, RUNTIME_EXCEPTION};
+	use crate::java::{JResult, JStr, JavaThrowable};
+
+	/// `java.util.concurrent.RejectedExecutionException`.
+	pub static REJECTED_EXECUTION_EXCEPTION: ThrowableClass =
+		ThrowableClass { name: "java.util.concurrent.RejectedExecutionException", parent: Some(&RUNTIME_EXCEPTION) };
+	/// `java.lang.IllegalThreadStateException`.
+	pub static ILLEGAL_THREAD_STATE_EXCEPTION: ThrowableClass =
+		ThrowableClass { name: "java.lang.IllegalThreadStateException", parent: Some(&exceptions::ILLEGAL_ARGUMENT_EXCEPTION) };
+
+	/// `java.lang.Runnable` handed to an executor or thread (run once, on another thread).
+	pub type Runnable = Box<dyn FnOnce() + Send + 'static>;
+
+	/// `java.lang.Thread.UncaughtExceptionHandler.uncaughtException(Thread t, Throwable e)`.
+	pub type UncaughtExceptionHandler = Arc<dyn Fn(&Thread, &JavaThrowable) + Send + Sync + 'static>;
+
+	/// Locks ignoring poisoning (a panicking task must not wedge the pool, as in Java).
+	fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+		m.lock().unwrap_or_else(|e| e.into_inner())
+	}
+
+	// ---------------------------------------------------------------- TimeUnit
+
+	/// `java.util.concurrent.TimeUnit`.
+	#[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+	#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+	pub enum TimeUnit {
+		NANOSECONDS,
+		MICROSECONDS,
+		MILLISECONDS,
+		SECONDS,
+		MINUTES,
+		HOURS,
+		DAYS,
+	}
+
+	impl TimeUnit {
+		fn scale_nanos(self) -> i64 {
+			match self {
+				TimeUnit::NANOSECONDS => 1,
+				TimeUnit::MICROSECONDS => 1_000,
+				TimeUnit::MILLISECONDS => 1_000_000,
+				TimeUnit::SECONDS => 1_000_000_000,
+				TimeUnit::MINUTES => 60_000_000_000,
+				TimeUnit::HOURS => 3_600_000_000_000,
+				TimeUnit::DAYS => 86_400_000_000_000,
+			}
+		}
+
+		/// `toNanos(long duration)` (saturating at `Long.MIN_VALUE`/`MAX_VALUE`, like Java).
+		pub fn to_nanos(self, duration: i64) -> i64 {
+			duration.saturating_mul(self.scale_nanos())
+		}
+
+		/// `toMillis(long duration)` (saturating).
+		pub fn to_millis(self, duration: i64) -> i64 {
+			let s = self.scale_nanos();
+			if s >= 1_000_000 {
+				duration.saturating_mul(s / 1_000_000)
+			} else {
+				duration / (1_000_000 / s)
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- Thread
+
+	struct ThreadInner {
+		name: Mutex<JStr>,
+		interrupted: AtomicBool,
+		daemon: AtomicBool,
+		started: AtomicBool,
+		alive: AtomicBool,
+		target: Mutex<Option<Runnable>>,
+		handler: Mutex<Option<UncaughtExceptionHandler>>,
+		join_handle: Mutex<Option<std::thread::JoinHandle<()>>>,
+	}
+
+	/// `java.lang.Thread` (reference type: clones share one thread object).
+	#[derive(Clone)]
+	pub struct Thread(Arc<ThreadInner>);
+
+	impl std::fmt::Debug for Thread {
+		fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+			write!(f, "Thread[{}]", self.get_name())
+		}
+	}
+
+	impl PartialEq for Thread {
+		fn eq(&self, other: &Thread) -> bool {
+			Arc::ptr_eq(&self.0, &other.0)
+		}
+	}
+	impl Eq for Thread {}
+
+	/// `Thread.threadInitNumber` (names `Thread-N` for unnamed threads).
+	static THREAD_INIT_NUMBER: AtomicI32 = AtomicI32::new(0);
+
+	thread_local! {
+		static CURRENT: RefCell<Option<Thread>> = const { RefCell::new(None) };
+	}
+
+	impl Thread {
+		fn with_parts(target: Option<Runnable>, name: JStr) -> Thread {
+			Thread(Arc::new(ThreadInner {
+				name: Mutex::new(name),
+				interrupted: AtomicBool::new(false),
+				daemon: AtomicBool::new(false),
+				started: AtomicBool::new(false),
+				alive: AtomicBool::new(false),
+				target: Mutex::new(target),
+				handler: Mutex::new(None),
+				join_handle: Mutex::new(None),
+			}))
+		}
+
+		/// `new Thread(Runnable target, String name)`.
+		pub fn new_runnable_string(target: Runnable, name: JStr) -> Thread {
+			Thread::with_parts(Some(target), name)
+		}
+
+		/// `new Thread(Runnable target)`: named `Thread-N`.
+		pub fn new_runnable(target: Runnable) -> Thread {
+			let n = THREAD_INIT_NUMBER.fetch_add(1, Ordering::SeqCst);
+			Thread::with_parts(Some(target), JStr::from(format!("Thread-{n}")))
+		}
+
+		/// `Thread.currentThread()`. Threads not started through this shim (e.g. `main`) get a
+		/// thread object on first use, named after the OS thread.
+		pub fn current_thread() -> Thread {
+			CURRENT.with(|c| {
+				let mut c = c.borrow_mut();
+				if let Some(t) = c.as_ref() {
+					return t.clone();
+				}
+				let name = match std::thread::current().name() {
+					Some(n) => JStr::from(n.to_string()),
+					None => JStr::from(format!("Thread-{}", THREAD_INIT_NUMBER.fetch_add(1, Ordering::SeqCst))),
+				};
+				let t = Thread::with_parts(None, name);
+				t.0.started.store(true, Ordering::SeqCst);
+				t.0.alive.store(true, Ordering::SeqCst);
+				*c = Some(t.clone());
+				t
+			})
+		}
+
+		/// `static boolean interrupted()`: test and clear the current thread's interrupt flag.
+		pub fn interrupted() -> bool {
+			Thread::current_thread().0.interrupted.swap(false, Ordering::SeqCst)
+		}
+
+		/// `getName()`.
+		pub fn get_name(&self) -> JStr {
+			lock(&self.0.name).clone()
+		}
+
+		/// `setName(String)`.
+		pub fn set_name(&self, name: JStr) {
+			*lock(&self.0.name) = name;
+		}
+
+		/// `setDaemon(boolean)`: `IllegalThreadStateException` once started. (Rust threads never keep
+		/// the process alive, so the flag is recorded only.)
+		pub fn set_daemon(&self, on: bool) {
+			if self.0.started.load(Ordering::SeqCst) {
+				exceptions::throw(JavaThrowable::without_message(&ILLEGAL_THREAD_STATE_EXCEPTION));
+			}
+			self.0.daemon.store(on, Ordering::SeqCst);
+		}
+
+		/// `isDaemon()`.
+		pub fn is_daemon(&self) -> bool {
+			self.0.daemon.load(Ordering::SeqCst)
+		}
+
+		/// `setUncaughtExceptionHandler(UncaughtExceptionHandler)`.
+		pub fn set_uncaught_exception_handler(&self, handler: Option<UncaughtExceptionHandler>) {
+			*lock(&self.0.handler) = handler;
+		}
+
+		/// `interrupt()`.
+		pub fn interrupt(&self) {
+			self.0.interrupted.store(true, Ordering::SeqCst);
+		}
+
+		/// `isInterrupted()`.
+		pub fn is_interrupted(&self) -> bool {
+			self.0.interrupted.load(Ordering::SeqCst)
+		}
+
+		/// `isAlive()`.
+		pub fn is_alive(&self) -> bool {
+			self.0.alive.load(Ordering::SeqCst)
+		}
+
+		/// `start()`: `IllegalThreadStateException` if already started. An exception escaping the
+		/// target goes to the uncaught-exception handler, or (Java's default) is printed to stderr
+		/// as `Exception in thread "name" ...`.
+		pub fn start(&self) {
+			if self.0.started.swap(true, Ordering::SeqCst) {
+				exceptions::throw(JavaThrowable::without_message(&ILLEGAL_THREAD_STATE_EXCEPTION));
+			}
+			self.0.alive.store(true, Ordering::SeqCst);
+			let me = self.clone();
+			let target = lock(&self.0.target).take();
+			let spawned = std::thread::Builder::new().name(self.get_name().to_string()).spawn(move || {
+				CURRENT.with(|c| *c.borrow_mut() = Some(me.clone()));
+				let result = java_try(|| {
+					if let Some(r) = target {
+						r();
+					}
+					Ok(())
+				});
+				if let Err(e) = result {
+					let handler = lock(&me.0.handler).clone();
+					match handler {
+						Some(h) => {
+							// JAVA: exceptions thrown by the handler itself are ignored by the JVM.
+							let _ = java_try(|| {
+								h(&me, &e);
+								Ok(())
+							});
+						}
+						None => eprintln!("Exception in thread \"{}\" {}", me.get_name(), e),
+					}
+				}
+				me.0.alive.store(false, Ordering::SeqCst);
+			});
+			match spawned {
+				Ok(h) => *lock(&self.0.join_handle) = Some(h),
+				Err(err) => {
+					self.0.alive.store(false, Ordering::SeqCst);
+					// JAVA: thread creation failure surfaces as OutOfMemoryError("unable to create native thread").
+					exceptions::throw(JavaThrowable::new(
+						&exceptions::OUT_OF_MEMORY_ERROR,
+						format!("unable to create native thread: {err}"),
+					));
+				}
+			}
+		}
+
+		/// `join()`: `InterruptedException` if the current thread is interrupted.
+		pub fn join(&self) -> JResult<()> {
+			loop {
+				if Thread::interrupted() {
+					return Err(JavaThrowable::without_message(&INTERRUPTED_EXCEPTION));
+				}
+				if !self.is_alive() {
+					if let Some(h) = lock(&self.0.join_handle).take() {
+						let _ = h.join();
+					}
+					return Ok(());
+				}
+				std::thread::sleep(Duration::from_millis(10));
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- ThreadFactory
+
+	/// `java.util.concurrent.ThreadFactory`: `Thread newThread(Runnable r)`.
+	pub trait ThreadFactory: Send + Sync {
+		fn new_thread(&self, r: Runnable) -> Thread;
+	}
+
+	impl<F: Fn(Runnable) -> Thread + Send + Sync> ThreadFactory for F {
+		fn new_thread(&self, r: Runnable) -> Thread {
+			self(r)
+		}
+	}
+
+	/// `Executors.DefaultThreadFactory.poolNumber`.
+	static POOL_NUMBER: AtomicI32 = AtomicI32::new(1);
+
+	/// `Executors.defaultThreadFactory()` result: non-daemon threads named `pool-N-thread-M`.
+	pub struct DefaultThreadFactory {
+		thread_number: AtomicI32,
+		name_prefix: String,
+	}
+
+	impl DefaultThreadFactory {
+		fn new() -> DefaultThreadFactory {
+			let n = POOL_NUMBER.fetch_add(1, Ordering::SeqCst);
+			DefaultThreadFactory { thread_number: AtomicI32::new(1), name_prefix: format!("pool-{n}-thread-") }
+		}
+	}
+
+	impl ThreadFactory for DefaultThreadFactory {
+		fn new_thread(&self, r: Runnable) -> Thread {
+			let n = self.thread_number.fetch_add(1, Ordering::SeqCst);
+			Thread::new_runnable_string(r, JStr::from(format!("{}{n}", self.name_prefix)))
+		}
+	}
+
+	// ---------------------------------------------------------------- ExecutorService
+
+	#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+	enum RunState {
+		Running,
+		Shutdown,
+		Stop,
+	}
+
+	struct PoolState {
+		run_state: RunState,
+		queue: VecDeque<Runnable>,
+		/// Live workers (created and not yet exited).
+		worker_count: usize,
+		workers: Vec<Thread>,
+	}
+
+	struct PoolInner {
+		core_pool_size: usize,
+		factory: Box<dyn ThreadFactory>,
+		state: Mutex<PoolState>,
+		work_available: Condvar,
+		termination: Condvar,
+	}
+
+	/// `java.util.concurrent.ExecutorService` as returned by `Executors.newFixedThreadPool` /
+	/// `newSingleThreadExecutor` (reference type: clones share one pool).
+	#[derive(Clone)]
+	pub struct ExecutorService(Arc<PoolInner>);
+
+	impl std::fmt::Debug for ExecutorService {
+		fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+			let st = lock(&self.0.state);
+			write!(
+				f,
+				"ExecutorService[{:?}, pool size = {}, queued tasks = {}]",
+				st.run_state,
+				st.worker_count,
+				st.queue.len()
+			)
+		}
+	}
+
+	impl PartialEq for ExecutorService {
+		fn eq(&self, other: &ExecutorService) -> bool {
+			Arc::ptr_eq(&self.0, &other.0)
+		}
+	}
+	impl Eq for ExecutorService {}
+
+	impl ExecutorService {
+		fn new_pool(n_threads: i32, factory: Box<dyn ThreadFactory>) -> ExecutorService {
+			if n_threads <= 0 {
+				exceptions::throw(JavaThrowable::without_message(&exceptions::ILLEGAL_ARGUMENT_EXCEPTION));
+			}
+			ExecutorService(Arc::new(PoolInner {
+				core_pool_size: n_threads as usize,
+				factory,
+				state: Mutex::new(PoolState {
+					run_state: RunState::Running,
+					queue: VecDeque::new(),
+					worker_count: 0,
+					workers: Vec::new(),
+				}),
+				work_available: Condvar::new(),
+				termination: Condvar::new(),
+			}))
+		}
+
+		/// `execute(Runnable command)`: start a new core worker with `command` as its first task
+		/// while fewer than `nThreads` workers exist, otherwise queue it.
+		/// `RejectedExecutionException` after shutdown.
+		pub fn execute(&self, command: Runnable) {
+			let mut st = lock(&self.0.state);
+			if st.run_state != RunState::Running {
+				drop(st);
+				exceptions::throw(JavaThrowable::new(
+					&REJECTED_EXECUTION_EXCEPTION,
+					format!("Task rejected from {self:?}"),
+				));
+			}
+			if st.worker_count < self.0.core_pool_size {
+				st.worker_count += 1;
+				drop(st);
+				self.add_worker(Some(command));
+			} else {
+				st.queue.push_back(command);
+				drop(st);
+				self.0.work_available.notify_one();
+			}
+		}
+
+		/// Creates and starts a worker thread (`worker_count` is already incremented).
+		fn add_worker(&self, first_task: Option<Runnable>) {
+			let pool = self.clone();
+			let thread = self.0.factory.new_thread(Box::new(move || pool.run_worker(first_task)));
+			lock(&self.0.state).workers.push(thread.clone());
+			let started = java_try(|| {
+				thread.start();
+				Ok(())
+			});
+			if let Err(e) = started {
+				// JAVA: addWorkerFailed: roll back the worker, re-check termination, rethrow.
+				self.worker_exited(&thread);
+				exceptions::throw(e);
+			}
+		}
+
+		/// `ThreadPoolExecutor.runWorker`.
+		fn run_worker(&self, first_task: Option<Runnable>) {
+			let me = Thread::current_thread();
+			let mut task = first_task;
+			loop {
+				let t = match task.take() {
+					Some(t) => t,
+					None => match self.get_task() {
+						Some(t) => t,
+						None => break,
+					},
+				};
+				// JAVA: if pool is stopping, ensure thread is interrupted; if not, clear the flag.
+				if lock(&self.0.state).run_state >= RunState::Stop {
+					me.interrupt();
+				} else {
+					Thread::interrupted();
+				}
+				let result = java_try(|| {
+					t();
+					Ok(())
+				});
+				if let Err(e) = result {
+					// JAVA: processWorkerExit(completedAbruptly = true): replace the worker, then the
+					// exception propagates to the thread's uncaught-exception handler.
+					self.worker_exited(&me);
+					let replace = {
+						let mut st = lock(&self.0.state);
+						let ok = st.run_state < RunState::Stop
+							&& (st.run_state == RunState::Running || !st.queue.is_empty())
+							&& st.worker_count < self.0.core_pool_size;
+						if ok {
+							st.worker_count += 1;
+						}
+						ok
+					};
+					if replace {
+						let _ = java_try(|| {
+							self.add_worker(None);
+							Ok(())
+						});
+					}
+					exceptions::throw(e);
+				}
+			}
+			self.worker_exited(&me);
+		}
+
+		/// `ThreadPoolExecutor.getTask` for core-only pools: block until a task is available;
+		/// `None` once stopped, or shut down with an empty queue.
+		fn get_task(&self) -> Option<Runnable> {
+			let mut st = lock(&self.0.state);
+			loop {
+				if st.run_state >= RunState::Stop {
+					return None;
+				}
+				if let Some(t) = st.queue.pop_front() {
+					return Some(t);
+				}
+				if st.run_state >= RunState::Shutdown {
+					return None;
+				}
+				st = self.0.work_available.wait(st).unwrap_or_else(|e| e.into_inner());
+			}
+		}
+
+		/// Worker bookkeeping on exit plus `tryTerminate`.
+		fn worker_exited(&self, worker: &Thread) {
+			let mut st = lock(&self.0.state);
+			st.worker_count = st.worker_count.saturating_sub(1);
+			if let Some(pos) = st.workers.iter().position(|w| w == worker) {
+				st.workers.remove(pos);
+			}
+			let terminated = Self::is_terminated_state(&st);
+			drop(st);
+			if terminated {
+				self.0.termination.notify_all();
+			}
+		}
+
+		fn is_terminated_state(st: &PoolState) -> bool {
+			st.worker_count == 0
+				&& (st.run_state >= RunState::Stop || (st.run_state == RunState::Shutdown && st.queue.is_empty()))
+		}
+
+		/// `shutdown()`: previously submitted tasks are executed, no new tasks accepted.
+		pub fn shutdown(&self) {
+			let mut st = lock(&self.0.state);
+			if st.run_state < RunState::Shutdown {
+				st.run_state = RunState::Shutdown;
+			}
+			let terminated = Self::is_terminated_state(&st);
+			drop(st);
+			self.0.work_available.notify_all();
+			if terminated {
+				self.0.termination.notify_all();
+			}
+		}
+
+		/// `shutdownNow()`: interrupt all workers and return the tasks that never started.
+		pub fn shutdown_now(&self) -> Vec<Runnable> {
+			let mut st = lock(&self.0.state);
+			if st.run_state < RunState::Stop {
+				st.run_state = RunState::Stop;
+			}
+			for w in &st.workers {
+				w.interrupt();
+			}
+			let pending: Vec<Runnable> = st.queue.drain(..).collect();
+			let terminated = Self::is_terminated_state(&st);
+			drop(st);
+			self.0.work_available.notify_all();
+			if terminated {
+				self.0.termination.notify_all();
+			}
+			pending
+		}
+
+		/// `isShutdown()`.
+		pub fn is_shutdown(&self) -> bool {
+			lock(&self.0.state).run_state >= RunState::Shutdown
+		}
+
+		/// `isTerminated()`.
+		pub fn is_terminated(&self) -> bool {
+			let st = lock(&self.0.state);
+			st.run_state >= RunState::Shutdown && Self::is_terminated_state(&st)
+		}
+
+		/// `awaitTermination(long timeout, TimeUnit unit)`: `true` if terminated, `false` on timeout;
+		/// `InterruptedException` if the current thread is (or gets) interrupted while waiting.
+		pub fn await_termination(&self, timeout: i64, unit: TimeUnit) -> JResult<bool> {
+			const POLL: Duration = Duration::from_millis(50);
+			let nanos = unit.to_nanos(timeout);
+			let start = Instant::now();
+			let deadline = if nanos <= 0 { Some(start) } else { start.checked_add(Duration::from_nanos(nanos as u64)) };
+			let mut st = lock(&self.0.state);
+			loop {
+				if st.run_state >= RunState::Shutdown && Self::is_terminated_state(&st) {
+					return Ok(true);
+				}
+				if Thread::interrupted() {
+					return Err(JavaThrowable::without_message(&INTERRUPTED_EXCEPTION));
+				}
+				let wait = match deadline {
+					Some(d) => {
+						let now = Instant::now();
+						if now >= d {
+							return Ok(false);
+						}
+						(d - now).min(POLL)
+					}
+					None => POLL,
+				};
+				st = self.0.termination.wait_timeout(st, wait).unwrap_or_else(|e| e.into_inner()).0;
+			}
+		}
+
+		/// `close()` (Java 19+): `shutdown()` then wait for termination; on interrupt,
+		/// `shutdownNow()` and re-assert the interrupt flag.
+		pub fn close(&self) {
+			self.shutdown();
+			let mut interrupted = false;
+			loop {
+				match self.await_termination(1, TimeUnit::DAYS) {
+					Ok(true) => break,
+					Ok(false) => {}
+					Err(_) => {
+						if !interrupted {
+							self.shutdown_now();
+							interrupted = true;
+						}
+					}
+				}
+			}
+			if interrupted {
+				Thread::current_thread().interrupt();
+			}
+		}
+	}
+
+	// ---------------------------------------------------------------- Executors
+
+	/// `java.util.concurrent.Executors` (static factory methods).
+	pub struct Executors;
+
+	impl Executors {
+		/// `defaultThreadFactory()`.
+		pub fn default_thread_factory() -> DefaultThreadFactory {
+			DefaultThreadFactory::new()
+		}
+
+		/// `newFixedThreadPool(int nThreads)`.
+		pub fn new_fixed_thread_pool_int(n_threads: i32) -> ExecutorService {
+			ExecutorService::new_pool(n_threads, Box::new(DefaultThreadFactory::new()))
+		}
+
+		/// `newFixedThreadPool(int nThreads, ThreadFactory threadFactory)`.
+		pub fn new_fixed_thread_pool_int_thread_factory(
+			n_threads: i32,
+			thread_factory: impl ThreadFactory + 'static,
+		) -> ExecutorService {
+			ExecutorService::new_pool(n_threads, Box::new(thread_factory))
+		}
+
+		/// `newSingleThreadExecutor()`.
+		pub fn new_single_thread_executor() -> ExecutorService {
+			ExecutorService::new_pool(1, Box::new(DefaultThreadFactory::new()))
+		}
+
+		/// `newSingleThreadExecutor(ThreadFactory threadFactory)`.
+		pub fn new_single_thread_executor_thread_factory(thread_factory: impl ThreadFactory + 'static) -> ExecutorService {
+			ExecutorService::new_pool(1, Box::new(thread_factory))
+		}
+	}
+
+	#[allow(dead_code)]
+	fn _assert_send_sync() {
+		fn is<T: Send + Sync>() {}
+		is::<ExecutorService>();
+		is::<Thread>();
+	}
+
+	#[cfg(test)]
+	mod tests {
+		use super::*;
+		use std::sync::atomic::AtomicUsize;
+
+		#[test]
+		fn fixed_pool_runs_all_tasks_and_terminates() {
+			let pool = Executors::new_fixed_thread_pool_int(3);
+			let count = Arc::new(AtomicUsize::new(0));
+			for _ in 0..20 {
+				let c = count.clone();
+				pool.execute(Box::new(move || {
+					c.fetch_add(1, Ordering::SeqCst);
+				}));
+			}
+			pool.shutdown();
+			assert!(pool.is_shutdown());
+			assert!(pool.await_termination(10, TimeUnit::SECONDS).unwrap());
+			assert!(pool.is_terminated());
+			assert_eq!(count.load(Ordering::SeqCst), 20);
+		}
+
+		#[test]
+		fn thread_factory_names_threads() {
+			let pool = Executors::new_single_thread_executor_thread_factory(|r: Runnable| {
+				Thread::new_runnable_string(r, JStr::from("named-worker"))
+			});
+			let name = Arc::new(Mutex::new(String::new()));
+			let n = name.clone();
+			pool.execute(Box::new(move || {
+				*n.lock().unwrap() = Thread::current_thread().get_name().to_string();
+			}));
+			pool.shutdown();
+			assert!(pool.await_termination(10, TimeUnit::SECONDS).unwrap());
+			assert_eq!(*name.lock().unwrap(), "named-worker");
+		}
+	}
+}

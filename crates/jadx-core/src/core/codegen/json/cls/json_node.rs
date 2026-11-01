@@ -19,6 +19,7 @@
 //! superclass fields, so every subclass payload key precedes these four base keys. The writer
 //! must keep that order.
 
+use crate::java::reflect::{JField, Reflect, ToJValue};
 use crate::java::JStr;
 
 // Subclass payloads, defined in their own ported files (PORTING.md rule 5).
@@ -117,5 +118,27 @@ impl JsonNode {
 	/// Java `public void setAccessFlags(int accessFlags)`.
 	pub fn set_access_flags(&mut self, access_flags: i32) {
 		self.access_flags = access_flags;
+	}
+}
+
+/// Gson's reflective view of a `JsonNode` (see the module docs): the runtime subclass's own
+/// declared fields first, then the `JsonNode` fields in declaration order. No base field carries
+/// `@SerializedName`; the `LOWER_CASE_WITH_DASHES` policy (applied by Gson) maps `accessFlags` to
+/// `access-flags`.
+impl Reflect for JsonNode {
+	fn get_fields(&self) -> Vec<JField> {
+		// Subclass fields (Gson walks the subclass before its superclass).
+		let mut fields: Vec<JField> = match &self.kind {
+			JsonNodeKind::JsonNode => Vec::new(),
+			JsonNodeKind::JsonClass(data) => data.reflect_fields(),
+			JsonNodeKind::JsonField(data) => data.reflect_fields(),
+			JsonNodeKind::JsonMethod(data) => data.reflect_fields(),
+		};
+		// JAVA: private String name; private String alias; private String declaration; private int accessFlags;
+		fields.push(JField { name: "name", annotations: &[], value: self.name.to_jvalue() });
+		fields.push(JField { name: "alias", annotations: &[], value: self.alias.to_jvalue() });
+		fields.push(JField { name: "declaration", annotations: &[], value: self.declaration.to_jvalue() });
+		fields.push(JField { name: "accessFlags", annotations: &[], value: self.access_flags.to_jvalue() });
+		fields
 	}
 }

@@ -1,10 +1,8 @@
 // Ported from jadx-core/src/main/java/jadx/api/security/impl/JadxSecurity.java
 
-// NOTE (guide gap): `java.io.File`, `java.io.InputStream`, `org.w3c.dom.Document` and
-// `javax.xml.parsers.DocumentBuilderFactory` have no `crate::java` type. `File`/`InputStream` use
-// the paths the sibling files already assume (`jadx_java::java::io::File`,
-// `crate::java::io::InputStream`); `Document` stays unresolved like in `i_jadx_security.rs`, and
-// every body that needs the XML parser is a `todo!`.
+// `java.io.File` / `java.io.InputStream` use the paths the sibling files already assume
+// (`jadx_java::java::io::File`, `crate::java::io::InputStream`). `org.w3c.dom.Document` and
+// `javax.xml.parsers.DocumentBuilderFactory` map to the shared-core XML shim `crate::java::xml::dom`.
 // NOTE (guide gap): `java.util.regex.Pattern` has no `crate::java` type. The only pattern here is a
 // single character class of ASCII characters, ported as an explicit UTF-16 unit set (see
 // `SANITIZE_GRADLE_PATTERN`).
@@ -22,8 +20,11 @@ use crate::core::deobf::name_mapper;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::Shared;
 use crate::java::io::InputStream;
-use crate::java::util::HashSet;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::util::EnumSet;
+use crate::java::xml::dom::{Document, DocumentBuilderFactory};
+use crate::java::exceptions::{java_try, throw, RUNTIME_EXCEPTION};
+use crate::java::{JStr, JStrBuilder, JavaThrowable};
+use std::sync::LazyLock;
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(JadxSecurity.class);
 // -> `tracing::warn!` with the same text.
@@ -33,15 +34,19 @@ use crate::java::{JStr, JStrBuilder};
 /// TYPES.tsv: scope `value`, equality `identity` (no `Clone`). Field types from OWNERSHIP.tsv;
 /// `IJadxZipSecurity` is held as `Shared<dyn IJadxZipSecurity>` (identity interface with an empty
 /// Rust column, PORTING.md resolved question 9).
+///
+/// `flags`: OWNERSHIP.tsv says `java_util::HashSet<JadxSecurityFlag>`, but `JadxSecurityFlag` has
+/// identity hash (no `JavaHash`), and every Java caller passes `JadxSecurityFlag.all()` (an
+/// `EnumSet` at runtime), so the field is `EnumSet<JadxSecurityFlag>`; `contains` is identical.
 pub struct JadxSecurity {
-	flags: HashSet<JadxSecurityFlag>,
+	flags: EnumSet<JadxSecurityFlag>,
 	zip_security: Shared<dyn IJadxZipSecurity>,
 }
 
 impl JadxSecurity {
 	/// Java `public JadxSecurity(Set<JadxSecurityFlag> flags)`.
-	pub fn new_set(flags: HashSet<JadxSecurityFlag>) -> JadxSecurity {
-		let zip_security: Shared<dyn IJadxZipSecurity> = if flags.contains(&SECURE_ZIP_READER) {
+	pub fn new_set(flags: EnumSet<JadxSecurityFlag>) -> JadxSecurity {
+		let zip_security: Shared<dyn IJadxZipSecurity> = if flags.contains(SECURE_ZIP_READER) {
 			Shared::new(JadxZipSecurity::new()).upcast(|a| a as _)
 		} else {
 			Shared::new(DisabledZipSecurity::instance()).upcast(|a| a as _)
@@ -51,7 +56,7 @@ impl JadxSecurity {
 
 	/// Java `public JadxSecurity(Set<JadxSecurityFlag> flags, IJadxZipSecurity zipSecurity)`.
 	pub fn new_set_i_jadx_zip_security(
-		flags: HashSet<JadxSecurityFlag>,
+		flags: EnumSet<JadxSecurityFlag>,
 		zip_security: Shared<dyn IJadxZipSecurity>,
 	) -> JadxSecurity {
 		JadxSecurity { flags, zip_security }
@@ -104,7 +109,7 @@ impl IJadxZipSecurity for JadxSecurity {
 impl IJadxSecurity for JadxSecurity {
 	/// Java `public String verifyAppPackage(String appPackage)`.
 	fn verify_app_package(&self, app_package: &JStr) -> JStr {
-		if self.flags.contains(&JadxSecurityFlag::VERIFY_APP_PACKAGE)
+		if self.flags.contains(JadxSecurityFlag::VERIFY_APP_PACKAGE)
 			&& !name_mapper::is_valid_full_identifier(app_package)
 		{
 			tracing::warn!("App package '{}' has invalid format and will be ignored", app_package);
@@ -116,7 +121,7 @@ impl IJadxSecurity for JadxSecurity {
 	/// Java `public String sanitizeString(String str, SanitizeType type)`.
 	#[allow(unreachable_code)]
 	fn sanitize_string(&self, str: &JStr, type_: SanitizeType) -> JStr {
-		if !self.flags.contains(&JadxSecurityFlag::SANITIZE_STRINGS) {
+		if !self.flags.contains(JadxSecurityFlag::SANITIZE_STRINGS) {
 			return str.clone();
 		}
 		match type_ {
@@ -130,18 +135,17 @@ impl IJadxSecurity for JadxSecurity {
 
 	/// Java `public Document parseXml(InputStream in)`.
 	fn parse_xml(&self, in_: &mut dyn InputStream) -> Document {
-		// DocumentBuilderFactory dbf;
-		if self.flags.contains(&JadxSecurityFlag::SECURE_XML_PARSER) {
-			// dbf = SecureDBFHolder.INSTANCE;
-			let _ = &in_;
-			todo!("JadxSecurity.java:110: needs crate::java::xml (DocumentBuilderFactory, Document): SecureDBFHolder.INSTANCE")
+		let dbf: &DocumentBuilderFactory = if self.flags.contains(JadxSecurityFlag::SECURE_XML_PARSER) {
+			SecureDBFHolder::instance()
 		} else {
-			// dbf = SimpleDBFHolder.INSTANCE;
-			todo!("JadxSecurity.java:112: needs crate::java::xml (DocumentBuilderFactory, Document): SimpleDBFHolder.INSTANCE")
-		}
+			SimpleDBFHolder::instance()
+		};
 		// try { return dbf.newDocumentBuilder().parse(in); }
-		// catch (Exception e) { throw new RuntimeException("Failed to parse xml", e); }
-		// -> java_try + jthrow RUNTIME_EXCEPTION with cause, once the XML types exist.
+		match java_try(|| dbf.new_document_builder()?.parse(in_)) {
+			Ok(doc) => doc,
+			// catch (Exception e) { throw new RuntimeException("Failed to parse xml", e); }
+			Err(e) => throw(JavaThrowable::new(&RUNTIME_EXCEPTION, "Failed to parse xml").with_cause(e)),
+		}
 	}
 }
 
@@ -170,34 +174,48 @@ const SANITIZE_GRADLE_PATTERN: &[u16] = &[
 
 /// Java `private static final class SimpleDBFHolder`:
 /// `private static final DocumentBuilderFactory INSTANCE = DocumentBuilderFactory.newInstance();`
-#[allow(dead_code)]
 struct SimpleDBFHolder;
 
+static SIMPLE_DBF_INSTANCE: LazyLock<DocumentBuilderFactory> = LazyLock::new(DocumentBuilderFactory::new_instance);
+
 impl SimpleDBFHolder {
-	#[allow(dead_code)]
-	fn instance() {
-		todo!("JadxSecurity.java:121: needs crate::java::xml::DocumentBuilderFactory: DocumentBuilderFactory.newInstance()")
+	/// Java `SimpleDBFHolder.INSTANCE` (lazy holder-class initialization).
+	fn instance() -> &'static DocumentBuilderFactory {
+		&SIMPLE_DBF_INSTANCE
 	}
 }
 
 /// Java `private static final class SecureDBFHolder`:
 /// `private static final DocumentBuilderFactory INSTANCE = buildSecureDBF();`
-#[allow(dead_code)]
 struct SecureDBFHolder;
 
+static SECURE_DBF_INSTANCE: LazyLock<DocumentBuilderFactory> = LazyLock::new(SecureDBFHolder::build_secure_dbf);
+
 impl SecureDBFHolder {
-	#[allow(dead_code)]
-	fn instance() {
-		Self::build_secure_dbf()
+	/// Java `SecureDBFHolder.INSTANCE` (lazy holder-class initialization).
+	fn instance() -> &'static DocumentBuilderFactory {
+		&SECURE_DBF_INSTANCE
 	}
 
-	/// Java `private static DocumentBuilderFactory buildSecureDBF()`:
-	/// newInstance; setFeature disallow-doctype-decl=true, load-external-dtd=false,
-	/// external-general-entities=false, external-parameter-entities=false,
-	/// create-entity-ref-nodes=false; setXIncludeAware(false); setExpandEntityReferences(false);
-	/// any Exception -> `throw new RuntimeException("Fail to build secure XML DocumentBuilderFactory", e)`.
-	#[allow(dead_code)]
-	fn build_secure_dbf() {
-		todo!("JadxSecurity.java:128: needs crate::java::xml::DocumentBuilderFactory: secure factory features")
+	/// Java `private static DocumentBuilderFactory buildSecureDBF()`.
+	fn build_secure_dbf() -> DocumentBuilderFactory {
+		let result = java_try(|| {
+			let mut dbf = DocumentBuilderFactory::new_instance();
+			dbf.set_feature("http://apache.org/xml/features/disallow-doctype-decl", true)?;
+			dbf.set_feature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)?;
+			dbf.set_feature("http://xml.org/sax/features/external-general-entities", false)?;
+			dbf.set_feature("http://xml.org/sax/features/external-parameter-entities", false)?;
+			dbf.set_feature("http://apache.org/xml/features/dom/create-entity-ref-nodes", false)?;
+			dbf.set_x_include_aware(false);
+			dbf.set_expand_entity_references(false);
+			Ok(dbf)
+		});
+		match result {
+			Ok(dbf) => dbf,
+			// catch (Exception e) { throw new RuntimeException("Fail to build secure XML DocumentBuilderFactory", e); }
+			Err(e) => throw(
+				JavaThrowable::new(&RUNTIME_EXCEPTION, "Fail to build secure XML DocumentBuilderFactory").with_cause(e),
+			),
+		}
 	}
 }

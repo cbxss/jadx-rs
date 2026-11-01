@@ -17,12 +17,12 @@ use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::nodes::loop_info::LoopInfo;
 use crate::core::dex::instructions::insn_type::InsnType;
-use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::block_node::{BlockKey, BlockNode};
 use crate::core::dex::nodes::edge::Edge;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::trycatch::try_edge::TryEdge;
-use crate::core::dex::trycatch::try_edge_scope_group_map::TryEdgeScopeGroupMap;
+use crate::core::dex::trycatch::try_edge_scope_group_map::{TryEdgeKey, TryEdgeScopeGroupMap};
 use crate::core::dex::trycatch::try_edge_type::TryEdgeType;
 use crate::core::utils::block_utils;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
@@ -58,36 +58,6 @@ pub struct TryCatchBlockAttr {
 
 	/// Java `private BlockNode topSplitter;`.
 	top_splitter: Option<BlockId>,
-}
-
-/// `HashSet<BlockNode>` key: `BlockNode.hashCode()`/`equals` read only the final `cid`.
-#[derive(Clone, Copy)]
-struct BlockKey {
-	cid: i32,
-	block: BlockId,
-}
-
-impl BlockKey {
-	fn of(cx: &Ctx<'_>, block: BlockId) -> BlockKey {
-		BlockKey {
-			cid: BlockNode::hash_code(cx, block),
-			block,
-		}
-	}
-}
-
-impl PartialEq for BlockKey {
-	fn eq(&self, other: &BlockKey) -> bool {
-		self.cid == other.cid
-	}
-}
-
-impl Eq for BlockKey {}
-
-impl JavaHash for BlockKey {
-	fn java_hash(&self) -> i32 {
-		self.cid
-	}
 }
 
 /// `HashSet<TryCatchBlockAttr>` ordering key: elements are de-duplicated by `java_equals` before
@@ -567,23 +537,24 @@ impl TryCatchBlockAttr {
 
 	/// Java `public Map<TryEdge, BlockNode> getEdgeBlockMap()`.
 	///
-	/// Key type as OWNERSHIP.tsv (`TryEdgeScopeGroupMap.underlyingMap`) spells it; `TryEdge`'s Java
-	/// `hashCode` reads `BlockNode.cid` / `ExceptionHandler` through `cx`, so the key's `JavaHash`/`Eq`
-	/// (Java `put` de-duplication by `equals`) is owned by try_edge.rs.
+	/// `TryEdge`'s Java `hashCode`/`equals` read `BlockNode.cid` / `ExceptionHandler` through `cx`, so
+	/// the map is keyed by `TryEdgeKey` (try_edge_scope_group_map.rs), the PORTING "XKey" for TryEdge.
 	// JAVA-NONDET: TryEdge.hashCode includes `TryEdgeType.hashCode()` (enum identity hash), so this
 	// map's iteration order (read by TryEdgeScopeGroupMap.populateFromEdges) varies per JVM run.
-	pub fn get_edge_block_map(cx: &Ctx<'_>, this: TryBlockId) -> java_util::HashMap<TryEdge, BlockId> {
+	pub fn get_edge_block_map(cx: &Ctx<'_>, this: TryBlockId) -> java_util::HashMap<TryEdgeKey, BlockId> {
 		let edges: JList<TryEdge> = Self::get_try_edges(cx, this);
-		let mut block_map: java_util::HashMap<TryEdge, BlockId> = java_util::HashMap::new();
+		let mut block_map: java_util::HashMap<TryEdgeKey, BlockId> = java_util::HashMap::new();
 		for edge in edges.iter() {
-			block_map.insert(*edge, edge.get_target());
+			// JAVA: `put` de-duplicates by TryEdge.equals; TryEdgeKey::resolve reuses an equal key.
+			let k = TryEdgeKey::resolve(cx, &block_map, edge);
+			block_map.insert(k, edge.get_target());
 		}
 		block_map
 	}
 
 	/// Java `public TryEdgeScopeGroupMap getExecutionScopeGroups(MethodNode mth)`.
 	pub fn get_execution_scope_groups(cx: &Ctx<'_>, this: TryBlockId, mth: MethodId) -> TryEdgeScopeGroupMap {
-		let handler_blocks: java_util::HashMap<TryEdge, BlockId> = Self::get_edge_block_map(cx, this);
+		let handler_blocks: java_util::HashMap<TryEdgeKey, BlockId> = Self::get_edge_block_map(cx, this);
 		let mut scope_groups = TryEdgeScopeGroupMap::new(mth, this, handler_blocks.len() as i32);
 		scope_groups.populate_from_edges(cx, &handler_blocks);
 
@@ -597,7 +568,10 @@ impl TryCatchBlockAttr {
 		_this: TryBlockId,
 		mth: MethodId,
 		scope_groups: &TryEdgeScopeGroupMap,
-	) -> java_util::HashMap<BlockId, Vec<TryEdge>> {
+	) -> java_util::HashMap<Option<BlockId>, Vec<TryEdge>> {
+		// JAVA: key is `BlockUtils.getTopBlock(scopeEnds)`, which may be null (PORTING rule 14c:
+		// a collection with a Java null key holds `Option<K>`), matching `getScopeEnds` in
+		// try_edge_scope_group_map.rs, which keys by `Option<BlockId>`.
 		scope_groups.get_scope_ends(cx, mth)
 	}
 
@@ -609,17 +583,25 @@ impl TryCatchBlockAttr {
 		_this: TryBlockId,
 		_mth: MethodId,
 		finally_handler: HandlerId,
-		fallthrough_groups: &java_util::HashMap<BlockId, Vec<TryEdge>>,
+		fallthrough_groups: &java_util::HashMap<Option<BlockId>, Vec<TryEdge>>,
 	) -> JList<BlockId> {
 		let mut search_blocks: JList<BlockId> = JList::new();
-		for (&scope_end_block, source_handlers) in fallthrough_groups.iter() {
+		for (scope_end_block, source_handlers) in fallthrough_groups.iter() {
+			let scope_end_block: Option<BlockId> = *scope_end_block;
+			let source_handlers: &Vec<TryEdge> = source_handlers;
+			let scope_end_block: BlockId =
+				scope_end_block.expect("NPE: TryCatchBlockAttr.java:373: scopeEndBlock.getPredecessors()");
 			for &scope_end_predecessor in BlockNode::get_predecessors(cx, scope_end_block).iter() {
 				// Add all predecessors to the scope end which are connected to some handler's scope start
 				let matched_handler_paths: Vec<BlockId> = source_handlers
 					.iter()
-					.filter(|handler| !(handler.is_handler_exit() && handler.get_exception_handler() == finally_handler))
-					.map(|handler| handler.get_target())
-					.filter(|&scope_start| block_utils::is_path_exists_block_node_block_node(cx, scope_start, scope_end_predecessor))
+					.filter(|handler: &&TryEdge| {
+						!(handler.is_handler_exit() && handler.get_exception_handler() == finally_handler)
+					})
+					.map(|handler: &TryEdge| handler.get_target())
+					.filter(|&scope_start: &BlockId| {
+						block_utils::is_path_exists_block_node_block_node(cx, scope_start, scope_end_predecessor)
+					})
 					.collect();
 				if !matched_handler_paths.is_empty() {
 					search_blocks.add(scope_end_predecessor);

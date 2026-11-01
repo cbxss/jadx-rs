@@ -118,8 +118,8 @@ impl JavaNode for JavaVariable {
 	}
 
 	/// Java `JavaClass getTopParentClass()`: `mth.getTopParentClass()`.
-	fn get_top_parent_class<'a>(&'a self, root: &'a RootNode) -> Option<&'a JavaClass> {
-		self.mth.get_top_parent_class(root)
+	fn get_top_parent_class(&self, root: &mut RootNode) -> Option<JavaClass> {
+		JavaNode::get_top_parent_class(&self.mth, root)
 	}
 
 	/// Java `int getDefPos()`: `varNode.getDefPosition()`.
@@ -128,8 +128,8 @@ impl JavaNode for JavaVariable {
 	}
 
 	/// Java `List<JavaNode> getUseIn()`: `Collections.singletonList(mth)`.
-	fn get_use_in<'a>(&'a self, _root: &'a RootNode) -> JList<&'a dyn JavaNode> {
-		JList::singleton_list(&self.mth as &dyn JavaNode)
+	fn get_use_in(&self, _root: &mut RootNode) -> JList<Box<dyn JavaNode>> {
+		JList::singleton_list(Box::new(self.mth.clone()) as Box<dyn JavaNode>)
 	}
 
 	/// Java `void removeAlias()`: `varNode.setName(null)`.

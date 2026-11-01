@@ -8,6 +8,7 @@ use crate::core::dex::attributes::a_type;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::MethodId;
+use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class MethodBridgeAttr extends PinnedAttribute`.
@@ -78,5 +79,13 @@ impl IJadxAttribute for MethodBridgeAttr {
 impl Attr for MethodBridgeAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// `getClass().getName()` for the core attribute view (no identity hash: `hashCode` is never
+/// called on this attribute).
+impl JavaObject for MethodBridgeAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.MethodBridgeAttr"
 	}
 }

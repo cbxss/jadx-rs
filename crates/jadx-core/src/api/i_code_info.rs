@@ -33,7 +33,7 @@ thread_local! {
 	/// caches), so every caller must get the same object. A Rust trait cannot hold a static field,
 	/// and `Shared` is not `Sync`, so the single instance lives in a `thread_local!`. jadx runs
 	/// single-threaded (PORTING.md decision 1), so all callers see the same object, as in Java.
-	static EMPTY: Shared<dyn ICodeInfo> = SimpleCodeInfo::new(JStr::from("")).upcast(|a| a as _);
+	static EMPTY: Shared<dyn ICodeInfo> = Shared::new(SimpleCodeInfo::new(JStr::from(""))).upcast(|a| a as _);
 }
 
 /// The Java constant `ICodeInfo.EMPTY`: the one shared empty code info (identity preserved).

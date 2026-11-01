@@ -58,6 +58,8 @@ pub const JADX_VISITOR_DESC: &str = "Apply debug info to registers (type and nam
 /// Value class (TYPES.tsv scope `value`, identity equality): no fields, no `PartialEq`.
 pub struct DebugInfoApplyVisitor;
 
+crate::java_object!(DebugInfoApplyVisitor, "jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor");
+
 impl DebugInfoApplyVisitor {
 	/// Implicit default constructor.
 	pub fn new() -> DebugInfoApplyVisitor {

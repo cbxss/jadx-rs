@@ -5,7 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::java::hash::objects_hash;
 use crate::java::{JStr, JStrBuilder, JavaHash};
 
@@ -15,24 +15,26 @@ use crate::java::{JStr, JStrBuilder, JavaHash};
 /// `PartialEq` + `Eq` + `JavaHash` are implemented below with Java's logic. Stored as
 /// `AttrRef<RegDebugInfoAttr>` in `AttributeStorage`.
 ///
-/// Fields per OWNERSHIP.tsv (both `final`, non-null):
+/// Fields per OWNERSHIP.tsv (both `final`):
 /// - `type: ArgType` -> `ArgType`.
-/// - `name: String` -> `JStr`.
+/// - `name: String` -> `Option<JStr>` (real null, OWNERSHIP.tsv:571, DebugInfoAttachVisitor.java:110).
 pub struct RegDebugInfoAttr {
 	r#type: ArgType,
-	name: JStr,
+	name: Option<JStr>,
 }
+
+crate::java_object!(RegDebugInfoAttr, "jadx.core.dex.attributes.nodes.RegDebugInfoAttr");
 
 impl RegDebugInfoAttr {
 	/// Java `public RegDebugInfoAttr(ArgType type, String name)`. Single constructor, so the name
 	/// is `new`.
-	pub fn new(r#type: ArgType, name: JStr) -> RegDebugInfoAttr {
+	pub fn new(r#type: ArgType, name: Option<JStr>) -> RegDebugInfoAttr {
 		RegDebugInfoAttr { r#type, name }
 	}
 
 	/// Java `public String getName()`.
-	pub fn get_name(&self) -> &JStr {
-		&self.name
+	pub fn get_name(&self) -> Option<&JStr> {
+		self.name.as_ref()
 	}
 
 	/// Java `public ArgType getRegType()`. `ArgType` is an `Arc` handle, so this returns a clone
@@ -52,7 +54,7 @@ impl RegDebugInfoAttr {
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("D('");
-		sb.append(&self.name);
+		sb.append_nullable(self.name.as_ref());
 		sb.append_str("' ");
 		sb.append(&self.r#type.to_jstring());
 		sb.append_char(')' as u16);
@@ -93,9 +95,13 @@ impl IJadxAttribute for RegDebugInfoAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): no IR to render, so the default
-/// `to_attr_string_cx` applies.
-impl Attr for RegDebugInfoAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so it
+/// delegates to the overridden `toString()` (`to_jstring`).
+impl Attr for RegDebugInfoAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(RegDebugInfoAttr);
 

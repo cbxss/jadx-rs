@@ -19,12 +19,13 @@
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::notification_attr_node::NotificationAttrNode;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
 use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::instructions::insn_type::InsnType;
-use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::block_node::{BlockKey, BlockNode};
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::method_node::MethodNode;
@@ -67,18 +68,22 @@ pub fn jadx_visitor() -> JadxVisitor {
 // → `tracing` macros.
 
 /// Java `private static final class TryExtractInfo` (value class; field types per OWNERSHIP.tsv).
+/// `Set<BlockNode>` / `Map<BlockNode, ..>` are keyed by `BlockKey` (`BlockNode.equals`/`hashCode`
+/// read only the final `cid`), so iteration order is Java's.
 struct TryExtractInfo {
 	try_block: TryBlockId,
 	scope_groups: TryEdgeScopeGroupMap,
 	finally_handler: HandlerId,
-	scope_terminus_groups: HashMap<BlockId, Vec<TryEdge>>,
+	/// Java `Map<BlockNode, List<TryEdge>>` whose key may be null (`getTopBlock` result, PORTING
+	/// rule 14c), as returned by `TryCatchBlockAttr.getHandlerFallthroughGroups`.
+	scope_terminus_groups: HashMap<Option<BlockId>, Vec<TryEdge>>,
 	handler_scopes: TryCatchEdgeBlockMap,
-	rethrow_blocks: HashSet<BlockId>,
+	rethrow_blocks: HashSet<BlockKey>,
 
 	/// Java `private Set<BlockNode> completeFinallyBlocks = null;`
-	complete_finally_blocks: Option<HashSet<BlockId>>,
+	complete_finally_blocks: Option<HashSet<BlockKey>>,
 	/// Java `private Set<BlockNode> completeCandidateBlocks = null;`
-	complete_candidate_blocks: Option<HashSet<BlockId>>,
+	complete_candidate_blocks: Option<HashSet<BlockKey>>,
 }
 
 impl TryExtractInfo {
@@ -86,7 +91,7 @@ impl TryExtractInfo {
 		try_block: TryBlockId,
 		scope_groups: TryEdgeScopeGroupMap,
 		finally_handler: HandlerId,
-		fallthrough_groups: HashMap<BlockId, Vec<TryEdge>>,
+		fallthrough_groups: HashMap<Option<BlockId>, Vec<TryEdge>>,
 		handler_scopes: TryCatchEdgeBlockMap,
 	) -> TryExtractInfo {
 		TryExtractInfo {
@@ -230,7 +235,12 @@ fn reset_try_blocks(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &[TryBlockId]) 
 	};
 	if removed {
 		cx.root.arenas.methods[mth].remove_i_jadx_attr_type(&a_type::TRY_BLOCKS_LIST);
-		cx.root.arenas.methods[mth].add_attr_i_jadx_attr_type_list(&a_type::TRY_BLOCKS_LIST, cleared_try_blocks);
+		// AttrNode's non-interface `addAttr(type, list)` is reached through the embedded base field.
+		cx.root.arenas.methods[mth]
+			.notification_attr_node
+			.line_attr_node
+			.attr_node
+			.add_attr_i_jadx_attr_type_list(&a_type::TRY_BLOCKS_LIST, cleared_try_blocks);
 	}
 }
 
@@ -257,7 +267,7 @@ fn get_try_block_data(cx: &mut Ctx<'_>, mth: MethodId, try_block: TryBlockId) ->
 		return None;
 	};
 	let scope_groups: TryEdgeScopeGroupMap = TryCatchBlockAttr::get_execution_scope_groups(cx, try_block, mth);
-	let fallthrough_groups: HashMap<BlockId, Vec<TryEdge>> =
+	let fallthrough_groups: HashMap<Option<BlockId>, Vec<TryEdge>> =
 		TryCatchBlockAttr::get_handler_fallthrough_groups(cx, try_block, mth, &scope_groups);
 	let handler_scopes: TryCatchEdgeBlockMap =
 		try_catch_edge_block_map::get_all_in_scope(cx, mth, try_block, &scope_groups, all_handler, &fallthrough_groups);
@@ -274,7 +284,7 @@ fn process_try_block(cx: &mut Ctx<'_>, mth: MethodId, try_info: &mut TryExtractI
 	}
 	if extract_finally(cx, mth, try_info) {
 		// Set iteration order only affects the order flags are added (no observable effect).
-		let rethrow_blocks: Vec<BlockId> = try_info.rethrow_blocks.iter().copied().collect();
+		let rethrow_blocks: Vec<BlockId> = try_info.rethrow_blocks.iter().map(|k| k.block).collect();
 		for rethrow_block in rethrow_blocks {
 			let last_insn: Option<InsnId> = block_utils::get_last_insn(cx, Some(BlockRef::BlockNode(rethrow_block)));
 			let Some(last_insn) = last_insn else {
@@ -367,7 +377,7 @@ fn cut_handler_blocks(
 	for &path_exit in path_exits.iter() {
 		remove_block_jlist(cx, &mut cut_handler_blocks, path_exit);
 		remove_empty_up_path(cx, &mut cut_handler_blocks, path_exit);
-		try_info.rethrow_blocks.add(path_exit);
+		try_info.rethrow_blocks.add(BlockKey::of(cx, path_exit));
 	}
 	Some(cut_handler_blocks)
 }
@@ -433,7 +443,7 @@ fn extract_finally(cx: &mut Ctx<'_>, mth: MethodId, try_info: &mut TryExtractInf
 		.as_ref()
 		.expect("NPE: completeFinallyBlocks")
 		.iter()
-		.copied()
+		.map(|k| k.block)
 		.collect();
 	for finally_block in complete_finally_blocks {
 		if list_utils::any_match(BlockNode::get_instructions(cx, finally_block), |i| ignored_finally_insns.contains_key(i)) {
@@ -448,7 +458,7 @@ fn extract_finally(cx: &mut Ctx<'_>, mth: MethodId, try_info: &mut TryExtractInf
 		.as_ref()
 		.expect("NPE: completeCandidateBlocks")
 		.iter()
-		.copied()
+		.map(|k| k.block)
 		.collect();
 	for candidate_block in complete_candidate_blocks {
 		if list_utils::any_match(BlockNode::get_instructions(cx, candidate_block), |i| {
@@ -475,13 +485,13 @@ fn extract_finally(cx: &mut Ctx<'_>, mth: MethodId, try_info: &mut TryExtractInf
 		let inner_try_blocks: Vec<TryBlockId> = TryCatchBlockAttr::get_inner_try_blocks(cx, try_info.try_block).to_vec();
 		for inner_try_block in inner_try_blocks {
 			let inner_handlers: Vec<HandlerId> = TryCatchBlockAttr::get_handlers(cx, inner_try_block).to_vec();
-			TryCatchBlockAttr::get_handlers_mut(cx, try_info.try_block).extend(inner_handlers);
+			TryCatchBlockAttr::get_handlers_mut(cx, try_info.try_block).add_all(inner_handlers);
 			let inner_blocks: Vec<BlockId> = TryCatchBlockAttr::get_blocks(cx, inner_try_block).to_vec();
-			TryCatchBlockAttr::get_blocks_mut(cx, try_info.try_block).extend(inner_blocks);
+			TryCatchBlockAttr::get_blocks_mut(cx, try_info.try_block).add_all(inner_blocks);
 			TryCatchBlockAttr::set_merged(cx, inner_try_block, true);
 		}
 		let distinct: JList<BlockId> = list_utils::distinct_list(TryCatchBlockAttr::get_blocks(cx, try_info.try_block));
-		TryCatchBlockAttr::set_blocks(cx, try_info.try_block, distinct.into_items());
+		TryCatchBlockAttr::set_blocks(cx, try_info.try_block, distinct);
 		TryCatchBlockAttr::get_inner_try_blocks_mut(cx, try_info.try_block).clear();
 	}
 	true
@@ -532,13 +542,14 @@ fn find_common_insns(
 			continue;
 		}
 		let handler_blocks: Vec<BlockId> = try_info.handler_scopes.get(cx, &edge).expect("NPE: handlerBlocks").clone();
+		// Java `BlockNode scopeTerminus = null;` (a matched null key leaves it null → throw below)
 		let mut scope_terminus: Option<BlockId> = None;
-		let terminus_keys: Vec<BlockId> = try_info.scope_terminus_groups.keys().copied().collect();
+		let terminus_keys: Vec<Option<BlockId>> = try_info.scope_terminus_groups.keys().copied().collect();
 		for edge_terminus_block in terminus_keys {
 			let edges_with_terminus: &Vec<TryEdge> =
 				try_info.scope_terminus_groups.get(&edge_terminus_block).expect("NPE: edgesWithTerminus");
 			if edges_with_terminus.iter().any(|e| edge.java_equals(cx, e)) {
-				scope_terminus = Some(edge_terminus_block);
+				scope_terminus = edge_terminus_block;
 				break;
 			}
 		}
@@ -568,8 +579,8 @@ fn find_common_insns(
 			// `process` declares only `throws TraverserException`
 			Err(e) => throw(e),
 		};
-		let mut complete_finally: HashSet<BlockId> = HashSet::new();
-		let mut complete_candidate: HashSet<BlockId> = HashSet::new();
+		let mut complete_finally: HashSet<BlockKey> = HashSet::new();
+		let mut complete_candidate: HashSet<BlockKey> = HashSet::new();
 		for path_result in path_results.iter() {
 			// JAVA-NONDET: `Set<Pair<InsnNode>>` order follows identity hash codes in Java.
 			let matched: Vec<Pair<InsnId>> = path_result.get_ref().get_matched_insns().get_ref().iter().cloned().collect();
@@ -586,11 +597,11 @@ fn find_common_insns(
 				}
 				candidate_insns_list.add(candidate_insn);
 			}
-			let fully_finally: HashSet<BlockId> = path_result.get_ref().get_all_fully_matched_finally_blocks();
+			let fully_finally: HashSet<BlockKey> = path_result.get_ref().get_all_fully_matched_finally_blocks();
 			for &b in fully_finally.iter() {
 				complete_finally.add(b);
 			}
-			let fully_candidate: HashSet<BlockId> = path_result.get_ref().get_all_fully_matched_candidate_blocks();
+			let fully_candidate: HashSet<BlockKey> = path_result.get_ref().get_all_fully_matched_candidate_blocks();
 			for &b in fully_candidate.iter() {
 				complete_candidate.add(b);
 			}
@@ -676,13 +687,14 @@ fn undo_finally_visitor(cx: &mut Ctx<'_>, mth: MethodId) {
 /// Java `private static @Nullable BlockNode getTerminusForHandler(ExceptionHandler handler,
 /// TryExtractInfo tryInfo)`.
 fn get_terminus_for_handler(cx: &Ctx<'_>, handler: HandlerId, try_info: &TryExtractInfo) -> Option<BlockId> {
+	// The key may be null (Java then returns null).
 	for (&terminus, edges_with_terminus) in try_info.scope_terminus_groups.iter() {
 		for edge in edges_with_terminus.iter() {
 			if edge.is_not_handler_exit() {
 				continue;
 			}
 			if ExceptionHandler::java_equals(cx, edge.get_exception_handler(), handler) {
-				return Some(terminus);
+				return terminus;
 			}
 		}
 	}

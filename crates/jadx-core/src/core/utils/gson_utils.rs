@@ -9,7 +9,8 @@
 //! (PORTING.md "Resolved questions" 1: `todo!` when the type is not in `TYPES.tsv`; no guessed
 //! APIs). The items that depend on them are therefore not declared yet: each Java member is kept
 //! as a comment with its Java signature and body, at the position it has in Java, so the Gson
-//! binding can add the Rust item in the same place. `java.lang.reflect.Type` is external in the
+//! binding can add the Rust item in the same place. `buildGson` / `defaultGsonBuilder` now use
+//! the `crate::java::ext::gson` binding (`Gson`, `GsonBuilder`, `Strictness`). `java.lang.reflect.Type` is external in the
 //! same way.
 //!
 //! `Class<T>` follows the codebase convention (`base_plugin_options_builder.rs`): it only fixes the
@@ -18,17 +19,29 @@
 
 use std::marker::PhantomData;
 
-// JAVA: public static Gson buildGson() { return defaultGsonBuilder().create(); }
-//   Needs the Gson binding (`Gson`, `GsonBuilder`): not declared yet.
+use crate::java::ext::gson::{Gson, GsonBuilder, Strictness};
 
-// JAVA: public static GsonBuilder defaultGsonBuilder() {
-//           return new GsonBuilder()
-//               .disableJdkUnsafe()
-//               .disableInnerClassSerialization()
-//               .setStrictness(Strictness.STRICT)
-//               .setPrettyPrinting();
-//       }
-//   Needs the Gson binding (`GsonBuilder`, `Strictness`): not declared yet.
+/// `public static Gson buildGson() { return defaultGsonBuilder().create(); }`
+pub fn build_gson() -> Gson {
+	default_gson_builder().create()
+}
+
+/// `public static GsonBuilder defaultGsonBuilder()`:
+/// ```java
+/// return new GsonBuilder()
+///     .disableJdkUnsafe()
+///     .disableInnerClassSerialization()
+///     .setStrictness(Strictness.STRICT)
+///     .setPrettyPrinting();
+/// ```
+pub fn default_gson_builder() -> GsonBuilder {
+	let mut b = GsonBuilder::new();
+	b.disable_jdk_unsafe()
+		.disable_inner_class_serialization()
+		.set_strictness(Strictness::STRICT)
+		.set_pretty_printing();
+	b
+}
 
 /// `public static <T> InterfaceReplace<T> interfaceReplace(Class<T> replaceCls)`:
 /// `return new InterfaceReplace<>(replaceCls);`

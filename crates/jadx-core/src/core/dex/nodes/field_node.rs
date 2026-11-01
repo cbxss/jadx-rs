@@ -14,6 +14,7 @@ use crate::api::data::i_rename_node::IRenameNode;
 use crate::api::java_field::JavaField;
 use crate::api::metadata::i_code_annotation::AnnType;
 use crate::core::dex::attributes::attr_node::forward_attribute_node;
+use crate::core::dex::attributes::attribute_storage;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 use crate::core::dex::attributes::nodes::notification_attr_node::NotificationAttrNode;
@@ -27,7 +28,8 @@ use crate::core::dex::nodes::i_dex_node::IDexNode;
 use crate::core::dex::nodes::i_usage_info_node::IUsageInfoNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::list_utils;
-use crate::ir::{ClassId, FieldId, FieldInfoId, MethodId};
+use crate::ir::context::Attr;
+use crate::ir::{AttrRef, ClassId, FieldId, FieldInfoId, MethodId};
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// Java `public class FieldNode extends NotificationAttrNode implements ICodeNode, IFieldInfoRef`.
@@ -45,8 +47,8 @@ pub struct FieldNode {
 	/// Java `private ArgType type;`
 	pub(crate) type_: ArgType,
 
-	/// Java `private List<MethodNode> useIn = Collections.emptyList();` (OWNERSHIP.tsv `Vec<MethodId>`).
-	pub(crate) use_in: Vec<MethodId>,
+	/// Java `private List<MethodNode> useIn = Collections.emptyList();`.
+	pub(crate) use_in: JList<MethodId>,
 
 	/// Java `private JavaField javaNode;` (null until `setJavaNode`).
 	pub(crate) java_node: Option<JavaField>,
@@ -59,7 +61,10 @@ pub fn build(root: &mut RootNode, cls: ClassId, field_data: &dyn IFieldData) -> 
 	let field_info = field_info::from_ref(root, field_data);
 	let field_node = FieldNode::new(root, cls, field_info, field_data.get_access_flags());
 	let field_node = root.arenas.fields.alloc(field_node);
-	root.arenas.fields[field_node].add_attrs(&field_data.get_attributes());
+	// JAVA: fieldNode.addAttrs(fieldData.getAttributes()) — input-API attrs re-viewed as core `Attr`.
+	let attrs: Vec<AttrRef<dyn Attr>> =
+		field_data.get_attributes().iter().cloned().map(attribute_storage::from_input_attr).collect();
+	root.arenas.fields[field_node].add_attrs(&attrs);
 	field_node
 }
 
@@ -76,7 +81,8 @@ impl FieldNode {
 			field_info,
 			acc_flags,
 			type_,
-			use_in: Vec::new(),
+			// JAVA: Collections.emptyList()
+			use_in: JList::empty_list(),
 			java_node: None,
 		}
 	}
@@ -158,16 +164,16 @@ impl FieldNode {
 	}
 
 	/// Java `public void setUseIn(List<MethodNode> useIn)`.
-	pub fn set_use_in(root: &mut RootNode, this: FieldId, use_in: Vec<MethodId>) {
-		root.arenas.fields[this].use_in = use_in;
+	pub fn set_use_in(root: &mut RootNode, this: FieldId, use_in: impl Into<JList<MethodId>>) {
+		root.arenas.fields[this].use_in = use_in.into();
 	}
 
 	/// Java `public synchronized void addUseIn(MethodNode mth)`.
 	pub fn add_use_in(root: &mut RootNode, this: FieldId, mth: MethodId) {
 		// JAVA: synchronized(this)
 		let f = &mut root.arenas.fields[this];
-		let use_in: JList<MethodId> = JList::from(std::mem::take(&mut f.use_in));
-		f.use_in = list_utils::safe_add(use_in, mth).into_items();
+		let use_in: JList<MethodId> = std::mem::take(&mut f.use_in);
+		f.use_in = list_utils::safe_add(use_in, mth);
 	}
 
 	/// Java `@Override public String typeName()`.
@@ -241,8 +247,6 @@ impl IRenameNode for FieldNode {
 
 /// Java `IDexNode` overrides; each delegates to the inherent function of the same name above.
 impl IDexNode for FieldNode {
-	type Id = FieldId;
-
 	fn type_name(root: &RootNode, this: FieldId) -> JStr {
 		FieldNode::type_name(root, this)
 	}
@@ -269,7 +273,7 @@ impl IUsageInfoNode for FieldNode {
 		FieldNode::get_use_in(root, this)
 	}
 
-	fn get_use_in_mut<'a>(root: &'a mut RootNode, this: FieldId) -> &'a mut Vec<MethodId> {
+	fn get_use_in_mut<'a>(root: &'a mut RootNode, this: FieldId) -> &'a mut JList<MethodId> {
 		&mut root.arenas.fields[this].use_in
 	}
 }

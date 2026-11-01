@@ -245,19 +245,46 @@ impl InvokeCustomNode {
 		let call_insn = d.call_insn;
 		sb.append_str("\n handle type: ");
 		match handle_type {
-			Some(t) => sb.append(&t.to_jstring()),
-			None => sb.append_str("null"),
+			Some(t) => {
+				sb.append(&t.to_jstring());
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.append_str("\n lambda: ");
 		match impl_mth_info {
-			Some(m) => sb.append(&MethodInfo::to_jstring(&*cx.root, m)),
-			None => sb.append_str("null"),
+			Some(m) => {
+				sb.append(&MethodInfo::to_jstring(&*cx.root, m));
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.append_str("\n call insn: ");
 		match call_insn {
-			Some(c) => sb.append(&InsnNode::to_jstring(cx, c)),
-			None => sb.append_str("null"),
+			Some(c) => {
+				sb.append(&InsnNode::to_jstring(cx, c));
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.build()
+	}
+}
+
+/// `callInsn` is owned by this insn (Java `copy()` shares it, but a detached tree must carry it),
+/// so it is copied along through `IdMap::insn`; `implMthInfo` is a MethodInfo (not a body ID).
+impl crate::ir::insn_tree::DetachedCopy for InvokeCustomNode {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		InvokeCustomNode {
+			invoke: self.invoke.clone(),
+			impl_mth_info: self.impl_mth_info,
+			handle_type: self.handle_type,
+			call_insn: self.call_insn.map(|id| m.insn(id)),
+			inline_insn: self.inline_insn,
+			use_ref: self.use_ref,
+		}
 	}
 }

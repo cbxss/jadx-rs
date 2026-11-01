@@ -181,3 +181,16 @@ impl InvokeCustomRawNode {
 		sb.build()
 	}
 }
+
+/// `ir::insn_tree::DetachedCopy` payload copy (PORTING.md resolved question 11f/17f): the
+/// inherited `InvokeNode` data (`type`, `mth`) and `callSiteValues` hold no body IDs; `resolve`
+/// is an insn owned by this one (Java `private final InvokeNode resolve`), so it is copied along.
+impl crate::ir::insn_tree::DetachedCopy for InvokeCustomRawNode {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		InvokeCustomRawNode {
+			invoke: self.invoke.clone(),
+			resolve: m.insn(self.resolve),
+			call_site_values: self.call_site_values.clone(),
+		}
+	}
+}

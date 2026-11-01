@@ -152,7 +152,7 @@ impl OverrideMethodVisitor {
 					}
 				}
 			} else {
-				let cls_details = cx.root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(super_type);
+				let cls_details = cx.root.get_clsp().get_cls_details(super_type);
 				if let Some(cls_details) = cls_details {
 					let methods_map = ClspClass::get_methods_map(&*cx.root, cls_details);
 					let mut found: Option<ClspMethodId> = None;
@@ -386,7 +386,7 @@ impl OverrideMethodVisitor {
 			self.collect_super_types_class_node_set_set(root, class_node, super_types, end_types);
 			return 1;
 		}
-		let cls_details = root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(super_type);
+		let cls_details = root.get_clsp().get_cls_details(super_type);
 		if let Some(cls_details) = cls_details {
 			let mut k: i32 = 0;
 			// Java for-each over `clsDetails.getParents()` (an array; NPE if null)

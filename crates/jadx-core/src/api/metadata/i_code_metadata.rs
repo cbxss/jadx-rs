@@ -1,10 +1,10 @@
 // Ported from jadx-core/src/main/java/jadx/api/metadata/ICodeMetadata.java
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
+use crate::api::metadata::impl_::code_metadata_storage;
 use crate::ir::Shared;
 use crate::java::util::HashMap;
 
@@ -80,12 +80,16 @@ pub trait ICodeMetadata {
 	fn get_line_mapping(&self) -> &HashMap<i32, i32>;
 }
 
-/// Java `ICodeMetadata EMPTY = CodeMetadataStorage.empty();`
-///
-/// Identity matters (`AnnotatedCodeInfo.getCodeMetadata`: `metadata != ICodeMetadata.EMPTY`), so
-/// this is one shared object. A `static` needs `Shared<dyn ICodeMetadata>: Sync`, which needs
-/// `dyn ICodeMetadata: Send`; that bound is not decided yet (see report), so the initializer is
-/// unported.
-pub static EMPTY: LazyLock<Shared<dyn ICodeMetadata>> = LazyLock::new(|| {
-	todo!("ICodeMetadata.java:12: EMPTY = CodeMetadataStorage.empty(); needs Send bound on dyn ICodeMetadata for a static Shared handle")
-});
+thread_local! {
+	/// Java `ICodeMetadata EMPTY = CodeMetadataStorage.empty();`
+	///
+	/// Identity matters (`AnnotatedCodeInfo.hasMetadata`: `metadata != ICodeMetadata.EMPTY`), so
+	/// this is one shared object. `Shared<dyn ..>` is not `Sync`, so it lives in a `thread_local!`
+	/// with an accessor (PORTING.md rule 16).
+	static EMPTY: Shared<dyn ICodeMetadata> = code_metadata_storage::empty();
+}
+
+/// The Java constant `ICodeMetadata.EMPTY`: the one shared empty metadata (identity preserved).
+pub fn empty() -> Shared<dyn ICodeMetadata> {
+	EMPTY.with(|e| e.clone())
+}

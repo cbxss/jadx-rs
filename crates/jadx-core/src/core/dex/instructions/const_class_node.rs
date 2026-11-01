@@ -73,3 +73,10 @@ impl ConstClassNode {
 		sb.build()
 	}
 }
+
+/// `ConstClassNode` holds no arena IDs (only an `ArgType`), so a detached copy is a plain clone.
+impl crate::ir::insn_tree::DetachedCopy for ConstClassNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		ConstClassNode { cls_type: self.cls_type.clone() }
+	}
+}

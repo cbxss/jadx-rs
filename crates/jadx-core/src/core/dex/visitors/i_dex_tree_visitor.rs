@@ -4,6 +4,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, MethodId};
 use crate::java::exceptions::JResult;
+use crate::java::object::JavaObject;
 use crate::java::JStr;
 
 /// Java `public interface IDexTreeVisitor` — visitor interface for traversing the dex tree.
@@ -11,7 +12,10 @@ use crate::java::JStr;
 /// Java `throws JadxException` on every method → `JResult<..>`. The interface has no default
 /// methods; the no-op `init` / `visit(ClassNode)` defaults are inherited by visitors from
 /// `AbstractVisitor` (not part of this interface).
-pub trait IDexTreeVisitor {
+///
+/// `JavaObject` supertrait (PORTING.md 'Erased values'): Java reads `pass.getClass().getSimpleName()`
+/// on visitor values; every implementor writes its own `java_object!` line.
+pub trait IDexTreeVisitor: JavaObject {
 	/// Java `String getName()`: visitor short id.
 	fn get_name(&self) -> JStr;
 

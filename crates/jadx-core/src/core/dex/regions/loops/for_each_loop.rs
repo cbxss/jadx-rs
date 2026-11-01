@@ -15,6 +15,7 @@
 //! equality (no `equals` override), so there is no `PartialEq`, `Clone` or `to_jstring` here.
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::loop_info::LoopInfo;
 use crate::core::dex::instructions::args::code_var::CodeVar;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;

@@ -22,6 +22,8 @@ pub struct DeclareVariablesAttr {
 	vars: Vec<CodeVarId>,
 }
 
+crate::java_object!(DeclareVariablesAttr, "jadx.core.dex.attributes.nodes.DeclareVariablesAttr");
+
 impl DeclareVariablesAttr {
 	/// Java implicit default constructor. `private final List<CodeVar> vars = new ArrayList<>();`
 	pub fn new() -> DeclareVariablesAttr {

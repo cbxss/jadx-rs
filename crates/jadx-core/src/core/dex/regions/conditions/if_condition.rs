@@ -252,13 +252,13 @@ impl IfCondition {
 				let mut sb = JStrBuilder::new();
 				sb.append_str("!(");
 				sb.append(&IfCondition::to_jstring(cx, IfCondition::first(cx, this)));
-				sb.append_char(')');
+				sb.append_char(b')' as u16);
 				sb.build()
 			}
 			Mode::AND | Mode::OR => {
 				let op = if mode == Mode::OR { " || " } else { " && " };
 				let mut sb = JStrBuilder::new();
-				sb.append_char('(');
+				sb.append_char(b'(' as u16);
 				let args = cx.body().conds[this].args.to_vec();
 				let mut it = args.into_iter().peekable();
 				while let Some(arg) = it.next() {
@@ -267,7 +267,7 @@ impl IfCondition {
 						sb.append_str(op);
 					}
 				}
-				sb.append_char(')');
+				sb.append_char(b')' as u16);
 				sb.build()
 			}
 		}

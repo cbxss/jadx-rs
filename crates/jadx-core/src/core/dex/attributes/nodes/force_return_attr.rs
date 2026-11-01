@@ -20,6 +20,8 @@ pub struct ForceReturnAttr {
 	return_insn: InsnId,
 }
 
+crate::java_object!(ForceReturnAttr, "jadx.core.dex.attributes.nodes.ForceReturnAttr");
+
 impl ForceReturnAttr {
 	/// Java `public ForceReturnAttr(InsnNode retInsn)`. Single constructor, so the name is `new`.
 	pub fn new(ret_insn: InsnId) -> ForceReturnAttr {

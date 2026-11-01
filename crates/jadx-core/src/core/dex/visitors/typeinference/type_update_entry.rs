@@ -62,8 +62,12 @@ impl TypeUpdateEntry {
 		sb.append(&InsnArg::to_short_string(cx, self.arg));
 		sb.append_str(" in ");
 		match InsnArg::get_parent_insn(cx, self.arg) {
-			Some(insn) => sb.append(&InsnNode::to_jstring(cx, insn)),
-			None => sb.append_str("null"),
+			Some(insn) => {
+				sb.append(&InsnNode::to_jstring(cx, insn));
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.build()
 	}

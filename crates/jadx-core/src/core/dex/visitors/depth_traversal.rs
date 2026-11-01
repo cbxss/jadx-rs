@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/DepthTraversal.java
 
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;

@@ -88,6 +88,8 @@ const INVOKE_PREFIXES: &[&str] = &["get", "set", "to", "parse", "read", "format"
 /// every use reads `cx.root`.
 pub struct ApplyVariableNames;
 
+crate::java_object!(ApplyVariableNames, "jadx.core.dex.visitors.ApplyVariableNames");
+
 impl ApplyVariableNames {
 	pub fn new() -> ApplyVariableNames {
 		ApplyVariableNames
@@ -207,8 +209,9 @@ impl ApplyVariableNames {
 				// JAVA: ConstructorInsn co = (ConstructorInsn) insn;
 				let co = insn;
 				let call_mth: Option<MethodId> = {
-					let rcx: &Ctx<'_> = cx;
-					rcx.root.get_method_utils().resolve_method(rcx, co)
+					// JAVA: root.getMethodUtils().resolveMethod(co); MethodUtils is stateless, clone to release the root borrow.
+					let method_utils = cx.root.get_method_utils().clone();
+					method_utils.resolve_method(cx, co)
 				};
 				if let Some(call_mth) = call_mth {
 					if cx.root.arenas.methods[call_mth].contains_a_flag(AFlag::ANONYMOUS_CONSTRUCTOR) {

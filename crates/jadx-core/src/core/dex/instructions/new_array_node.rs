@@ -80,3 +80,11 @@ impl NewArrayNode {
 		sb.build()
 	}
 }
+
+/// `ir::insn_tree::DetachedCopy` payload copy (PORTING.md resolved question 11f/17f): the only
+/// subclass field is the immutable `arrType`, which holds no IDs.
+impl crate::ir::insn_tree::DetachedCopy for NewArrayNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		NewArrayNode { arr_type: self.arr_type.clone() }
+	}
+}

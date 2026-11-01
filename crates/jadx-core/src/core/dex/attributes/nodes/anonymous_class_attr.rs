@@ -56,6 +56,8 @@ pub struct AnonymousClassAttr {
 	inline_type: InlineType,
 }
 
+crate::java_object!(AnonymousClassAttr, "jadx.core.dex.attributes.nodes.AnonymousClassAttr");
+
 impl AnonymousClassAttr {
 	/// Java `public AnonymousClassAttr(ClassNode outerCls, ArgType baseType, InlineType inlineType)`.
 	/// Single constructor, so the name is `new`.

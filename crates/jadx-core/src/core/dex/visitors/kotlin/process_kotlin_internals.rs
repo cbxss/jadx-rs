@@ -31,7 +31,7 @@ use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, ClassId, ClassInfoId, InsnId, MethodId, MethodInfoId};
 use crate::java::exceptions::{java_try, EXCEPTION};
 use crate::java::util::HashSet;
-use crate::java::{JList, JResult, JStr};
+use crate::java::{JavaHash, JList, JResult, JStr};
 
 /// Java `@JadxVisitor(name = "ProcessKotlinInternals", desc = "Use variable names from Kotlin
 /// intrinsic1 methods", runAfter = {InitCodeVariables.class, DebugInfoApplyVisitor.class},
@@ -52,12 +52,34 @@ const KOTLIN_INTRINSICS_CLS: &str = "kotlin.jvm.internal.Intrinsics";
 const KOTLIN_VARNAME_SOURCE_MTH1: &str = "(Ljava/lang/Object;Ljava/lang/String;)V";
 const KOTLIN_VARNAME_SOURCE_MTH2: &str = "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V";
 
+/// Set key for `Set<MethodInfo>`: equality is the interned ID (matches Java `MethodInfo.equals`
+/// since `InfoStorage` dedups by it); hash is Java's cached `MethodInfo.hashCode()`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct MethodInfoHashKey {
+	id: MethodInfoId,
+	hash: i32,
+}
+
+impl MethodInfoHashKey {
+	fn new(root: &RootNode, id: MethodInfoId) -> MethodInfoHashKey {
+		MethodInfoHashKey { id, hash: MethodInfo::java_hash(root, id) }
+	}
+}
+
+impl JavaHash for MethodInfoHashKey {
+	fn java_hash(&self) -> i32 {
+		self.hash
+	}
+}
+
 /// Java `public class ProcessKotlinInternals extends AbstractVisitor`.
 pub struct ProcessKotlinInternals {
 	kotlin_intrinsics_cls: Option<ClassInfoId>,
 	/// Java `Set<MethodInfo>` (a `HashSet`): lookup and `size()` only, never iterated.
 	/// `MethodInfo` is interned (`InfoStorage`), so ID equality matches Java `equals`.
-	kotlin_var_name_source_methods: Option<HashSet<MethodInfoId>>,
+	/// OWNERSHIP.tsv: `Option<java_util::HashSet<MethodInfoId>>`; keyed by `MethodInfoHashKey`
+	/// because `MethodInfo.hashCode()` needs the root arena (no `JavaHash for MethodInfoId`).
+	kotlin_var_name_source_methods: Option<HashSet<MethodInfoHashKey>>,
 	hide_insns: bool,
 }
 
@@ -157,7 +179,7 @@ impl ProcessKotlinInternals {
 			.kotlin_var_name_source_methods
 			.as_ref()
 			.expect("NPE: kotlinVarNameSourceMethods is null")
-			.contains(&invoke_mth)
+			.contains(&MethodInfoHashKey::new(&*cx.root, invoke_mth))
 		{
 			return;
 		}
@@ -250,8 +272,8 @@ impl ProcessKotlinInternals {
 		str.clone()
 	}
 
-	fn collect_methods(&self, root: &RootNode, kotlin_cls: ClassId) -> HashSet<MethodInfoId> {
-		let mut set: HashSet<MethodInfoId> = HashSet::new();
+	fn collect_methods(&self, root: &RootNode, kotlin_cls: ClassId) -> HashSet<MethodInfoHashKey> {
+		let mut set: HashSet<MethodInfoHashKey> = HashSet::new();
 		let mth1 = JStr::from(KOTLIN_VARNAME_SOURCE_MTH1);
 		let mth2 = JStr::from(KOTLIN_VARNAME_SOURCE_MTH2);
 		for &mth in ClassNode::get_methods(root, kotlin_cls) {
@@ -260,10 +282,16 @@ impl ProcessKotlinInternals {
 			}
 			let short_id = MethodInfo::get_short_id(root, MethodNode::get_method_info(root, mth));
 			if short_id.ends_with(&mth1) || short_id.ends_with(&mth2) {
-				set.add(MethodNode::get_method_info(root, mth));
+				set.add(MethodInfoHashKey::new(root, MethodNode::get_method_info(root, mth)));
 			}
 		}
 		set
+	}
+}
+
+impl crate::java::JavaObject for ProcessKotlinInternals {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.kotlin.ProcessKotlinInternals"
 	}
 }
 

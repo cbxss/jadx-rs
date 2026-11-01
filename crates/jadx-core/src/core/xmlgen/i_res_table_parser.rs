@@ -12,11 +12,12 @@ use crate::java::{JResult, JStr};
 ///
 /// `root` is not a field of the interface: `ResTableBinaryParser` keeps its `RootNode` as a
 /// parameter (`OWNERSHIP.tsv` `ResTableBinaryParser.root` = `/*&RootNode param*/`), so the methods
-/// that read it take it here. `decode` only reads it (`root.getArgs()`), `decodeFiles` also calls
-/// `root.initManifestAttributes()` (lazy init) and so takes `&mut`.
+/// that use it take it here. `decode` takes `&mut` because `getResName` renames const `FieldNode`s
+/// (`constField.rename(..)`, `add(AFlag.DONT_RENAME)`); `decodeFiles` calls
+/// `root.initManifestAttributes()` (lazy init) and so takes `&mut` too.
 pub trait IResTableParser {
 	/// Java `void decode(InputStream inputStream) throws IOException`
-	fn decode(&mut self, root: &RootNode, input_stream: &mut dyn InputStream) -> JResult<()>;
+	fn decode(&mut self, root: &mut RootNode, input_stream: &mut dyn InputStream) -> JResult<()>;
 
 	/// Java `ResContainer decodeFiles()`
 	fn decode_files(&self, root: &mut RootNode) -> ResContainer;
@@ -25,8 +26,9 @@ pub trait IResTableParser {
 	/// `ManifestAttributes`, `ConvertArscFile`); mutation happens inside the implementor.
 	fn get_res_storage(&self) -> &ResourceStorage;
 
-	/// Java `BinaryXMLStrings getStrings()`. Read-only for callers.
-	fn get_strings(&self) -> &BinaryXMLStrings;
+	/// Java `BinaryXMLStrings getStrings()`. Read-only for callers. `None` when Java returns null
+	/// (PORTING.md 14c: no `RES_STRING_POOL` chunk was parsed).
+	fn get_strings(&self) -> Option<&BinaryXMLStrings>;
 
 	/// Java `default void setBaseFileName(String fileName) { // optional }`
 	fn set_base_file_name(&mut self, _file_name: &JStr) {

@@ -1,12 +1,12 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/finaly/CentralityState.java
 
 use crate::core::dex::instructions::args::insn_arg::InsnArgKind;
-use crate::core::dex::instructions::args::register_arg::RegisterArg;
+use crate::core::dex::instructions::args::register_arg::{RegisterArg, RegisterArgKey};
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::visitors::finaly::same_instructions_strategy::{SameInstructionsStrategy, SameInstructionsStrategyKind};
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, InsnId};
-use crate::java::util::HashSet;
+use crate::java::util::HashMap;
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// A centrality state is an object which helps track how instructions can be skipped.
@@ -16,8 +16,15 @@ use crate::java::{JList, JStr, JStrBuilder};
 /// skipped.
 ///
 /// Value class (TYPES.tsv) holding body-scope `RegisterArg` IDs, so methods reading IR take `cx`.
+///
+/// Java `Set<RegisterArg> allowableOutputArguments = new HashSet<>()` dedups by
+/// `RegisterArg.equals`/`hashCode` (regNum + sVar), not identity, and `HashSet` is a `HashMap`
+/// keyed by the element: so the field is `HashMap<RegisterArgKey, ArgId>` (PORTING.md "XKey"),
+/// key -> first-inserted `RegisterArg` (Java `add` keeps the existing element), iterated in Java's
+/// `HashSet` order (hash = regNum). Keys are snapshots; the args' sVars are not reassigned while
+/// the finally extraction holds this state.
 pub struct CentralityState {
-	allowable_output_arguments: HashSet<ArgId>,
+	allowable_output_arguments: HashMap<RegisterArgKey, ArgId>,
 	same_instructions_strategy: SameInstructionsStrategy,
 	allows_central: bool,
 	allows_non_starting_node: bool,
@@ -37,7 +44,7 @@ fn copy_strategy(s: &SameInstructionsStrategy) -> SameInstructionsStrategy {
 impl CentralityState {
 	pub fn new(same_instructions_strategy: SameInstructionsStrategy, allows_non_starting_node: bool) -> CentralityState {
 		CentralityState {
-			allowable_output_arguments: HashSet::new(),
+			allowable_output_arguments: HashMap::new(),
 			same_instructions_strategy,
 			allows_central: true,
 			allows_non_starting_node,
@@ -54,7 +61,7 @@ impl CentralityState {
 			sb.append_str("disallows central");
 		}
 		sb.append_str(" | ");
-		for &register_arg in self.allowable_output_arguments.iter() {
+		for &register_arg in self.allowable_output_arguments.values() {
 			match RegisterArg::get_name(cx, register_arg) {
 				Some(name) => {
 					sb.append(&name);
@@ -88,15 +95,24 @@ impl CentralityState {
 		self.allows_non_starting_node = allows_non_starting_node;
 	}
 
-	pub fn add_allowable_output(&mut self, allowable_output: ArgId) {
-		self.allowable_output_arguments.add(allowable_output);
+	pub fn add_allowable_output(&mut self, cx: &Ctx<'_>, allowable_output: ArgId) {
+		Self::set_add(&mut self.allowable_output_arguments, RegisterArgKey::of(cx, allowable_output), allowable_output);
+	}
+
+	/// Java `HashSet<RegisterArg>.add`: an element equal to an existing one is not added.
+	fn set_add(set: &mut HashMap<RegisterArgKey, ArgId>, key: RegisterArgKey, arg: ArgId) {
+		if !set.contains_key(&key) {
+			set.insert(key, arg);
+		}
 	}
 
 	/// Java `addAllowableOutputs(Collection<RegisterArg>)`; the only caller passes a
-	/// `HashSet<RegisterArg>` (`MergePathActivePathTraverserHandler.PostMergeStatus`).
-	pub fn add_allowable_outputs_collection(&mut self, allowable_outputs: &HashSet<ArgId>) {
-		for &arg in allowable_outputs.iter() {
-			self.allowable_output_arguments.add(arg);
+	/// `HashSet<RegisterArg>` (`MergePathActivePathTraverserHandler.PostMergeStatus`), held in the
+	/// same `RegisterArgKey -> ArgId` form as this state's set.
+	pub fn add_allowable_outputs_collection(&mut self, allowable_outputs: &HashMap<RegisterArgKey, ArgId>) {
+		// JAVA: allowableOutputArguments.addAll(allowableOutputs);
+		for (&key, &arg) in allowable_outputs.iter() {
+			Self::set_add(&mut self.allowable_output_arguments, key, arg);
 		}
 	}
 
@@ -112,7 +128,7 @@ impl CentralityState {
 			register_args.add(arg);
 		}
 		for &arg in register_args.iter() {
-			self.add_allowable_output(arg);
+			self.add_allowable_output(cx, arg);
 		}
 	}
 
@@ -130,7 +146,7 @@ impl CentralityState {
 			None => return false,
 			Some(r) => r,
 		};
-		for &allowable_output in self.allowable_output_arguments.iter() {
+		for &allowable_output in self.allowable_output_arguments.values() {
 			if RegisterArg::java_equals(cx, allowable_output, register_arg) {
 				return true;
 			}
@@ -154,7 +170,7 @@ impl CentralityState {
 		}
 		for &reg_arg in register_args.iter() {
 			let mut found_match = false;
-			for &allowable_output in self.allowable_output_arguments.iter() {
+			for &allowable_output in self.allowable_output_arguments.values() {
 				if RegisterArg::java_equals(cx, reg_arg, allowable_output) {
 					found_match = true;
 					break;
@@ -170,13 +186,14 @@ impl CentralityState {
 	pub fn duplicate(&self) -> CentralityState {
 		let mut state = CentralityState::new(copy_strategy(&self.same_instructions_strategy), self.allows_non_starting_node);
 		state.allows_central = self.allows_central;
-		for &arg in self.allowable_output_arguments.iter() {
-			state.allowable_output_arguments.add(arg);
+		// JAVA: state.allowableOutputArguments.addAll(allowableOutputArguments);
+		for (&key, &arg) in self.allowable_output_arguments.iter() {
+			Self::set_add(&mut state.allowable_output_arguments, key, arg);
 		}
 		state
 	}
 
-	pub fn get_allowable_output_arguments(&self) -> &HashSet<ArgId> {
+	pub fn get_allowable_output_arguments(&self) -> &HashMap<RegisterArgKey, ArgId> {
 		&self.allowable_output_arguments
 	}
 }

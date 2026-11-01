@@ -254,3 +254,16 @@ fn get_element_type_int(element_width_unit: i32) -> ArgType {
 		}
 	}
 }
+
+/// `FillArrayData` holds no arena IDs; the payload is a shared handle, aliased like Java's
+/// `copy()` which passes the same `data` array reference.
+impl crate::ir::insn_tree::DetachedCopy for FillArrayData {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		FillArrayData {
+			data: self.data.clone(),
+			size: self.size,
+			elem_size: self.elem_size,
+			elem_type: self.elem_type.clone(),
+		}
+	}
+}

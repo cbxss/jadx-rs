@@ -33,6 +33,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 // TODO: move this pass to separate "Android plugin"
 pub struct AddAndroidConstants;
 
+crate::java_object!(AddAndroidConstants, "jadx.core.dex.visitors.prepare.AddAndroidConstants");
+
 impl AddAndroidConstants {
 	/// Implicit default constructor.
 	pub fn new() -> AddAndroidConstants {

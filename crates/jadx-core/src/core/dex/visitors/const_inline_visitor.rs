@@ -58,6 +58,13 @@ impl Default for ConstInlineVisitor {
 	}
 }
 
+/// Java `Object.getClass()` for `ConstInlineVisitor`.
+impl crate::java::JavaObject for ConstInlineVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.ConstInlineVisitor"
+	}
+}
+
 impl IDexTreeVisitor for ConstInlineVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
@@ -296,8 +303,8 @@ fn can_inline(cx: &mut Ctx<'_>, _mth: MethodId, arg: ArgId) -> bool {
 			panic!("ClassCastException: parentInsn is not a ConstructorInsn");
 		}
 		let ctr_mth: Option<MethodId> = {
-			let rcx: &Ctx<'_> = cx;
-			rcx.root.get_method_utils().resolve_method(rcx, parent_insn)
+			let method_utils = cx.root.get_method_utils().clone();
+			method_utils.resolve_method(cx, parent_insn)
 		};
 		if let Some(ctr_mth) = ctr_mth {
 			if cx.root.arenas.methods[ctr_mth].contains_a_flag(AFlag::METHOD_CANDIDATE_FOR_INLINE)

@@ -9,7 +9,6 @@ use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::field_replace_attr::FieldReplaceAttr;
-use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
 use crate::core::dex::attributes::nodes::method_replace_attr::MethodReplaceAttr;
 use crate::core::dex::attributes::nodes::rename_reason_attr::RenameReasonAttr;
 use crate::core::dex::attributes::nodes::skip_method_args_attr::SkipMethodArgsAttr;
@@ -59,6 +58,8 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 ///
 /// Value class (TYPES.tsv scope `value`, identity equality), no fields.
 pub struct ClassModifier;
+
+crate::java_object!(ClassModifier, "jadx.core.dex.visitors.ClassModifier");
 
 impl ClassModifier {
 	/// Implicit default constructor.
@@ -452,7 +453,7 @@ fn check_synthetic_wrapper(cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId) -> boo
 		// JAVA: copyAttributeFrom(this, type) re-adds the same attribute handle under its own key: no-op.
 	} else {
 		let (wrapped_node, mth_node) = cx.root.arenas.methods.get2_mut(wrapped_mth, mth);
-		wrapped_node.copy_attribute_from::<MethodOverrideAttr>(
+		wrapped_node.copy_attribute_from(
 			&mth_node.notification_attr_node.line_attr_node.attr_node,
 			&a_type::METHOD_OVERRIDE,
 		);

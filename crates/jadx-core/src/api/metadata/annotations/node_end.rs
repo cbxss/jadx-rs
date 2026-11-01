@@ -32,6 +32,11 @@ impl ICodeAnnotation for NodeEnd {
 	fn get_ann_type(&self) -> AnnType {
 		AnnType::END
 	}
+
+	/// Java `getClass().getName()`.
+	fn java_class_name(&self) -> &'static str {
+		"jadx.api.metadata.annotations.NodeEnd"
+	}
 }
 
 crate::java_to_string_no_cx!(NodeEnd);

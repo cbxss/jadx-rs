@@ -34,15 +34,6 @@ impl DeobfLengthCondition {
 	}
 }
 
-impl IDeobfCondition for DeobfLengthCondition {
-	/// `@Override public void init(RootNode root)`
-	fn init(&mut self, root: &RootNode) {
-		let args = root.get_args();
-		self.min_length = args.get_deobfuscation_min_length();
-		self.max_length = args.get_deobfuscation_max_length();
-	}
-}
-
 impl DeobfLengthCondition {
 	/// `private Action checkName(String s)`
 	fn check_name(&self, s: &JStr) -> Action {
@@ -55,6 +46,13 @@ impl DeobfLengthCondition {
 }
 
 impl IDeobfCondition for DeobfLengthCondition {
+	/// `@Override public void init(RootNode root)`
+	fn init(&mut self, root: &mut RootNode) {
+		let args = root.get_args();
+		self.min_length = args.get_deobfuscation_min_length();
+		self.max_length = args.get_deobfuscation_max_length();
+	}
+
 	/// `@Override public Action check(PackageNode pkg)`
 	fn check_package_node(&self, root: &RootNode, pkg: PackageId) -> Action {
 		self.check_name(&root.arenas.packages[pkg].get_name())

@@ -6,6 +6,8 @@ use crate::api::java_node::JavaNode;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
+use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
 use crate::core::dex::info::access_info::AccessInfo;
 use crate::core::dex::info::method_info::MethodInfo;
@@ -13,6 +15,7 @@ use crate::core::dex::instructions::args::arg_type::{try_to_resolve_class_alias_
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::utils;
+use crate::ir::context::Ctx;
 use crate::ir::{MethodId, MethodInfoId, Shared};
 use crate::java::{JList, JStr};
 
@@ -38,8 +41,9 @@ impl JavaMethod {
 	// getName / getFullName / getDeclaringClass / getTopParentClass: see
 	// `impl JavaNode for JavaMethod` below.
 
-	/// Java `AccessInfo getAccessFlags()` (returns the method's own object).
-	pub fn get_access_flags<'a>(&self, root: &'a RootNode) -> &'a AccessInfo {
+	/// Java `AccessInfo getAccessFlags()` (returns the method's own object; `MethodNode` hands
+	/// out a clone of the handle).
+	pub fn get_access_flags(&self, root: &RootNode) -> AccessInfo {
 		MethodNode::get_access_flags(root, self.mth)
 	}
 
@@ -65,19 +69,20 @@ impl JavaMethod {
 	// getUseIn: see `impl JavaNode for JavaMethod` below.
 
 	/// Java `List<JavaNode> getUsed()`. `MethodNode.getUsed()` prunes invalid entries
-	/// (`removeInvalidMethodsUsed`), so it takes `&mut RootNode`.
-	pub fn get_used<'a>(&'a self, root: &'a mut RootNode) -> JList<&'a dyn JavaNode> {
+	/// (`removeInvalidMethodsUsed`), so it takes `&mut RootNode`. `convertNodes` caches into the
+	/// nodes and returns fresh `JavaNode` objects, so the list owns them (`Box<dyn JavaNode>`).
+	pub fn get_used(&self, root: &mut RootNode) -> JList<Box<dyn JavaNode>> {
 		// Java passes `Set<MethodNode>` as `Collection<? extends ICodeNodeRef>`, in the set's
 		// iteration order.
 		let nodes_list: JList<CodeNodeRef> = JList::from(
 			MethodNode::get_used(root, self.mth)
 				.iter()
-				.map(|m| CodeNodeRef::Method(*m))
+				.map(|m| CodeNodeRef::Method(m.id))
 				.collect::<Vec<_>>(),
 		);
-		let root: &'a RootNode = root;
-		let decl_cls: &'a JavaClass = self.get_declaring_class().expect("NPE: JavaMethod.getDeclaringClass");
-		decl_cls.get_root_decompiler().convert_nodes(root, &nodes_list)
+		let decl_cls: &JavaClass = self.get_declaring_class().expect("NPE: JavaMethod.getDeclaringClass");
+		let decompiler: Shared<JadxDecompiler> = decl_cls.get_root_decompiler();
+		JadxDecompiler::convert_nodes(&decompiler, root, &nodes_list)
 	}
 
 	/// Java `List<MethodInfo> getUnresolvedUsed()` (internal list).
@@ -90,18 +95,26 @@ impl JavaMethod {
 		MethodNode::calls_self(root, self.mth)
 	}
 
-	/// Java `List<JavaMethod> getOverrideRelatedMethods()`.
-	pub fn get_override_related_methods<'a>(&'a self, root: &'a RootNode) -> JList<&'a JavaMethod> {
-		let ovrd_attr = root.arenas.methods[self.mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
-		let ovrd_attr = match ovrd_attr {
+	/// Java `List<JavaMethod> getOverrideRelatedMethods()`. `convertMethodNode` caches into
+	/// `MethodNode.javaNode`, so it takes `&mut RootNode`; the list holds `JavaMethod` handles
+	/// (Java shares the cached object; `JavaMethod` is a cheap `Clone`).
+	pub fn get_override_related_methods(&self, root: &mut RootNode) -> JList<JavaMethod> {
+		let ovrd_attr: Option<Shared<MethodOverrideAttr>> =
+			root.arenas.methods[self.mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
+		let ovrd_attr: Shared<MethodOverrideAttr> = match ovrd_attr {
 			None => return JList::empty_list(),
 			Some(a) => a,
 		};
-		let decompiler: &'a JadxDecompiler =
+		let decompiler: Shared<JadxDecompiler> =
 			self.get_declaring_class().expect("NPE: JavaMethod.getDeclaringClass").get_root_decompiler();
 		// Copy the IDs out so the attribute guard is not held across the conversion calls.
 		let related: Vec<MethodId> = ovrd_attr.get().get_related_mth_nodes().iter().copied().collect();
-		JList::from(related.into_iter().map(|m| decompiler.convert_method_node(root, m)).collect::<Vec<_>>())
+		JList::from(
+			related
+				.into_iter()
+				.map(|m| JadxDecompiler::convert_method_node(&decompiler, root, m))
+				.collect::<Vec<_>>(),
+		)
 	}
 
 	/// Java `boolean isConstructor()`.
@@ -117,9 +130,9 @@ impl JavaMethod {
 	// getDefPos: see `impl JavaNode for JavaMethod` below.
 
 	/// Java `String getCodeStr()`. `MethodNode.getCodeStr()` decompiles the top parent class
-	/// (`getTopParentClass().getCode()`), so it takes `&mut RootNode`.
-	pub fn get_code_str(&self, root: &mut RootNode) -> JStr {
-		MethodNode::get_code_str(root, self.mth)
+	/// (`getTopParentClass().getCode()`), so it takes `cx` like the `MethodNode` port.
+	pub fn get_code_str(&self, cx: &mut Ctx<'_>) -> JStr {
+		MethodNode::get_code_str(cx, self.mth)
 	}
 
 	// removeAlias / isOwnCodeAnnotation / getCodeNodeRef: see `impl JavaNode for JavaMethod`
@@ -169,8 +182,9 @@ impl JavaNode for JavaMethod {
 	}
 
 	/// Java `JavaClass getTopParentClass()`.
-	fn get_top_parent_class<'a>(&'a self, root: &'a RootNode) -> Option<&'a JavaClass> {
-		self.parent.get_top_parent_class(root)
+	fn get_top_parent_class(&self, root: &mut RootNode) -> Option<JavaClass> {
+		// JAVA: return parent.getTopParentClass();
+		Some(self.parent.get_top_parent_class(root))
 	}
 
 	/// Java `int getDefPos()`.
@@ -179,13 +193,14 @@ impl JavaNode for JavaMethod {
 	}
 
 	/// Java `List<JavaNode> getUseIn()`.
-	fn get_use_in<'a>(&'a self, root: &'a RootNode) -> JList<&'a dyn JavaNode> {
-		let decl_cls: &'a JavaClass = self.get_declaring_class().expect("NPE: JavaMethod.getDeclaringClass");
-		let use_in: &[MethodId] = MethodNode::get_use_in(root, self.mth);
+	fn get_use_in(&self, root: &mut RootNode) -> JList<Box<dyn JavaNode>> {
+		// JAVA: return getDeclaringClass().getRootDecompiler().convertNodes(mth.getUseIn());
+		let decl_cls: &JavaClass = self.get_declaring_class().expect("NPE: JavaMethod.getDeclaringClass");
 		// Java passes `List<MethodNode>` as `Collection<? extends ICodeNodeRef>`.
 		let nodes_list: JList<CodeNodeRef> =
-			JList::from(use_in.iter().map(|m| CodeNodeRef::Method(*m)).collect::<Vec<_>>());
-		decl_cls.get_root_decompiler().convert_nodes(root, &nodes_list)
+			JList::from(MethodNode::get_use_in(root, self.mth).iter().map(|m| CodeNodeRef::Method(*m)).collect::<Vec<_>>());
+		let decompiler: Shared<JadxDecompiler> = decl_cls.get_root_decompiler();
+		JadxDecompiler::convert_nodes(&decompiler, root, &nodes_list)
 	}
 
 	/// Java `void removeAlias()`.

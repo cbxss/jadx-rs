@@ -21,7 +21,7 @@ pub fn get_condition(cx: &Ctx<'_>, this: RegionId) -> Option<CondId> {
 /// Java `List<BlockNode> getConditionBlocks()` (line 13). Returns the live `conditionBlocks` list
 /// as a slice (OWNERSHIP.tsv `ConditionRegion.conditionBlocks`, `Vec<BlockId>`). Callers that
 /// mutate the owner meanwhile re-read it.
-pub fn get_condition_blocks(cx: &Ctx<'_>, this: RegionId) -> &[BlockId] {
+pub fn get_condition_blocks<'a>(cx: &'a Ctx<'_>, this: RegionId) -> &'a [BlockId] {
 	ConditionRegion::get_condition_blocks(cx, this)
 }
 

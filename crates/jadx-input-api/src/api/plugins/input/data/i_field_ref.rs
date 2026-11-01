@@ -27,7 +27,7 @@ use jadx_java::java::jstr::JStr;
 /// panics at the getter, where Java NPEs at the first use of the value. Recorded in
 /// `DIVERGENCES.md` (to add). Implementors' `to_jstring` does not go through the getters, so a
 /// null field prints `"null"` there, as Java string concatenation does.
-pub trait IFieldRef {
+pub trait IFieldRef: Send + Sync {
 	/// Java `String getParentClassType()`: declaring class type descriptor.
 	fn get_parent_class_type(&self) -> JStr;
 

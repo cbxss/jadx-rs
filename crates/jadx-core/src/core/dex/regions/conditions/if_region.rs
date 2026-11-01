@@ -22,6 +22,9 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 
 /// Subclass payload of `AbstractRegion` for Java `IfRegion` (OWNERSHIP.tsv rows).
 pub struct IfRegion {
+	/// Inherited Java `ConditionRegion` state (`condition`, `conditionBlocks`); read only through
+	/// `ConditionRegion`'s associated functions.
+	pub(crate) condition_region: ConditionRegion,
 	/// Java `private IContainer thenRegion` (null until `setThenRegion`).
 	then_region: Option<Container>,
 	/// Java `private IContainer elseRegion` (null when there is no else branch).
@@ -48,7 +51,11 @@ impl IfRegion {
 	/// Java `public IfRegion(IRegion parent)`.
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId) -> RegionId {
 		let region = ConditionRegion::new_kind(
-			AbstractRegionKind::IfRegion(IfRegion { then_region: None, else_region: None }),
+			AbstractRegionKind::IfRegion(IfRegion {
+				condition_region: ConditionRegion::new(),
+				then_region: None,
+				else_region: None,
+			}),
 			Some(parent),
 		);
 		cx.body_mut().regions.alloc(region)

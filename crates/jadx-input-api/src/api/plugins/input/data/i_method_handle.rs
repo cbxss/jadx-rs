@@ -35,7 +35,7 @@ use crate::api::plugins::input::data::method_handle_type::MethodHandleType;
 /// interface, but the text reaches output through `EncodedValue.toString` (the `Object value`
 /// branch in `InsnGen` fallback mode), so the trait exposes it. cx-free: the implementors' text
 /// reads only getters.
-pub trait IMethodHandle {
+pub trait IMethodHandle: Send + Sync {
 	/// Java `MethodHandleType getType()`: kind of this method handle.
 	fn get_type(&self) -> MethodHandleType;
 

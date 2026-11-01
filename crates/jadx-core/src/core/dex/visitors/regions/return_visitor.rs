@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/regions/ReturnVisitor.java
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::i_container::Container;
@@ -51,6 +52,13 @@ impl ReturnVisitor {
 impl Default for ReturnVisitor {
 	fn default() -> Self {
 		ReturnVisitor::new()
+	}
+}
+
+/// Java `Object.getClass()` for `ReturnVisitor`.
+impl crate::java::JavaObject for ReturnVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.ReturnVisitor"
 	}
 }
 
@@ -108,14 +116,14 @@ impl ReturnRemoverVisitor {
 			BlockRef::BlockNode(block) => block,
 			BlockRef::InsnContainer(_) => return,
 		};
-		if cx.body().blocks[block].contains_a_flag(AFlag::RETURN) {
+		if cx.body().blocks[block].attr_node.contains_a_flag(AFlag::RETURN) {
 			// Java: List<InsnNode> insns = block.getInstructions(); (live list, re-read below)
 			if BlockNode::get_instructions(cx, block).len() == 1
 				&& Self::block_not_in_loop(cx, this, mth, block)
 				&& Self::no_trail_instructions(cx, this, block)
 			{
-				BlockNode::get_instructions_mut(cx, block).remove(0);
-				cx.body_mut().blocks[block].remove_a_flag(AFlag::RETURN);
+				BlockNode::get_instructions_mut(cx, block).remove_at(0);
+				cx.body_mut().blocks[block].attr_node.remove_a_flag(AFlag::RETURN);
 			}
 		}
 	}
@@ -181,11 +189,11 @@ impl ReturnRemoverVisitor {
 			// Java: container instanceof IBlock
 			Container::BlockNode(b) => {
 				BlockRef::get_instructions(cx, BlockRef::BlockNode(b)).is_empty()
-					|| cx.body().blocks[b].contains_a_flag(AFlag::RETURN)
+					|| cx.body().blocks[b].attr_node.contains_a_flag(AFlag::RETURN)
 			}
 			Container::InsnContainer(c) => {
 				BlockRef::get_instructions(cx, BlockRef::InsnContainer(c)).is_empty()
-					|| cx.body().insn_containers[c].contains_a_flag(AFlag::RETURN)
+					|| cx.body().insn_containers[c].attr_node.contains_a_flag(AFlag::RETURN)
 			}
 			// Java: container instanceof IRegion
 			Container::AbstractRegion(region) => {

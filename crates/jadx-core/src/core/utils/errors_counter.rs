@@ -173,7 +173,7 @@ impl ErrorsCounter {
 			if let ErrorNodeRef::Method(mth) = node {
 				let mut s = JStrBuilder::new();
 				s.append_str("[");
-				s.append_str(&root.arenas.methods[mth].get_insns_count().to_string());
+				s.append_str(&MethodNode::get_insns_count(root, mth).to_string());
 				s.append_str("] ");
 				let mth_size = s.build();
 				msg = mth_size.concat(&msg);

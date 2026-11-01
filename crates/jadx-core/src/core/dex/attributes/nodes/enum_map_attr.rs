@@ -125,3 +125,18 @@ impl Attr for EnumMapAttr {
 		self.to_jstring(cx)
 	}
 }
+
+/// Java `Object.getClass()` for `EnumMapAttr` (required by the core `Attr` view).
+impl crate::java::JavaObject for EnumMapAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.EnumMapAttr"
+	}
+}
+
+/// Java `Object.getClass()` for `EnumMapAttr$KeyValueMap`. Its `Object.toString()` needs the
+/// identity hash, which is not tracked (JAVA-NONDET), so the default `java_identity_hash` applies.
+impl crate::java::JavaObject for KeyValueMap {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.EnumMapAttr$KeyValueMap"
+	}
+}

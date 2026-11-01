@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use crate::api::args::resource_name_source::ResourceNameSource;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::i_field_info_ref::FieldInfoRef;
@@ -32,7 +33,7 @@ use crate::core::xmlgen::xml_gen_utils;
 use crate::ir::Shared;
 use crate::java::exceptions::IO_EXCEPTION;
 use crate::java::fmt::long_to_hex_string;
-use crate::java::io::{BufferedInputStream, ByteArrayInputStream, InputStream};
+use crate::java::io::{ByteArrayInputStream, InputStream};
 use crate::java::util::HashSet;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaBoxed, JavaThrowable};
 use crate::jthrow;
@@ -94,9 +95,11 @@ impl PackageChunk {
 ///
 /// `root`: OWNERSHIP.tsv `ResTableBinaryParser.root` = `/*&RootNode param*/`, so it is not stored;
 /// every method that reads it takes `root` as a parameter.
-pub struct ResTableBinaryParser {
+pub struct ResTableBinaryParser<'a> {
 	/// Java superclass `CommonBinaryParser` (holds `protected ParserStream is`).
-	base: CommonBinaryParser,
+	/// Callers hold the parser as `Shared<dyn IResTableParser>`, so in practice `'a = 'static`
+	/// (see `decode` for how the borrowed input stream is handled).
+	base: CommonBinaryParser<'a>,
 
 	/// No renaming, pattern checking or name generation. Required for res-map.txt building
 	use_raw_res_name: bool,
@@ -120,14 +123,14 @@ static STUB_ENTRY: LazyLock<Shared<ResourceEntry>> = LazyLock::new(|| {
 	))
 });
 
-impl ResTableBinaryParser {
+impl<'a> ResTableBinaryParser<'a> {
 	/// Java `public ResTableBinaryParser(RootNode root)`.
-	pub fn new_root_node(root: &RootNode) -> ResTableBinaryParser {
+	pub fn new_root_node(root: &RootNode) -> ResTableBinaryParser<'a> {
 		ResTableBinaryParser::new_root_node_boolean(root, false)
 	}
 
 	/// Java `public ResTableBinaryParser(RootNode root, boolean useRawResNames)`.
-	pub fn new_root_node_boolean(root: &RootNode, use_raw_res_names: bool) -> ResTableBinaryParser {
+	pub fn new_root_node_boolean(root: &RootNode, use_raw_res_names: bool) -> ResTableBinaryParser<'a> {
 		// JAVA: this.root = root; — not stored (OWNERSHIP.tsv `/*&RootNode param*/`).
 		let _ = root;
 		ResTableBinaryParser {
@@ -140,7 +143,7 @@ impl ResTableBinaryParser {
 	}
 
 	/// Java field access `is.<method>` (NPE while `is` is null).
-	fn is(&mut self) -> &mut ParserStream {
+	fn is(&mut self) -> &mut ParserStream<'a> {
 		self.base.is.as_mut().expect("NullPointerException: CommonBinaryParser.is")
 	}
 
@@ -817,7 +820,7 @@ fn read_script_or_variant_char_int_parser_stream(length: i32, ps: &mut ParserStr
 	Ok(sb.build())
 }
 
-impl IResTableParser for ResTableBinaryParser {
+impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 	/// Java `public void setBaseFileName(String fileName)`.
 	fn set_base_file_name(&mut self, file_name: &JStr) {
 		self.base_file_name = file_name.clone();
@@ -828,7 +831,17 @@ impl IResTableParser for ResTableBinaryParser {
 	// `AFlag.DONT_RENAME`); i_res_table_parser.rs declares `&RootNode`.
 	fn decode(&mut self, root: &mut RootNode, input_stream: &mut dyn InputStream) -> JResult<()> {
 		let start: i64 = todo!("needs crate::java::System.currentTimeMillis (ResTableBinaryParser.java:91)");
-		self.base.is = Some(ParserStream::new(Box::new(BufferedInputStream::new_int(Box::new(input_stream), 32768))));
+		// JAVA: is = new ParserStream(new BufferedInputStream(inputStream, 32768));
+		// `input_stream` is borrowed only for this call (trait signature), but `is` is a field
+		// of type `ParserStream<'a>` that outlives it. The stream is drained into memory first
+		// (same bytes, same parse), which makes the 32768-byte buffering wrapper unnecessary.
+		// DESIGN DECISION (coordinator): option (b), eager read into a ByteArrayInputStream.
+		// Callers hold the parser as `Shared<dyn IResTableParser>` (`'static`), so `is` cannot
+		// borrow `input_stream`; threading a lifetime through IResTableParser/providers (a) or a
+		// scoped decoder (c) would change the shared API for no observable difference: Java
+		// reads the whole stream within decode() too and never touches `is` after it returns.
+		let data: Vec<i8> = input_stream.read_all_bytes()?;
+		self.base.is = Some(ParserStream::new(Box::new(ByteArrayInputStream::new(data))));
 		self.res_storage = Some(ResourceStorage::new(root.get_args().get_security().clone()));
 		self.decode_table_chunk(root)?;
 		self.res_storage_mut().finish();
@@ -851,11 +864,12 @@ impl IResTableParser for ResTableBinaryParser {
 		// JAVA: aliases `this.strings`; a clone is equivalent here, since BinaryXMLStrings' only
 		// mutable state is the get() memo cache (put() is only used by the XML deobfuscator).
 		// `strings` is null when the table has no RES_STRING_POOL chunk (resolved question 14c).
-		let mut vp = ValuesParser::new(self.strings.clone(), self.res_storage_ref().get_resources_names());
+		let mut vp = ValuesParser::new(self.strings.clone(),self.res_storage_ref().get_resources_names());
 		let res_storage = self.res_storage_ref();
-		root.init_manifest_attributes();
+		let manifest_attributes = root.init_manifest_attributes();
 		let root: &RootNode = root;
-		let mut res_gen = ResXmlGen::new(res_storage, &mut vp, root.get_manifest_attributes());
+		let manifest_attributes_ref = manifest_attributes.get_ref();
+		let mut res_gen = ResXmlGen::new(res_storage, &mut vp, &*manifest_attributes_ref);
 
 		let content = xml_gen_utils::make_xml_dump(&root.make_code_writer(), res_storage);
 		let xml_files: JList<ResContainer> = res_gen.make_resources_xml(root.get_args());

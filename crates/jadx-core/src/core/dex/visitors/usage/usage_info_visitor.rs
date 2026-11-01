@@ -21,6 +21,7 @@ use crate::api::usage::i_usage_info_data::IUsageInfoData;
 use crate::core::dex::info::field_info;
 use crate::core::dex::info::method_info;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::notification_attr_node::NotificationAttrNode;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;

@@ -65,6 +65,13 @@ impl IJadxAttribute for InlinedAttr {
 	}
 }
 
+/// Java `Object.getClass()` for `InlinedAttr` (required by the core `Attr` view).
+impl crate::java::JavaObject for InlinedAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.InlinedAttr"
+	}
+}
+
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
 /// with cx, i.e. `to_jstring(cx)`.
 impl Attr for InlinedAttr {

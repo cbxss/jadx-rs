@@ -5,7 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class GenericInfoAttr implements IJadxAttribute`.
@@ -20,6 +20,8 @@ pub struct GenericInfoAttr {
 	generic_types: Vec<ArgType>,
 	explicit: bool,
 }
+
+crate::java_object!(GenericInfoAttr, "jadx.core.dex.attributes.nodes.GenericInfoAttr");
 
 impl GenericInfoAttr {
 	/// Java `public GenericInfoAttr(List<ArgType> genericTypes)`. Single constructor, so the name
@@ -88,9 +90,13 @@ impl IJadxAttribute for GenericInfoAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for GenericInfoAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` = `toString()`, which needs no
+/// IR, so `cx` is unused.
+impl Attr for GenericInfoAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(GenericInfoAttr);
 

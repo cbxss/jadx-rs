@@ -66,3 +66,11 @@ impl JsrNode {
 		sb.build()
 	}
 }
+
+/// `ir::insn_tree::DetachedCopy` payload copy (PORTING.md resolved question 11f/17f): the only
+/// subclass field is the immutable `int target`, which holds no IDs.
+impl crate::ir::insn_tree::DetachedCopy for JsrNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		JsrNode { target: self.target }
+	}
+}

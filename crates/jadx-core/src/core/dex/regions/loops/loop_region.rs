@@ -33,6 +33,9 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 
 /// Subclass payload of `AbstractRegion` for Java `LoopRegion` (OWNERSHIP.tsv rows).
 pub struct LoopRegion {
+	/// Inherited Java `ConditionRegion` state (`condition`, `conditionBlocks`); reached through
+	/// `ConditionRegion`'s associated functions.
+	pub(crate) condition_region: ConditionRegion,
 	/// Java `private final LoopInfo info`.
 	info: LoopId,
 	/// Java `private final boolean conditionAtEnd`.
@@ -71,6 +74,7 @@ impl LoopRegion {
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId, info: LoopId, header: Option<BlockId>, reversed: bool) -> RegionId {
 		let region = ConditionRegion::new_kind(
 			AbstractRegionKind::LoopRegion(LoopRegion {
+				condition_region: ConditionRegion::new(),
 				info,
 				condition_at_end: reversed,
 				header,
@@ -178,13 +182,13 @@ impl LoopRegion {
 		if let (Some(pre_condition), Some(header)) = (pre_condition, header) {
 			// preCondInsns.addAll(condInsns)
 			let cond_insns: Vec<InsnId> = BlockNode::get_instructions(cx, header).to_vec();
-			BlockNode::get_instructions_mut(cx, pre_condition).extend(cond_insns);
+			BlockNode::get_instructions_mut(cx, pre_condition).add_all(cond_insns);
 			// condInsns.clear()
 			BlockNode::get_instructions_mut(cx, header).clear();
 			// condInsns.addAll(preCondInsns)
 			let pre_cond_insns: Vec<InsnId> = BlockNode::get_instructions(cx, pre_condition).to_vec();
-			BlockNode::get_instructions_mut(cx, header).extend(pre_cond_insns);
-			cx.body_mut().blocks[header].add_a_flag(AFlag::ALLOW_MULTIPLE_INSNS_LOOP_COND);
+			BlockNode::get_instructions_mut(cx, header).add_all(pre_cond_insns);
+			cx.body_mut().blocks[header].attr_node.add_a_flag(AFlag::ALLOW_MULTIPLE_INSNS_LOOP_COND);
 			// preCondInsns.clear()
 			BlockNode::get_instructions_mut(cx, pre_condition).clear();
 			LoopRegion::data_mut(cx, this).pre_condition = None;

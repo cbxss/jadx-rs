@@ -132,6 +132,8 @@ impl IJadxAttribute for SimpleMethodDetails {
 	}
 }
 
+crate::java_object!(SimpleMethodDetails, "jadx.core.clsp.SimpleMethodDetails");
+
 /// Core attribute view (context.rs `Attr`): `toAttrString()` with cx, i.e. `attr_string(root)`.
 impl Attr for SimpleMethodDetails {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {

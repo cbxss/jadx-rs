@@ -12,8 +12,17 @@
 //!   the inner value is `Option<BlockId>` (resolved question 14c: Java stores null at :322 and
 //!   branches on it at :159; overrides.tsv row pending, see guide gap).
 //!
-//! `getScopeEnds` returns `HashMap<Option<BlockId>, ..>`: Java puts a null key at :172
-//! (`getTopBlock` null) and :244 (missing/null terminus) (resolved question 14c).
+//! `getScopeEnds` returns `HashMap<Option<BlockId>, ..>` (OWNERSHIP.tsv
+//! `TryExtractInfo.scopeTerminusGroups`): Java puts a null key at :172 (`getTopBlock` null) and
+//! :244 (missing/null terminus) (resolved question 14c). `JavaHash for BlockId` = `cid`
+//! (`BlockNode.hashCode()`, block_node.rs), so the map iterates in Java's order
+//! (`Objects.hashCode(null)` = 0 for the null key).
+//!
+//! `TryEdge` keys: `TryEdge.equals`/`hashCode` read body data (`BlockNode.cid`,
+//! `ExceptionHandler`), so `HashMap<TryEdge, _>` is keyed by `TryEdgeKey` (the edge plus its
+//! precomputed Java `hashCode()`), resolved through `TryEdge.equals` before insertion/lookup
+//! (PORTING "XKey" rule; same pattern as `TryCatchEdgeBlockMap`'s key). The maps thus iterate in
+//! Java's order. Keyed `Map` methods take `cx` for that resolution.
 //!
 //! The `Map` interface methods are inherent methods (no Rust trait stands for `java.util.Map`).
 
@@ -27,8 +36,13 @@ use crate::core::utils::pair::Pair;
 use crate::ir::context::Ctx;
 use crate::ir::ids::{BlockId, MethodId, TryBlockId};
 use crate::java::util as java_util;
-use crate::java::util::BitSet;
 use crate::jthrow;
+
+/// Re-exported so `try_edge_scope_group_map::TryEdgeKey` imports keep working.
+pub use crate::core::dex::trycatch::try_edge::TryEdgeKey;
+
+/// Java `Map<TryEdge, BlockNode>` as held/passed in this file.
+pub type TryEdgeBlockMap = java_util::HashMap<TryEdgeKey, Option<BlockId>>;
 
 /// Java `private static final class TryEdgeScope`.
 #[derive(Clone, Copy)]
@@ -53,7 +67,7 @@ pub struct TryEdgeScopeGroupMap {
 	/// Java `private final TryCatchBlockAttr tryCatch;`.
 	try_catch: TryBlockId,
 	/// Java `private final Map<TryEdge, Map<TryEdge, BlockNode>> underlyingMap;`.
-	underlying_map: java_util::HashMap<TryEdge, java_util::HashMap<TryEdge, Option<BlockId>>>,
+	underlying_map: java_util::HashMap<TryEdgeKey, TryEdgeBlockMap>,
 }
 
 impl TryEdgeScopeGroupMap {
@@ -81,26 +95,29 @@ impl TryEdgeScopeGroupMap {
 	}
 
 	/// Java `@Override public boolean containsKey(Object key)`.
-	pub fn contains_key(&self, key: &TryEdge) -> bool {
-		self.underlying_map.contains_key(key)
+	pub fn contains_key(&self, cx: &Ctx<'_>, key: &TryEdge) -> bool {
+		let key = TryEdgeKey::resolve(cx, &self.underlying_map, key);
+		self.underlying_map.contains_key(&key)
 	}
 
 	/// Java `@Override public boolean containsValue(Object value)`.
 	/// Java callers can only reach the `true` path with a `TryEdge`; the parameter is typed so.
-	pub fn contains_value(&self, value: &TryEdge) -> bool {
+	pub fn contains_value(&self, cx: &Ctx<'_>, value: &TryEdge) -> bool {
 		// JAVA: !(value instanceof TryEdge) unreachable — parameter is `&TryEdge`
 		let edge = value;
-		self.underlying_map.contains_key(edge)
+		let edge = TryEdgeKey::resolve(cx, &self.underlying_map, edge);
+		self.underlying_map.contains_key(&edge)
 	}
 
 	/// Java `@Override public Set<Entry<TryEdge, Map<TryEdge, BlockNode>>> entrySet()`.
-	pub fn entry_set(&self) -> impl Iterator<Item = (&TryEdge, &java_util::HashMap<TryEdge, Option<BlockId>>)> {
-		self.underlying_map.iter()
+	pub fn entry_set(&self) -> impl Iterator<Item = (&TryEdge, &TryEdgeBlockMap)> {
+		self.underlying_map.iter().map(|(k, v)| (&k.edge, v))
 	}
 
 	/// Java `@Override public Map<TryEdge, BlockNode> get(Object key)`.
-	pub fn get(&self, key: &TryEdge) -> Option<&java_util::HashMap<TryEdge, Option<BlockId>>> {
-		self.underlying_map.get(key)
+	pub fn get(&self, cx: &Ctx<'_>, key: &TryEdge) -> Option<&TryEdgeBlockMap> {
+		let key = TryEdgeKey::resolve(cx, &self.underlying_map, key);
+		self.underlying_map.get(&key)
 	}
 
 	/// Java `@Override public boolean isEmpty()`.
@@ -110,28 +127,27 @@ impl TryEdgeScopeGroupMap {
 
 	/// Java `@Override public Set<TryEdge> keySet()`.
 	pub fn key_set(&self) -> impl Iterator<Item = &TryEdge> {
-		self.underlying_map.keys()
+		self.underlying_map.keys().map(|k| &k.edge)
 	}
 
 	/// Java `@Override public Map<TryEdge, BlockNode> put(TryEdge key, Map<TryEdge, BlockNode> value)`.
-	pub fn put(
-		&mut self,
-		key: TryEdge,
-		value: java_util::HashMap<TryEdge, Option<BlockId>>,
-	) -> Option<java_util::HashMap<TryEdge, Option<BlockId>>> {
+	pub fn put(&mut self, cx: &Ctx<'_>, key: TryEdge, value: TryEdgeBlockMap) -> Option<TryEdgeBlockMap> {
+		let key = TryEdgeKey::resolve(cx, &self.underlying_map, &key);
 		self.underlying_map.insert(key, value)
 	}
 
 	/// Java `@Override public void putAll(Map<? extends TryEdge, ? extends Map<TryEdge, BlockNode>> otherMap)`.
-	pub fn put_all(&mut self, other_map: &java_util::HashMap<TryEdge, java_util::HashMap<TryEdge, Option<BlockId>>>) {
+	pub fn put_all(&mut self, cx: &Ctx<'_>, other_map: &java_util::HashMap<TryEdgeKey, TryEdgeBlockMap>) {
 		for (k, v) in other_map.iter() {
-			self.underlying_map.insert(*k, v.clone());
+			let k = TryEdgeKey::resolve(cx, &self.underlying_map, &k.edge);
+			self.underlying_map.insert(k, v.clone());
 		}
 	}
 
 	/// Java `@Override public Map<TryEdge, BlockNode> remove(Object key)`.
-	pub fn remove(&mut self, key: &TryEdge) -> Option<java_util::HashMap<TryEdge, Option<BlockId>>> {
-		self.underlying_map.remove(key)
+	pub fn remove(&mut self, cx: &Ctx<'_>, key: &TryEdge) -> Option<TryEdgeBlockMap> {
+		let key = TryEdgeKey::resolve(cx, &self.underlying_map, key);
+		self.underlying_map.remove(&key)
 	}
 
 	/// Java `@Override public int size()`.
@@ -140,7 +156,7 @@ impl TryEdgeScopeGroupMap {
 	}
 
 	/// Java `@Override public Collection<Map<TryEdge, BlockNode>> values()`.
-	pub fn values(&self) -> impl Iterator<Item = &java_util::HashMap<TryEdge, Option<BlockId>>> {
+	pub fn values(&self) -> impl Iterator<Item = &TryEdgeBlockMap> {
 		self.underlying_map.values()
 	}
 
@@ -155,16 +171,17 @@ impl TryEdgeScopeGroupMap {
 	}
 
 	/// Java `public void populateFromEdges(Map<TryEdge, BlockNode> edges)`.
-	pub fn populate_from_edges(&mut self, cx: &Ctx<'_>, edges: &java_util::HashMap<TryEdge, BlockId>) {
+	/// `edges` keys are `TryEdgeKey`s resolved by the caller (`TryCatchBlockAttr.getEdgeBlockMap`).
+	pub fn populate_from_edges(&mut self, cx: &Ctx<'_>, edges: &java_util::HashMap<TryEdgeKey, BlockId>) {
 		self.merge_same_scopes(cx, edges);
 
 		// JAVA-NONDET: TryEdge.hashCode folds in TryEdgeType's identity hash; keySet order varies per run
-		let keys: Vec<TryEdge> = edges.keys().copied().collect();
+		let keys: Vec<TryEdgeKey> = edges.keys().copied().collect();
 		for edge in keys {
 			let edge_block: BlockId = *edges.get(&edge).expect("NPE: edges.get(edge)");
 
-			let handler_fallthrough_map = self.create_edge_terminus_map(cx, edges, edge, edge_block);
-			self.put(edge, handler_fallthrough_map);
+			let handler_fallthrough_map = self.create_edge_terminus_map(cx, edges, edge.edge, edge_block);
+			self.put(cx, edge.edge, handler_fallthrough_map);
 		}
 	}
 
@@ -188,12 +205,12 @@ impl TryEdgeScopeGroupMap {
 				continue;
 			}
 
-			let handler_relations = self.get(&merge_edge_a).expect("NPE: get(mergeEdgeA)");
+			let handler_relations = self.get(cx, &merge_edge_a).expect("NPE: get(mergeEdgeA)");
 
 			let mut scope_ends: Vec<BlockId> = Vec::with_capacity(handler_relations.len());
 			// JAVA-NONDET: TryEdge.hashCode folds in TryEdgeType's identity hash; keySet order varies per run
-			for merge_edge_b in handler_relations.keys() {
-				let merge_edge_b: TryEdge = *merge_edge_b;
+			for merge_edge_b_key in handler_relations.keys() {
+				let merge_edge_b: TryEdge = merge_edge_b_key.edge;
 				let merged_pair_from_relation = self.get_merged_node_from_edge(cx, &merge_edge_b);
 				if let Some(pair) = merged_pair_from_relation {
 					// JAVA: identity `==` → java_equals: both are keys of one equals-keyed map, so equals ⇔ identity
@@ -202,7 +219,7 @@ impl TryEdgeScopeGroupMap {
 					}
 				}
 
-				let shared_terminator: Option<BlockId> = handler_relations.get(&merge_edge_b).copied().flatten();
+				let shared_terminator: Option<BlockId> = handler_relations.get(merge_edge_b_key).copied().flatten();
 
 				match shared_terminator {
 					None => {
@@ -234,7 +251,8 @@ impl TryEdgeScopeGroupMap {
 		for isolated_edge in isolated_edge_pairs.iter().copied() {
 			let mut is_in_list = false;
 			for found_edges in groups.values() {
-				if found_edges.iter().any(|e| e.java_equals(cx, &isolated_edge)) {
+				let found_edges: &Vec<TryEdge> = found_edges;
+				if found_edges.iter().any(|e: &TryEdge| e.java_equals(cx, &isolated_edge)) {
 					is_in_list = true;
 					break;
 				}
@@ -294,16 +312,18 @@ impl TryEdgeScopeGroupMap {
 				}
 
 				for edges_with_terminus in groups.values_mut() {
-					if edges_with_terminus.iter().any(|e| e.java_equals(cx, &kept_edge)) {
+					let edges_with_terminus: &mut Vec<TryEdge> = edges_with_terminus;
+					if edges_with_terminus.iter().any(|e: &TryEdge| e.java_equals(cx, &kept_edge)) {
 						// Java: List.remove(Object) removes the first equal element
-						if let Some(pos) = edges_with_terminus.iter().position(|e| e.java_equals(cx, &kept_edge)) {
+						if let Some(pos) = edges_with_terminus.iter().position(|e: &TryEdge| e.java_equals(cx, &kept_edge)) {
 							edges_with_terminus.remove(pos);
 						}
 					}
 				}
 
-				let terminus: Option<BlockId> =
-					self.get(&kept_edge).expect("NPE: get(keptEdge)").get(&removed_edge).copied().flatten();
+				let kept_relations: &TryEdgeBlockMap = self.get(cx, &kept_edge).expect("NPE: get(keptEdge)");
+				let removed_key = TryEdgeKey::resolve(cx, kept_relations, &removed_edge);
+				let terminus: Option<BlockId> = kept_relations.get(&removed_key).copied().flatten();
 				if !groups.contains_key(&terminus) {
 					let mut terminus_edges: Vec<TryEdge> = Vec::new();
 					terminus_edges.push(kept_edge);
@@ -333,25 +353,26 @@ impl TryEdgeScopeGroupMap {
 	fn create_edge_terminus_map(
 		&mut self,
 		cx: &Ctx<'_>,
-		edge_start_map: &java_util::HashMap<TryEdge, BlockId>,
+		edge_start_map: &java_util::HashMap<TryEdgeKey, BlockId>,
 		edge: TryEdge,
 		edge_start: BlockId,
-	) -> java_util::HashMap<TryEdge, Option<BlockId>> {
+	) -> TryEdgeBlockMap {
 		let cap: i32 = (edge_start_map.len() as i32).wrapping_sub(1);
 		if cap < 0 {
 			// JAVA: new HashMap<>(-1) throws IllegalArgumentException; unreachable — `edge` is a key of edgeStartMap
 			jthrow!(crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION, "Illegal initial capacity: {}", cap);
 		}
-		let mut scope_relations: java_util::HashMap<TryEdge, Option<BlockId>> = java_util::HashMap::with_capacity(cap as usize);
+		let mut scope_relations: TryEdgeBlockMap = java_util::HashMap::with_capacity(cap as usize);
 		// JAVA-NONDET: TryEdge.hashCode folds in TryEdgeType's identity hash; keySet order varies per run
-		for other_edge in edge_start_map.keys() {
-			let other_edge: TryEdge = *other_edge;
+		for other_edge_key in edge_start_map.keys() {
+			let other_edge_key: TryEdgeKey = *other_edge_key;
+			let other_edge: TryEdge = other_edge_key.edge;
 			// JAVA: identity `==` → java_equals: both are keys of one equals-keyed map, so equals ⇔ identity
 			if edge.java_equals(cx, &other_edge) {
 				continue;
 			}
 
-			let other_edge_start: BlockId = *edge_start_map.get(&other_edge).expect("NPE: edgeStartMap.get(otherEdge)");
+			let other_edge_start: BlockId = *edge_start_map.get(&other_edge_key).expect("NPE: edgeStartMap.get(otherEdge)");
 
 			let either_edge_is_handler = edge.is_handler_exit() || other_edge.is_handler_exit();
 			if other_edge_start == edge_start && either_edge_is_handler {
@@ -359,20 +380,20 @@ impl TryEdgeScopeGroupMap {
 			}
 
 			if BlockNode::is_mth_exit_block(cx, other_edge_start) {
-				scope_relations.insert(other_edge, Some(other_edge_start));
+				scope_relations.insert(other_edge_key, Some(other_edge_start));
 				// Everything leads to the exit node so merged edges are no longer needed
 				self.merged_edges.clear();
 				continue;
 			}
 			if BlockNode::is_mth_exit_block(cx, edge_start) {
-				scope_relations.insert(other_edge, Some(edge_start));
+				scope_relations.insert(other_edge_key, Some(edge_start));
 				// Everything leads to the exit node so merged edges are no longer needed
 				self.merged_edges.clear();
 				continue;
 			}
 
-			let mut shared_post_dominators: BitSet = BlockNode::get_post_doms(cx, edge_start).clone();
-			let other_post_doms: &BitSet = BlockNode::get_post_doms(cx, other_edge_start);
+			let mut shared_post_dominators = BlockNode::get_post_doms(cx, edge_start).clone();
+			let other_post_doms = BlockNode::get_post_doms(cx, other_edge_start);
 			if shared_post_dominators.is_empty() || other_post_doms.is_empty() {
 				continue;
 			}
@@ -397,7 +418,7 @@ impl TryEdgeScopeGroupMap {
 			}
 
 			let scope_end: Option<BlockId> = common_post_dom;
-			scope_relations.insert(other_edge, scope_end);
+			scope_relations.insert(other_edge_key, scope_end);
 		}
 		scope_relations
 	}
@@ -409,10 +430,10 @@ impl TryEdgeScopeGroupMap {
 	fn merge_same_scopes(
 		&mut self,
 		cx: &Ctx<'_>,
-		handlers: &java_util::HashMap<TryEdge, BlockId>,
-	) -> java_util::HashMap<TryEdge, BlockId> {
+		handlers: &java_util::HashMap<TryEdgeKey, BlockId>,
+	) -> java_util::HashMap<TryEdgeKey, BlockId> {
 		// JAVA-NONDET: TryEdge.hashCode folds in TryEdgeType's identity hash; entrySet order varies per run
-		let exception_handlers: Vec<(TryEdge, BlockId)> = handlers.iter().map(|(k, v)| (*k, *v)).collect();
+		let exception_handlers: Vec<(TryEdge, BlockId)> = handlers.iter().map(|(k, v)| (k.edge, *v)).collect();
 
 		let mut handler_pairs: Vec<Pair<TryEdgeScope>> = Vec::new();
 		for i in 0..exception_handlers.len() {
@@ -423,7 +444,7 @@ impl TryEdgeScopeGroupMap {
 			}
 		}
 
-		let mut simplified_scopes: java_util::HashMap<TryEdge, BlockId> = handlers.clone();
+		let mut simplified_scopes: java_util::HashMap<TryEdgeKey, BlockId> = handlers.clone();
 
 		let mut i: usize = 0;
 		while i < handler_pairs.len() {
@@ -440,7 +461,8 @@ impl TryEdgeScopeGroupMap {
 				// The two blocks are within the same scope - remove these from the matrix
 				let remove_handler: TryEdge = if Some(edge_block_a) != bottom_block { edge_scope_a.edge } else { edge_scope_b.edge };
 				let keep_handler: TryEdge = if Some(edge_block_a) == bottom_block { edge_scope_a.edge } else { edge_scope_b.edge };
-				simplified_scopes.remove(&remove_handler);
+				let remove_key = TryEdgeKey::resolve(cx, &simplified_scopes, &remove_handler);
+				simplified_scopes.remove(&remove_key);
 				handler_pairs.remove(i);
 
 				self.merged_edges.push(Pair::new(keep_handler, remove_handler));

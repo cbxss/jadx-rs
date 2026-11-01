@@ -56,6 +56,13 @@ impl Default for ShadowFieldVisitor {
 	}
 }
 
+/// Java `Object.getClass()` for `ShadowFieldVisitor`.
+impl crate::java::JavaObject for ShadowFieldVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.ShadowFieldVisitor"
+	}
+}
+
 impl IDexTreeVisitor for ShadowFieldVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
@@ -69,7 +76,7 @@ impl IDexTreeVisitor for ShadowFieldVisitor {
 		// the loop body (only warn comments are added), so a snapshot of the IDs is equivalent.
 		let classes: Vec<ClassId> = root.get_classes_boolean(true).to_vec();
 		for cls in classes {
-			let field_fix_map: HashMap<FieldInfoId, FieldFixType> = search_shadowed_fields(root, cls);
+			let field_fix_map: HashMap<FieldInfoKey, FieldFixType> = search_shadowed_fields(root, cls);
 			if !field_fix_map.is_empty() {
 				let mut fix_info = FieldFixInfo::new();
 				fix_info.field_fix_map = Some(field_fix_map);
@@ -100,15 +107,45 @@ impl IDexTreeVisitor for ShadowFieldVisitor {
 /// Java `private static class FieldFixInfo` (TYPES.tsv scope `value`, identity equality).
 struct FieldFixInfo {
 	/// Java `Map<FieldInfo, FieldFixType> fieldFixMap;` (lookup only).
-	/// OWNERSHIP.tsv: `Option<java_util::HashMap<FieldInfoId, FieldFixType>>`. `FieldInfo` objects
+	/// OWNERSHIP.tsv: `Option<java_util::HashMap<FieldInfoId, FieldFixType>>`, keyed here by `FieldInfoKey`
+	/// (`FieldInfoId` has no `JavaHash`). `FieldInfo` objects
 	/// are interned by `InfoStorage`, so ID equality is Java `equals`.
-	field_fix_map: Option<HashMap<FieldInfoId, FieldFixType>>,
+	field_fix_map: Option<HashMap<FieldInfoKey, FieldFixType>>,
 }
 
 impl FieldFixInfo {
 	/// Java implicit default constructor.
 	fn new() -> FieldFixInfo {
 		FieldFixInfo { field_fix_map: None }
+	}
+}
+
+/// Key of Java `Map<FieldInfo, FieldFixType>` (PORTING.md "XKey"): `FieldInfo.equals` compares
+/// declClass/name/type, and `FieldInfo` objects are interned by `InfoStorage`, so ID equality is
+/// Java `equals`; `hashCode()` is `FieldInfo.hashCode()` (final fields, precomputed).
+#[derive(Clone, Copy)]
+struct FieldInfoKey {
+	id: FieldInfoId,
+	hash: i32,
+}
+
+impl FieldInfoKey {
+	fn of(root: &RootNode, id: FieldInfoId) -> FieldInfoKey {
+		FieldInfoKey { id, hash: FieldInfo::java_hash(root, id) }
+	}
+}
+
+impl PartialEq for FieldInfoKey {
+	fn eq(&self, o: &FieldInfoKey) -> bool {
+		self.id == o.id
+	}
+}
+
+impl Eq for FieldInfoKey {}
+
+impl JavaHash for FieldInfoKey {
+	fn java_hash(&self) -> i32 {
+		self.hash
 	}
 }
 
@@ -143,7 +180,7 @@ impl FieldFixType {
 
 /// Java `private static Map<FieldInfo, FieldFixType> searchShadowedFields(ClassNode thisCls)`.
 /// Takes `&mut RootNode` because `collectAllInstanceFields` may add warn comments to classes.
-fn search_shadowed_fields(root: &mut RootNode, this_cls: ClassId) -> HashMap<FieldInfoId, FieldFixType> {
+fn search_shadowed_fields(root: &mut RootNode, this_cls: ClassId) -> HashMap<FieldInfoKey, FieldFixType> {
 	let all_fields: JList<FieldId> = collect_all_instance_fields(root, this_cls);
 	if all_fields.is_empty() {
 		// JAVA: Collections.emptyMap() — the caller only checks isEmpty() and drops it.
@@ -155,20 +192,22 @@ fn search_shadowed_fields(root: &mut RootNode, this_cls: ClassId) -> HashMap<Fie
 		// JAVA: Collections.emptyMap()
 		return HashMap::new();
 	}
-	let mut fix_map: HashMap<FieldInfoId, FieldFixType> = HashMap::new();
+	let mut fix_map: HashMap<FieldInfoKey, FieldFixType> = HashMap::new();
 	for fields in map_by_name.values() {
 		let from_this_cls: bool = FieldNode::get_parent_class(root, fields[0]) == this_cls;
 		if from_this_cls && fields.len() == 2 {
 			// only one super class contains same field => can use super
 			let other_field: FieldId = fields[1];
 			if FieldNode::get_parent_class(root, other_field) != this_cls {
-				fix_map.insert(FieldNode::get_field_info(root, other_field), FieldFixType::SUPER);
+				let other_info: FieldInfoId = FieldNode::get_field_info(root, other_field);
+				fix_map.insert(FieldInfoKey::of(root, other_info), FieldFixType::SUPER);
 			}
 		} else {
 			// several super classes contains same field => can't use super, need cast to exact class
 			for &field in fields.iter() {
 				if FieldNode::get_parent_class(root, field) != this_cls {
-					fix_map.insert(FieldNode::get_field_info(root, field), FieldFixType::CAST);
+					let info: FieldInfoId = FieldNode::get_field_info(root, field);
+					fix_map.insert(FieldInfoKey::of(root, info), FieldFixType::CAST);
 				}
 			}
 		}
@@ -300,7 +339,7 @@ fn process_insn(cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId, fix_info_map: Opt
 		.field_fix_map
 		.as_ref()
 		.expect("NPE: fieldFixInfo.fieldFixMap")
-		.get(&field_info)
+		.get(&FieldInfoKey::of(&*cx.root, field_info))
 		.copied();
 	let field_fix_type = match field_fix_type {
 		None => return,

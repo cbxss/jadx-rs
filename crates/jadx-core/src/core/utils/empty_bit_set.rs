@@ -7,20 +7,12 @@
 //! check, and each use of `EMPTY` is a fresh value of that kind (`empty()`). The associated
 //! functions below hold this file's `@Override` bodies, taking the base object.
 //!
-//! UNRESOLVED (guide gap): the base class is the JDK `java.util.BitSet`, which belongs in the
-//! frozen shared core (`jadx-java`, `crate::java::util::BitSet`, not present yet). `jadx-java`
-//! cannot depend on `jadx-core`, so the base methods cannot `match` on a kind and delegate to the
-//! functions below; how the overrides take effect (an immutable-empty flag/kind on the core
-//! `BitSet`, or a hook) is for the coordinator to decide. Until then the kind constructor is a
-//! `todo!`. Constraints on the core type, from Java behavior:
-//! - `equals` / `hashCode` / `toString` ignore the kind: `EMPTY.equals(new BitSet())` is true
-//!   (IfRegionMaker.java:485 compares dom frontiers that may be `EMPTY`), `toString` is `"{}"`.
-//! - `clone()` must keep the kind, so mutators on a clone still throw UOE.
-//! - Method names of the core `BitSet` must match these functions (OVERLOADS.tsv names:
-//!   `set_int`, `set_int_boolean`, `set_int_int`, `set_int_int_boolean`, `get_int`, `get_int_int`).
+//! The shared-core `crate::java::util::BitSet` carries the kind (`new_empty_kind()` /
+//! `is_empty_kind()`) and applies these overrides itself (mutators throw UOE, queries return the
+//! empty answers, `clone()` keeps the kind, `equals`/`hashCode`/`toString` ignore it); the
+//! functions below mirror the Java override bodies.
 
 use crate::java::exceptions::{throw, UNSUPPORTED_OPERATION_EXCEPTION};
-// JAVA: java.util.BitSet — needs crate::java::util::BitSet (not yet in the shared core).
 use crate::java::util::BitSet;
 use crate::java::JavaThrowable;
 
@@ -49,7 +41,8 @@ pub fn empty() -> BitSet {
 impl EmptyBitSet {
 	/// Java `public EmptyBitSet() { super(0); }`.
 	pub fn new() -> BitSet {
-		todo!("EmptyBitSet.java:12: needs crate::java::util::BitSet: `new BitSet(0)` with an EmptyBitSet kind (new_kind); base delegation is cross-crate (EmptyBitSet.java:5)")
+		// JAVA: super(0);
+		BitSet::new_empty_kind()
 	}
 
 	pub fn cardinality(_this: &BitSet) -> i32 {

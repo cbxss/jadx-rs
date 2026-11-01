@@ -16,9 +16,7 @@ use jadx_input_api::api::plugins::input::data::attributes::types::annotation_met
 use jadx_input_api::api::plugins::input::data::attributes::types::annotations_attr::AnnotationsAttr;
 
 use crate::core::dex::attributes::a_flag::AFlag;
-use crate::core::codegen::utils::code_comment::CodeComment;
 use crate::core::dex::attributes::a_type;
-use crate::core::dex::attributes::attr_list::AttrList;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::notification_attr_node::NotificationAttrNode;
 use crate::core::dex::attributes::nodes::skip_method_args_attr::SkipMethodArgsAttr;
@@ -99,6 +97,8 @@ impl ModVisitor {
 		self.get_name()
 	}
 }
+
+crate::java_object!(ModVisitor, "jadx.core.dex.visitors.ModVisitor");
 
 impl Default for ModVisitor {
 	fn default() -> Self {
@@ -774,7 +774,8 @@ fn is_result_arg_not_used(cx: &Ctx<'_>, insn: InsnId) -> bool {
 ///
 /// Java `private static void processAnonymousConstructor(MethodNode mth, ConstructorInsn co)`.
 fn process_anonymous_constructor(cx: &mut Ctx<'_>, _mth: MethodId, co: InsnId) {
-	let call_mth_details: Option<MethodDetails> = cx.root.get_method_utils().get_method_details_base_invoke_node(cx, co);
+	let method_utils = cx.root.get_method_utils().clone();
+	let call_mth_details: Option<MethodDetails> = method_utils.get_method_details_base_invoke_node(cx, co);
 	// Java: if (!(callMthDetails instanceof MethodNode)) return;
 	let call_mth: MethodId = match call_mth_details {
 		Some(MethodDetails::Mth(m)) => m,
@@ -792,7 +793,7 @@ fn process_anonymous_constructor(cx: &mut Ctx<'_>, _mth: MethodId, co: InsnId) {
 		let args_count = std::cmp::min(mth_args_count, InsnNode::get_args_count(cx, co));
 		let mut i: i32 = 0;
 		while i < args_count {
-			let skip = attr.get().is_skip(i);
+			let skip = attr.get().is_skip_int(i);
 			if skip {
 				let arg = InsnNode::get_arg(cx, co, i);
 				anonymous_call_arg_mod(cx, arg);
@@ -868,8 +869,12 @@ fn make_filled_array_insn(cx: &mut Ctx<'_>, mth: MethodId, new_array_node: InsnI
 		msg.append(&el_type.to_jstring());
 		msg.append_str(", insn element type: ");
 		match &insn_element_type {
-			Some(t) => msg.append(&t.to_jstring()),
-			None => msg.append_str("null"),
+			Some(t) => {
+				msg.append(&t.to_jstring());
+			}
+			None => {
+				msg.append_str("null");
+			}
 		}
 		NotificationAttrNode::add_warn(&mut *cx.root, mth, msg.build());
 	}
@@ -946,8 +951,9 @@ fn process_move_exception(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, insn:
 	// Java: block.copyAttributeFrom(insn, AType.CODE_COMMENTS); // save comment
 	let body = cx.body_mut();
 	let src = &body.insns[insn].line_attr_node.attr_node;
-	// T = AttrList<CodeComment> (Java's static type AType<AttrList<CodeComment>>)
-	body.blocks[block].copy_attribute_from::<AttrList<CodeComment>>(src, &a_type::CODE_COMMENTS); // save comment
+	// Java's static type AType<AttrList<CodeComment>>; the inherent (erased) AttrNode method
+	// takes no type argument.
+	body.blocks[block].attr_node.copy_attribute_from(src, &a_type::CODE_COMMENTS); // save comment
 }
 
 /// Java `public static void addFieldUsage(IFieldInfoRef fieldData, MethodNode mth)`.

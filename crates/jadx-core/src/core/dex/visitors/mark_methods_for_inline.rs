@@ -56,6 +56,13 @@ impl MarkMethodsForInline {
 	}
 }
 
+/// Java `Object.getClass()` for `MarkMethodsForInline`.
+impl crate::java::JavaObject for MarkMethodsForInline {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.MarkMethodsForInline"
+	}
+}
+
 impl IDexTreeVisitor for MarkMethodsForInline {
 	/// Inherited `AbstractVisitor.getName()`: `getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {

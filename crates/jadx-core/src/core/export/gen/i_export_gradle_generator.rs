@@ -1,5 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/export/gen/IExportGradleGenerator.java
 
+use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::export::out_dirs::OutDirs;
 
 /// Java `public interface IExportGradleGenerator`: open implementors (`AndroidGradleGenerator`,
@@ -13,8 +14,9 @@ pub trait IExportGradleGenerator {
 	/// Java `void init()`. Implementors only set their `outDirs` (plus `appDir`/`baseDir` and
 	/// similar fields). They never create directories. The directories are created by
 	/// `ExportGradle::init`, which calls `OutDirs::make_dirs` after `get_out_dirs`. Takes
-	/// `&mut self` because it assigns fields.
-	fn init(&mut self);
+	/// `&mut self` because it assigns fields. `root` is passed explicitly: Java implementors hold
+	/// the RootNode as a field, but OWNERSHIP.tsv makes it a `/*&RootNode param*/`.
+	fn init(&mut self, root: &RootNode);
 
 	/// Java `OutDirs getOutDirs()`. Returns the implementor's internal `outDirs` object, so the
 	/// caller gets a live borrow. Java can return null before `init()`. Implementors store
@@ -24,5 +26,5 @@ pub trait IExportGradleGenerator {
 	fn get_out_dirs(&self) -> &OutDirs;
 
 	/// Java `void generateFiles()`. Writes the export files to the output directories.
-	fn generate_files(&mut self);
+	fn generate_files(&mut self, root: &RootNode);
 }

@@ -55,6 +55,9 @@ impl Default for ProcessInstructionsVisitor {
 	}
 }
 
+/// Java `Object.getClass()` for `ProcessInstructionsVisitor`.
+crate::java_object!(ProcessInstructionsVisitor, "jadx.core.dex.visitors.ProcessInstructionsVisitor");
+
 impl IDexTreeVisitor for ProcessInstructionsVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
@@ -72,7 +75,7 @@ impl IDexTreeVisitor for ProcessInstructionsVisitor {
 	}
 
 	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
-		if cx.root.arenas.methods[mth].is_no_code() {
+		if MethodNode::is_no_code(cx.root, mth) {
 			return Ok(());
 		}
 

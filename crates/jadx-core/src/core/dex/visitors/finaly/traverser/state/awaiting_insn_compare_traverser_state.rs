@@ -8,19 +8,22 @@
 //! the subclass constructor and override bodies as associated functions taking the base.
 
 use crate::core::dex::visitors::finaly::centrality_state::CentralityState;
-use crate::core::dex::visitors::finaly::traverser::handlers::abstract_block_traverser_handler::AbstractBlockTraverserHandler;
+use crate::core::dex::visitors::finaly::traverser::handlers::abstract_block_traverser_handler::{
+	AbstractBlockTraverserHandler, AbstractBlockTraverserHandlerKind,
+};
 use crate::core::dex::visitors::finaly::traverser::handlers::instruction_active_path_traverser_handler::InstructionActivePathTraverserHandler;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::TraverserActivePathState;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_block_info::TraverserBlockInfo;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_state::{
 	ComparisonState, TraverserState, TraverserStateKind,
 };
+use crate::ir::Shared;
 
 /// Java `public final class AwaitingInsnCompareTraverserState extends TraverserState`.
 ///
 /// Subclass data. OWNERSHIP.tsv gives both fields the Rust type `Option<..>` (the getters that
 /// return them are `@Nullable`), so they are stored as options.
-pub(crate) struct AwaitingInsnCompareTraverserState {
+pub struct AwaitingInsnCompareTraverserState {
 	centrality_state: Option<CentralityState>,
 	block_insn_info: Option<TraverserBlockInfo>,
 }
@@ -30,7 +33,7 @@ impl AwaitingInsnCompareTraverserState {
 	/// CentralityState centralityState, TraverserBlockInfo blockInsnInfo)`: `super(state)` is the
 	/// base constructor, which takes the subclass kind and the base's `comparatorState`.
 	pub fn new(
-		state: TraverserActivePathState,
+		state: Shared<TraverserActivePathState>,
 		centrality_state: CentralityState,
 		block_insn_info: TraverserBlockInfo,
 	) -> TraverserState {
@@ -52,18 +55,30 @@ impl AwaitingInsnCompareTraverserState {
 		data
 	}
 
+	/// Mutable twin of `data`.
+	fn data_mut(this: &mut TraverserState) -> &mut AwaitingInsnCompareTraverserState {
+		let TraverserStateKind::AwaitingInsnCompareTraverserState(data) = &mut this.kind else {
+			unreachable!("AwaitingInsnCompareTraverserState override called on another kind");
+		};
+		data
+	}
+
 	/// Java `@Override public @Nullable AbstractBlockTraverserHandler getNextHandler()`.
 	/// The Java body always returns a handler; the base signature is `@Nullable`, so the result is
 	/// wrapped in `Some`.
-	pub(crate) fn get_next_handler(this: &TraverserState) -> Option<AbstractBlockTraverserHandler> {
-		// JAVA: getComparatorState() returns the same object the handler keeps; the Rust handler
-		// receives a clone of the value (see guide_gaps: comparatorState aliasing).
-		Some(InstructionActivePathTraverserHandler::new(this.get_comparator_state().clone()))
+	/// Takes the `Shared` handle: the base dispatch passes it through.
+	pub(crate) fn get_next_handler(this: &Shared<TraverserState>) -> Option<AbstractBlockTraverserHandler> {
+		// JAVA: getComparatorState() returns the same object the handler keeps; both hold a
+		// `Shared` handle to it.
+		let handler = InstructionActivePathTraverserHandler::new(this.get().get_comparator_state());
+		Some(AbstractBlockTraverserHandler::new_kind(
+			AbstractBlockTraverserHandlerKind::AbstractActivePathTraverserHandler(handler.kind),
+		))
 	}
 
 	/// Java `@Override public ComparisonState getCompareState()`.
 	pub(crate) fn get_compare_state(_this: &TraverserState) -> ComparisonState {
-		ComparisonState::READY_TO_COMPARE
+		ComparisonState::ReadyToCompare
 	}
 
 	/// Java `@Override public boolean isTerminal()`.
@@ -76,16 +91,26 @@ impl AwaitingInsnCompareTraverserState {
 		Self::data(this).centrality_state.as_ref()
 	}
 
+	/// `_mut` twin of `getUnderlyingCentralityState()`: callers mutate the returned state.
+	pub(crate) fn get_underlying_centrality_state_mut(this: &mut TraverserState) -> Option<&mut CentralityState> {
+		Self::data_mut(this).centrality_state.as_mut()
+	}
+
 	/// Java `@Override protected @Nullable TraverserBlockInfo getUnderlyingBlockInsnInfo()`.
 	pub(crate) fn get_underlying_block_insn_info(this: &TraverserState) -> Option<&TraverserBlockInfo> {
 		Self::data(this).block_insn_info.as_ref()
+	}
+
+	/// `_mut` twin of `getUnderlyingBlockInsnInfo()`: callers mutate the returned info.
+	pub(crate) fn get_underlying_block_insn_info_mut(this: &mut TraverserState) -> Option<&mut TraverserBlockInfo> {
+		Self::data_mut(this).block_insn_info.as_mut()
 	}
 
 	/// Java `@Override protected TraverserState duplicateInternalState(TraverserActivePathState
 	/// comparatorState)`: deep clone of the subclass data, new state with the given comparator.
 	pub(crate) fn duplicate_internal_state(
 		this: &TraverserState,
-		comparator_state: TraverserActivePathState,
+		comparator_state: Shared<TraverserActivePathState>,
 	) -> TraverserState {
 		let data = Self::data(this);
 		// JAVA: centralityState.duplicate() / blockInsnInfo.duplicate() on the field; a null

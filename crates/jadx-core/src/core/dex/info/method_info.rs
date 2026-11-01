@@ -282,7 +282,9 @@ impl MethodInfo {
 		sb.append_char('.' as u16);
 		sb.append(&m.name);
 		sb.append_char('(' as u16);
-		sb.append(&utils::list_to_string_iterable(&m.arg_types));
+		// Utils.listToString(argTypes): no Ctx here; ArgType.toString() is context-free, so use the
+		// Function overload with Objects::toString (equal to toString() for non-null elements).
+		sb.append(&utils::list_to_string_iterable_function(m.arg_types.iter(), |t: &ArgType| t.to_jstring()));
 		sb.append_str("):");
 		sb.append(&m.ret_type.to_jstring());
 		sb.build()

@@ -14,8 +14,10 @@
 //!   `JadxEventType` has no `Hash` and `Shared` has no `Hash`, so the key is the `usize` identity;
 //!   the value is `JList` (PORTING.md ArrayList rule), and listeners are `Shared` for `ptr_eq`
 //!   removal. The overrides.tsv row and regenerated table are not yet recorded (see guide gaps).
-//! - `eventsThreadPool`: `ExecutorService` (no shared core type yet; `new` is a `todo!` until it
-//!   exists).
+//! - `eventsThreadPool`: `crate::java::util::concurrent::ExecutorService`. Tasks are
+//!   `Runnable` (`Box<dyn FnOnce() + Send>`), so the captured consumer and event must be `Send`:
+//!   listeners are `Box<dyn Fn(..) + Send + Sync>` and `IJadxEvent` needs `Send + Sync`
+//!   (requested of `i_jadx_event.rs` / `i_jadx_events.rs` / `jadx_events_impl.rs`).
 //!
 //! Generic erasure: the Java `<E extends IJadxEvent>` parameters are erased here. The Java cast
 //! `(Consumer<IJadxEvent>) listener` is unchecked and erases the type argument; the Rust listener
@@ -25,9 +27,12 @@
 //! Java `synchronized` methods: dropped (single-threaded), per PORTING.md; each body carries a
 //! `// JAVA: synchronized(this)` marker.
 
+use std::sync::atomic::{AtomicI32, Ordering};
+
 use crate::api::plugins::events::i_jadx_event::IJadxEvent;
 use crate::api::plugins::events::jadx_event_type::JadxEventType;
 use crate::ir::Shared;
+use crate::java::util::concurrent::{ExecutorService, Executors, Runnable, Thread, ThreadFactory};
 use crate::java::util::IdentityMap;
 use crate::java::{JList, JStr, JStrBuilder};
 
@@ -36,9 +41,9 @@ pub struct JadxEventsManager {
 	/// Java `private final Map<JadxEventType<?>, List<Consumer<IJadxEvent>>> listeners =
 	/// new IdentityHashMap<>()`. Key: `JadxEventType::identity()`; value: the key handle and its
 	/// listeners in registration order.
-	listeners: IdentityMap<usize, (Shared<JadxEventType>, JList<Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>>)>,
+	listeners: IdentityMap<usize, (Shared<JadxEventType>, JList<Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>>)>,
 	/// Java `private final ExecutorService eventsThreadPool`.
-	events_thread_pool: crate::java::util::concurrent::ExecutorService,
+	events_thread_pool: ExecutorService,
 }
 
 impl JadxEventsManager {
@@ -46,8 +51,10 @@ impl JadxEventsManager {
 	pub fn new() -> JadxEventsManager {
 		// TODO: allow to change threading strategy
 		// Java: this.eventsThreadPool = Executors.newSingleThreadExecutor(makeThreadFactory());
-		// `Executors` / `ExecutorService` (java.util.concurrent) have no shared core type yet.
-		todo!("JadxEventsManager.java:28: needs crate::java::util::concurrent::{Executors, ExecutorService} (newSingleThreadExecutor)")
+		JadxEventsManager {
+			listeners: IdentityMap::new(),
+			events_thread_pool: Executors::new_single_thread_executor_thread_factory(make_thread_factory()),
+		}
 	}
 
 	/// Java `public synchronized <E extends IJadxEvent> void addListener(JadxEventType<E> eventType,
@@ -55,7 +62,7 @@ impl JadxEventsManager {
 	pub fn add_listener(
 		&mut self,
 		event_type: Shared<JadxEventType>,
-		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
+		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>,
 	) {
 		// JAVA: synchronized(this)
 		// JAVA: @SuppressWarnings("unchecked") — the cast to Consumer<IJadxEvent> is erased (see
@@ -74,7 +81,7 @@ impl JadxEventsManager {
 	pub fn remove_listener(
 		&mut self,
 		event_type: &Shared<JadxEventType>,
-		listener: &Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
+		listener: &Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>,
 	) -> bool {
 		// JAVA: synchronized(this)
 		// Java: List<Consumer<IJadxEvent>> eventListeners = listeners.get(eventType);
@@ -138,9 +145,16 @@ impl JadxEventsManager {
 
 /// Java `private static ThreadFactory makeThreadFactory()`: anonymous `ThreadFactory` with an
 /// `AtomicInteger threadNumber` field; `newThread(r)` returns
-/// `new Thread(r, "jadx-events-thread-" + threadNumber.incrementAndGet())`. The counter lives on
-/// the anonymous instance, so it is not allocated here; the whole anonymous class is unported.
-fn make_thread_factory() -> crate::java::util::concurrent::ThreadFactory {
-	// JAVA: anonymous ThreadFactory { threadNumber.incrementAndGet() -> "jadx-events-thread-" }
-	todo!("JadxEventsManager.java:60: needs java.util.concurrent ThreadFactory / Thread (named thread from Runnable)")
+/// `new Thread(r, "jadx-events-thread-" + threadNumber.incrementAndGet())`. The counter is captured
+/// by the closure (one per factory instance, like the anonymous class field).
+fn make_thread_factory() -> impl ThreadFactory {
+	// Java: private final AtomicInteger threadNumber = new AtomicInteger(0);
+	let thread_number = AtomicI32::new(0);
+	move |r: Runnable| {
+		// Java: return new Thread(r, "jadx-events-thread-" + threadNumber.incrementAndGet());
+		Thread::new_runnable_string(
+			r,
+			JStr::from(format!("jadx-events-thread-{}", thread_number.fetch_add(1, Ordering::SeqCst) + 1)),
+		)
+	}
 }

@@ -160,3 +160,11 @@ impl IndexInsnNode {
 		}
 	}
 }
+
+/// `IndexInsnNode` holds no body-scoped arena IDs (`InsnIndex` is an `ArgType` or a root-scoped
+/// `FieldInfoId`), so a detached copy is a plain clone.
+impl crate::ir::insn_tree::DetachedCopy for IndexInsnNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		IndexInsnNode { index: self.index.clone() }
+	}
+}

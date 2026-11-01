@@ -3,7 +3,7 @@
 use crate::api::plugins::options::option_description::OptionDescription;
 use crate::ir::Shared;
 use crate::java::util::HashMap;
-use crate::java::util::JList;
+use crate::java::JList;
 use crate::java::JStr;
 
 /// Java `public interface JadxPluginOptions`.

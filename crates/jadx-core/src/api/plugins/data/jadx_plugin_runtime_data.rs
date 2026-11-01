@@ -31,7 +31,7 @@ use crate::java::{JList, JStr};
 ///   returns a borrow of the owner's value.
 /// - `List<JadxCodeInput>` is an internal list of the implementor (`PluginContext.codeInputs`),
 ///   so the getter returns `&[Shared<dyn JadxCodeInput>]` (live view, rule 6).
-/// - `List<Path>` -> `JList<PathBuf>`; `Closeable` -> `Closeable` by value (nullable, so `Option`).
+/// - `List<Path>` -> `JList<PathBuf>`; `Closeable` -> owned `Box<dyn Closeable>` (nullable, so `Option`).
 pub trait JadxPluginRuntimeData {
 	/// Java `boolean isInitialized()`.
 	fn is_initialized(&self) -> bool;
@@ -59,5 +59,5 @@ pub trait JadxPluginRuntimeData {
 	/// Convenient method to simplify code loading from custom files. Not overloaded in
 	/// OVERLOADS.tsv. The `List<Path>` is passed by value: each code input receives its own
 	/// owned copy (see `JadxCodeInput::load_files`), as in Java's shared list.
-	fn load_code_files(&self, files: JList<PathBuf>, closeable: Option<Closeable>) -> Shared<dyn ICodeLoader>;
+	fn load_code_files(&self, files: JList<PathBuf>, closeable: Option<Box<dyn Closeable>>) -> Shared<dyn ICodeLoader>;
 }

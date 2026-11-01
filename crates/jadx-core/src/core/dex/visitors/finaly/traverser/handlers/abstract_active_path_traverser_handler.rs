@@ -17,6 +17,7 @@ use crate::core::dex::visitors::finaly::traverser::handlers::merge_path_active_p
 use crate::core::dex::visitors::finaly::traverser::handlers::predecessor_merge_active_path_traverser_handler::PredecessorMergeActivePathTraverserHandler;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::TraverserActivePathState;
 use crate::ir::context::Ctx;
+use crate::ir::Shared;
 use crate::java::{JList, JResult};
 
 /// Java `public abstract class AbstractActivePathTraverserHandler`.
@@ -26,14 +27,15 @@ pub struct AbstractActivePathTraverserHandler {
 }
 
 /// Direct subclasses of `AbstractActivePathTraverserHandler` (`extends` in the Java hierarchy).
-/// Each variant holds the base field `comparatorState` (Java `super(comparatorState)`).
+/// Each variant holds the base field `comparatorState` (Java `super(comparatorState)`), as a
+/// `Shared` handle because the Java object is aliased (TraverserState.getComparatorState()).
 pub enum AbstractActivePathTraverserHandlerKind {
 	/// Java `InstructionActivePathTraverserHandler extends AbstractActivePathTraverserHandler`.
-	InstructionActivePathTraverserHandler(TraverserActivePathState),
+	InstructionActivePathTraverserHandler(Shared<TraverserActivePathState>),
 	/// Java `MergePathActivePathTraverserHandler extends AbstractActivePathTraverserHandler`.
-	MergePathActivePathTraverserHandler(TraverserActivePathState),
+	MergePathActivePathTraverserHandler(Shared<TraverserActivePathState>),
 	/// Java `PredecessorMergeActivePathTraverserHandler extends AbstractActivePathTraverserHandler`.
-	PredecessorMergeActivePathTraverserHandler(TraverserActivePathState),
+	PredecessorMergeActivePathTraverserHandler(Shared<TraverserActivePathState>),
 }
 
 impl AbstractActivePathTraverserHandler {
@@ -45,7 +47,7 @@ impl AbstractActivePathTraverserHandler {
 	}
 
 	/// Reads the private final field `comparatorState` of the active variant.
-	fn comparator_state(&self) -> &TraverserActivePathState {
+	fn comparator_state(&self) -> &Shared<TraverserActivePathState> {
 		match &self.kind {
 			AbstractActivePathTraverserHandlerKind::InstructionActivePathTraverserHandler(comparator_state)
 			| AbstractActivePathTraverserHandlerKind::MergePathActivePathTraverserHandler(comparator_state)
@@ -57,7 +59,7 @@ impl AbstractActivePathTraverserHandler {
 
 	/// Java `protected abstract List<TraverserActivePathState> handle() throws TraverserException;`
 	/// The base has no body: the subclass override is selected by the kind.
-	pub(crate) fn handle(&self, cx: &mut Ctx<'_>) -> JResult<JList<TraverserActivePathState>> {
+	pub(crate) fn handle(&self, cx: &mut Ctx<'_>) -> JResult<JList<Shared<TraverserActivePathState>>> {
 		match &self.kind {
 			AbstractActivePathTraverserHandlerKind::InstructionActivePathTraverserHandler(_) => {
 				InstructionActivePathTraverserHandler::handle(cx, self)
@@ -72,13 +74,13 @@ impl AbstractActivePathTraverserHandler {
 	}
 
 	/// Java `public final List<TraverserActivePathState> process() throws TraverserException`.
-	pub fn process(&self, cx: &mut Ctx<'_>) -> JResult<JList<TraverserActivePathState>> {
+	pub fn process(&self, cx: &mut Ctx<'_>) -> JResult<JList<Shared<TraverserActivePathState>>> {
 		self.handle(cx)
 	}
 
 	/// Java `public final TraverserActivePathState getComparator()`. Returns the stored object (no
 	/// copy), as Java does.
-	pub fn get_comparator(&self) -> &TraverserActivePathState {
+	pub fn get_comparator(&self) -> &Shared<TraverserActivePathState> {
 		self.comparator_state()
 	}
 }

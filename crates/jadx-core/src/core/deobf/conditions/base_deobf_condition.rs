@@ -13,6 +13,7 @@
 use crate::api::deobf::i_deobf_condition::Action;
 use crate::core::deobf::conditions::abstract_deobf_condition::{AbstractDeobfCondition, AbstractDeobfConditionKind};
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::info::field_info::FieldInfo;
 use crate::core::dex::info::method_info::MethodInfo;

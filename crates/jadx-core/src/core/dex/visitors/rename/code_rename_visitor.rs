@@ -45,6 +45,8 @@ pub struct CodeRenameVisitor {
 	cls_renames_map: Shared<Option<ClsRenamesMap>>,
 }
 
+crate::java_object!(CodeRenameVisitor, "jadx.core.dex.visitors.rename.CodeRenameVisitor");
+
 impl Default for CodeRenameVisitor {
 	fn default() -> Self {
 		Self::new()

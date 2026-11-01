@@ -172,7 +172,8 @@ impl SignatureProcessor {
 			if !self.validate_inner_type_arg_type(root, &signature_type) {
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Incorrect inner types in field signature: ").append(sp.get_signature());
-				FieldNode::add_warn_comment_string(root, field, msg.build());
+				// JAVA: field.addWarnComment(...)
+				root.arenas.fields[field].notification_attr_node.add_warn_comment_string(msg.build());
 				return Ok(());
 			}
 			// JAVA: root.getTypeUtils().expandTypeVariables(cls, signatureType)
@@ -182,7 +183,8 @@ impl SignatureProcessor {
 			if !self.validate_parsed_type(root, &type_, &field_type) {
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Incorrect field signature: ").append(sp.get_signature());
-				FieldNode::add_info_comment(root, field, msg.build());
+				// JAVA: field.addInfoComment(...)
+				root.arenas.fields[field].notification_attr_node.add_info_comment(msg.build());
 				return Ok(());
 			}
 			FieldNode::update_type(root, field, type_);
@@ -492,7 +494,7 @@ fn fix_type_param_declarations(
 	if ClassNode::is_inner(root, cls) {
 		let mut known: Vec<ArgType> = generics.to_vec();
 		let r: &RootNode = &*root;
-		ClassNode::visit_parent_classes(r, cls, |p: ClassId| {
+		ClassNode::visit_parent_classes(r, cls, &mut |r: &RootNode, p: ClassId| {
 			known.extend(ClassNode::get_generic_type_parameters(r, p).iter().cloned());
 		});
 		known_type_params = known;

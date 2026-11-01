@@ -207,7 +207,13 @@ fn cast_index_insn(cx: &Ctx<'_>, insn: Option<InsnId>) -> Option<InsnId> {
 /// Java `(InvokeNode) insn` on a nullable reference (`InvokeNode` and its subclasses).
 fn cast_invoke_node(cx: &Ctx<'_>, insn: Option<InsnId>) -> Option<InsnId> {
 	if let Some(i) = insn {
-		if !InvokeNode::instance_of(&cx.body().insns[i].kind) {
+		if !matches!(
+			cx.body().insns[i].kind,
+			InsnNodeKind::InvokeNode(..)
+				| InsnNodeKind::InvokeCustomNode(..)
+				| InsnNodeKind::InvokeCustomRawNode(..)
+				| InsnNodeKind::InvokePolymorphicNode(..)
+		) {
 			panic!("ClassCastException: InsnNode cannot be cast to InvokeNode");
 		}
 	}

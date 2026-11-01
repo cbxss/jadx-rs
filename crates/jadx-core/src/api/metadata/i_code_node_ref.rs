@@ -48,6 +48,17 @@ impl ICodeAnnotation for CodeNodeRef {
 			CodeNodeRef::Var(_) => AnnType::VAR,
 		}
 	}
+
+	/// Java `getClass().getName()` of the implementor.
+	fn java_class_name(&self) -> &'static str {
+		match self {
+			CodeNodeRef::Class(_) => "jadx.core.dex.nodes.ClassNode",
+			CodeNodeRef::Method(_) => "jadx.core.dex.nodes.MethodNode",
+			CodeNodeRef::Field(_) => "jadx.core.dex.nodes.FieldNode",
+			CodeNodeRef::Pkg(_) => "jadx.core.dex.nodes.PackageNode",
+			CodeNodeRef::Var(_) => "jadx.api.metadata.annotations.VarNode",
+		}
+	}
 }
 
 impl CodeNodeRef {

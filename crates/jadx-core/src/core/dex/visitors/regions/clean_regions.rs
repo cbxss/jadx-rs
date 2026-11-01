@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/regions/CleanRegions.java
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::i_container::Container;
@@ -24,6 +25,8 @@ use crate::java::{JResult, JStr};
 /// equality `identity`). Its `REMOVE_REGION_VISITOR` static is stateless and is created per
 /// `process` call (no Java identity of the visitor is observable).
 pub struct CleanRegions;
+
+crate::java_object!(CleanRegions, "jadx.core.dex.visitors.regions.CleanRegions");
 
 impl CleanRegions {
 	/// Java implicit public no-arg constructor.

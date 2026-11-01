@@ -5,11 +5,13 @@ use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::index_insn_node::{IndexInsnNode, InsnIndex};
 use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::core::dex::nodes::utils::type_utils::TypeUtils;
 use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::ITypeBound;
 use crate::core::dex::visitors::typeinference::i_type_bound_dynamic::ITypeBoundDynamic;
 use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
-use crate::ir::context::Ctx;
+use crate::ir::arena::ArenaId;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, FieldInfoId, InsnId};
 use crate::java::hash::identity_hash_stand_in;
 use crate::java::{JStr, JStrBuilder, JavaHash};
@@ -43,19 +45,35 @@ impl TypeBoundFieldGetAssign {
 	/// Java `public ArgType getType()`, with the `cx` the trait method does not receive:
 	/// `getResultType(getInstanceArg().getType())`. Callers holding a `Ctx` use this; the
 	/// `ITypeBound::get_type` impl below cannot (see its `todo!`).
-	pub fn get_type_cx(&self, cx: &Ctx<'_>) -> ArgType {
+	/// `&mut Ctx`: `TypeUtils.replaceClassGenerics` takes `&mut RootNode` (lazy class-type-vars cache).
+	pub fn get_type_cx(&self, cx: &mut Ctx<'_>) -> ArgType {
 		let instance_arg: ArgId = self.get_instance_arg(cx);
-		let instance_type: ArgType = InsnArg::get_type(cx, instance_arg).expect("NPE: InsnArg.getType()");
+		let instance_type: Option<ArgType> = InsnArg::get_type(cx, instance_arg);
 		self.get_result_type(cx, instance_type)
 	}
 
-	/// Java `private ArgType getResultType(ArgType instanceType)`.
-	fn get_result_type(&self, cx: &Ctx<'_>, instance_type: ArgType) -> ArgType {
-		let result_generic: Option<ArgType> = cx.root.get_type_utils().replace_class_generics_arg_type_arg_type(
-			&*cx.root,
-			&instance_type,
-			&self.init_type,
-		);
+	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` with `&mut Ctx`: the full body of
+	/// the `ITypeBoundDynamic` method. The trait method only gets `&Ctx` and `TypeUtils` needs
+	/// `&mut RootNode`, so the trait impl below `todo!`s and points here.
+	pub fn get_type_type_update_info_mut(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
+		let instance_arg: ArgId = self.get_instance_arg(cx);
+		let instance_type: Option<ArgType> = update_info.get_type(cx, instance_arg);
+		self.get_result_type(cx, instance_type)
+	}
+
+	/// Java `private ArgType getResultType(ArgType instanceType)`. `instanceType` is nullable
+	/// (`Typed.type`); Java `replaceClassGenerics` returns null for a null `genericSourceType`
+	/// (= `instanceType` in the 2-arg overload), so `None` falls through to `initType`.
+	fn get_result_type(&self, cx: &mut Ctx<'_>, instance_type: Option<ArgType>) -> ArgType {
+		let result_generic: Option<ArgType> = match instance_type {
+			Some(instance_type) => {
+				// TypeUtils is Copy: copy it out to free the root borrow
+				let type_utils: TypeUtils = *cx.root.get_type_utils();
+				type_utils.replace_class_generics_arg_type_arg_type(&mut *cx.root, &instance_type, &self.init_type)
+			}
+			// JAVA: replaceClassGenerics: if (typeWithGeneric == null || genericSourceType == null) return null;
+			None => None,
+		};
 		if let Some(result_generic) = result_generic {
 			if !result_generic.is_wildcard() {
 				return result_generic;
@@ -78,7 +96,8 @@ impl TypeBoundFieldGetAssign {
 	/// Java `public String toString()`:
 	/// `"FieldGetAssign{" + fieldInfo + ", type=" + getType() + ", instanceArg=" + getInstanceArg()
 	///  + '}'`.
-	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+	/// `&mut Ctx` because `getType()` needs it (see `get_type_cx`).
+	pub fn to_jstring(&self, cx: &mut Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("FieldGetAssign{");
 		sb.append(&FieldInfo::to_jstring(&*cx.root, self.field_info));
@@ -114,14 +133,39 @@ impl ITypeBound for TypeBoundFieldGetAssign {
 			 trait method has no cx parameter (use get_arg_cx)"
 		)
 	}
+
+	/// Java `public ArgType getType()` (line 38) with `cx`. The body (`get_type_cx` inherent above)
+	/// calls `TypeUtils.replaceClassGenerics`, which takes `&mut RootNode` (resolves classes and
+	/// caches `ClassTypeVarsAttr`), and this trait method only receives `&Ctx`. Callers holding a
+	/// `&mut Ctx` use `TypeBoundFieldGetAssign::get_type_cx`.
+	fn get_type_cx(&self, _cx: &Ctx<'_>) -> Option<ArgType> {
+		todo!(
+			"needs &mut Ctx in ITypeBound::get_type_cx: TypeBoundFieldGetAssign.getType() calls \
+			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use inherent get_type_cx(&mut Ctx))"
+		)
+	}
+
+	/// Java `bound instanceof ITypeBoundDynamic`: true.
+	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
+		Some(self)
+	}
+}
+
+impl JavaToString for TypeBoundFieldGetAssign {
+	/// Java `public String toString()`. The body (`to_jstring` above) calls `getType()`, which needs
+	/// `&mut RootNode` for `TypeUtils.replaceClassGenerics`; `JavaToString` only receives `&Ctx`.
+	fn java_to_string(&self, _cx: &Ctx<'_>) -> JStr {
+		todo!(
+			"needs &mut Ctx in JavaToString::java_to_string: TypeBoundFieldGetAssign.toString() calls getType() -> \
+			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use inherent to_jstring(&mut Ctx))"
+		)
+	}
 }
 
 impl ITypeBoundDynamic for TypeBoundFieldGetAssign {
 	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` (line 33).
-	fn get_type_type_update_info(&self, cx: &Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
-		let instance_arg: ArgId = self.get_instance_arg(cx);
-		let instance_type: ArgType = update_info.get_type(cx, instance_arg);
-		self.get_result_type(cx, instance_type)
+	fn get_type_type_update_info(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
+		self.get_type_type_update_info_mut(cx, update_info)
 	}
 }
 

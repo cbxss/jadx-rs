@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::code_features_attr::{self, CodeFeature};
 use crate::core::dex::instructions::args::insn_arg::{self, InsnArg};
 use crate::core::dex::instructions::args::literal_arg::LiteralArg;
@@ -44,6 +45,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 
 /// Java `public class ReplaceNewArray extends AbstractVisitor` (stateless).
 pub struct ReplaceNewArray;
+
+crate::java_object!(ReplaceNewArray, "jadx.core.dex.visitors.ReplaceNewArray");
 
 impl ReplaceNewArray {
 	pub fn new() -> ReplaceNewArray {

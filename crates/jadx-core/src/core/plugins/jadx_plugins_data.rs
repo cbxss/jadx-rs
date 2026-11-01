@@ -9,7 +9,7 @@ use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::jadx_plugin::JadxPlugin;
 use crate::core::plugins::jadx_plugin_manager::JadxPluginManager;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
-use crate::ir::Shared;
+use crate::ir::{Shared, WeakShared};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::{JStr, JStrBuilder};
 
@@ -18,21 +18,24 @@ use crate::java::{JStr, JStrBuilder};
 ///
 /// Field types (OWNERSHIP.tsv, adjusted for aliasing, as in `JadxPluginManager`):
 /// - `decompiler`: the table says `JadxDecompiler` by value, but the decompiler owns the plugin
-///   manager, which owns this object (back-reference), so `Shared<JadxDecompiler>`. Java never
+///   manager, which owns this object (back-reference), and this object is built while the
+///   decompiler is still inside its `new_cyclic`, so `WeakShared<JadxDecompiler>`. Java never
 ///   reads it here, so it is kept only for shape (`#[allow(dead_code)]`).
-/// - `pluginManager`: the manager owns this object through `pluginsData` and this object points back
-///   at it, so `Shared<JadxPluginManager>`.
+/// - `pluginManager`: OWNERSHIP.tsv `WeakShared<JadxPluginManager>` (resolved question 13b): the
+///   manager owns this object through `pluginsData` and builds it inside its own `new_cyclic`.
+///   Reads use `get_ref` because they re-enter while `JadxPluginManager::init`/`unload` holds a
+///   shared borrow (question 13e).
 pub struct JadxPluginsData {
 	/// Java `private final JadxDecompiler decompiler`.
 	#[allow(dead_code)]
-	decompiler: Shared<JadxDecompiler>,
+	decompiler: WeakShared<JadxDecompiler>,
 	/// Java `private final JadxPluginManager pluginManager`.
-	plugin_manager: Shared<JadxPluginManager>,
+	plugin_manager: WeakShared<JadxPluginManager>,
 }
 
 impl JadxPluginsData {
 	/// Java `public JadxPluginsData(JadxDecompiler decompiler, JadxPluginManager pluginManager)`.
-	pub fn new(decompiler: Shared<JadxDecompiler>, plugin_manager: Shared<JadxPluginManager>) -> JadxPluginsData {
+	pub fn new(decompiler: WeakShared<JadxDecompiler>, plugin_manager: WeakShared<JadxPluginManager>) -> JadxPluginsData {
 		JadxPluginsData { decompiler, plugin_manager }
 	}
 }
@@ -42,11 +45,12 @@ impl IJadxPlugins for JadxPluginsData {
 	fn get_by_id(&self, plugin_id: JStr) -> Shared<dyn JadxPluginRuntimeData> {
 		// JAVA: pluginManager.getResolvedPluginContexts().stream() -- the manager guard is held for the
 		// whole scan; the body never calls back into the manager.
-		let manager = self.plugin_manager.get();
+		let manager_handle = self.plugin_manager.upgrade();
+		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
 			let context = p.context();
 			// JAVA: p.getPluginId().equals(pluginId)
-			if context.get().get_plugin_id() == &plugin_id {
+			if context.get().get_plugin_id() == plugin_id {
 				// `.findFirst()`: the `PluginContext` handle itself (same object as in the manager).
 				return context.clone().upcast(|a| a as _);
 			}
@@ -59,7 +63,8 @@ impl IJadxPlugins for JadxPluginsData {
 
 	/// Java `JadxPluginRuntimeData getProviding(String provideId)`.
 	fn get_providing(&self, provide_id: JStr) -> Shared<dyn JadxPluginRuntimeData> {
-		let manager = self.plugin_manager.get();
+		let manager_handle = self.plugin_manager.upgrade();
+		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
 			let context = p.context();
 			// JAVA: p.getPluginInfo().getProvides().equals(provideId)
@@ -77,14 +82,19 @@ impl IJadxPlugins for JadxPluginsData {
 	///
 	/// `p.getPluginInstance().getClass().equals(pluginCls)` is an exact class match, which is what
 	/// `Shared::downcast::<P>` checks (`is::<P>()`); the Java `(P)` cast is then guaranteed by the
-	/// filter, so the first match is the one returned. The `dyn JadxPlugin` -> `&dyn Any` coercion
-	/// needs `JadxPlugin: Any` (guide gap: the trait has no `Any` supertrait yet).
-	fn get_instance<P: JadxPlugin + Any>(&self, plugin_cls: PhantomData<P>) -> Shared<P> {
-		let manager = self.plugin_manager.get();
+	/// filter, so the first match is the one returned.
+	fn get_instance<P: JadxPlugin + Any>(&self, plugin_cls: PhantomData<P>) -> Shared<P>
+	where
+		Self: Sized,
+	{
+		let manager_handle = self.plugin_manager.upgrade();
+		let manager = manager_handle.get_ref();
 		for p in manager.get_resolved_plugin_contexts().iter() {
 			let instance = p.context().get().get_plugin_instance();
 			// JAVA: .filter(p -> p.getPluginInstance().getClass().equals(pluginCls)).map(p -> (P) ...)
-			if let Some(found) = instance.downcast::<P>(|a| a) {
+			// `Shared::downcast` checks the recorded type id and never calls the `as_any` closure, so no
+			// `JadxPlugin: Any` supertrait is needed.
+			if let Some(found) = instance.downcast::<P>(|_| unreachable!("Shared::downcast does not call as_any")) {
 				return found;
 			}
 		}

@@ -10,9 +10,11 @@
 //! Each subclass file holds its constructor (`Sub::new(state) -> AbstractBlockTraverserVisitor`)
 //! and the body of its `visit` override as an associated function taking the base.
 //!
-//! `visit` takes `&self`: the Java overrides mutate only the `TraverserBlockInfo`/`CentralityState`
-//! held by the state, and they return the state they produce, which is what the caller propagates.
-//! `getState()` hands out an owned `TraverserState` (a handle clone of the stored state).
+//! `TraverserState` and `TraverserActivePathState` are identity objects (TYPES.tsv) aliased
+//! between the handler and the visitor, so `state` is a `Shared<TraverserState>` (the handlers pass
+//! `getState()` as a `Shared`). `getState()` returns the same object (a handle clone), and
+//! `visit` returns `Shared<TraverserState>`: `ImplicitInsnBlockTraverserVisitor` returns the very
+//! state it was built with (Java `return getState();`), the other overrides return new states.
 
 use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::TraverserActivePathState;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_state::TraverserState;
@@ -21,13 +23,14 @@ use crate::core::dex::visitors::finaly::traverser::visitors::path_end_block_trav
 use crate::core::dex::visitors::finaly::traverser::visitors::predecessor_block_traverser_visitor::PredecessorBlockTraverserVisitor;
 use crate::ir::context::Ctx;
 use crate::ir::ids::BlockId;
+use crate::ir::Shared;
 
 /// Java `public abstract class AbstractBlockTraverserVisitor`.
 pub struct AbstractBlockTraverserVisitor {
 	/// Java subclass identity (`instanceof` checks and subclass data are read through this kind).
 	pub(crate) kind: AbstractBlockTraverserVisitorKind,
 	/// Java `private final TraverserState state;`
-	state: TraverserState,
+	state: Shared<TraverserState>,
 }
 
 /// Direct subclasses of `AbstractBlockTraverserVisitor` (`extends` in the Java hierarchy).
@@ -43,7 +46,7 @@ pub enum AbstractBlockTraverserVisitorKind {
 impl AbstractBlockTraverserVisitor {
 	/// Java `public AbstractBlockTraverserVisitor(TraverserState state)` run as the superclass
 	/// constructor of a subclass (`super(state)`): the subclass constructor passes its kind here.
-	pub(crate) fn new_kind(kind: AbstractBlockTraverserVisitorKind, state: TraverserState) -> AbstractBlockTraverserVisitor {
+	pub(crate) fn new_kind(kind: AbstractBlockTraverserVisitorKind, state: Shared<TraverserState>) -> AbstractBlockTraverserVisitor {
 		AbstractBlockTraverserVisitor { kind, state }
 	}
 
@@ -51,27 +54,29 @@ impl AbstractBlockTraverserVisitor {
 	/// The abstract method is dispatched on the subclass kind; each override body lives in the
 	/// subclass file as an associated function taking the base. `block` is a body-scope `BlockNode`
 	/// (`BlockId`), so `cx` is passed through; the overrides only read IR.
-	pub fn visit(&self, cx: &Ctx<'_>, block: BlockId) -> TraverserState {
+	/// The Implicit override returns the visitor's own state object (identity kept); the PathEnd and
+	/// Predecessor overrides build a fresh state, wrapped here as a new Java object.
+	pub fn visit(&self, cx: &Ctx<'_>, block: BlockId) -> Shared<TraverserState> {
 		match &self.kind {
 			AbstractBlockTraverserVisitorKind::ImplicitInsnBlockTraverserVisitor => {
 				ImplicitInsnBlockTraverserVisitor::visit(cx, self, block)
 			}
 			AbstractBlockTraverserVisitorKind::PathEndBlockTraverserVisitor => {
-				PathEndBlockTraverserVisitor::visit(cx, self, block)
+				Shared::new(PathEndBlockTraverserVisitor::visit(cx, self, block))
 			}
 			AbstractBlockTraverserVisitorKind::PredecessorBlockTraverserVisitor => {
-				PredecessorBlockTraverserVisitor::visit(cx, self, block)
+				Shared::new(PredecessorBlockTraverserVisitor::visit(cx, self, block))
 			}
 		}
 	}
 
 	/// Java `public TraverserState getState() { return state; }`
-	pub fn get_state(&self) -> TraverserState {
+	pub fn get_state(&self) -> Shared<TraverserState> {
 		self.state.clone()
 	}
 
 	/// Java `public TraverserActivePathState getComparator() { return state.getComparatorState(); }`
-	pub fn get_comparator(&self) -> &TraverserActivePathState {
-		self.state.get_comparator_state()
+	pub fn get_comparator(&self) -> Shared<TraverserActivePathState> {
+		self.state.get_ref().get_comparator_state()
 	}
 }

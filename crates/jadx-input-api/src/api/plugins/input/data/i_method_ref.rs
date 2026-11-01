@@ -33,7 +33,7 @@ use crate::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 /// Equality: `IMethodRef` has identity equality, which lives in the implementor (`DexMethodRef`
 /// does not override `equals`/`hashCode`). No in-scope caller keys on `IMethodRef`
 /// (`UsageFileAdapter` is jadx-gui, out of scope).
-pub trait IMethodRef: IMethodProto + ICustomPayload {
+pub trait IMethodRef: IMethodProto + ICustomPayload + Send + Sync {
 	/// Java `int getUniqId()`: method unique id (used for caching).
 	///
 	/// Returns 0 if a good unique identifier cannot be calculated (caching disabled).

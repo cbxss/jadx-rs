@@ -86,8 +86,8 @@ impl LiveVarAnalysis {
 						let reg_num = RegisterArg::get_reg_num(cx, arg);
 						let kill = &self.defs.as_ref().expect("NPE: defs")[block_id as usize];
 						if !kill.get_int(reg_num) {
-							let gen = &mut self.uses.as_mut().expect("NPE: uses")[block_id as usize];
-							gen.set_int(reg_num);
+							let r#gen = &mut self.uses.as_mut().expect("NPE: uses")[block_id as usize];
+							r#gen.set_int(reg_num);
 						}
 					}
 				}

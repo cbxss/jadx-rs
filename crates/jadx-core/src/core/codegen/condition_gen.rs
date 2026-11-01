@@ -7,6 +7,9 @@
 //! `InsnGenKind::ConditionGen` (no subclass fields). This file holds the subclass constructor
 //! (`ConditionGen::new(..) -> InsnGen`) and the subclass methods as associated functions taking the
 //! base (`this: &InsnGen`). `ConditionGen` itself is only the namespace for those functions.
+//!
+//! `ICodeWriter` is passed as the handle `&Shared<dyn ICodeWriter>`, matching InsnGen and
+//! RegionGen (the callers, which pass their own handle through); each write borrows via `.get()`.
 
 use std::collections::VecDeque;
 

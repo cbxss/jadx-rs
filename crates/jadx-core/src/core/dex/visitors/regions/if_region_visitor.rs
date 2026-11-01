@@ -78,6 +78,8 @@ impl Default for IfRegionVisitor {
 	}
 }
 
+crate::java_object!(IfRegionVisitor, "jadx.core.dex.visitors.regions.IfRegionVisitor");
+
 impl IDexTreeVisitor for IfRegionVisitor {
 	fn get_name(&self) -> JStr {
 		IfRegionVisitor::get_name(self)

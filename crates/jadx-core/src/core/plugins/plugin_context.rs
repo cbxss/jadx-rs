@@ -11,6 +11,7 @@ use jadx_zip::zip::zip_reader::ZipReader;
 use crate::api::jadx_args::JadxArgs;
 use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::plugins::data::i_jadx_files::IJadxFiles;
+use crate::api::plugins::data::i_jadx_plugins::IJadxPlugins;
 use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::events::i_jadx_events::IJadxEvents;
 use crate::api::plugins::gui::jadx_gui_context::JadxGuiContext;
@@ -18,6 +19,7 @@ use crate::api::plugins::jadx_plugin::JadxPlugin;
 use crate::api::plugins::jadx_plugin_context::JadxPluginContext;
 use crate::api::plugins::jadx_plugin_info::JadxPluginInfo;
 use crate::api::plugins::options::jadx_plugin_options::JadxPluginOptions;
+use crate::api::plugins::options::option_description::OptionDescription;
 use crate::api::plugins::options::option_flag::OptionFlag;
 use crate::api::plugins::pass::jadx_pass::JadxPass;
 use crate::api::plugins::resources::i_resources_loader::IResourcesLoader;
@@ -150,7 +152,7 @@ impl PluginContext {
 		let all_options = decompiler.get_args().get_plugin_options();
 		let mut sb = JStrBuilder::new();
 		let options = options.get_ref();
-		let descriptions = options
+		let descriptions: &JList<Shared<dyn OptionDescription>> = options
 			.get_options_descriptions()
 			.expect("NPE: JadxPluginOptions.getOptionsDescriptions() returned null");
 		for opt_desc in descriptions.iter() {
@@ -263,11 +265,10 @@ impl JadxPluginContext for PluginContext {
 	}
 
 	/// Java `public IJadxPlugins plugins()`: `pluginsData`.
-	/// `IJadxPlugins` has a generic method (`getInstance`), so it is not object safe; the concrete
-	/// handle is returned. Guide gap: the trait declares `Shared<dyn IJadxPlugins>`; it must either
-	/// return this concrete handle or `get_instance` must become `where Self: Sized`.
-	fn plugins(&self) -> Shared<JadxPluginsData> {
-		self.plugins_data.clone()
+	/// Matches the trait (`Shared<dyn IJadxPlugins>`); needs `IJadxPlugins::get_instance` to be
+	/// `where Self: Sized` so `dyn IJadxPlugins` is valid (requested from i_jadx_plugins.rs).
+	fn plugins(&self) -> Shared<dyn IJadxPlugins> {
+		self.plugins_data.clone().upcast(|a| a as _)
 	}
 
 	/// Java `public IJadxFiles files()`: `new JadxFilesData(pluginInfo, appContext.getFilesGetter())`.

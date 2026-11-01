@@ -110,7 +110,7 @@ impl DebugInfoParser {
 				if i < args_count {
 					let reg = self.arg_regs.as_ref().expect("NPE: argRegs")[i as usize];
 					let type_ = self.arg_types.as_ref().expect("NPE: argTypes")[i as usize].clone();
-					let param_var = DexLocalVar::new_int_string_string(reg, name, type_);
+					let param_var = DexLocalVar::new_int_string_string(reg, Some(name), Some(type_));
 					self.start_var(param_var, addr);
 					// Java calls `paramVar.markAsParameter()` on the same object now held in
 					// `locals[regNum]` (set by `startVar`).
@@ -219,8 +219,8 @@ impl DebugInfoParser {
 			let prev = self.locals[reg_num as usize].as_ref().expect("NPE: prev");
 			let new_var = DexLocalVar::new_int_string_string_string(
 				reg_num,
-				prev.get_name().clone(),
-				prev.get_type().clone(),
+				prev.get_name().cloned(),
+				prev.get_type().cloned(),
 				prev.get_signature().cloned(),
 			);
 			self.start_var(new_var, addr);
@@ -267,8 +267,8 @@ pub fn get_type_len(type_: &JStr) -> i32 {
 fn snapshot_ended_var(var: &DexLocalVar) -> DexLocalVar {
 	let mut copy = DexLocalVar::new_int_string_string_string(
 		var.get_reg_num(),
-		var.get_name().clone(),
-		var.get_type().clone(),
+		var.get_name().cloned(),
+		var.get_type().cloned(),
 		var.get_signature().cloned(),
 	);
 	copy.start(var.get_start_offset());

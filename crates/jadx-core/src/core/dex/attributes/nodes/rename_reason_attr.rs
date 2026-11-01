@@ -5,7 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::attr_node::AttrNode;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
 use crate::java::{JStr, JStrBuilder};
 
@@ -20,6 +20,8 @@ use crate::java::{JStr, JStrBuilder};
 pub struct RenameReasonAttr {
 	description: Option<JStr>,
 }
+
+crate::java_object!(RenameReasonAttr, "jadx.core.dex.attributes.nodes.RenameReasonAttr");
 
 impl RenameReasonAttr {
 	/// Java `public static RenameReasonAttr forNode(AttrNode node)`.
@@ -152,8 +154,12 @@ impl IJadxAttribute for RenameReasonAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `to_attr_string_cx` defaults to `to_attr_string`,
-/// which is exact for this cx-free attribute.
-impl Attr for RenameReasonAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()`, which reads
+/// no cx, so it delegates to the cx-free `to_attr_string`.
+impl Attr for RenameReasonAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		IJadxAttribute::to_attr_string(self)
+	}
+}
 
 crate::java_to_string_no_cx!(RenameReasonAttr);

@@ -47,6 +47,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// Java `public class ExtractFieldInit extends AbstractVisitor` (stateless).
 pub struct ExtractFieldInit;
 
+crate::java_object!(ExtractFieldInit, "jadx.core.dex.visitors.ExtractFieldInit");
+
 impl ExtractFieldInit {
 	pub fn new() -> ExtractFieldInit {
 		ExtractFieldInit
@@ -524,15 +526,15 @@ fn apply_fields_order(cx: &mut Ctx<'_>, cls: ClassId, ordered_fields: &[FieldId]
 			.iter()
 			.map(|&f| ordered_fields.iter().any(|&o| FieldNode::java_equals(root, o, f)))
 			.collect();
-		let cls_fields_mut: &mut Vec<FieldId> = ClassNode::get_fields_mut(cx.root, cls);
+		let cls_fields_mut: &mut JList<FieldId> = ClassNode::get_fields_mut(cx.root, cls);
 		let mut i = 0usize;
-		cls_fields_mut.retain(|_| {
+		cls_fields_mut.remove_if(|_| {
 			let r = remove_flags[i];
 			i += 1;
-			!r
+			r
 		});
 		// Java `clsFields.addAll(orderedFields)`
-		cls_fields_mut.extend(ordered_fields.iter().copied());
+		cls_fields_mut.add_all(ordered_fields.iter().copied());
 	}
 }
 

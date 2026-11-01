@@ -6,7 +6,8 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 use crate::api::comments_level::CommentsLevel;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
-use crate::ir::context::Attr;
+use crate::core::utils::utils;
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
 use crate::java::util::HashSet;
 use crate::java::{JList, JStr, JStrBuilder};
@@ -40,9 +41,7 @@ fn init_for<N: IAttributeNode>(node: &mut N) -> AttrRef<JadxCommentsAttr> {
 /// Java `public class JadxCommentsAttr implements IJadxAttribute`.
 ///
 /// One `private final Map<CommentsLevel, Set<String>> comments` (OWNERSHIP.tsv: final, attr scope,
-/// non-null, `EnumMap`). Iteration order of an `EnumMap` is ordinal order. The EnumMap type is not
-/// yet in the shared core (`crate::java::util`), so every body that builds or iterates the map is a
-/// `todo!` (see the report's guide_gaps).
+/// non-null, `EnumMap`). Iteration order of an `EnumMap` is ordinal order.
 pub struct JadxCommentsAttr {
 	comments: crate::java::util::EnumMap<CommentsLevel, HashSet<JStr>>,
 }
@@ -51,19 +50,14 @@ impl JadxCommentsAttr {
 	/// Java implicit no-arg constructor: field initializer `new EnumMap<>(CommentsLevel.class)`.
 	pub fn new() -> JadxCommentsAttr {
 		JadxCommentsAttr {
-			comments: todo!(
-				"JadxCommentsAttr.java:31: needs crate::java::util::EnumMap::new (EnumMap<>(CommentsLevel.class))"
-			),
+			comments: crate::java::util::EnumMap::new(),
 		}
 	}
 
 	/// Java `public void add(CommentsLevel level, String comment)`:
 	/// `comments.computeIfAbsent(level, l -> new HashSet<>()).add(comment);`
 	pub fn add_comments_level_string(&mut self, level: CommentsLevel, comment: JStr) {
-		let _ = (level, comment);
-		todo!(
-			"JadxCommentsAttr.java:34-36: needs crate::java::util::EnumMap::compute_if_absent for computeIfAbsent(level, l -> new HashSet<>()).add(comment)"
-		)
+		self.comments.compute_if_absent(level, |_l| HashSet::new()).add(comment);
 	}
 
 	/// Java `public List<String> formatAndFilter(CommentsLevel level)`.
@@ -71,9 +65,26 @@ impl JadxCommentsAttr {
 		if level == CommentsLevel::NONE || level == CommentsLevel::USER_ONLY {
 			return JList::empty_list();
 		}
-		todo!(
-			"JadxCommentsAttr.java:38-52: needs crate::java::util::EnumMap iteration; stream: filter(e -> e.getKey().filter(level)), flatMap to \"JADX \" + level name + \": \" + v, sorted() by java_cmp, collect to ArrayList"
-		)
+		let mut list: Vec<JStr> = self
+			.comments
+			.iter()
+			.filter(|(k, _)| k.filter(level))
+			.flat_map(|(k, v)| {
+				let level_name: &'static str = k.name();
+				v.iter().map(move |v| {
+					let mut sb = JStrBuilder::new();
+					sb.append_str("JADX ");
+					sb.append_str(level_name);
+					sb.append_str(": ");
+					sb.append(v);
+					sb.build()
+				})
+			})
+			.collect();
+		// JAVA: `.sorted()` on String: natural order (`compareTo`), stable.
+		list.sort_by(|a, b| a.java_cmp(b));
+		// JAVA: `Collectors.toList()` -> ArrayList.
+		JList::from(list)
 	}
 
 	/// Java `public Map<CommentsLevel, Set<String>> getComments()`: returns the internal map
@@ -92,8 +103,20 @@ impl JadxCommentsAttr {
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("JadxCommentsAttr{\n ");
-		let entries: JStr = todo!(
-			"JadxCommentsAttr.java:82-86: needs crate::java::util::EnumMap entrySet iteration for Utils.listToString(entries, \"\\n \", e -> e.getKey() + \": \\n -> \" + Utils.listToString(e.getValue(), \"\\n -> \"))"
+		let entries: JStr = utils::list_to_string_iterable_string_function(
+			self.comments.iter(),
+			&JStr::from("\n "),
+			|(k, v)| {
+				let mut e = JStrBuilder::new();
+				e.append(&k.to_jstring());
+				e.append_str(": \n -> ");
+				e.append(&utils::list_to_string_iterable_string_function(
+					v.iter(),
+					&JStr::from("\n -> "),
+					|s: &JStr| s.clone(),
+				));
+				e.build()
+			},
 		);
 		sb.append(&entries);
 		sb.append_char(u16::from(b'}'));
@@ -114,9 +137,20 @@ impl IJadxAttribute for JadxCommentsAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): no IR to render, so the default
-/// `to_attr_string_cx` applies.
-impl Attr for JadxCommentsAttr {}
+/// Java `Object.getClass()` for this class.
+impl crate::java::JavaObject for JadxCommentsAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.JadxCommentsAttr"
+	}
+}
+
+/// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` ->
+/// `this.toString()`; no IR to render, so the cx is unused.
+impl Attr for JadxCommentsAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(JadxCommentsAttr);
 

@@ -15,7 +15,6 @@
 //! - `private static Map<String, Long> execTimes` is static mutable state with no `RootNode` in
 //!   reach of its static methods; it is a process-wide `Mutex` here (see `EXEC_TIMES`).
 
-use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use crate::api::i_code_info::ICodeInfo;
@@ -28,8 +27,10 @@ use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
 use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::i_container::Container;
+use crate::core::dex::nodes::i_method_details::MethodDetails;
 use crate::core::dex::nodes::i_region;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
@@ -46,6 +47,7 @@ use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{AttrRef, BlockId, ClassId, MethodId, RegionId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION};
 use crate::java::util::ConcurrentHashMap;
+use crate::java::io::File;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 
 /// Java `public static final Predicate<MethodNode> TEST_MTH_FILTER = mth -> mth.getName().equals("test");`
@@ -82,10 +84,10 @@ pub fn dump_raw_method_node_string(cx: &mut Ctx<'_>, mth: MethodId, desc: &JStr)
 }
 
 /// Java `new File("test-graph-" + desc + "-tmp")`.
-fn graph_out_file(desc: &JStr) -> PathBuf {
+fn graph_out_file(desc: &JStr) -> File {
 	let mut sb = JStrBuilder::new();
 	sb.append_str("test-graph-").append(desc).append_str("-tmp");
-	PathBuf::from(sb.build().to_string_lossy())
+	File::new(&sb.build())
 }
 
 /// Java `public static IDexTreeVisitor dumpRawVisitor(String desc)`
@@ -104,7 +106,8 @@ crate::java_object!(DumpRawVisitor, "jadx.core.utils.DebugUtils$1");
 impl IDexTreeVisitor for DumpRawVisitor {
 	/// Inherited `AbstractVisitor.getName()`.
 	fn get_name(&self) -> JStr {
-		abstract_visitor::get_name(self)
+		// JAVA: getClass().getSimpleName() of an anonymous class is "".
+		JStr::from("")
 	}
 
 	/// Inherited `AbstractVisitor.init(RootNode)`.
@@ -144,7 +147,8 @@ crate::java_object!(DumpRawFilterVisitor, "jadx.core.utils.DebugUtils$2");
 impl IDexTreeVisitor for DumpRawFilterVisitor {
 	/// Inherited `AbstractVisitor.getName()`.
 	fn get_name(&self) -> JStr {
-		abstract_visitor::get_name(self)
+		// JAVA: getClass().getSimpleName() of an anonymous class is "".
+		JStr::from("")
 	}
 
 	/// Inherited `AbstractVisitor.init(RootNode)`.
@@ -210,7 +214,8 @@ crate::java_object!(PrintRegionsVisitor, "jadx.core.utils.DebugUtils$4");
 impl IDexTreeVisitor for PrintRegionsVisitor {
 	/// Inherited `AbstractVisitor.getName()`.
 	fn get_name(&self) -> JStr {
-		abstract_visitor::get_name(self)
+		// JAVA: getClass().getSimpleName() of an anonymous class is "".
+		JStr::from("")
 	}
 
 	/// Inherited `AbstractVisitor.init(RootNode)`.
@@ -335,9 +340,9 @@ fn print_insns_(cx: &mut Ctx<'_>, mth: MethodId, cw: &Shared<dyn ICodeWriter>, i
 			let mg = method_gen::get_fallback_method_gen(cx.root, mth);
 			let ig = InsnGen::new(&mg, true);
 			#[allow(deprecated)]
-			let mut code = SimpleCodeWriter::new();
-			ig.make_insn_insn_node_i_code_writer(cx, insn, &mut code)?;
-			let code_str = code.get_code_str();
+			let code: Shared<dyn ICodeWriter> = Shared::new(SimpleCodeWriter::new()).upcast(|a| a as _);
+			ig.make_insn_insn_node_i_code_writer(cx, insn, &code)?;
+			let code_str = code.get_ref().get_code_str();
 
 			// needs crate::java::JStr::split: `\R` linebreak regex (JStr::split_limit panics on it today)
 			let insn_strings: Vec<JStr> = code_str
@@ -470,11 +475,22 @@ pub fn print_method_override_top(cx: &Ctx<'_>) {
 		let last_str = {
 			let guard = o.get();
 			match utils::last_list(guard.get_override_list()) {
-				Some(d) => d.java_to_string(cx),
+				Some(d) => method_details_to_jstring(cx, d),
 				None => JStr::from("null"),
 			}
 		};
 		tracing::debug!("  {} : {}", size, last_str);
+	}
+}
+
+/// Java `toString()` on an `IMethodDetails` (`"" + obj` in the log call): dispatch to the
+/// implementor's `toString()`. `MethodDetails` has no `JavaToString` impl in `i_method_details.rs`.
+fn method_details_to_jstring(cx: &Ctx<'_>, d: &MethodDetails) -> JStr {
+	match d {
+		MethodDetails::Mth(id) => MethodNode::to_jstring(&*cx.root, *id),
+		MethodDetails::Clsp(id) => ClspMethod::to_jstring(cx, *id),
+		MethodDetails::Simple(attr) => attr.get().to_jstring(&*cx.root),
+		MethodDetails::Mutable(attr) => attr.get().to_jstring(),
 	}
 }
 

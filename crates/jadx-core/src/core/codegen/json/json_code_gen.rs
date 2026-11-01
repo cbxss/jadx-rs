@@ -31,6 +31,7 @@ use crate::core::codegen::json::cls::json_node::JsonNode;
 use crate::core::codegen::method_gen::MethodGen;
 use crate::core::codegen::utils::code_gen_utils;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::info::field_info::FieldInfo;
 use crate::core::dex::info::method_info::MethodInfo;
@@ -40,19 +41,26 @@ use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception;
-use crate::core::utils::gson_utils;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, ClassInfoId, FieldId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
-use crate::java::ext::gson::{FieldNamingPolicy, Gson};
+use crate::java::ext::gson::{FieldNamingPolicy, Gson, GsonBuilder, Strictness};
 use crate::java::fmt::long_to_hex_string;
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// Java `private static final Gson GSON = GsonUtils.defaultGsonBuilder()
 ///     .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_DASHES).disableHtmlEscaping().create();`
+///
+/// JAVA: `GsonUtils.defaultGsonBuilder()` is not declared in `gson_utils.rs` yet (requested); its
+/// Java body (`new GsonBuilder().disableJdkUnsafe().disableInnerClassSerialization()
+/// .setStrictness(Strictness.STRICT).setPrettyPrinting()`) is expanded inline here, same order.
 static GSON: LazyLock<Gson> = LazyLock::new(|| {
-	gson_utils::default_gson_builder()
+	GsonBuilder::new()
+		.disable_jdk_unsafe()
+		.disable_inner_class_serialization()
+		.set_strictness(Strictness::STRICT)
+		.set_pretty_printing()
 		.set_field_naming_policy(FieldNamingPolicy::LOWER_CASE_WITH_DASHES)
 		.disable_html_escaping()
 		.create()
@@ -151,7 +159,7 @@ impl JsonCodeGen {
 				.map(|class_info| ClassInfo::get_alias_full_name(root, *class_info))
 				.collect();
 			// JAVA: Collections.sort(imports) — String.compareTo, stable sort.
-			imports.sort_by(|a, b| a.java_cmp(b));
+			imports.sort_by(|a: &JStr, b: &JStr| a.java_cmp(b));
 			JsonClass::set_imports(&mut json_cls, Some(imports));
 		}
 		json_cls
@@ -194,7 +202,7 @@ impl JsonCodeGen {
 
 			let cw: Shared<dyn ICodeWriter> =
 				Shared::new(SimpleCodeWriter::new_jadx_args(cx.root.get_args())).upcast(|a| a as _);
-			class_gen.add_field(cx, &mut *cw.get(), field);
+			class_gen.add_field(cx, &cw, field);
 			let declaration = cw.get_ref().get_code_str();
 			json_field.set_declaration(Some(declaration));
 			json_field.set_access_flags(FieldNode::get_access_flags(cx.root, field).raw_value());
@@ -230,7 +238,7 @@ impl JsonCodeGen {
 			let mut mth_gen = MethodGen::new(cx.root, class_gen, mth);
 			let cw: Shared<dyn ICodeWriter> =
 				Shared::new(AnnotatedCodeWriter::new(cx.root.get_args())).upcast(|a| a as _);
-			mth_gen.add_definition(cx, &cw);
+			mth_gen.add_definition(cx, &mut *cw.get());
 			let declaration = cw.get_ref().get_code_str();
 			json_mth.set_declaration(Some(declaration));
 			json_mth.set_access_flags(MethodNode::get_access_flags(cx.root, mth).raw_value());
@@ -254,7 +262,7 @@ impl JsonCodeGen {
 		}
 
 		let cw: Shared<dyn ICodeWriter> = MethodNode::root(cx.root, mth).make_code_writer();
-		match java_try(|| mth_gen.add_instructions(cx, &cw)) {
+		match java_try(|| mth_gen.add_instructions(cx, &mut *cw.get())) {
 			Ok(()) => {}
 			// JAVA: catch (Exception e) — Errors are not caught and propagate unchanged
 			Err(e) if e.is_instance_of(&EXCEPTION) => throw(jadx_runtime_exception::new_string_throwable(

@@ -20,8 +20,9 @@ use crate::java::{JList, JStr};
 /// `PackageNode`, their infos, the decompiler). `get_code_node_ref` and `get_declaring_class` read
 /// no IR and take no `root`.
 ///
-/// Java `List<JavaNode>` results are fresh lists built from decompiler-owned objects, so they are
-/// `JList<&dyn JavaNode>` borrowed from `self` and `root`. Java `@Nullable` results (JavaPackage
+/// Java `List<JavaNode>` results are fresh lists built by `JadxDecompiler::convert_nodes`, which
+/// takes `&mut RootNode` (it may convert and cache nodes) and returns owned handles, so they are
+/// `JList<Box<dyn JavaNode>>`. Java `@Nullable` results (JavaPackage
 /// returns null for `getDeclaringClass` / `getTopParentClass`, JavaVariable returns null from
 /// `getName` after `removeAlias`) are `Option`.
 pub trait JavaNode {
@@ -41,17 +42,18 @@ pub trait JavaNode {
 	fn get_declaring_class(&self) -> Option<&JavaClass>;
 
 	/// Java `JavaClass getTopParentClass()`. `JavaPackage` returns null, so `Option`. The result
-	/// is `this` or an ancestor reached through `getCodeParent()`, which can be a class owned by
-	/// the decompiler, so the lifetime ties to `root` as well as `self`.
-	fn get_top_parent_class<'a>(&'a self, root: &'a RootNode) -> Option<&'a JavaClass>;
+	/// is `this` or an ancestor reached through `getCodeParent()`, which may convert (and cache) a
+	/// class node in the decompiler, so it takes `&mut RootNode` and returns a `JavaClass` handle
+	/// clone (same Java object: its state is shared), matching `JavaClass::get_top_parent_class`.
+	fn get_top_parent_class(&self, root: &mut RootNode) -> Option<JavaClass>;
 
 	/// Java `int getDefPos()`.
 	fn get_def_pos(&self, root: &RootNode) -> i32;
 
 	/// Java `List<JavaNode> getUseIn()`. Returns a fresh list (`convertNodes(..)`, a singleton
-	/// list, or an empty `ArrayList`) of nodes owned by `self` or by the decompiler reached
-	/// through `root`.
-	fn get_use_in<'a>(&'a self, root: &'a RootNode) -> JList<&'a dyn JavaNode>;
+	/// list, or an empty `ArrayList`) of owned node handles. Matches
+	/// `JadxDecompiler::convert_nodes(.., root: &mut RootNode, ..) -> JList<Box<dyn JavaNode>>`.
+	fn get_use_in(&self, root: &mut RootNode) -> JList<Box<dyn JavaNode>>;
 
 	/// Java `void removeAlias()`. Mutates root-scope info (`ClassInfo`, `FieldInfo`, `MethodInfo`,
 	/// `PackageInfo`) or `VarNode`, so it takes `&mut RootNode` and `&self`.

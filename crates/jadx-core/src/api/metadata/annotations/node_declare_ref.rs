@@ -73,6 +73,11 @@ impl ICodeAnnotation for NodeDeclareRef {
 	fn get_ann_type(&self) -> AnnType {
 		AnnType::DECLARATION
 	}
+
+	/// Java `getClass().getName()`.
+	fn java_class_name(&self) -> &'static str {
+		"jadx.api.metadata.annotations.NodeDeclareRef"
+	}
 }
 
 impl JavaToString for NodeDeclareRef {

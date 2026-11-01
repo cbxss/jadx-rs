@@ -65,6 +65,8 @@ pub struct FieldReplaceAttr {
 	replace_obj: FieldReplace,
 }
 
+crate::java_object!(FieldReplaceAttr, "jadx.core.dex.attributes.nodes.FieldReplaceAttr");
+
 impl FieldReplaceAttr {
 	/// Java `public FieldReplaceAttr(ClassInfo cls)`.
 	pub fn new_class_info(cls: ClassInfoId) -> FieldReplaceAttr {

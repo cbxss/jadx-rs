@@ -22,6 +22,8 @@ pub struct InnerClassesAttr {
 	map: HashMap<JStr, InnerClsInfo>,
 }
 
+jadx_java::java_object!(InnerClassesAttr, "jadx.api.plugins.input.data.attributes.types.InnerClassesAttr");
+
 impl InnerClassesAttr {
 	/// Java `public InnerClassesAttr(Map<String, InnerClsInfo> map)`. Single constructor, so the
 	/// name is `new`. The map is taken by value: the only caller passes

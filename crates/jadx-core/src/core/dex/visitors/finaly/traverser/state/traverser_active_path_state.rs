@@ -5,17 +5,29 @@
 //! Identity and aliasing (PORTING.md "Java `==` on a non-arena object → `Shared::ptr_eq`"; "caller
 //! relies on the aliasing → `Shared`"):
 //! - The active path state itself is held as `Shared<TraverserActivePathState>`; every
-//!   `TraverserState` keeps it as its comparator state. That is a back-reference created in this
-//!   object's constructor (PORTING.md rule 13a/13b), so the states receive a
-//!   `WeakShared<TraverserActivePathState>` (never a strong handle: the path state owns its states
-//!   through the state references, which would be an Arc cycle). The public constructor is built
-//!   with `Shared::new_cyclic`; `produceFromFactories` / `duplicate` pass `d_state.downgrade()`.
+//!   `TraverserState` keeps it as its comparator state. `TraverserState.comparator_state`,
+//!   `TraverserState::duplicate`, `NewBlockTraverserState::new` and the state factories take a
+//!   strong `Shared<TraverserActivePathState>` (traverser_state.rs), so the states receive
+//!   `d_state.clone()`. Java passes `this` from the public constructor; a strong handle cannot be
+//!   upgraded inside `Shared::new_cyclic`, so the object is built first with empty state refs and
+//!   the two `NewBlockTraverserState`s are stored right after (their constructors only store the
+//!   handle, so no Java-visible ordering changes). The resulting path-state <-> state Arc cycle is
+//!   the strong-handle design chosen by traverser_state.rs.
 //! - `AtomicReference<TraverserState>` → `Shared<Option<Shared<TraverserState>>>`: the getters
 //!   hand the reference object itself to handlers, which `set` it, and the states are compared
 //!   with `==` (`getReferenceForState`, `getGlobalStateFor`).
 //! - `produceFromFactories` builds a shallow clone that aliases `matchedInsns`, both completion
 //!   monitor maps and the three global states of the previous state; `mergeWith` mutates them in
 //!   place. So all of them are `Shared` handles.
+//!
+//! `Set<Pair<InsnNode>> matchedInsns`: `InsnNode.equals`/`hashCode` are identity (final
+//! `super.equals`/`super.hashCode`), so Java's iteration order varies per run. It is held as
+//! `MatchedInsnSet`, an insertion-ordered set keyed by the two `InsnId`s (JAVA-NONDET, same
+//! treatment as `IdentityHashMap`; `Pair` has no std `Hash`, so the set keys on the id tuple).
+//!
+//! `Set<BlockNode>` results (`getAllFullyMatched*Blocks`) and the monitor map keys are `BlockKey`
+//! (`BlockNode.hashCode()` = `cid`); each monitor stores the `BlockKey` built from `cx` at
+//! creation, so the result sets are built without `cx`.
 //!
 //! `BlockCompletionMonitor(BlockNode)` reads `block.getInstructions().size()`, so every method that
 //! can create a monitor (register, merge, duplicate) takes `cx`.
@@ -27,7 +39,7 @@
 
 use std::any::Any;
 
-use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::block_node::{BlockKey, BlockNode};
 use crate::core::dex::visitors::finaly::centrality_state::CentralityState;
 use crate::core::dex::visitors::finaly::same_instructions_strategy::{
 	SameInstructionsStrategy, SameInstructionsStrategyKind,
@@ -43,8 +55,7 @@ use crate::core::utils::pair::Pair;
 use crate::ir::context::Ctx;
 use crate::ir::ids::{BlockId, InsnId, MethodId};
 use crate::ir::Shared;
-use crate::ir::shared::WeakShared;
-use crate::java::util::{HashMap, HashSet};
+use crate::java::util::{HashMap, HashSet, LinkedHashMap};
 
 /// Java `AtomicReference<TraverserState>`: a shared, settable reference cell (`get()` → lock and
 /// clone the content, `set(v)` → lock and overwrite).
@@ -53,6 +64,67 @@ pub type TraverserStateRef = Shared<Option<Shared<TraverserState>>>;
 /// Java `new HashSet<>(Collection c)`: initial capacity `Math.max((int) (c.size() / .75f) + 1, 16)`.
 fn copy_capacity(size: usize) -> usize {
 	std::cmp::max(((size as f32) / 0.75f32) as usize + 1, 16)
+}
+
+/// Java `Set<Pair<InsnNode>>` (a `HashSet` of identity-hashed pairs).
+///
+/// JAVA-NONDET: Java iterates in identity-hash order (varies per run); this set iterates in
+/// insertion order. Equality is `InsnNode` identity, i.e. `InsnId` equality of both elements.
+pub struct MatchedInsnSet {
+	underlying: LinkedHashMap<(InsnId, InsnId), Pair<InsnId>>,
+}
+
+impl MatchedInsnSet {
+	/// Java `new HashSet<>()`.
+	pub fn new() -> MatchedInsnSet {
+		MatchedInsnSet { underlying: LinkedHashMap::new() }
+	}
+
+	/// Java `new HashSet<>(int initialCapacity)`.
+	pub fn with_capacity(capacity: usize) -> MatchedInsnSet {
+		MatchedInsnSet { underlying: LinkedHashMap::with_capacity(capacity) }
+	}
+
+	/// Java `boolean add(E e)`: returns `true` if the pair was not already present.
+	pub fn add(&mut self, pair: Pair<InsnId>) -> bool {
+		let key = (*pair.get_first(), *pair.get_second());
+		if self.underlying.contains_key(&key) {
+			return false;
+		}
+		self.underlying.insert(key, pair);
+		true
+	}
+
+	/// Java `boolean contains(Object o)`.
+	pub fn contains(&self, pair: &Pair<InsnId>) -> bool {
+		self.underlying.contains_key(&(*pair.get_first(), *pair.get_second()))
+	}
+
+	/// Java `int size()`.
+	pub fn size(&self) -> i32 {
+		self.underlying.len() as i32
+	}
+
+	/// `usize` twin of `size`.
+	pub fn len(&self) -> usize {
+		self.underlying.len()
+	}
+
+	/// Java `boolean isEmpty()`.
+	pub fn is_empty(&self) -> bool {
+		self.underlying.is_empty()
+	}
+
+	/// Java for-each over the set (JAVA-NONDET order, see the struct doc).
+	pub fn iter(&self) -> impl Iterator<Item = &Pair<InsnId>> {
+		self.underlying.values()
+	}
+}
+
+impl Default for MatchedInsnSet {
+	fn default() -> MatchedInsnSet {
+		MatchedInsnSet::new()
+	}
 }
 
 /// Produces a shallow clone of the {@link TraverserActivePathState}. Since this is a shallow clone,
@@ -80,8 +152,8 @@ pub fn produce_from_factories(
 		)
 	};
 
-	let d_finally_state = Shared::new(finally_state_producer.generate_state(d_state.downgrade()));
-	let d_candidate_state = Shared::new(candidate_state_producer.generate_state(d_state.downgrade()));
+	let d_finally_state = Shared::new(finally_state_producer.generate_state(d_state.clone()));
+	let d_candidate_state = Shared::new(candidate_state_producer.generate_state(d_state.clone()));
 	{
 		let d = d_state.get_ref();
 		*d.candidate_state_ref.get() = Some(d_candidate_state);
@@ -95,7 +167,7 @@ pub fn produce_from_factories(
 ///
 /// Java `private static final class BlockCompletionMonitor`.
 struct BlockCompletionMonitor {
-	block: BlockId,
+	block: BlockKey,
 	matched_indices: HashSet<i32>,
 }
 
@@ -109,12 +181,12 @@ impl BlockCompletionMonitor {
 			matched_indices.add(i);
 			i += 1;
 		}
-		BlockCompletionMonitor { block, matched_indices }
+		BlockCompletionMonitor { block: BlockKey::of(cx, block), matched_indices }
 	}
 
 	/// Java `private void registerWithBlockInfo(TraverserBlockInfo info, int numberMatched)`.
 	fn register_with_block_info(&mut self, info: &TraverserBlockInfo, number_matched: i32) {
-		if info.get_block() != self.block {
+		if info.get_block() != self.block.block {
 			return;
 		}
 		let bot_pointer = info.get_bottom_offset();
@@ -137,7 +209,7 @@ impl BlockCompletionMonitor {
 
 	/// Java `private BlockCompletionMonitor duplicate()`.
 	fn duplicate(&self, cx: &Ctx<'_>) -> BlockCompletionMonitor {
-		let mut dup = BlockCompletionMonitor::new(cx, self.block);
+		let mut dup = BlockCompletionMonitor::new(cx, self.block.block);
 		// Java: dup.matchedIndices.retainAll(matchedIndices);
 		dup.matched_indices.retain(|i| self.matched_indices.contains(i));
 		dup
@@ -145,7 +217,7 @@ impl BlockCompletionMonitor {
 
 	/// Java `private void mergeWith(BlockCompletionMonitor other)`.
 	fn merge_with(&mut self, other: &BlockCompletionMonitor) {
-		if other.block != self.block {
+		if other.block.block != self.block.block {
 			return;
 		}
 		// Java: matchedIndices.retainAll(other.matchedIndices);
@@ -161,7 +233,7 @@ impl BlockCompletionMonitor {
 /// Java `private static final class BlockCompletionMonitorMap implements Map<BlockNode,
 /// BlockCompletionMonitor>`.
 struct BlockCompletionMonitorMap {
-	underlying: HashMap<BlockId, BlockCompletionMonitor>,
+	underlying: HashMap<BlockKey, BlockCompletionMonitor>,
 }
 
 impl BlockCompletionMonitorMap {
@@ -176,14 +248,14 @@ impl BlockCompletionMonitorMap {
 	}
 
 	/// Java `public boolean containsKey(Object key)`.
-	pub fn contains_key(&self, key: BlockId) -> bool {
+	pub fn contains_key(&self, key: BlockKey) -> bool {
 		self.underlying.contains_key(&key)
 	}
 
 	/// Java `public boolean containsValue(Object value)`: checks `value instanceof BlockNode`, then
 	/// looks it up as a key (as Java does).
 	pub fn contains_value(&self, value: &dyn Any) -> bool {
-		let edge = match value.downcast_ref::<BlockId>() {
+		let edge = match value.downcast_ref::<BlockKey>() {
 			Some(edge) => *edge,
 			None => return false,
 		};
@@ -191,17 +263,17 @@ impl BlockCompletionMonitorMap {
 	}
 
 	/// Java `public Set<Entry<BlockNode, BlockCompletionMonitor>> entrySet()` (read-only view).
-	pub fn entry_set(&self) -> impl Iterator<Item = (&BlockId, &BlockCompletionMonitor)> {
+	pub fn entry_set(&self) -> impl Iterator<Item = (&BlockKey, &BlockCompletionMonitor)> {
 		self.underlying.iter()
 	}
 
 	/// Java `public BlockCompletionMonitor get(Object key)`.
-	pub fn get(&self, key: BlockId) -> Option<&BlockCompletionMonitor> {
+	pub fn get(&self, key: BlockKey) -> Option<&BlockCompletionMonitor> {
 		self.underlying.get(&key)
 	}
 
 	/// `_mut` twin of `get` (callers mutate the returned monitor).
-	pub fn get_mut(&mut self, key: BlockId) -> Option<&mut BlockCompletionMonitor> {
+	pub fn get_mut(&mut self, key: BlockKey) -> Option<&mut BlockCompletionMonitor> {
 		self.underlying.get_mut(&key)
 	}
 
@@ -211,24 +283,24 @@ impl BlockCompletionMonitorMap {
 	}
 
 	/// Java `public Set<BlockNode> keySet()` (read-only view).
-	pub fn key_set(&self) -> impl Iterator<Item = &BlockId> {
+	pub fn key_set(&self) -> impl Iterator<Item = &BlockKey> {
 		self.underlying.keys()
 	}
 
 	/// Java `public BlockCompletionMonitor put(BlockNode key, BlockCompletionMonitor value)`.
-	pub fn put(&mut self, key: BlockId, value: BlockCompletionMonitor) -> Option<BlockCompletionMonitor> {
+	pub fn put(&mut self, key: BlockKey, value: BlockCompletionMonitor) -> Option<BlockCompletionMonitor> {
 		self.underlying.insert(key, value)
 	}
 
 	/// Java `public void putAll(Map<? extends BlockNode, ? extends BlockCompletionMonitor> otherMap)`.
-	pub fn put_all(&mut self, other_map: impl IntoIterator<Item = (BlockId, BlockCompletionMonitor)>) {
+	pub fn put_all(&mut self, other_map: impl IntoIterator<Item = (BlockKey, BlockCompletionMonitor)>) {
 		for (k, v) in other_map {
 			self.underlying.insert(k, v);
 		}
 	}
 
 	/// Java `public BlockCompletionMonitor remove(Object key)`.
-	pub fn remove(&mut self, key: BlockId) -> Option<BlockCompletionMonitor> {
+	pub fn remove(&mut self, key: BlockKey) -> Option<BlockCompletionMonitor> {
 		self.underlying.remove(&key)
 	}
 
@@ -244,13 +316,13 @@ impl BlockCompletionMonitorMap {
 
 	/// Java `private void registerWithBlockInfo(TraverserBlockInfo info, int numberMatched)`.
 	fn register_with_block_info(&mut self, cx: &Ctx<'_>, info: &TraverserBlockInfo, number_matched: i32) {
-		let block = info.get_block();
+		let block = BlockKey::of(cx, info.get_block());
 		if self.contains_key(block) {
 			self.get_mut(block)
 				.expect("NPE: BlockCompletionMonitorMap.get returned null")
 				.register_with_block_info(info, number_matched);
 		} else {
-			let mut monitor = BlockCompletionMonitor::new(cx, block);
+			let mut monitor = BlockCompletionMonitor::new(cx, block.block);
 			monitor.register_with_block_info(info, number_matched);
 			self.put(block, monitor);
 		}
@@ -303,7 +375,7 @@ pub struct TraverserActivePathState {
 	candidate_global_state: Shared<GlobalTraverserSourceState>,
 	common_global_state: Shared<TraverserGlobalCommonState>,
 
-	matched_insns: Shared<HashSet<Pair<InsnId>>>,
+	matched_insns: Shared<MatchedInsnSet>,
 	finally_completion_monitor: Shared<BlockCompletionMonitorMap>,
 	candidate_completion_monitor: Shared<BlockCompletionMonitorMap>,
 }
@@ -316,8 +388,9 @@ impl TraverserActivePathState {
 	/// sameInstructionsStrategy, BlockNode finallyBlockTerminus, BlockNode candidateBlockTerminus,
 	/// List<BlockNode> finallyBlocks, List<BlockNode> candidateBlocks)`.
 	///
-	/// Java passes `this` to the two `NewBlockTraverserState`s (rule 13b): built with
-	/// `Shared::new_cyclic`, the states store the weak handle (never upgraded inside the closure).
+	/// Java passes `this` to the two `NewBlockTraverserState`s: the object is allocated first with
+	/// empty state refs, then the states (holding a strong handle, as `TraverserState` requires)
+	/// are stored into `finallyStateRef` / `candidateStateRef`.
 	pub fn new_method_node_same_instructions_strategy_block_node_block_node_list_list(
 		cx: &Ctx<'_>,
 		mth: MethodId,
@@ -354,29 +427,32 @@ impl TraverserActivePathState {
 			candidate_set.add(b);
 		}
 
-		Shared::new_cyclic(|this: &WeakShared<TraverserActivePathState>| {
-			let finally_state = Shared::new(NewBlockTraverserState::new(
-				this.clone(),
-				finally_centrality_state,
-				finally_block_info,
-			));
-			let candidate_state = Shared::new(NewBlockTraverserState::new(
-				this.clone(),
-				candidate_centrality_state,
-				candidate_block_info,
-			));
+		let this = Shared::new(TraverserActivePathState {
+			finally_global_state: Shared::new(GlobalTraverserSourceState::new(finally_set)),
+			candidate_global_state: Shared::new(GlobalTraverserSourceState::new(candidate_set)),
+			common_global_state: Shared::new(TraverserGlobalCommonState::new(mth)),
+			finally_state_ref: Shared::new(None),
+			candidate_state_ref: Shared::new(None),
+			matched_insns: Shared::new(MatchedInsnSet::new()),
+			finally_completion_monitor: Shared::new(BlockCompletionMonitorMap::new()),
+			candidate_completion_monitor: Shared::new(BlockCompletionMonitorMap::new()),
+		});
 
-			TraverserActivePathState {
-				finally_global_state: Shared::new(GlobalTraverserSourceState::new(finally_set)),
-				candidate_global_state: Shared::new(GlobalTraverserSourceState::new(candidate_set)),
-				common_global_state: Shared::new(TraverserGlobalCommonState::new(mth)),
-				finally_state_ref: Shared::new(Some(finally_state)),
-				candidate_state_ref: Shared::new(Some(candidate_state)),
-				matched_insns: Shared::new(HashSet::new()),
-				finally_completion_monitor: Shared::new(BlockCompletionMonitorMap::new()),
-				candidate_completion_monitor: Shared::new(BlockCompletionMonitorMap::new()),
-			}
-		})
+		// Java: TraverserState finallyState = new NewBlockTraverserState(this, finallyCentralityState, finallyBlockInfo);
+		let finally_state =
+			Shared::new(NewBlockTraverserState::new(this.clone(), finally_centrality_state, finally_block_info));
+		// Java: TraverserState candidateState = new NewBlockTraverserState(this, candidateCentralityState, candidateBlockInfo);
+		let candidate_state =
+			Shared::new(NewBlockTraverserState::new(this.clone(), candidate_centrality_state, candidate_block_info));
+
+		{
+			let t = this.get_ref();
+			// Java: this.finallyStateRef = new AtomicReference<>(finallyState);
+			*t.finally_state_ref.get() = Some(finally_state);
+			// Java: this.candidateStateRef = new AtomicReference<>(candidateState);
+			*t.candidate_state_ref.get() = Some(candidate_state);
+		}
+		this
 	}
 
 	/// Creates a new instance of a traversal active path. This constructor is used to duplicate a
@@ -388,7 +464,7 @@ impl TraverserActivePathState {
 	/// candidateCompletionMonitor, TraverserGlobalCommonState commonGlobalState,
 	/// GlobalTraverserSourceState finallyGlobalState, GlobalTraverserSourceState candidateGlobalState)`.
 	fn new_set_block_completion_monitor_map_block_completion_monitor_map_traverser_global_common_state_global_traverser_source_state_global_traverser_source_state(
-		matched_insns: Shared<HashSet<Pair<InsnId>>>,
+		matched_insns: Shared<MatchedInsnSet>,
 		finally_completion_monitor: Shared<BlockCompletionMonitorMap>,
 		candidate_completion_monitor: Shared<BlockCompletionMonitorMap>,
 		common_global_state: Shared<TraverserGlobalCommonState>,
@@ -411,7 +487,7 @@ impl TraverserActivePathState {
 	pub fn duplicate(&self, cx: &Ctx<'_>) -> Shared<TraverserActivePathState> {
 		let d_matched_insns = {
 			let matched_insns = self.matched_insns.get_ref();
-			let mut d = HashSet::with_capacity(copy_capacity(matched_insns.len()));
+			let mut d = MatchedInsnSet::with_capacity(copy_capacity(matched_insns.len()));
 			for p in matched_insns.iter() {
 				d.add(p.clone());
 			}
@@ -428,8 +504,8 @@ impl TraverserActivePathState {
 			self.candidate_global_state.clone(),
 		);
 
-		let d_finally_state = Shared::new(self.get_finally_state().get_ref().duplicate(d_state.downgrade()));
-		let d_candidate_state = Shared::new(self.get_candidate_state().get_ref().duplicate(d_state.downgrade()));
+		let d_finally_state = Shared::new(self.get_finally_state().get_ref().duplicate(d_state.clone()));
+		let d_candidate_state = Shared::new(self.get_candidate_state().get_ref().duplicate(d_state.clone()));
 		{
 			let d = d_state.get_ref();
 			*d.candidate_state_ref.get() = Some(d_candidate_state);
@@ -462,7 +538,7 @@ impl TraverserActivePathState {
 	}
 
 	/// Java `public final Set<Pair<InsnNode>> getMatchedInsns()` (live set: callers mutate it).
-	pub fn get_matched_insns(&self) -> Shared<HashSet<Pair<InsnId>>> {
+	pub fn get_matched_insns(&self) -> Shared<MatchedInsnSet> {
 		self.matched_insns.clone()
 	}
 
@@ -548,17 +624,17 @@ impl TraverserActivePathState {
 	}
 
 	/// Java `public final Set<BlockNode> getAllFullyMatchedFinallyBlocks()`.
-	pub fn get_all_fully_matched_finally_blocks(&self) -> HashSet<BlockId> {
+	pub fn get_all_fully_matched_finally_blocks(&self) -> HashSet<BlockKey> {
 		TraverserActivePathState::get_all_fully_matched_blocks(&self.finally_completion_monitor.get_ref())
 	}
 
 	/// Java `public final Set<BlockNode> getAllFullyMatchedCandidateBlocks()`.
-	pub fn get_all_fully_matched_candidate_blocks(&self) -> HashSet<BlockId> {
+	pub fn get_all_fully_matched_candidate_blocks(&self) -> HashSet<BlockKey> {
 		TraverserActivePathState::get_all_fully_matched_blocks(&self.candidate_completion_monitor.get_ref())
 	}
 
 	/// Java `private Set<BlockNode> getAllFullyMatchedBlocks(BlockCompletionMonitorMap monitorMap)`.
-	fn get_all_fully_matched_blocks(monitor_map: &BlockCompletionMonitorMap) -> HashSet<BlockId> {
+	fn get_all_fully_matched_blocks(monitor_map: &BlockCompletionMonitorMap) -> HashSet<BlockKey> {
 		let mut matches = HashSet::new();
 		for monitor in monitor_map.values() {
 			if !monitor.is_entire_block() {

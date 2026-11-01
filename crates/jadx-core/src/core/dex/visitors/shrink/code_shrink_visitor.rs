@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/shrink/CodeShrinkVisitor.java
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::insn_arg::{InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::insn_wrap_arg::InsnWrapArg;
 use crate::core::dex::instructions::args::named::Named;
@@ -36,6 +37,8 @@ pub const JADX_VISITOR_DESC: &str = "Inline variables to make code smaller";
 
 /// Java `public class CodeShrinkVisitor extends AbstractVisitor`.
 pub struct CodeShrinkVisitor;
+
+crate::java_object!(CodeShrinkVisitor, "jadx.core.dex.visitors.shrink.CodeShrinkVisitor");
 
 impl CodeShrinkVisitor {
 	/// Java implicit `public CodeShrinkVisitor()`.
@@ -431,7 +434,7 @@ fn simplify_move_insns(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) {
 				let offset = InsnNode::get_offset(cx, insn);
 				InsnNode::set_offset(cx, wrap_insn, offset);
 				cx.body_mut().insns[wrap_insn].remove_a_flag(AFlag::WRAPPED);
-				BlockNode::get_instructions_mut(cx, block)[i as usize] = wrap_insn;
+				BlockNode::get_instructions_mut(cx, block).set(i as usize, wrap_insn);
 			}
 		}
 	}

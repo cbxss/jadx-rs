@@ -38,7 +38,7 @@ impl ICodeInfo for SimpleCodeInfo {
 	/// Java `public ICodeMetadata getCodeMetadata()`: returns `ICodeMetadata.EMPTY`.
 	/// Returns a handle to the shared singleton (identity matters for `AnnotatedCodeInfo`).
 	fn get_code_metadata(&self) -> Shared<dyn ICodeMetadata> {
-		i_code_metadata::EMPTY.clone()
+		i_code_metadata::empty()
 	}
 
 	/// Java `public boolean hasMetadata()`.

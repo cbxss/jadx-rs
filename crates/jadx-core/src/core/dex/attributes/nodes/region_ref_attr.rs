@@ -8,6 +8,7 @@ use crate::core::dex::nodes::i_container;
 use crate::core::dex::nodes::i_container::Container;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::RegionId;
+use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class RegionRefAttr implements IJadxAttribute`.
@@ -75,5 +76,13 @@ impl IJadxAttribute for RegionRefAttr {
 impl Attr for RegionRefAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// `getClass().getName()` for the core attribute view (no identity hash: `hashCode` is never
+/// called on this attribute).
+impl JavaObject for RegionRefAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.RegionRefAttr"
 	}
 }

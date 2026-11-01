@@ -94,8 +94,12 @@ impl TypeUpdateInfo {
 			sb.append(&change_type.to_jstring());
 			sb.append_str(", insn: ");
 			match InsnArg::get_parent_insn(cx, arg) {
-				Some(insn) => sb.append(&InsnNode::to_jstring(cx, insn)),
-				None => sb.append_str("null"),
+				Some(insn) => {
+					sb.append(&InsnNode::to_jstring(cx, insn));
+				}
+				None => {
+					sb.append_str("null");
+				}
 			}
 			exceptions::throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
 		}

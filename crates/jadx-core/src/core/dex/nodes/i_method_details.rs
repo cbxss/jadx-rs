@@ -6,13 +6,16 @@ use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::clsp::simple_method_details::SimpleMethodDetails;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::instructions::args::arg_type::ArgType;
+use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::methods::mutable_method_details::MutableMethodDetails;
-use crate::core::utils::utils::{list_to_string_iterable, not_empty_collection};
-use crate::ir::context::Ctx;
+use crate::core::utils::utils::{list_to_string_iterable_function, not_empty_collection};
+use crate::ir::arena::ArenaId;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{AttrRef, ClspMethodId, MethodId, MethodInfoId};
-use crate::java::{JStr, JStrBuilder};
+use crate::java::hash::identity_hash_stand_in;
+use crate::java::{JStr, JStrBuilder, JavaHash};
 
 /// Java `public interface IMethodDetails extends IJadxAttribute`.
 ///
@@ -48,6 +51,83 @@ pub enum MethodDetails {
     Mutable(AttrRef<MutableMethodDetails>),
 }
 
+/// Java `IMethodDetails.equals(Object)` as used by `Set<IMethodDetails>` (HASH_KEY_IDENTITY_JAVA).
+///
+/// Each implementor keeps its own Java `equals`:
+/// - `MethodNode.equals` compares `mthInfo`; `ClspMethod.equals` compares `methodInfo`. There is one
+///   `MethodNode` / `ClspMethod` per `MethodInfo` (and `MethodInfo` objects are interned), so ID
+///   equality gives the same answer. `java_equals` below is the full root-reading form.
+/// - `SimpleMethodDetails` / `MutableMethodDetails` do not override `equals`: identity.
+/// - Different implementor classes are never equal (`getClass()` / `instanceof` checks).
+impl PartialEq for MethodDetails {
+    fn eq(&self, other: &MethodDetails) -> bool {
+        match (self, other) {
+            (MethodDetails::Mth(a), MethodDetails::Mth(b)) => a == b,
+            (MethodDetails::Clsp(a), MethodDetails::Clsp(b)) => a == b,
+            (MethodDetails::Simple(a), MethodDetails::Simple(b)) => a.ptr_eq(b),
+            (MethodDetails::Mutable(a), MethodDetails::Mutable(b)) => a.ptr_eq(b),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for MethodDetails {}
+
+/// Java `IMethodDetails.hashCode()` for `HashSet<IMethodDetails>` keys.
+///
+/// JAVA: `MethodNode.hashCode()` / `ClspMethod.hashCode()` are `mthInfo.hashCode()`, which reads root
+/// data that a context-free `JavaHash` cannot reach; the arena index stands in
+/// (`identity_hash_stand_in`). `SimpleMethodDetails` / `MutableMethodDetails` use the JVM identity
+/// hash, which is run-dependent in Java; a per-variant constant stands in (no address hashing).
+/// Equality is unaffected; only `HashSet` iteration order differs from Java, which is observable
+/// only in `MethodOverrideAttr.toString()` ("METHOD_OVERRIDE: " + baseMethods) for sets with more
+/// than one element (DIVERGENCES.md "identity hash").
+impl JavaHash for MethodDetails {
+    fn java_hash(&self) -> i32 {
+        match self {
+            MethodDetails::Mth(id) => identity_hash_stand_in(id.index()),
+            MethodDetails::Clsp(id) => identity_hash_stand_in(id.index()),
+            MethodDetails::Simple(_) => 1,
+            MethodDetails::Mutable(_) => 2,
+        }
+    }
+}
+
+/// Java `String.valueOf(IMethodDetails)`: the implementor's own `toString()`.
+impl JavaToString for MethodDetails {
+    fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
+        match self {
+            MethodDetails::Mth(id) => MethodNode::to_jstring(&*cx.root, *id),
+            MethodDetails::Clsp(id) => ClspMethod::to_jstring(cx, *id),
+            MethodDetails::Simple(attr) => attr.get().to_jstring(&*cx.root),
+            MethodDetails::Mutable(attr) => attr.get().to_jstring(),
+        }
+    }
+}
+
+/// Java `a.equals(b)` on two `IMethodDetails`, dispatched to the implementor's `equals`, reading
+/// root data (`MethodInfo.equals`) exactly as Java does.
+pub fn java_equals(root: &RootNode, a: &MethodDetails, b: &MethodDetails) -> bool {
+    match (a, b) {
+        // MethodNode.equals
+        (MethodDetails::Mth(x), MethodDetails::Mth(y)) => MethodNode::java_equals(root, *x, *y),
+        // ClspMethod.equals (ClspMethod.java:81): `this == o` or `methodInfo.equals(o.methodInfo)`
+        (MethodDetails::Clsp(x), MethodDetails::Clsp(y)) => {
+            x == y
+                || MethodInfo::java_equals(
+                    root,
+                    ClspMethod::get_method_info(root, *x),
+                    Some(ClspMethod::get_method_info(root, *y)),
+                )
+        }
+        // Object.equals: identity
+        (MethodDetails::Simple(x), MethodDetails::Simple(y)) => x.ptr_eq(y),
+        (MethodDetails::Mutable(x), MethodDetails::Mutable(y)) => x.ptr_eq(y),
+        // JAVA: getClass() != obj.getClass() / !(o instanceof ClspMethod)
+        _ => false,
+    }
+}
+
 /// Java `MethodInfo getMethodInfo()` (line 5).
 ///
 /// Returns the `MethodInfoId`: `MethodInfo` is a root-scope object (TYPES.tsv `root`).
@@ -80,9 +160,9 @@ pub fn get_return_type(root: &RootNode, this: &MethodDetails) -> ArgType {
 /// field rather than mutating the list, so the snapshot is observably the same as Java's live list.
 pub fn get_arg_types(root: &RootNode, this: &MethodDetails) -> Vec<ArgType> {
     match this {
-        MethodDetails::Mth(id) => MethodNode::get_arg_types(root, *id),
-        MethodDetails::Clsp(id) => ClspMethod::get_arg_types(root, *id),
-        MethodDetails::Simple(attr) => attr.get().get_arg_types(root),
+        MethodDetails::Mth(id) => MethodNode::get_arg_types(root, *id).to_vec(),
+        MethodDetails::Clsp(id) => ClspMethod::get_arg_types(root, *id).to_vec(),
+        MethodDetails::Simple(attr) => attr.get().get_arg_types(root).to_vec(),
         MethodDetails::Mutable(attr) => attr.get().get_arg_types(),
     }
 }
@@ -90,9 +170,9 @@ pub fn get_arg_types(root: &RootNode, this: &MethodDetails) -> Vec<ArgType> {
 /// Java `List<ArgType> getTypeParameters()` (line 11). Owned snapshot, as for `get_arg_types`.
 pub fn get_type_parameters(root: &RootNode, this: &MethodDetails) -> Vec<ArgType> {
     match this {
-        MethodDetails::Mth(id) => MethodNode::get_type_parameters(root, *id),
-        MethodDetails::Clsp(id) => ClspMethod::get_type_parameters(root, *id),
-        MethodDetails::Simple(attr) => attr.get().get_type_parameters(),
+        MethodDetails::Mth(id) => MethodNode::get_type_parameters(root, *id).to_vec(),
+        MethodDetails::Clsp(id) => ClspMethod::get_type_parameters(root, *id).to_vec(),
+        MethodDetails::Simple(attr) => attr.get().get_type_parameters().to_vec(),
         MethodDetails::Mutable(attr) => attr.get().get_type_parameters(),
     }
 }
@@ -100,9 +180,9 @@ pub fn get_type_parameters(root: &RootNode, this: &MethodDetails) -> Vec<ArgType
 /// Java `List<ArgType> getThrows()` (line 13). Owned snapshot, as for `get_arg_types`.
 pub fn get_throws(root: &RootNode, this: &MethodDetails) -> Vec<ArgType> {
     match this {
-        MethodDetails::Mth(id) => MethodNode::get_throws(root, *id),
-        MethodDetails::Clsp(id) => ClspMethod::get_throws(root, *id),
-        MethodDetails::Simple(attr) => attr.get().get_throws(),
+        MethodDetails::Mth(id) => MethodNode::get_throws(root, *id).into_items(),
+        MethodDetails::Clsp(id) => ClspMethod::get_throws(root, *id).to_vec(),
+        MethodDetails::Simple(attr) => attr.get().get_throws().to_vec(),
         MethodDetails::Mutable(attr) => attr.get().get_throws(),
     }
 }
@@ -165,15 +245,20 @@ pub fn to_attr_string_text(
     var_arg: bool,
     throws: &[ArgType],
 ) -> JStr {
+    // JAVA: `Utils.listToString(list)` calls each element's `toString()`; `ArgType.toString()`
+    // reads no context, so its own `to_jstring()` is used (the `listToString(iterable, function)`
+    // overload with the same text).
+    let _ = cx;
+    let arg_str = |t: &ArgType| t.to_jstring();
     let mut sb = JStrBuilder::new();
     sb.append_str("MD:");
     if not_empty_collection(Some(type_parameters)) {
         sb.append_char('<' as u16);
-        sb.append(&list_to_string_iterable(cx, type_parameters));
+        sb.append(&list_to_string_iterable_function(type_parameters, arg_str));
         sb.append_str(">:");
     }
     sb.append_char('(' as u16);
-    sb.append(&list_to_string_iterable(cx, arg_types));
+    sb.append(&list_to_string_iterable_function(arg_types, arg_str));
     sb.append_str("):");
     sb.append(&return_type.to_jstring());
     if var_arg {
@@ -181,7 +266,7 @@ pub fn to_attr_string_text(
     }
     if not_empty_collection(Some(throws)) {
         sb.append_str(" throws ");
-        sb.append(&list_to_string_iterable(cx, throws));
+        sb.append(&list_to_string_iterable_function(throws, arg_str));
     }
     sb.build()
 }

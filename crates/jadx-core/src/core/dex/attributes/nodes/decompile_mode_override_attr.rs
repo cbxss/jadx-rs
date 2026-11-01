@@ -5,7 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 
 use crate::api::decompilation_mode::DecompilationMode;
 use crate::core::dex::attributes::a_type;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class DecompileModeOverrideAttr implements IJadxAttribute`.
@@ -17,6 +17,8 @@ use crate::java::{JStr, JStrBuilder};
 pub struct DecompileModeOverrideAttr {
 	mode: DecompilationMode,
 }
+
+crate::java_object!(DecompileModeOverrideAttr, "jadx.core.dex.attributes.nodes.DecompileModeOverrideAttr");
 
 impl DecompileModeOverrideAttr {
 	/// Java `public DecompileModeOverrideAttr(DecompilationMode mode)`. Single constructor, so the
@@ -66,9 +68,13 @@ impl IJadxAttribute for DecompileModeOverrideAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for DecompileModeOverrideAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so it
+/// delegates to the overridden `toString()` (`to_jstring`).
+impl Attr for DecompileModeOverrideAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(DecompileModeOverrideAttr);
 

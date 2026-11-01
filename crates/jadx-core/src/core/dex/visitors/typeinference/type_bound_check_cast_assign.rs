@@ -8,7 +8,7 @@ use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::ITypeBound;
 use crate::core::dex::visitors::typeinference::i_type_bound_dynamic::ITypeBoundDynamic;
 use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, InsnId};
 use crate::java::{JStr, JStrBuilder};
 
@@ -108,13 +108,32 @@ impl ITypeBound for TypeBoundCheckCastAssign {
 			 trait method has no cx parameter (use get_arg_cx)"
 		)
 	}
+
+	/// Java `public ArgType getType()` with `cx` (see `get_type_cx` above).
+	fn get_type_cx(&self, cx: &Ctx<'_>) -> Option<ArgType> {
+		Some(TypeBoundCheckCastAssign::get_type_cx(self, cx))
+	}
+
+	/// Java `bound instanceof ITypeBoundDynamic`: true.
+	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
+		Some(self)
+	}
+}
+
+impl JavaToString for TypeBoundCheckCastAssign {
+	/// Java `public String toString()`.
+	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
+		self.to_jstring(cx)
+	}
 }
 
 impl ITypeBoundDynamic for TypeBoundCheckCastAssign {
 	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` (line 29).
-	fn get_type_type_update_info(&self, cx: &Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
+	fn get_type_type_update_info(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
 		let arg: ArgId = InsnNode::get_arg(cx, self.insn, 0);
-		let arg_type: ArgType = update_info.get_type(cx, arg);
+		// `updateInfo.getType(arg)` is nullable (falls back to `arg.getType()`); Java passes it on
+		// to `compareTypes`, which dereferences it (NPE on null).
+		let arg_type: ArgType = update_info.get_type(cx, arg).expect("NPE: TypeUpdateInfo.getType()");
 		self.get_return_type(cx, arg_type)
 	}
 }

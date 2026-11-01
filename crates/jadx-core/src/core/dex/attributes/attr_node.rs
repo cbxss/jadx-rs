@@ -131,12 +131,11 @@ impl AttrNode {
 	}
 
 	/// Java `@Override public <T extends IJadxAttribute> void copyAttributeFrom(AttrNode attrNode,
-	/// AType<T> attrType)`. `T` is the attribute class carried by `AType<T>` (the key is erased in
-	/// Rust), so callers name it as in Java's static typing.
-	pub fn copy_attribute_from<T: Attr>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
-		// Java: IJadxAttribute attr = attrNode.get(attrType); (upcast keeps identity)
-		let attr: Option<AttrRef<dyn Attr>> =
-			attr_node.get::<T>(attr_type).map(|a| a.upcast(|a| a as _));
+	/// AType<T> attrType)`. `T` is dropped (IAttributeNode erasure rule): Java reads the attribute
+	/// as an erased `IJadxAttribute`, so no downcast is needed.
+	pub fn copy_attribute_from(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
+		// Java: IJadxAttribute attr = attrNode.get(attrType); (erased get, same handle)
+		let attr: Option<AttrRef<dyn Attr>> = attr_node.storage.get_i_jadx_attribute(attr_type);
 		if let Some(attr) = attr {
 			self.add_attr_i_jadx_attribute(attr);
 		}
@@ -144,10 +143,22 @@ impl AttrNode {
 
 	/// Remove attribute in this node, add copy from other if exists.
 	/// Java `@Override public <T extends IJadxAttribute> void rewriteAttributeFrom(AttrNode
-	/// attrNode, AType<T> attrType)`.
-	pub fn rewrite_attribute_from<T: Attr>(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
+	/// attrNode, AType<T> attrType)`. `T` is dropped (IAttributeNode erasure rule).
+	pub fn rewrite_attribute_from(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey) {
 		self.remove_i_jadx_attr_type(attr_type);
-		self.copy_attribute_from::<T>(attr_node, attr_type);
+		self.copy_attribute_from(attr_node, attr_type);
+	}
+
+	/// Rust helper (no Java counterpart): a field-for-field copy of this node's storage into a new
+	/// `AttrNode`, for callers that must snapshot `x` before `x.copyAttributesFrom(x)` (Java reads
+	/// and writes the same object). Same storage kind, a copy of the flags and cloned attribute
+	/// handles (same attribute objects, as `AttributeStorage.addAll` aliases them).
+	/// `AttributeStorage.addAll` is not overridden by `EmptyAttrStorage`, so it fills a fresh
+	/// storage of either kind directly.
+	pub(crate) fn detached_clone(&self) -> AttrNode {
+		let mut storage = AttributeStorage::new_kind(self.storage.kind);
+		storage.add_all(&self.storage);
+		AttrNode { storage }
 	}
 
 	/// Java `private AttributeStorage initStorage()`.
@@ -288,18 +299,12 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::copy_attributes_from_attr_node(&mut (*self)$(.$base)*, attr_node);
 			}
 
-			fn copy_attribute_from<T: $crate::ir::context::Attr>(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey)
-			where
-				Self: Sized,
-			{
-				$crate::core::dex::attributes::attr_node::AttrNode::copy_attribute_from::<T>(&mut (*self)$(.$base)*, attr_node, attr_type);
+			fn copy_attribute_from(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
+				$crate::core::dex::attributes::attr_node::AttrNode::copy_attribute_from(&mut (*self)$(.$base)*, attr_node, attr_type);
 			}
 
-			fn rewrite_attribute_from<T: $crate::ir::context::Attr>(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey)
-			where
-				Self: Sized,
-			{
-				$crate::core::dex::attributes::attr_node::AttrNode::rewrite_attribute_from::<T>(&mut (*self)$(.$base)*, attr_node, attr_type);
+			fn rewrite_attribute_from(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
+				$crate::core::dex::attributes::attr_node::AttrNode::rewrite_attribute_from(&mut (*self)$(.$base)*, attr_node, attr_type);
 			}
 
 			fn contains_a_flag(&self, flag: $crate::core::dex::attributes::a_flag::AFlag) -> bool {

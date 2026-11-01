@@ -29,6 +29,8 @@ pub struct DecompilePassWrapper {
 	decompile_pass: Shared<dyn JadxDecompilePass>,
 }
 
+crate::java_object!(DecompilePassWrapper, "jadx.api.impl.passes.DecompilePassWrapper");
+
 impl DecompilePassWrapper {
 	/// Java `public DecompilePassWrapper(JadxDecompilePass decompilePass)`.
 	pub fn new(decompile_pass: Shared<dyn JadxDecompilePass>) -> DecompilePassWrapper {

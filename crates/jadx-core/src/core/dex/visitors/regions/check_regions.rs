@@ -7,17 +7,20 @@ use crate::core::codegen::method_gen;
 use crate::core::consts;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::regions::abstract_region::AbstractRegionKind;
 use crate::core::dex::regions::loops::loop_region::LoopRegion;
+use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::visitors::abstract_visitor;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::regions::depth_region_traversal;
 use crate::core::dex::visitors::regions::i_region_visitor::IRegionVisitor;
 use crate::core::utils::exceptions::codegen_exception::CODEGEN_EXCEPTION;
 use crate::ir::context::Ctx;
-use crate::ir::{BlockId, MethodId, RegionId};
+use crate::ir::{BlockId, ClassId, MethodId, RegionId, Shared};
 use crate::java::exceptions::{java_try, throw, JResult};
 use crate::java::util::HashSet;
 use crate::java::{JStr, JStrBuilder};
@@ -28,8 +31,8 @@ use crate::java::{JStr, JStrBuilder};
 /// Java `public class CheckRegions extends AbstractVisitor`.
 ///
 /// No fields and only the implicit constructor, so it is a unit value (TYPES.tsv scope `value`,
-/// equality `identity`). `AbstractVisitor`'s no-op `init` and `visit(ClassNode)` are the
-/// `IDexTreeVisitor` trait defaults, not overridden here.
+/// equality `identity`). `AbstractVisitor`'s no-op `init` and `visit(ClassNode)` are inherited
+/// (delegated to `abstract_visitor` in the `IDexTreeVisitor` impl), not overridden here.
 pub struct CheckRegions;
 
 impl CheckRegions {
@@ -103,9 +106,26 @@ impl Default for CheckRegions {
 	}
 }
 
+/// Java `Object.getClass()` for `CheckRegions`.
+impl crate::java::JavaObject for CheckRegions {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.CheckRegions"
+	}
+}
+
 impl IDexTreeVisitor for CheckRegions {
 	fn get_name(&self) -> JStr {
 		CheckRegions::get_name(self)
+	}
+
+	/// Inherited `AbstractVisitor.init(RootNode)`: no-op.
+	fn init(&mut self, root: &mut RootNode) -> JResult<()> {
+		abstract_visitor::init(root)
+	}
+
+	/// Inherited `AbstractVisitor.visit(ClassNode)`: no-op, `return true`.
+	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+		abstract_visitor::visit_class_node(cx, cls)
 	}
 
 	/// Java `visit(MethodNode)`: delegates to the inherent override above.
@@ -189,15 +209,16 @@ impl IRegionVisitor for LoopConditionsVisitor {
 /// Java `private static String getBlockInsnStr(MethodNode mth, IBlock block)`.
 fn get_block_insn_str(cx: &mut Ctx<'_>, mth: MethodId, block: BlockRef) -> JStr {
 	// Java: ICodeWriter code = new SimpleCodeWriter();
-	let mut code = SimpleCodeWriter::new();
-	code.inc_indent();
-	code.new_line();
-	let mg = method_gen::get_fallback_method_gen(cx, mth);
-	let mut ig = InsnGen::new(&mg, true);
+	#[allow(deprecated)]
+	let code: Shared<dyn ICodeWriter> = Shared::new(SimpleCodeWriter::new()).upcast(|a| a as _);
+	code.get().inc_indent();
+	code.get().new_line();
+	let mg = method_gen::get_fallback_method_gen(&*cx.root, mth);
+	let ig = InsnGen::new(&mg, true);
 	// JAVA: for-each over block.getInstructions(); makeInsn does not modify the block's list.
-	let insns: Vec<_> = BlockRef::get_instructions(cx, block.clone()).to_vec();
+	let insns: Vec<_> = BlockRef::get_instructions(cx, block).to_vec();
 	for insn in insns {
-		match java_try(|| ig.make_insn_insn_node_i_code_writer(cx, insn, &mut code)) {
+		match java_try(|| ig.make_insn_insn_node_i_code_writer(cx, insn, &code)) {
 			Ok(()) => {}
 			Err(e) if e.is_instance_of(&CODEGEN_EXCEPTION) => {
 				// ignore
@@ -205,6 +226,7 @@ fn get_block_insn_str(cx: &mut Ctx<'_>, mth: MethodId, block: BlockRef) -> JStr 
 			Err(e) => throw(e),
 		}
 	}
-	code.new_line();
-	code.get_code_str()
+	code.get().new_line();
+	let code_str = code.get_ref().get_code_str();
+	code_str
 }

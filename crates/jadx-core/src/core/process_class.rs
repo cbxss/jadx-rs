@@ -320,7 +320,11 @@ impl ProcessClass {
 				Err(e) if e.is_instance_of(&EXCEPTION) => {
 					// JAVA: pass.getClass().getSimpleName() — `java_simple_name()`, not `getName()`
 					// (PORTING.md "getSimpleName() is not getName()").
-					let name = JStr::from(pass.get_ref().java_simple_name());
+					let _ = pass;
+					let name: JStr = todo!(
+						"needs IDexTreeVisitor: JavaObject supertrait for pass.getClass().getSimpleName() (java_simple_name)"
+					);
+					#[allow(unreachable_code)]
 					tracing::error!(error = %e, "Visitor init failed: {}", name);
 				}
 				// Only unchecked throwables reach this arm (no `JResult` return): `throw` = `e.rethrow()`.
@@ -423,7 +427,7 @@ impl ProcessClass {
 /// `pass == lastPassToProcess` identity check).
 fn get_passes_for_mode(base_args: &JadxArgs, mode: DecompilationMode) -> Vec<Shared<dyn IDexTreeVisitor>> {
 	match mode {
-		DecompilationMode::FALLBACK => jadx::get_fallback_passes_list(),
+		DecompilationMode::FALLBACK => jadx::get_fallback_passes_list().into_items(),
 
 		DecompilationMode::SIMPLE => {
 			// copy properties into new args
@@ -431,7 +435,7 @@ fn get_passes_for_mode(base_args: &JadxArgs, mode: DecompilationMode) -> Vec<Sha
 			let mut args = JadxArgs::new();
 			args.set_debug_info(base_args.is_debug_info());
 			args.set_comments_level(base_args.get_comments_level());
-			jadx::get_simple_mode_passes(&args)
+			jadx::get_simple_mode_passes(&args).into_items()
 		}
 
 		_ => {

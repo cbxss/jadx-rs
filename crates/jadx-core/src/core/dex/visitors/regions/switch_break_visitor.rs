@@ -2,6 +2,7 @@
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::code_features_attr;
 use crate::core::dex::attributes::nodes::code_features_attr::CodeFeature::SWITCH;
 use crate::core::dex::attributes::nodes::region_ref_attr::RegionRefAttr;
@@ -28,7 +29,9 @@ use crate::core::utils::list_utils;
 use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, ClassId, InsnContainerId, InsnId, MethodId, RegionId};
-use crate::java::util::HashSet;
+// JAVA: both sets are identity-keyed and lookup-only (never iterated), so a plain std set
+// (PORTING.md: lookup-only identity/enum hash -> plain set).
+use std::collections::HashSet;
 use crate::java::{JList, JResult, JStr};
 
 /// Java `@JadxVisitor(name = "SwitchBreakVisitor", desc = "Optimize 'break' instruction: common code
@@ -68,6 +71,12 @@ impl SwitchBreakVisitor {
 impl Default for SwitchBreakVisitor {
 	fn default() -> Self {
 		SwitchBreakVisitor::new()
+	}
+}
+
+impl crate::java::JavaObject for SwitchBreakVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.SwitchBreakVisitor"
 	}
 }
 
@@ -183,7 +192,7 @@ impl ExtractCommonBreak {
 				this.remove_break(cx, break_data.get_block(), break_data.get_parent());
 			}
 			if !dont_add_common_break {
-				this.add_break_region.add(parent_region);
+				this.add_break_region.insert(parent_region);
 				// new 'break' might become 'common' for upper branch region, request to run checks again
 				this.request_re_run();
 			}
@@ -336,7 +345,7 @@ enum BaseSwitchRegionVisitorKind {
 /// Java `private abstract static class BaseSwitchRegionVisitor extends AbstractRegionVisitor`.
 struct BaseSwitchRegionVisitor {
 	kind: BaseSwitchRegionVisitorKind,
-	/// Java `protected final Set<IRegion> addBreakRegion = new HashSet<>()` (lookup only).
+	/// Java `protected final Set<IRegion> addBreakRegion = new HashSet<>()` (identity, lookup only).
 	add_break_region: HashSet<RegionId>,
 	/// Java `protected final Set<IContainer> cleanupSet = new HashSet<>()` (lookup only).
 	cleanup_set: HashSet<Container>,
@@ -401,7 +410,7 @@ impl BaseSwitchRegionVisitor {
 						cx.body().insns[last_insn].get::<RegionRefAttr>(&a_type::REGION_REF);
 					// Java: regionRefAttr.getRegion() == currentSwitch (identity; null currentSwitch never equal)
 					return match region_ref_attr {
-						Some(region_ref_attr) => Some(region_ref_attr.get().get_region()) == self.current_switch,
+						Some(region_ref_attr) => Some(region_ref_attr.get_ref().get_region()) == self.current_switch,
 						None => false,
 					};
 				}
@@ -417,11 +426,12 @@ impl BaseSwitchRegionVisitor {
 			if InsnNode::get_type(cx, last) == InsnType::BREAK {
 				// Java: ListUtils.removeLast(instructions) on the block's live instruction list
 				// (non-empty here, so it is `list.remove(size - 1)`).
-				let instructions: &mut Vec<InsnId> = BlockRef::get_instructions_mut(cx, break_block.clone());
-				instructions.pop();
+				let instructions: &mut JList<InsnId> = BlockRef::get_instructions_mut(cx, break_block.clone());
+				let n = instructions.len();
+				instructions.remove_at(n - 1);
 				if instructions.is_empty() {
 					add_a_flag_block(cx, break_block, AFlag::REMOVE);
-					self.cleanup_set.add(parent_container);
+					self.cleanup_set.insert(parent_container);
 				}
 			}
 		}
@@ -468,7 +478,8 @@ impl IRegionVisitor for BaseSwitchRegionVisitor {
 /// Java's `getSubBlocks()` has no side effects, so the order is not observable.
 fn sub_blocks_add(cx: &mut Ctx<'_>, region: RegionId, current_switch: RegionId) {
 	let break_container: InsnContainerId = switch_region_maker::build_break_container(cx, current_switch);
-	i_region::get_sub_blocks_mut(cx, region).add(Container::InsnContainer(break_container));
+	// JAVA: List.add on the live list (`get_sub_blocks_mut` returns `&mut Vec`): push appends.
+	i_region::get_sub_blocks_mut(cx, region).push(Container::InsnContainer(break_container));
 }
 
 /// Java `region.getSubBlocks().removeIf(r -> r.contains(flag))`.
@@ -483,10 +494,12 @@ fn sub_blocks_remove_if_flag(cx: &mut Ctx<'_>, region: RegionId, flag: AFlag) {
 		remove_flags.push(container_contains_a_flag(cx, *r, flag));
 	}
 	let mut index: usize = 0;
-	i_region::get_sub_blocks_mut(cx, region).remove_if(|_| {
+	// JAVA: removeIf on the live list (`get_sub_blocks_mut` returns `&mut Vec`); `retain` visits
+	// every element once in order and keeps the ones the predicate rejects.
+	i_region::get_sub_blocks_mut(cx, region).retain(|_| {
 		let remove = remove_flags[index];
 		index += 1;
-		remove
+		!remove
 	});
 }
 

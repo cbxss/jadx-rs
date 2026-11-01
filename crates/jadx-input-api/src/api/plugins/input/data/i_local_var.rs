@@ -10,8 +10,9 @@ use jadx_java::java::JStr;
 ///
 /// No fields and no constants. Every member is a getter. `String` results are `&JStr` (Java
 /// `String` is UTF-16, PORTING.md "Shared core API"). `@Nullable String getSignature()` is
-/// `Option<&JStr>`. `getType()` is not `@Nullable` in the interface, so it stays `&JStr`; a
-/// JavaLocalVar port decides what a null constructor `type` means (see JavaLocalVar's note).
+/// `Option<&JStr>`. `getName()` and `getType()` are not `@Nullable` in the interface, but both are
+/// real null in `DexLocalVar` (OWNERSHIP.tsv:182-183, resolved question 14c), so both are
+/// `Option<&JStr>` too.
 /// None of the members is overloaded in OVERLOADS.tsv, so each keeps its plain snake_case name.
 ///
 /// Representation (TYPES.tsv `value` scope, but the trait is unsized, so it is always held behind
@@ -26,15 +27,21 @@ use jadx_java::java::JStr;
 /// and endOffset, so it implements `PartialEq`/`Eq`/`JavaHash` on the concrete struct only.
 /// `JavaCodeReader` keys a `HashMap<JavaLocalVar, JavaLocalVar>` with it, and that map uses the
 /// concrete type, not the trait.
-pub trait ILocalVar {
-	/// Java `String getName()`: variable name.
-	fn get_name(&self) -> &JStr;
+///
+/// `Send + Sync` supertraits: `LocalVarsDebugInfoAttr` stores `Vec<Box<dyn ILocalVar>>` and
+/// `ir::context::Attr` requires `Send + Sync`; implementors hold only `i32`/`bool`/`JStr`.
+pub trait ILocalVar: Send + Sync {
+	/// Java `String getName()`: variable name. `None` is Java's `null`: `DexLocalVar.name` is
+	/// `getString(NO_INDEX)` for a `DBG_START_LOCAL` with no name (OWNERSHIP.tsv:182, resolved
+	/// question 14c).
+	fn get_name(&self) -> Option<&JStr>;
 
 	/// Java `int getRegNum()`: register number holding the variable.
 	fn get_reg_num(&self) -> i32;
 
-	/// Java `String getType()`: variable type descriptor.
-	fn get_type(&self) -> &JStr;
+	/// Java `String getType()`: variable type descriptor. `None` is Java's `null`:
+	/// `DexLocalVar.type` is `getType(NO_INDEX)` (OWNERSHIP.tsv:183, resolved question 14c).
+	fn get_type(&self) -> Option<&JStr>;
 
 	/// Java `@Nullable String getSignature()`: generic signature, `None` when absent.
 	fn get_signature(&self) -> Option<&JStr>;

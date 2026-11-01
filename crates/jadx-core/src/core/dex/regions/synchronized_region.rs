@@ -91,7 +91,7 @@ impl SynchronizedRegion {
 
 	/// Mutating twin of `getSubBlocks()`: delegates to the live `blocks` list of the inner `Region`
 	/// (Java returns `region.getSubBlocks()`, which is that live list for `Region`).
-	pub fn get_sub_blocks_mut(cx: &mut Ctx<'_>, this: RegionId) -> &mut Vec<Container> {
+	pub fn get_sub_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: RegionId) -> &'a mut Vec<Container> {
 		let region = SynchronizedRegion::data(cx, this).region;
 		Region::get_sub_blocks_mut(cx, region)
 	}

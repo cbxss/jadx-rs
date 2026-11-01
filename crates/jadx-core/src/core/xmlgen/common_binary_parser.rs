@@ -12,22 +12,24 @@ use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 // JAVA: `private static final Logger LOG` — replaced by `tracing::warn!` with the same text.
 
 /// Java: `public class CommonBinaryParser extends ParserConstants`.
-pub struct CommonBinaryParser {
+// Lifetime `'a`: ParserStream<'a> wraps a borrowed `dyn InputStream + 'a` (subclasses assign it
+// from the `InputStream` parameter of parse/decode, which the caller keeps, as in Java).
+pub struct CommonBinaryParser<'a> {
 	/// Java: `protected ParserStream is;` (null until a subclass assigns it).
-	pub(crate) is: Option<ParserStream>,
+	pub(crate) is: Option<ParserStream<'a>>,
 }
 
-impl CommonBinaryParser {
-	pub fn new() -> CommonBinaryParser {
+impl<'a> CommonBinaryParser<'a> {
+	pub fn new() -> CommonBinaryParser<'a> {
 		CommonBinaryParser { is: None }
 	}
 
 	/// Java field access `is.<method>` on a null field: NullPointerException.
-	fn stream(&mut self) -> &mut ParserStream {
+	fn stream(&mut self) -> &mut ParserStream<'a> {
 		self.is.as_mut().expect("NullPointerException: CommonBinaryParser.is")
 	}
 
-	fn stream_ref(&self) -> &ParserStream {
+	fn stream_ref(&self) -> &ParserStream<'a> {
 		self.is.as_ref().expect("NullPointerException: CommonBinaryParser.is")
 	}
 

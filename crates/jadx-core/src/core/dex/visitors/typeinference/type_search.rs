@@ -361,7 +361,7 @@ impl TypeSearch {
 		candidate_type: ArgType,
 	) -> bool {
 		if candidate_type.is_type_known()
-			&& cx.root.get_type_update().in_bounds_set_arg_type(&*cx.root, bounds, &candidate_type)
+			&& cx.root.get_type_update().in_bounds_set_arg_type(cx, bounds, &candidate_type)
 		{
 			collected_types.insert(candidate_type);
 			if collected_types.len() as i32 > CANDIDATES_COUNT_LIMIT {
@@ -374,7 +374,7 @@ impl TypeSearch {
 	fn get_wider_types(&self, cx: &Ctx<'_>, type_: &ArgType) -> Vec<ArgType> {
 		if type_.is_type_known() {
 			if type_.is_object() {
-				let clsp = cx.root.get_clsp().expect("NPE: RootNode.clsp");
+				let clsp = cx.root.get_clsp();
 				let ancestors = clsp.get_super_types(&type_.get_object());
 				return ancestors.iter().map(|s| arg_type::object(s)).collect();
 			}
@@ -392,7 +392,7 @@ impl TypeSearch {
 					// a lot of objects to return
 					return vec![arg_type::OBJECT.clone()];
 				}
-				let clsp = cx.root.get_clsp().expect("NPE: RootNode.clsp");
+				let clsp = cx.root.get_clsp();
 				let imp_list: &[JStr] = clsp.get_implementations(&type_.get_object());
 				return imp_list.iter().map(|s| arg_type::object(s)).collect();
 			}
@@ -466,8 +466,7 @@ impl TypeSearch {
 
 /// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`) as the Java `ITypeBound` object.
 fn type_bound_of(key: &TypeBoundKey) -> Shared<dyn ITypeBound> {
-	let _ = key;
-	todo!("TypeSearch.java:226: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; needs an accessor to its Shared<dyn ITypeBound>")
+	key.bound().clone()
 }
 
 /// Java anonymous `new AbstractTypeConstraint(insn, arg) { ... }` in `makeMoveConstraint`.

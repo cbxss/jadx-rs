@@ -6,7 +6,7 @@ use jadx_input_api::api::plugins::input::data::i_local_var::ILocalVar;
 
 use crate::core::dex::attributes::a_type;
 use crate::core::utils::utils;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class LocalVarsDebugInfoAttr implements IJadxAttribute`.
@@ -19,6 +19,8 @@ use crate::java::{JStr, JStrBuilder};
 pub struct LocalVarsDebugInfoAttr {
 	local_vars: Vec<Box<dyn ILocalVar>>,
 }
+
+crate::java_object!(LocalVarsDebugInfoAttr, "jadx.core.dex.attributes.nodes.LocalVarsDebugInfoAttr");
 
 impl LocalVarsDebugInfoAttr {
 	/// Java `public LocalVarsDebugInfoAttr(List<ILocalVar> localVars)`. Single constructor, so the
@@ -67,9 +69,13 @@ impl IJadxAttribute for LocalVarsDebugInfoAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for LocalVarsDebugInfoAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` is the inherited default
+/// (`this.toString()`), which needs no IR, so `cx` is unused.
+impl Attr for LocalVarsDebugInfoAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(LocalVarsDebugInfoAttr);
 

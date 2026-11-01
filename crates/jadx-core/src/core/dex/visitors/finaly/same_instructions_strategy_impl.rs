@@ -69,8 +69,8 @@ impl SameInstructionsStrategyImpl {
 
 /// Java `private static boolean sameDebugInfo(RegisterArg dupReg, RegisterArg fReg)`.
 fn same_debug_info(cx: &Ctx<'_>, dup_reg: ArgId, f_reg: ArgId) -> bool {
-	let f_dbg_info = cx.body().args[f_reg].get::<RegDebugInfoAttr>(&*a_type::REG_DEBUG_INFO);
-	let dup_dbg_info = cx.body().args[dup_reg].get::<RegDebugInfoAttr>(&*a_type::REG_DEBUG_INFO);
+	let f_dbg_info = cx.body().args[f_reg].typed.attr_node.get::<RegDebugInfoAttr>(&*a_type::REG_DEBUG_INFO);
+	let dup_dbg_info = cx.body().args[dup_reg].typed.attr_node.get::<RegDebugInfoAttr>(&*a_type::REG_DEBUG_INFO);
 	if f_dbg_info.is_none() || dup_dbg_info.is_none() {
 		return false;
 	}

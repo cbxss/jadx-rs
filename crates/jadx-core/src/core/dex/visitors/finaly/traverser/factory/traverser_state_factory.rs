@@ -19,6 +19,7 @@
 //! already checks at each `impl`.
 
 use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::TraverserActivePathState;
+use crate::ir::Shared;
 
 /// Java `public abstract class TraverserStateFactory<T extends TraverserState>`.
 pub trait TraverserStateFactory {
@@ -26,11 +27,14 @@ pub trait TraverserStateFactory {
 	type State;
 
 	/// Java `protected abstract T generateInternalState(TraverserActivePathState state);`
-	fn generate_internal_state(&self, state: &TraverserActivePathState) -> Self::State;
+	/// Java passes the same `TraverserActivePathState` object into the generated state, which
+	/// stores it (`TraverserState.comparator_state: Shared<TraverserActivePathState>`), so the
+	/// parameter is the shared handle.
+	fn generate_internal_state(&self, state: Shared<TraverserActivePathState>) -> Self::State;
 
 	/// Java `public final T generateState(TraverserActivePathState state)`.
 	/// Java marks this `final`; the trait provides it once and no subclass overrides it.
-	fn generate_state(&self, state: &TraverserActivePathState) -> Self::State {
+	fn generate_state(&self, state: Shared<TraverserActivePathState>) -> Self::State {
 		self.generate_internal_state(state)
 	}
 }

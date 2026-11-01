@@ -3,6 +3,7 @@
 use crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION;
 use crate::java::jstr::JStr;
 use crate::java::util::JavaEnum;
+use crate::jthrow;
 
 /// Java `public enum OptionType { STRING, NUMBER, BOOLEAN }`.
 /// Equality is Java enum identity (`==`), i.e. variant equality.

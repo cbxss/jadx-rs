@@ -10,11 +10,12 @@ use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::jadx_plugin::JadxPlugin;
 use crate::api::plugins::loader::jadx_plugin_loader::JadxPluginLoader;
 use crate::api::plugins::options::jadx_plugin_options::JadxPluginOptions;
+use crate::api::plugins::options::option_description::OptionDescription;
 use crate::core::plugins::app_context::AppContext;
 use crate::core::plugins::jadx_plugins_data::JadxPluginsData;
 use crate::core::plugins::plugin_context::PluginContext;
 use crate::core::plugins::versions::verify_required_version::VerifyRequiredVersion;
-use crate::ir::shared::WeakShared;
+use crate::ir::shared::{SharedRef, WeakShared};
 use crate::ir::Shared;
 use crate::java::exceptions::{java_try, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION};
 use crate::java::object::{class_to_string, JavaObject};
@@ -405,7 +406,7 @@ impl JadxPluginManager {
 	fn verify_options(&self, plugin_context: &Shared<PluginContext>, options: &Shared<dyn JadxPluginOptions>) {
 		let plugin_id = plugin_context.get_ref().get_plugin_id();
 		let options = options.get_ref();
-		let descriptions = match options.get_options_descriptions() {
+		let descriptions: &JList<Shared<dyn OptionDescription>> = match options.get_options_descriptions() {
 			None => {
 				jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Null option descriptions in plugin id: {}", plugin_id);
 			}
@@ -413,7 +414,7 @@ impl JadxPluginManager {
 		};
 		let prefix = plugin_id.concat(&JStr::from("."));
 		for desc_obj in descriptions.iter() {
-			let desc_obj = desc_obj.get_ref();
+			let desc_obj: SharedRef<'_, dyn OptionDescription> = desc_obj.get_ref();
 			let opt_name: Option<JStr> = desc_obj.name().cloned();
 			if opt_name.is_none() || !opt_name.as_ref().unwrap().starts_with(&prefix) {
 				jthrow!(

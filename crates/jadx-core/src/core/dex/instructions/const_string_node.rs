@@ -71,3 +71,11 @@ impl ConstStringNode {
 		sb.build()
 	}
 }
+
+/// `ir::insn_tree::DetachedCopy` payload copy (PORTING.md resolved question 11f/17f): the only
+/// subclass field is the immutable `str`, which holds no IDs.
+impl crate::ir::insn_tree::DetachedCopy for ConstStringNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		ConstStringNode { str: self.str.clone() }
+	}
+}

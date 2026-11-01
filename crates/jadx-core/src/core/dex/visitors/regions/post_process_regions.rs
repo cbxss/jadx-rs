@@ -1,6 +1,8 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/regions/PostProcessRegions.java
 
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::attr_list::AttrList;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::edge_insn_attr::EdgeInsnAttr;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::i_block::BlockRef;
@@ -90,9 +92,10 @@ fn insert_edge_insn(cx: &mut Ctx<'_>, region: RegionId) {
 		}
 	};
 	// Java: if (edgeInsnAttrs.isEmpty()) return;  EdgeInsnAttr insnAttr = edgeInsnAttrs.get(0);
+	let edge_insn_attrs: Option<crate::ir::AttrRef<AttrList<EdgeInsnAttr>>> = edge_insn_attrs;
 	let first: Option<EdgeInsnAttr> = match edge_insn_attrs {
 		Some(list) => {
-			let guard = list.get();
+			let guard = list.get_ref();
 			guard.get_list().first().cloned()
 		}
 		None => None,
@@ -111,7 +114,7 @@ fn insert_edge_insn(cx: &mut Ctx<'_>, region: RegionId) {
 		// Java: BlockNode block = (BlockNode) last;
 		// Java: if (block.getInstructions().isEmpty()) { block.getInstructions().add(insn); return; }
 		if BlockNode::get_instructions(cx, block).is_empty() {
-			BlockNode::get_instructions_mut(cx, block).push(insn_attr.get_insn());
+			BlockNode::get_instructions_mut(cx, block).add(insn_attr.get_insn());
 			return;
 		}
 	}

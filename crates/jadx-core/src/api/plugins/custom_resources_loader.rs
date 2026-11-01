@@ -5,7 +5,7 @@
 // `JadxPluginLoader`; phase 4 reports the missing module together with the rest of `java.io`.
 
 use crate::api::resource_file::ResourceFile;
-use crate::api::resources_loader::ResourcesLoader;
+use crate::api::resources_loader::{ResourcesLoadCx, ResourcesLoader};
 use crate::java::io::{Closeable, File};
 use crate::java::JList;
 
@@ -26,5 +26,8 @@ pub trait CustomResourcesLoader: Closeable {
 	///
 	/// Loads resources from `file` and appends the resulting `ResourceFile`s to `list`.
 	/// Returns `true` if the file was loaded. No checked exceptions are declared, so no `JResult`.
-	fn load(&mut self, loader: &ResourcesLoader, list: &mut JList<ResourceFile>, file: &File) -> bool;
+	///
+	/// `cx` is the borrowed decompiler context (rule 13e) so an implementor can call back into
+	/// `loader.default_load_file(cx, ...)` / `add_entry`, which need it.
+	fn load(&mut self, loader: &ResourcesLoader, cx: &mut ResourcesLoadCx<'_>, list: &mut JList<ResourceFile>, file: &File) -> bool;
 }

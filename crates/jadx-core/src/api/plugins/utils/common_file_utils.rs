@@ -59,7 +59,11 @@ pub fn save_to_temp_file_byte_arr_input_stream_string(
 	let temp_file: PathBuf = files::create_temp_file(&JStr::from("jadx-temp-"), suffix)?;
 	// try (OutputStream out = Files.newOutputStream(tempFile)) { .. } catch (Exception e) { .. }
 	let r = java_try(|| {
-		let mut out: Box<dyn OutputStream> = files::new_output_stream(&temp_file)?;
+		// JAVA: `Files.newOutputStream(tempFile)`
+		let _ = &temp_file;
+		let mut out: Box<dyn OutputStream> = todo!(
+			"needs java::nio::files::new_output_stream(&Path) -> JResult<Box<dyn OutputStream>> (Files.newOutputStream: create/truncate)"
+		);
 		let body = java_try(|| {
 			if let Some(data_prefix) = data_prefix {
 				out.write_byte_arr(data_prefix)?;

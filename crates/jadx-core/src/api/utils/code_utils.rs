@@ -4,6 +4,8 @@ use crate::api::i_code_info::ICodeInfo;
 use crate::api::metadata::annotations::node_declare_ref::NodeDeclareRef;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_metadata::ICodeMetadata;
+use crate::api::metadata::impl_::code_metadata_storage::CodeMetadataStorage;
+use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::ids::MethodId;
 use crate::ir::Shared;
@@ -104,9 +106,14 @@ pub fn get_method_end(root: &RootNode, mth: MethodId, code_info: &dyn ICodeInfo)
 	// skip nested nodes DEF/END until first unpaired END annotation (end of this method)
 	let start_pos = root.arenas.methods[mth].get_def_position().wrapping_add(1);
 	let metadata: Shared<dyn ICodeMetadata> = code_info.get_code_metadata();
+	// `searchDown` is generic (`where Self: Sized`); CodeMetadataStorage is the only
+	// ICodeMetadata implementor, so dispatch statically on it.
+	let storage: Shared<CodeMetadataStorage> = metadata
+		.downcast::<CodeMetadataStorage>(metadata_as_any)
+		.expect("ClassCastException: ICodeMetadata is not a CodeMetadataStorage");
 	// Java anonymous BiFunction with field `int nested = 0;`
 	let mut nested: i32 = 0;
-	let end: Option<i32> = metadata.get().search_down(start_pos, |pos: i32, ann: Shared<dyn ICodeAnnotation>| -> Option<i32> {
+	let end: Option<i32> = storage.get().search_down(start_pos, |pos: i32, ann: Shared<dyn ICodeAnnotation>| -> Option<i32> {
 		let ann_type = ann.get().get_ann_type();
 		match ann_type {
 			AnnType::DECLARATION => {
@@ -136,6 +143,11 @@ pub fn get_method_end(root: &RootNode, mth: MethodId, code_info: &dyn ICodeInfo)
 		None => -1,
 		Some(end) => end,
 	}
+}
+
+/// Not a Java member: `Shared::downcast` type-id check; the as_any closure is never called.
+fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn std::any::Any {
+	unreachable!("Shared::downcast never calls as_any")
 }
 
 /// Java `String.indexOf(int ch, int fromIndex)` for a BMP char.

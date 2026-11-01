@@ -100,6 +100,13 @@ impl Default for LoopRegionVisitor {
 	}
 }
 
+/// Java `Object.getClass()` for `LoopRegionVisitor`.
+impl crate::java::JavaObject for LoopRegionVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.LoopRegionVisitor"
+	}
+}
+
 impl IDexTreeVisitor for LoopRegionVisitor {
 	fn get_name(&self) -> JStr {
 		LoopRegionVisitor::get_name(self)

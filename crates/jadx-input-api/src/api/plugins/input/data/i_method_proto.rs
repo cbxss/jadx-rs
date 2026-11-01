@@ -25,7 +25,7 @@ use jadx_java::java::JStr;
 /// Protos are immutable once built (`DexMethodProto`'s fields are final; `JavaMethodProto`'s
 /// setters run only while decoding), so `clone_box` gives a copy that is observably equal to Java's
 /// shared reference.
-pub trait IMethodProto {
+pub trait IMethodProto: Send + Sync {
 	/// Java `String getReturnType()`: return type descriptor.
 	fn get_return_type(&self) -> JStr;
 

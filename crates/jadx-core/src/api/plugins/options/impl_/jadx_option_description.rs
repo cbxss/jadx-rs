@@ -4,6 +4,7 @@ use crate::api::plugins::options::option_description::OptionDescription;
 use crate::api::plugins::options::option_flag::OptionFlag;
 use crate::api::plugins::options::option_type::OptionType;
 use crate::java::jstr::{JStr, JStrBuilder};
+use crate::java::JList;
 use crate::java::util::EnumSet;
 
 /// Java `public static JadxOptionDescription booleanOption(String name, String desc, boolean defaultValue)`.
@@ -63,24 +64,26 @@ impl JadxOptionDescription {
 }
 
 impl OptionDescription for JadxOptionDescription {
-	/// Java `public String name()`.
-	fn name(&self) -> &JStr {
-		&self.name
+	/// Java `public String name()`. The trait models a nullable name (third-party impls); this
+	/// implementation always has one.
+	fn name(&self) -> Option<&JStr> {
+		Some(&self.name)
 	}
 
 	/// Java `public String description()`.
-	fn description(&self) -> &JStr {
-		&self.desc
+	fn description(&self) -> Option<&JStr> {
+		Some(&self.desc)
 	}
 
-	/// Java `public @Nullable String defaultValue()`.
-	fn default_value(&self) -> Option<&JStr> {
-		self.default_value.as_ref()
+	/// Java `public @Nullable String defaultValue()`. The trait returns an owned string.
+	fn default_value(&self) -> Option<JStr> {
+		self.default_value.clone()
 	}
 
-	/// Java `public List<String> values()`: internal list → slice (PORTING.md rule 6).
-	fn values(&self) -> &[JStr] {
-		&self.values
+	/// Java `public List<String> values()`: the trait returns an owned list (PORTING.md rule 6);
+	/// no Java caller mutates the returned list.
+	fn values(&self) -> Option<JList<JStr>> {
+		Some(JList::from(self.values.clone()))
 	}
 
 	/// Java `public OptionType getType()`.
@@ -88,10 +91,9 @@ impl OptionDescription for JadxOptionDescription {
 		self.r#type
 	}
 
-	/// Java `public Set<OptionFlag> getFlags()`. The trait returns the set by value (`EnumSet` is
-	/// `Copy`); no Java caller mutates the returned set.
-	fn get_flags(&self) -> EnumSet<OptionFlag> {
-		self.flags
+	/// Java `public Set<OptionFlag> getFlags()`.
+	fn get_flags(&self) -> &EnumSet<OptionFlag> {
+		&self.flags
 	}
 }
 

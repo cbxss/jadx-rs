@@ -110,7 +110,9 @@ impl<'a> AnnotationGen<'a> {
 			CodeNodeRef::Class(c) => root.arenas.classes[c].get::<AnnotationsAttr>(&*jadx_attr_type::ANNOTATION_LIST),
 			CodeNodeRef::Method(m) => root.arenas.methods[m].get::<AnnotationsAttr>(&*jadx_attr_type::ANNOTATION_LIST),
 			CodeNodeRef::Field(f) => root.arenas.fields[f].get::<AnnotationsAttr>(&*jadx_attr_type::ANNOTATION_LIST),
-			CodeNodeRef::Pkg(_) => unreachable!("AnnotationGen.add: Java passes only ClassNode, MethodNode or FieldNode"),
+			CodeNodeRef::Pkg(_) | CodeNodeRef::Var(_) => {
+				unreachable!("AnnotationGen.add: Java passes only ClassNode, MethodNode or FieldNode")
+			}
 		};
 		let a_list = match a_list {
 			Some(a_list) if !a_list.get_ref().is_empty() => a_list,
@@ -212,7 +214,9 @@ impl<'a> AnnotationGen<'a> {
 		// constValue; map values and array elements are non-null), so the parameter is not `Option`
 		// (PORTING.md resolved question 3).
 
-		let string_utils: &StringUtils = self.get_string_utils(root);
+		// Copy of `cls.root().getStringUtils()` (read-only config holder) so no `root` borrow is held
+		// across the `&mut RootNode` calls below; Java reads the same object.
+		let string_utils: StringUtils = self.get_string_utils(root).clone();
 		let value: &EncodedVal = encoded_value.get_value();
 		match encoded_value.get_type() {
 			EncodedType::ENCODED_NULL => {

@@ -70,6 +70,13 @@ impl Default for FinishTypeInference {
 	}
 }
 
+/// Java `Object.getClass()` for `FinishTypeInference`.
+impl crate::java::JavaObject for FinishTypeInference {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.typeinference.FinishTypeInference"
+	}
+}
+
 impl IDexTreeVisitor for FinishTypeInference {
 	fn get_name(&self) -> JStr {
 		FinishTypeInference::get_name(self)

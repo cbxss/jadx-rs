@@ -348,7 +348,7 @@ fn prepare_try_blocks(cx: &mut Ctx<'_>, mth: MethodId) -> JList<TryBlockId> {
 		let mut handlers: Vec<HandlerId> = Vec::with_capacity(1);
 		handlers.push(eh);
 		let id: i32 = try_blocks.len() as i32;
-		let tb: TryBlockId = TryCatchBlockAttr::new(cx, id, handlers, blocks);
+		let tb: TryBlockId = TryCatchBlockAttr::new(cx, id, JList::from(handlers), JList::from(blocks));
 		try_blocks.add(tb);
 	}
 	if try_blocks.len() > 1 {
@@ -380,7 +380,7 @@ fn clear_try_blocks(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &mut JList<TryB
 			.copied()
 			.filter(|b| !cx.body().blocks[*b].contains_a_flag(AFlag::REMOVE))
 			.collect();
-		*TryCatchBlockAttr::get_blocks_mut(cx, tc) = kept;
+		*TryCatchBlockAttr::get_blocks_mut(cx, tc) = JList::from(kept);
 	}
 	{
 		let cxr: &Ctx<'_> = cx;
@@ -444,7 +444,7 @@ fn check_try_catch_relation(
 		// TryCatchBlockAttr.blocks/handlers as shared list handles (overrides.tsv), reported in guide_gaps.
 		let blocks: Vec<BlockId> = TryCatchBlockAttr::get_blocks(cx, outer_try_block).to_vec();
 		let id: i32 = try_blocks.len() as i32;
-		let tb: TryBlockId = TryCatchBlockAttr::new(cx, id, handlers.into_items(), blocks);
+		let tb: TryBlockId = TryCatchBlockAttr::new(cx, id, handlers, JList::from(blocks));
 		try_blocks.add(tb);
 		try_blocks_remove(cx, try_blocks, outer_try_block);
 		try_blocks_remove(cx, try_blocks, inner_try_block);
@@ -492,10 +492,10 @@ fn check_try_catch_relation(
 				.filter(|h| !handlers_contains(cxr, outer_handlers, *h))
 				.collect()
 		};
-		*TryCatchBlockAttr::get_handlers_mut(cx, inner_try_block) = kept;
+		*TryCatchBlockAttr::get_handlers_mut(cx, inner_try_block) = JList::from(kept);
 		TryCatchBlockAttr::set_outer_try_block(cx, inner_try_block, outer_try_block);
 		TryCatchBlockAttr::add_inner_try_block(cx, outer_try_block, inner_try_block);
-		TryCatchBlockAttr::set_blocks(cx, outer_try_block, merged_blocks.into_items());
+		TryCatchBlockAttr::set_blocks(cx, outer_try_block, merged_blocks);
 		return false;
 	}
 	// Set<ExceptionHandler> innerHandlerSet = new HashSet<>(innerTryBlock.getHandlers());
@@ -522,7 +522,7 @@ fn check_try_catch_relation(
 			utils::concat_distinct_by(&a, &b, |x, y| ExceptionHandler::java_equals(cxr, *x, *y))
 		};
 		let id: i32 = try_blocks.len() as i32;
-		let tb: TryBlockId = TryCatchBlockAttr::new(cx, id, handlers.into_items(), merged_blocks.into_items());
+		let tb: TryBlockId = TryCatchBlockAttr::new(cx, id, handlers, merged_blocks);
 		try_blocks.add(tb);
 		try_blocks_remove(cx, try_blocks, outer_try_block);
 		try_blocks_remove(cx, try_blocks, inner_try_block);
@@ -669,7 +669,7 @@ fn wrap_blocks_with_try_catch(cx: &mut Ctx<'_>, mth: MethodId, try_catch_block: 
 			cx.body_mut().blocks[block].add_attr_i_jadx_attribute(attr);
 		}
 	}
-	TryCatchBlockAttr::set_top_splitter(cx, try_catch_block, top_splitter_block);
+	TryCatchBlockAttr::set_top_splitter(cx, try_catch_block, Some(top_splitter_block));
 
 	BlockNode::update_clean_successors(cx, top_splitter_block);
 	if let Some(bottom_splitter_block) = bottom_splitter_block {
@@ -933,7 +933,7 @@ fn merge_multi_catch(cx: &mut Ctx<'_>, mth: MethodId, try_catch: TryBlockId) -> 
 		ExceptionHandler::add_catch_types(cx, result_handler, mth, &types);
 		ExceptionHandler::mark_for_remove(cx, handler);
 	}
-	TryCatchBlockAttr::get_handlers_mut(cx, try_catch).retain(|h| *h == result_handler);
+	TryCatchBlockAttr::get_handlers_mut(cx, try_catch).remove_if(|h| *h != result_handler);
 	true
 }
 
@@ -993,7 +993,7 @@ fn sort_handlers(cx: &mut Ctx<'_>, mth: MethodId, try_blocks: &[TryBlockId]) {
 			});
 			list
 		};
-		*TryCatchBlockAttr::get_handlers_mut(cx, try_block) = sorted_handlers;
+		*TryCatchBlockAttr::get_handlers_mut(cx, try_block) = JList::from(sorted_handlers);
 	}
 }
 

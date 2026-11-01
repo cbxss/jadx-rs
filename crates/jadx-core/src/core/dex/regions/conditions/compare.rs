@@ -7,6 +7,7 @@
 //! Instance methods are associated functions taking `cx` and `this: CompareId`.
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::if_node::IfNode;
 use crate::core::dex::instructions::if_op::IfOp;

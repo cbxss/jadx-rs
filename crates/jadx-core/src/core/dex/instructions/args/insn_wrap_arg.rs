@@ -10,6 +10,7 @@ use crate::core::dex::instructions::insn_type::InsnType;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
+use crate::ir::insn_tree::{DetachedCopy, IdMap};
 use crate::ir::{ArgId, InsnId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::{JStr, JStrBuilder};
@@ -28,7 +29,7 @@ impl InsnWrapArg {
 			Some(result) => InsnArg::get_type(cx, result),
 			None => Some(arg_type::UNKNOWN.clone()),
 		};
-		let mut arg = InsnArg::new(InsnArgKind::InsnWrapArg(Self { wrapped_insn: insn }));
+		let mut arg = InsnArg::new_kind(InsnArgKind::InsnWrapArg(Self { wrapped_insn: insn }));
 		arg.typed.type_ = type_;
 		cx.body_mut().args.alloc(arg)
 	}
@@ -151,6 +152,13 @@ impl InsnWrapArg {
 			InsnArgKind::InsnWrapArg(wrap) => wrap,
 			_ => panic!("ClassCastException: InsnArg is not InsnWrapArg"),
 		}
+	}
+}
+
+/// Detached copies of the owned wrapped insn go through the `IdMap` (see `ir::insn_tree`).
+impl DetachedCopy for InsnWrapArg {
+	fn detached_copy(&self, m: &mut dyn IdMap) -> Self {
+		InsnWrapArg { wrapped_insn: m.insn(self.wrapped_insn) }
 	}
 }
 

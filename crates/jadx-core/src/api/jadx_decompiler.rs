@@ -22,6 +22,7 @@ use crate::api::metadata::annotations::var_ref::VarRef;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::plugins::custom_resources_loader::CustomResourcesLoader;
+use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::events::i_jadx_events::IJadxEvents;
 use crate::api::plugins::jadx_plugin::JadxPlugin;
 use crate::api::plugins::jadx_plugin_context::JadxPluginContext;
@@ -30,9 +31,10 @@ use crate::api::plugins::pass::types::jadx_after_load_pass;
 use crate::api::plugins::pass::types::jadx_pass_type::JadxPassType;
 use crate::api::resource_file::ResourceFile;
 use crate::api::resource_type::ResourceType;
-use crate::api::resources_loader::ResourcesLoader;
+use crate::api::resources_loader::{ResourcesLoadCx, ResourcesLoader};
 use crate::api::utils::tasks::i_task_executor::ITaskExecutor;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
@@ -58,7 +60,7 @@ use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEP
 use crate::java::fmt::collection_to_string;
 use crate::java::io::{Closeable, File};
 use crate::java::object::class_to_string;
-use crate::java::util::concurrent::ExecutorService;
+// needs crate::java::util::concurrent::ExecutorService (handle type); get_save_executor returns `!` until it exists
 use crate::java::util::{HashMap, HashSet};
 use crate::java::{JList, JResult, JStr};
 use crate::jthrow;
@@ -109,14 +111,17 @@ pub struct JadxDecompiler {
 
 	root: Option<RootNode>,
 	classes: Option<JList<JavaClass>>,
-	resources: Option<JList<ResourceFile>>,
+	/// Java `List<ResourceFile>` (the `ArrayList` from `ResourcesLoader.load`); a `Vec` because
+	/// `RootNode.loadResources` takes it as `&mut [ResourceFile]`.
+	resources: Option<Vec<ResourceFile>>,
 
 	decompile_scheduler: Box<dyn IDecompileScheduler>,
 	resources_loader: ResourcesLoader,
 
 	custom_code_loaders: JList<Shared<dyn ICodeLoader>>,
 	custom_resources_loaders: JList<Shared<dyn CustomResourcesLoader>>,
-	custom_passes: HashMap<JadxPassType, JList<Shared<dyn JadxPass>>>,
+	/// Java `Map<JadxPassType, List<JadxPass>>`; list type matches `RootNode.mergePasses`.
+	custom_passes: HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>,
 	closeable_list: JList<Box<dyn Closeable>>,
 
 	events: Shared<dyn IJadxEvents>,
@@ -182,7 +187,7 @@ impl JadxDecompiler {
 		self.get_resources();
 		{
 			let root = self.root.as_mut().expect("NPE: root");
-			let resources: &[ResourceFile] = self.resources.as_ref().map(|r| &r[..]).unwrap_or(&[]);
+			let resources: &mut [ResourceFile] = self.resources.as_deref_mut().unwrap_or(&mut []);
 			root.load_resources(&self.resources_loader, resources);
 		}
 		let root = self.root.as_mut().expect("NPE: root");
@@ -276,7 +281,7 @@ impl JadxDecompiler {
 			JStr::from("java-input"),
 			JStr::from(if self.args.is_use_dx_input() { "java-convert" } else { "java-input" }),
 		);
-		plugin_manager.get().load(self.args.get_plugin_loader_mut());
+		plugin_manager.get().load(&mut *self.args.get_plugin_loader().get());
 		if tracing::enabled!(tracing::Level::DEBUG) {
 			let resolved: JStr = collection_to_string(plugin_manager.get_ref().get_resolved_plugin_contexts().iter(), |ctx| {
 				ctx.context().get_ref().to_jstring()
@@ -378,7 +383,8 @@ impl JadxDecompiler {
 	}
 
 	/// Java `@Deprecated(forRemoval = true) public ExecutorService getSaveExecutor()`.
-	pub fn get_save_executor(&mut self) -> ExecutorService {
+	/// JAVA: return type ExecutorService (no shim yet; `!` placeholder, body ends in todo!).
+	pub fn get_save_executor(&mut self) -> ! {
 		let mut executor: TaskExecutor<'static> = self.get_save_task_executor();
 		executor.execute();
 		let _ = executor.get_internal_executor();
@@ -495,7 +501,8 @@ impl JadxDecompiler {
 				// exclude synthetic classes
 				continue;
 			}
-			let mut input_file_name: JStr = ClassNode::get_input_file_name(root, cls);
+			let mut input_file_name: JStr =
+				ClassNode::get_input_file_name(root, cls).expect("NPE: ClassNode.getInputFileName()");
 			if input_file_name.ends_with(&JStr::from(".class")) {
 				// cut .class name to get source .jar file
 				// current template: "<optional input files>:<.jar>:<full class name>"
@@ -602,7 +609,14 @@ impl JadxDecompiler {
 				None => return &[],
 				Some(root) => root,
 			};
-			self.resources = Some(self.resources_loader.load(root));
+			// JAVA: resourcesLoader.load(root) — the loader reads decompiler state through `cx` (rule 13e)
+			let mut cx = ResourcesLoadCx {
+				args: &self.args,
+				zip_reader: &self.zip_reader,
+				closeable_list: &mut self.closeable_list,
+				custom_resources_loaders: &self.custom_resources_loaders,
+			};
+			self.resources = Some(self.resources_loader.load(&mut cx, root).into_items());
 		}
 		self.resources.as_ref().map(|r| &r[..]).unwrap_or(&[])
 	}
@@ -841,7 +855,7 @@ impl JadxDecompiler {
 				let var_ref = ann
 					.downcast::<VarRef>(|a| a as &dyn std::any::Any)
 					.expect("ClassCastException: annotation is not a VarRef");
-				let var_ref: VarRef = var_ref.get_ref().clone();
+				let var_ref = var_ref.get_ref();
 				JadxDecompiler::resolve_var_ref(this, root, code_info, &var_ref).map(|v| Box::new(v) as Box<dyn JavaNode>)
 			}
 			AnnType::OFFSET => {
@@ -1010,7 +1024,7 @@ impl JadxDecompiler {
 	/// Java `public void addCustomPass(JadxPass pass)`.
 	pub fn add_custom_pass(&mut self, pass: Shared<dyn JadxPass>) {
 		let pass_type: JadxPassType = pass.get().get_pass_type();
-		self.custom_passes.compute_if_absent(pass_type, |_l| JList::new()).add(pass);
+		self.custom_passes.compute_if_absent(pass_type, |_l| Vec::new()).push(pass);
 	}
 
 	/// Java `public ResourcesLoader getResourcesLoader()`.
@@ -1021,6 +1035,11 @@ impl JadxDecompiler {
 	/// `&mut` twin of `get_resources_loader`.
 	pub fn get_resources_loader_mut(&mut self) -> &mut ResourcesLoader {
 		&mut self.resources_loader
+	}
+
+	/// Split-borrow of `getResourcesLoader()` + `getRoot()` (rule 13e).
+	pub(crate) fn get_resources_loader_and_root_mut(&mut self) -> (&mut ResourcesLoader, &mut RootNode) {
+		(&mut self.resources_loader, self.root.as_mut().expect("NPE: JadxDecompiler.root"))
 	}
 
 	/// Java `public ZipReader getZipReader()`.

@@ -15,6 +15,7 @@
 
 use crate::core::codegen::json::cls::json_code_line::JsonCodeLine;
 use crate::core::codegen::json::cls::json_node::{JsonNode, JsonNodeKind};
+use crate::java::reflect::{JField, ToJValue};
 use crate::java::JStr;
 
 /// Subclass payload of a `JsonMethod` (its own fields, the rest are on `JsonNode`).
@@ -115,5 +116,19 @@ impl JsonMethod {
 	/// Java `public void setOffset(String offset)`.
 	pub fn set_offset(this: &mut JsonNode, offset: Option<JStr>) {
 		JsonMethod::data_mut(this).offset = offset;
+	}
+}
+
+impl JsonMethodData {
+	/// Reflective view of the `JsonMethod` own fields (Gson `getDeclaredFields` order, Java
+	/// declaration order); no `@SerializedName` here. The base `JsonNode` fields follow them.
+	pub(crate) fn reflect_fields(&self) -> Vec<JField> {
+		vec![
+			JField { name: "signature", annotations: &[], value: self.signature.to_jvalue() },
+			JField { name: "returnType", annotations: &[], value: self.return_type.to_jvalue() },
+			JField { name: "arguments", annotations: &[], value: self.arguments.to_jvalue() },
+			JField { name: "lines", annotations: &[], value: self.lines.to_jvalue() },
+			JField { name: "offset", annotations: &[], value: self.offset.to_jvalue() },
+		]
 	}
 }

@@ -16,7 +16,7 @@ use crate::core::dex::trycatch::try_edge_type::TryEdgeType;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::ids::{BlockId, HandlerId};
-use crate::java::hash::{identity_hash_stand_in, objects_hash};
+use crate::java::hash::{identity_hash_stand_in, objects_hash, JavaHash};
 use crate::java::util::JavaEnum;
 use crate::java::{JStr, JStrBuilder};
 use crate::jthrow;
@@ -183,5 +183,102 @@ fn optional_handler_equals(cx: &Ctx<'_>, a: Option<HandlerId>, b: Option<Handler
 impl JavaToString for TryEdge {
 	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// Java `equals` without `cx`, so `TryEdge` can key `java::util::HashMap` (OWNERSHIP.tsv:
+/// `HashMap<TryEdge, ..>` in TryCatchBlockAttr, TryEdgeScopeGroupMap, TryCatchEdgeBlockMap).
+/// Matches `java_equals` within one method body:
+/// - `BlockNode.equals` compares `cid`, and the body-arena index equals `cid` (see
+///   `BlockNode::new`), so `BlockId` equality is `BlockNode.equals`.
+/// - AttachTryCatchVisitor.createHandler builds one `ExceptionHandler` per handler offset
+///   (reused via `ExcHandlerAttr`), and `ExceptionHandler.equals` compares `handlerOffset`, so two
+///   distinct handlers are never equal and `HandlerId` equality is `ExceptionHandler.equals`.
+/// - `TryEdgeType` is an enum: `equals` is identity.
+impl PartialEq for TryEdge {
+	fn eq(&self, other: &TryEdge) -> bool {
+		self.source == other.source
+			&& self.target == other.target
+			&& self.handler == other.handler
+			&& self.type_ == other.type_
+	}
+}
+
+impl Eq for TryEdge {}
+
+/// Java `hashCode()`: `Objects.hash(source, target, type, handler)` without `cx`.
+/// `BlockId::java_hash` is `cid` (exact). `type.hashCode()` is the enum identity hash, so Java's
+/// value already varies per JVM run (JAVA-NONDET); the `ExceptionHandler` content hash is replaced
+/// by `identity_hash_stand_in(handler index)` (DIVERGENCES.md entry requested). `hash_code(cx)`
+/// keeps the content-based form.
+impl JavaHash for TryEdge {
+	fn java_hash(&self) -> i32 {
+		let handler_hash = match self.handler {
+			None => 0,
+			Some(h) => identity_hash_stand_in(h.0 as usize),
+		};
+		objects_hash(&[
+			self.source.java_hash(),
+			self.target.java_hash(),
+			identity_hash_stand_in(self.type_.ordinal()),
+			handler_hash,
+		])
+	}
+}
+
+/// `HashMap<TryEdge, _>` key (PORTING "XKey" rule): the edge plus its precomputed Java
+/// `hashCode()` (`hash_code(cx)`, content-based). Keys are resolved through `TryEdge.equals`
+/// (see `resolve`) before reaching a map, so `==` here compares the resolved edge's fields
+/// directly (stands for reference identity of the key object). Shared by TryCatchBlockAttr,
+/// TryEdgeScopeGroupMap and TryCatchEdgeBlockMap so the maps iterate in Java's order.
+#[derive(Clone, Copy)]
+pub struct TryEdgeKey {
+	pub edge: TryEdge,
+	pub hash: i32,
+}
+
+impl TryEdgeKey {
+	/// Fresh key for `edge` (Java computes `hashCode()` on each keyed map operation).
+	pub fn of(cx: &Ctx<'_>, edge: &TryEdge) -> TryEdgeKey {
+		TryEdgeKey {
+			edge: *edge,
+			hash: edge.hash_code(cx),
+		}
+	}
+
+	/// Java `HashMap` key matching: `hash == k.hash && key.equals(k)`; an existing equal key is
+	/// returned (Java keeps the first-inserted key object), otherwise a fresh key.
+	pub fn resolve<V>(cx: &Ctx<'_>, map: &crate::java::util::HashMap<TryEdgeKey, V>, edge: &TryEdge) -> TryEdgeKey {
+		let hash: i32 = edge.hash_code(cx);
+		for k in map.keys() {
+			if k.hash == hash && edge.java_equals(cx, &k.edge) {
+				return *k;
+			}
+		}
+		TryEdgeKey { edge: *edge, hash }
+	}
+
+	/// The keyed edge.
+	pub fn get_edge(&self) -> &TryEdge {
+		&self.edge
+	}
+}
+
+impl PartialEq for TryEdgeKey {
+	/// Field-wise sameness (source, target, type, handler); equality was already resolved through
+	/// `TryEdge.equals` in `resolve`.
+	fn eq(&self, other: &TryEdgeKey) -> bool {
+		self.edge.source == other.edge.source
+			&& self.edge.target == other.edge.target
+			&& self.edge.type_ == other.edge.type_
+			&& self.edge.handler == other.edge.handler
+	}
+}
+
+impl Eq for TryEdgeKey {}
+
+impl JavaHash for TryEdgeKey {
+	fn java_hash(&self) -> i32 {
+		self.hash
 	}
 }

@@ -7,6 +7,7 @@ use crate::core::dex::attributes::a_type;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{HandlerId, TryBlockId};
+use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class ExcHandlerAttr implements IJadxAttribute`.
@@ -76,6 +77,14 @@ impl IJadxAttribute for ExcHandlerAttr {
 impl Attr for ExcHandlerAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// `getClass().getName()` for the core attribute view (no identity hash: `hashCode` is never
+/// overridden or called on this attribute).
+impl JavaObject for ExcHandlerAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.trycatch.ExcHandlerAttr"
 	}
 }
 

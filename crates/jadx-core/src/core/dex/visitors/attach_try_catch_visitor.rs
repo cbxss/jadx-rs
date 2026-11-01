@@ -34,6 +34,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// `private static final Logger LOG` → `tracing`.
 pub struct AttachTryCatchVisitor;
 
+crate::java_object!(AttachTryCatchVisitor, "jadx.core.dex.visitors.AttachTryCatchVisitor");
+
 impl AttachTryCatchVisitor {
 	pub fn new() -> AttachTryCatchVisitor {
 		AttachTryCatchVisitor

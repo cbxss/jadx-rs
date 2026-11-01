@@ -9,6 +9,7 @@ use crate::api::jadx_args::OutputFormatEnum;
 use crate::core::codegen::class_gen::ClassGen;
 use crate::core::codegen::json::json_code_gen::JsonCodeGen;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, Shared};

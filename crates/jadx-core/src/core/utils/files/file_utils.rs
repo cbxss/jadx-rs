@@ -21,7 +21,6 @@ use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_
 use crate::core::utils::list_utils;
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION, IO_EXCEPTION};
 use crate::java::io::{Closeable, File, InputStream, OutputStream};
-use crate::java::util::jar::JarOutputStream;
 use crate::java::{JList, JStr, JavaThrowable};
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(FileUtils.class);`
@@ -175,7 +174,11 @@ fn expand_dir(dir: &Path, files: &mut JList<PathBuf>) {
 }
 
 /// Java `public static void addFileToJar(JarOutputStream jar, File source, String entryName) throws IOException`
-pub fn add_file_to_jar(jar: &mut JarOutputStream, source: &File, entry_name: &JStr) -> JResult<()> {
+///
+/// JAVA: the shared core has no `java.util.jar.JarOutputStream` (nor `ZipOutputStream`), so `jar`
+/// is typed by its `OutputStream` supertype until `crate::java::util::jar::JarOutputStream` exists
+/// (needed for `putNextEntry`/`closeEntry`).
+pub fn add_file_to_jar(jar: &mut dyn OutputStream, source: &File, entry_name: &JStr) -> JResult<()> {
 	todo!(
 		"FileUtils.java:119: needs crate::java::io::{{BufferedInputStream, FileInputStream}} and \
 		 crate::java::util::jar::{{JarEntry, JarOutputStream}}: try (in = new BufferedInputStream(new \

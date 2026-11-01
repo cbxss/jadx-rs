@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use crate::api::i_decompile_scheduler::IDecompileScheduler;
 use crate::api::java_class::JavaClass;
-use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::class_node::{ClassNode, ClassNodeKey};
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
@@ -34,13 +34,14 @@ impl DecompilerScheduler {
 	/// Build batches for dependencies of single class to avoid locking from another thread.
 	pub fn internal_batches(&self, root: &mut RootNode, classes: &JList<JavaClass>) -> JList<JList<JavaClass>> {
 		let deps = sum_dependencies(root, classes);
-		let mut added: HashSet<JavaClass> = HashSet::with_capacity(classes.len());
+		// Set<JavaClass> keyed by JavaClass.equals/hashCode = ClassNode.equals/hashCode of `cls`
+		let mut added: HashSet<ClassNodeKey> = HashSet::with_capacity(classes.len());
 		// Comparator<JavaClass> cmpDepSize = Comparator.comparingInt(JavaClass::getTotalDepsCount);
 		let mut result: JList<JList<JavaClass>> = JList::new();
 		let mut merged_batch: JList<JavaClass> = JList::with_capacity(MERGED_BATCH_SIZE as usize);
 		for dep_info in &deps {
 			let cls = dep_info.get_cls().clone();
-			if !added.add(cls.clone()) {
+			if !added.add(ClassNodeKey::of(root, cls.get_class_node())) {
 				continue;
 			}
 			let deps_size = cls.get_total_deps_count(root);
@@ -55,9 +56,10 @@ impl DecompilerScheduler {
 				let mut batch: JList<JavaClass> = JList::new();
 				for dep in cls.get_dependencies(root) {
 					let top_dep = dep.get_top_parent_class(root);
-					if !added.contains(&top_dep) {
-						batch.add(top_dep.clone());
-						added.add(top_dep);
+					let top_dep_key = ClassNodeKey::of(root, top_dep.get_class_node());
+					if !added.contains(&top_dep_key) {
+						batch.add(top_dep);
+						added.add(top_dep_key);
 					}
 				}
 				{

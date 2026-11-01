@@ -3,6 +3,7 @@
 use crate::core::consts;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::edge_insn_attr::EdgeInsnAttr;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
@@ -34,7 +35,7 @@ use crate::core::utils::block_utils::{
 use crate::core::utils::blocks::block_set::BlockSet;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
-use crate::ir::{AttrRef, BlockId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, MethodId, RegionId, TryBlockId};
+use crate::ir::{BlockId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, MethodId, RegionId, TryBlockId};
 // JAVA: java.util.BitSet — needs crate::java::util::BitSet (not yet in the shared core; same
 // gap as block_utils.rs / switch_region_maker.rs). checkForTernaryInCondition compares dom
 // frontiers with `==`, which must follow Java `BitSet.equals` (logical bits only, ignoring word
@@ -68,7 +69,7 @@ impl<'a> IfRegionMaker<'a> {
 	/// `RegionMaker.traverse`, passes its own field), so it is not a separate parameter here: it is
 	/// re-fetched from the region maker at each use (`get_stack_mut()`), which is the same object.
 	pub(crate) fn process(&mut self, cx: &mut Ctx<'_>, current_region: RegionId, block: BlockId, ifnode: InsnId) -> Option<BlockId> {
-		if cx.body().blocks[block].contains_a_flag(AFlag::ADDED_TO_REGION) {
+		if cx.body().blocks[block].attr_node.contains_a_flag(AFlag::ADDED_TO_REGION) {
 			// block already included in other 'if' region
 			return IfNode::get_then_block(cx, ifnode);
 		}
@@ -88,9 +89,9 @@ impl<'a> IfRegionMaker<'a> {
 				// we'll change the block after it's already been included in a region, which can cause
 				// other regions containing the block to believe the condition has been flipped when it
 				// has not, or vice versa.
-				if !cx.body().blocks[block].contains_a_flag(AFlag::DONT_INVERT) {
+				if !cx.body().blocks[block].attr_node.contains_a_flag(AFlag::DONT_INVERT) {
 					current_if = if_info::invert(cx, current_if);
-					cx.body_mut().blocks[block].add_a_flag(AFlag::DONT_INVERT);
+					cx.body_mut().blocks[block].attr_node.add_a_flag(AFlag::DONT_INVERT);
 				}
 			}
 		}
@@ -121,7 +122,7 @@ impl<'a> IfRegionMaker<'a> {
 
 		let if_region: RegionId = IfRegion::new(cx, current_region);
 		ConditionRegion::update_condition_if_info(cx, if_region, &current_if);
-		i_region::get_sub_blocks_mut(cx, current_region).add(Container::AbstractRegion(if_region));
+		i_region::get_sub_blocks_mut(cx, current_region).push(Container::AbstractRegion(if_region));
 
 		let out_block: Option<BlockId> = current_if.get_out_block();
 		self.region_maker.get_stack_mut().push(if_region);
@@ -156,19 +157,17 @@ impl<'a> IfRegionMaker<'a> {
 			if let Some(out_block) = out_block {
 				// Java `outBlock.getAll(AType.EDGE_INSN)`: empty list when the attribute is absent.
 				// Snapshot of the elements (the attribute guard is not held across calls).
-				// Elements are attribute handles (rule 17e); snapshot the handles, read through get_ref().
-				let edge_insn_attrs: Vec<AttrRef<EdgeInsnAttr>> =
-					match cx.body().blocks[out_block].get_all::<AttrRef<EdgeInsnAttr>>(&a_type::EDGE_INSN) {
-						Some(list) => list.get_ref().get_list().to_vec(),
+				// Elements are `EdgeInsnAttr` values (same element type as EdgeInsnAttr.addEdgeInsn stores).
+				let edge_insn_attrs: Vec<EdgeInsnAttr> =
+					match cx.body().blocks[out_block].attr_node.get_all::<EdgeInsnAttr>(&a_type::EDGE_INSN) {
+						Some(list) => list.get_ref().get_list().iter().cloned().collect(),
 						None => Vec::new(),
 					};
 				if !edge_insn_attrs.is_empty() {
 					let mut instructions: Vec<InsnId> = Vec::new();
 					for edge_insn_attr in edge_insn_attrs.iter() {
-						let (edge_end, edge_start, edge_insn): (BlockId, BlockId, InsnId) = {
-							let a = edge_insn_attr.get_ref();
-							(a.get_end(), a.get_start(), a.get_insn())
-						};
+						let (edge_end, edge_start, edge_insn): (BlockId, BlockId, InsnId) =
+							(edge_insn_attr.get_end(), edge_insn_attr.get_start(), edge_insn_attr.get_insn());
 						if BlockNode::java_equals(cx, edge_end, out_block) {
 							let start: BlockId = follow_empty_path_block_node_boolean(cx, edge_start, true);
 							if current_if.get_merged_blocks().contains(cx, start) {
@@ -218,8 +217,8 @@ impl<'a> IfRegionMaker<'a> {
 		}
 
 		// select 'then', 'else' and 'exit' blocks
-		if cx.body().blocks[then_block.expect("NPE: thenBlock.contains()")].contains_a_flag(AFlag::RETURN)
-			&& cx.body().blocks[else_block.expect("NPE: elseBlock.contains()")].contains_a_flag(AFlag::RETURN)
+		if cx.body().blocks[then_block.expect("NPE: thenBlock.contains()")].attr_node.contains_a_flag(AFlag::RETURN)
+			&& cx.body().blocks[else_block.expect("NPE: elseBlock.contains()")].attr_node.contains_a_flag(AFlag::RETURN)
 		{
 			info.set_out_block(None);
 			return Some(info);
@@ -279,7 +278,7 @@ impl<'a> IfRegionMaker<'a> {
 		// find handler from domFrontier(could be scope end), if domFrontier is handler
 		// and its topSplitter dominates branch block, then branch should end
 		for &dom_frontier in dom_frontiers.iter() {
-			let handler = cx.body().blocks[dom_frontier].get::<ExcHandlerAttr>(&a_type::EXC_HANDLER);
+			let handler = cx.body().blocks[dom_frontier].attr_node.get::<ExcHandlerAttr>(&a_type::EXC_HANDLER);
 			let Some(handler) = handler else {
 				continue;
 			};
@@ -462,16 +461,16 @@ pub(crate) fn is_candidate_for_out_block(
 /// Java `private static boolean isBadBranchBlock(IfInfo info, BlockNode block)`.
 fn is_bad_branch_block(cx: &Ctx<'_>, info: &IfInfo, block: BlockId) -> bool {
 	// check if block at end of loop edge
-	if cx.body().blocks[block].contains_a_flag(AFlag::LOOP_START) && BlockNode::get_predecessors(cx, block).len() == 1 {
+	if cx.body().blocks[block].attr_node.contains_a_flag(AFlag::LOOP_START) && BlockNode::get_predecessors(cx, block).len() == 1 {
 		let pred: BlockId = BlockNode::get_predecessors(cx, block)[0];
-		if cx.body().blocks[pred].contains_a_flag(AFlag::LOOP_END) {
+		if cx.body().blocks[pred].attr_node.contains_a_flag(AFlag::LOOP_END) {
 			// Java `getAll(AType.LOOP)`: empty list when the attribute is absent.
-			let start_loops: Vec<LoopId> = match cx.body().blocks[block].get_all::<LoopId>(&a_type::LOOP) {
-				Some(attr) => attr.get_ref().get_list().to_vec(),
+			let start_loops: Vec<LoopId> = match cx.body().blocks[block].attr_node.get_all::<LoopId>(&a_type::LOOP) {
+				Some(attr) => attr.get_ref().get_list().iter().copied().collect(),
 				None => Vec::new(),
 			};
-			let end_loops: Vec<LoopId> = match cx.body().blocks[pred].get_all::<LoopId>(&a_type::LOOP) {
-				Some(attr) => attr.get_ref().get_list().to_vec(),
+			let end_loops: Vec<LoopId> = match cx.body().blocks[pred].attr_node.get_all::<LoopId>(&a_type::LOOP) {
+				Some(attr) => attr.get_ref().get_list().iter().copied().collect(),
 				None => Vec::new(),
 			};
 			// search for same loop
@@ -496,7 +495,7 @@ fn all_paths_from_if(cx: &Ctx<'_>, block: BlockId, info: &IfInfo) -> bool {
 	let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, block).to_vec();
 	let if_blocks: &BlockSet = info.get_merged_blocks();
 	for pred in preds {
-		if cx.body().blocks[pred].contains_a_flag(AFlag::LOOP_END) {
+		if cx.body().blocks[pred].attr_node.contains_a_flag(AFlag::LOOP_END) {
 			// ignore loop back edge
 			continue;
 		}
@@ -542,7 +541,7 @@ pub(crate) fn merge_nested_if_nodes(cx: &mut Ctx<'_>, current_if: IfInfo) -> Res
 	if assign_inline_needed {
 		let merged_blocks = current_if.get_merged_blocks().to_list(cx);
 		for &merged_block in merged_blocks.iter() {
-			if cx.body().blocks[merged_block].contains_a_flag(AFlag::LOOP_START) {
+			if cx.body().blocks[merged_block].attr_node.contains_a_flag(AFlag::LOOP_START) {
 				// don't inline assigns into loop condition
 				return Ok(current_if);
 			}
@@ -727,7 +726,7 @@ fn get_branch_block(
 		return second;
 	}
 	if block_utils::is_duplicate_block_path(cx, first_b, second_b) {
-		cx.body_mut().blocks[first_b].add_a_flag(AFlag::REMOVE);
+		cx.body_mut().blocks[first_b].attr_node.add_a_flag(AFlag::REMOVE);
 		skip_blocks.add(first_b);
 		return second;
 	}
@@ -764,20 +763,20 @@ pub(crate) fn confirm_merge(cx: &mut Ctx<'_>, info: &mut IfInfo) {
 		let merged_blocks = info.get_merged_blocks().to_list(cx);
 		for &block in merged_blocks.iter() {
 			if block != info.get_first_if_block(cx) {
-				cx.body_mut().blocks[block].add_a_flag(AFlag::ADDED_TO_REGION);
+				cx.body_mut().blocks[block].attr_node.add_a_flag(AFlag::ADDED_TO_REGION);
 			}
 		}
 	}
 	if !info.get_skip_blocks().is_empty() {
 		let skip_blocks: Vec<BlockId> = info.get_skip_blocks().iter().copied().collect();
 		for block in skip_blocks {
-			cx.body_mut().blocks[block].add_a_flag(AFlag::ADDED_TO_REGION);
+			cx.body_mut().blocks[block].attr_node.add_a_flag(AFlag::ADDED_TO_REGION);
 		}
 		info.get_skip_blocks_mut().clear();
 	}
 	let force_inline_insns: Vec<InsnId> = info.get_force_inline_insns().to_vec();
 	for force_inline_insn in force_inline_insns {
-		cx.body_mut().insns[force_inline_insn].add_a_flag(AFlag::FORCE_ASSIGN_INLINE);
+		cx.body_mut().insns[force_inline_insn].line_attr_node.attr_node.add_a_flag(AFlag::FORCE_ASSIGN_INLINE);
 	}
 }
 
@@ -803,8 +802,8 @@ fn get_next_if_node_info(cx: &mut Ctx<'_>, info: &IfInfo, block: Option<BlockId>
 	let Some(block) = block else {
 		return None;
 	};
-	if cx.body().blocks[block].contains_i_jadx_attr_type(&a_type::LOOP)
-		|| cx.body().blocks[block].contains_a_flag(AFlag::ADDED_TO_REGION)
+	if cx.body().blocks[block].attr_node.contains_i_jadx_attr_type(&a_type::LOOP)
+		|| cx.body().blocks[block].attr_node.contains_a_flag(AFlag::ADDED_TO_REGION)
 	{
 		return None;
 	}
@@ -818,7 +817,7 @@ fn get_next_if_node_info(cx: &mut Ctx<'_>, info: &IfInfo, block: Option<BlockId>
 	let Some(next) = next else {
 		return None;
 	};
-	if BlockNode::get_predecessors(cx, next).len() != 1 || cx.body().blocks[next].contains_a_flag(AFlag::ADDED_TO_REGION) {
+	if BlockNode::get_predecessors(cx, next).len() != 1 || cx.body().blocks[next].attr_node.contains_a_flag(AFlag::ADDED_TO_REGION) {
 		return None;
 	}
 	let mut force_inline_insns: Vec<InsnId> = Vec::new();
@@ -848,8 +847,8 @@ fn get_next_block_in_if_successor_chain(cx: &Ctx<'_>, block: BlockId) -> Option<
 		return Some(first);
 	}
 	let second: BlockId = successors[1];
-	let first_is_handler_path: bool = cx.body().blocks[first].contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER);
-	let second_is_handler_path: bool = cx.body().blocks[second].contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER);
+	let first_is_handler_path: bool = cx.body().blocks[first].attr_node.contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER);
+	let second_is_handler_path: bool = cx.body().blocks[second].attr_node.contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER);
 	if !first_is_handler_path && !second_is_handler_path {
 		// unknown case
 		return None;

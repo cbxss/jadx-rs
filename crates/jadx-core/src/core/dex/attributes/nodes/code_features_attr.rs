@@ -4,8 +4,9 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::Att
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::root_node::RootNode;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, MethodId};
 use crate::java::util::{EnumSet, JavaEnum};
 use crate::java::{JStr, JStrBuilder};
@@ -67,6 +68,8 @@ impl std::fmt::Display for CodeFeature {
 pub struct CodeFeaturesAttr {
 	code_features: EnumSet<CodeFeature>,
 }
+
+crate::java_object!(CodeFeaturesAttr, "jadx.core.dex.attributes.nodes.CodeFeaturesAttr");
 
 impl CodeFeaturesAttr {
 	/// Java implicit constructor (field initializer `codeFeatures = EnumSet.noneOf(..)`).
@@ -153,9 +156,13 @@ impl IJadxAttribute for CodeFeaturesAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for CodeFeaturesAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): Java `toAttrString()`; the rendering needs no IR,
+/// so `cx` is unused.
+impl Attr for CodeFeaturesAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_attr_string_jstr()
+	}
+}
 
 crate::java_to_string_no_cx!(CodeFeaturesAttr);
 

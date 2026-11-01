@@ -312,3 +312,29 @@ impl SwitchInsn {
 		Self::data(cx, this).def_target_block
 	}
 }
+
+/// `switchData` references a separate `SwitchData` insn of the body and `targetBlocks` /
+/// `defTargetBlock` reference body blocks (none owned by this insn), so they are kept as-is and
+/// reported as body references.
+impl crate::ir::insn_tree::DetachedCopy for SwitchInsn {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		if self.switch_data.is_some() {
+			m.body_ref("SwitchInsn.switchData");
+		}
+		if self.target_blocks.is_some() {
+			m.body_ref("SwitchInsn.targetBlocks");
+		}
+		if self.def_target_block.is_some() {
+			m.body_ref("SwitchInsn.defTargetBlock");
+		}
+		SwitchInsn {
+			data_target: self.data_target,
+			packed: self.packed,
+			switch_data: self.switch_data,
+			def: self.def,
+			modified_keys: self.modified_keys.clone(),
+			target_blocks: self.target_blocks.clone(),
+			def_target_block: self.def_target_block,
+		}
+	}
+}

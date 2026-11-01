@@ -6,6 +6,7 @@ use crate::api::jadx_args::{JadxArgs, UseKotlinMethodsForVarNames};
 use crate::core::deobf::deobfuscator_visitor::DeobfuscatorVisitor;
 use crate::core::deobf::save_deobf_mapping::SaveDeobfMapping;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::visitors::adjust_for_if_merge_visitor::AdjustForIfMergeVisitor;
 use crate::core::dex::visitors::anonymous_class_visitor::AnonymousClassVisitor;
 use crate::core::dex::visitors::apply_variable_names::ApplyVariableNames;
@@ -148,7 +149,7 @@ pub fn get_regions_mode_passes(args: &JadxArgs) -> JList<Shared<dyn IDexTreeVisi
 	passes.add(pass(SSATransform::new()));
 	passes.add(pass(MoveInlineVisitor::new()));
 	passes.add(pass(ConstructorVisitor::new()));
-	passes.add(pass(InitCodeVariables::new()));
+	passes.add(pass(InitCodeVariables));
 	if args.is_extract_finally() {
 		passes.add(pass(MarkFinallyVisitor::new()));
 	}
@@ -238,14 +239,14 @@ pub fn get_simple_mode_passes(args: &JadxArgs) -> JList<Shared<dyn IDexTreeVisit
 	passes.add(pass(MethodVisitor::new(
 		JStr::from("DisableBlockLock"),
 		Box::new(|cx: &mut Ctx<'_>, mth: MethodId| {
-			cx.root.arenas.methods[mth].add_a_flag(AFlag::DISABLE_BLOCKS_LOCK);
+			cx.root.arenas.methods[mth].notification_attr_node.add_a_flag(AFlag::DISABLE_BLOCKS_LOCK);
 		}),
 	)));
 	passes.add(pass(BlockProcessor::new()));
 	passes.add(pass(SSATransform::new()));
 	passes.add(pass(MoveInlineVisitor::new()));
 	passes.add(pass(ConstructorVisitor::new()));
-	passes.add(pass(InitCodeVariables::new()));
+	passes.add(pass(InitCodeVariables));
 	passes.add(pass(ConstInlineVisitor::new()));
 	passes.add(pass(TypeInferenceVisitor::new()));
 	if args.is_debug_info() {
@@ -262,7 +263,7 @@ pub fn get_simple_mode_passes(args: &JadxArgs) -> JList<Shared<dyn IDexTreeVisit
 	passes.add(pass(MethodVisitor::new(
 		JStr::from("ForceGenerateAll"),
 		Box::new(|cx: &mut Ctx<'_>, mth: MethodId| {
-			cx.root.arenas.methods[mth].remove_a_flag(AFlag::DONT_GENERATE);
+			cx.root.arenas.methods[mth].notification_attr_node.remove_a_flag(AFlag::DONT_GENERATE);
 		}),
 	)));
 	if args.is_cfg_output() {

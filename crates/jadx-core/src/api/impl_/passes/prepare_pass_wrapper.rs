@@ -9,6 +9,7 @@ use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, MethodId, Shared};
 use crate::java::exceptions::{java_try, JResult, EXCEPTION};
+use crate::java::object::JavaObject;
 use crate::java::JStr;
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(PreparePassWrapper.class);`
@@ -31,6 +32,13 @@ impl PreparePassWrapper {
 	/// Java `public PreparePassWrapper(JadxPreparePass preparePass)`.
 	pub fn new(prepare_pass: Shared<dyn JadxPreparePass>) -> PreparePassWrapper {
 		PreparePassWrapper { prepare_pass }
+	}
+}
+
+/// `getClass()`: the Java binary name of `PreparePassWrapper`.
+impl JavaObject for PreparePassWrapper {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.api.impl.passes.PreparePassWrapper"
 	}
 }
 

@@ -73,6 +73,12 @@ impl IJadxAttribute for MethodReplaceAttr {
 	}
 }
 
+impl crate::java::JavaObject for MethodReplaceAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.MethodReplaceAttr"
+	}
+}
+
 /// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
 /// with cx, i.e. `to_jstring(cx)`.
 impl Attr for MethodReplaceAttr {

@@ -3,6 +3,7 @@
 use crate::api::deobf::i_alias_provider::IAliasProvider;
 use crate::core::deobf::name_mapper;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
@@ -54,7 +55,7 @@ impl DeobfAliasProvider {
 	///
 	/// Generate a prefix for a class name that bases on certain class properties, certain
 	/// extended superclasses or implemented interfaces.
-	fn make_cls_prefix(&self, root: &RootNode, cls: ClassId) -> JStr {
+	fn make_cls_prefix(&self, root: &mut RootNode, cls: ClassId) -> JStr {
 		if ClassNode::is_enum(root, cls) {
 			return JStr::from("Enum");
 		}
@@ -84,7 +85,7 @@ impl IAliasProvider for DeobfAliasProvider {
 	}
 
 	/// Java `public String forPackage(PackageNode pkg)`.
-	fn for_package(&mut self, root: &RootNode, pkg: PackageId) -> JStr {
+	fn for_package(&mut self, root: &RootNode, pkg: PackageId) -> Option<JStr> {
 		// JAVA: String.format("p%03d%s", pkgIndex++, prepareNamePart(pkg.getPkgInfo().getName()))
 		let index = self.pkg_index;
 		self.pkg_index = index.wrapping_add(1);
@@ -92,11 +93,12 @@ impl IAliasProvider for DeobfAliasProvider {
 		let mut sb = JStrBuilder::new();
 		sb.append_str(&format!("p{:03}", index));
 		sb.append(&name_part);
-		sb.build()
+		Some(sb.build())
 	}
 
 	/// Java `public String forClass(ClassNode cls)`.
-	fn for_class(&mut self, root: &RootNode, cls: ClassId) -> JStr {
+	fn for_class(&mut self, root: &mut RootNode, cls: ClassId) -> Option<JStr> {
+		// `&mut RootNode`: getBaseName -> RootNode.resolveClass(ArgType) may intern a ClassInfo
 		let prefix = self.make_cls_prefix(root, cls);
 		// JAVA: String.format("%sC%04d%s", prefix, clsIndex++, prepareNamePart(cls.getName()))
 		let index = self.cls_index;
@@ -106,11 +108,11 @@ impl IAliasProvider for DeobfAliasProvider {
 		sb.append(&prefix);
 		sb.append_str(&format!("C{:04}", index));
 		sb.append(&name_part);
-		sb.build()
+		Some(sb.build())
 	}
 
 	/// Java `public String forField(FieldNode fld)`.
-	fn for_field(&mut self, root: &RootNode, fld: FieldId) -> JStr {
+	fn for_field(&mut self, root: &RootNode, fld: FieldId) -> Option<JStr> {
 		// JAVA: String.format("f%d%s", fldIndex++, prepareNamePart(fld.getName()))
 		let index = self.fld_index;
 		self.fld_index = index.wrapping_add(1);
@@ -118,11 +120,11 @@ impl IAliasProvider for DeobfAliasProvider {
 		let mut sb = JStrBuilder::new();
 		sb.append_str(&format!("f{}", index));
 		sb.append(&name_part);
-		sb.build()
+		Some(sb.build())
 	}
 
 	/// Java `public String forMethod(MethodNode mth)`.
-	fn for_method(&mut self, root: &RootNode, mth: MethodId) -> JStr {
+	fn for_method(&mut self, root: &RootNode, mth: MethodId) -> Option<JStr> {
 		let prefix: &str =
 			if root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::METHOD_OVERRIDE) { "mo" } else { "m" };
 		// JAVA: String.format("%s%d%s", prefix, mthIndex++, prepareNamePart(mth.getName()))
@@ -133,14 +135,14 @@ impl IAliasProvider for DeobfAliasProvider {
 		sb.append_str(prefix);
 		sb.append_str(&format!("{}", index));
 		sb.append(&name_part);
-		sb.build()
+		Some(sb.build())
 	}
 }
 
 /// Java `private static String getBaseName(ClassNode cls)`.
 ///
 /// Process current class and all super classes to get meaningful parent name
-fn get_base_name(root: &RootNode, cls: ClassId) -> JStr {
+fn get_base_name(root: &mut RootNode, cls: ClassId) -> JStr {
 	let mut current_cls: Option<ClassId> = Some(cls);
 	while let Some(current) = current_cls {
 		let super_cls: Option<ArgType> = ClassNode::get_super_class(root, current);
@@ -169,7 +171,7 @@ fn get_base_name(root: &RootNode, cls: ClassId) -> JStr {
 			break;
 		};
 		// JAVA: cls.root().resolveClass(superCls)
-		current_cls = ClassNode::root(root, cls).resolve_class_arg_type(&super_cls);
+		current_cls = root.resolve_class_arg_type(&super_cls);
 	}
 	JStr::from("")
 }

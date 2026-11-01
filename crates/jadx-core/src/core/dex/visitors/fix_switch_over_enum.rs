@@ -2,6 +2,7 @@
 
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::enum_class_attr::{EnumClassAttr, EnumField};
 use crate::core::dex::attributes::nodes::enum_map_attr::EnumMapAttr;
 use crate::core::dex::attributes::nodes::region_ref_attr::RegionRefAttr;

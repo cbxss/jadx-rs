@@ -38,7 +38,7 @@ impl JadxEventsImpl {
 impl IJadxEvents for JadxEventsImpl {
 	/// Java `@Override public void send(IJadxEvent event)`.
 	fn send(&self, event: Shared<dyn IJadxEvent>) {
-		if consts::DEBUG_EVENTS {
+		if *consts::DEBUG_EVENTS {
 			// Java: LOG.debug("Sending event: {}", event); -> event.toString()
 			// `IJadxEvent: JavaToString` needs a `&Ctx` to render, and the `IJadxEvents::send`
 			// signature (fixed by `i_jadx_events.rs`) carries no `cx`.
@@ -55,7 +55,7 @@ impl IJadxEvents for JadxEventsImpl {
 		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
 	) {
 		self.manager.add_listener(event_type.clone(), listener);
-		if consts::DEBUG_EVENTS {
+		if *consts::DEBUG_EVENTS {
 			// Java: LOG.debug("add listener for: {}, stats: {}", eventType, manager.listenersDebugStats());
 			tracing::debug!(
 				"add listener for: {}, stats: {}",
@@ -74,7 +74,7 @@ impl IJadxEvents for JadxEventsImpl {
 	) {
 		// Java `manager.removeListener(..)` returns a boolean that `JadxEventsImpl` discards.
 		self.manager.remove_listener(&event_type, &listener);
-		if consts::DEBUG_EVENTS {
+		if *consts::DEBUG_EVENTS {
 			// Java: LOG.debug("remove listener for: {}, stats: {}", eventType, manager.listenersDebugStats());
 			tracing::debug!(
 				"remove listener for: {}, stats: {}",

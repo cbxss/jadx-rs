@@ -4,6 +4,7 @@
 // This file uses `crate::java::io::{File, InputStream}` with the shapes `jadx_zip::zip::i_zip_entry`
 // already assumes (`File` owned value, `InputStream` as `dyn InputStream`). See report.
 use jadx_zip::zip::i_zip_entry::IZipEntry;
+use jadx_zip::zip::security::i_jadx_zip_security::IJadxZipSecurity;
 
 use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::resource_file_container::ResourceFileContainer;
@@ -22,16 +23,23 @@ use crate::java::{JResult, JStr, JStrBuilder};
 
 /// Subclass data of `ResourceFile` (PORTING.md resolved question 2/5). Variants are the Java
 /// subclass simple names; the variant structs and the override bodies live in the subclass files.
+/// `Clone`: required by `ResData::ResLink(ResourceFile)` (`ResContainer: Clone`); a clone is a
+/// handle-level copy (shared fields are `Shared` handles).
+#[derive(Clone)]
 pub enum ResourceFileKind {
 	/// Plain `new ResourceFile(..)`.
 	ResourceFile,
 	/// `jadx.api.ResourceFileContainer` (`resource_file_container.rs`).
-	ResourceFileContainer(ResourceFileContainer),
+	/// Boxed: `ResourceFileContainer` holds a `ResContainer` by value, whose `ResData::ResLink`
+	/// holds a `ResourceFile` by value (Java references); the box breaks the infinite-size cycle.
+	ResourceFileContainer(Box<ResourceFileContainer>),
 	/// `jadx.api.ResourceFileContent` (`resource_file_content.rs`).
 	ResourceFileContent(ResourceFileContent),
 }
 
 /// Java `public class ResourceFile`. TYPES.tsv: value scope, identity equality (no `PartialEq`).
+/// `Clone`: see `ResourceFileKind`.
+#[derive(Clone)]
 pub struct ResourceFile {
 	pub(crate) kind: ResourceFileKind,
 	/// Java `private final JadxDecompiler decompiler`.
@@ -69,7 +77,8 @@ pub fn create_resource_file_jadx_decompiler_string_resource_type(
 	name: JStr,
 	type_: ResourceType,
 ) -> Option<ResourceFile> {
-	let valid = decompiler.get().get_args().get_security().is_valid_entry_name(&name);
+	let security = decompiler.get_ref().get_args().get_security();
+	let valid = security.get_ref().is_valid_entry_name(&name);
 	if !valid {
 		return None;
 	}
@@ -121,7 +130,11 @@ impl ResourceFile {
 			ResourceFileKind::ResourceFile => {
 				// Java passes `decompiler` as is; a null here would NPE inside ResourcesLoader.
 				let decompiler = self.decompiler.as_ref().expect("NullPointerException: ResourceFile.decompiler");
-				resources_loader::load_content_jadx_decompiler_resource_file(decompiler, self)
+				// JAVA: jadxRef.getResourcesLoader() / jadxRef.getRoot() are both reached inside
+				// ResourcesLoader.loadContent; split-borrowed from one exclusive guard (rule 13e).
+				let mut guard = decompiler.get();
+				let (res_loader, root) = guard.get_resources_loader_and_root_mut();
+				resources_loader::load_content_jadx_decompiler_resource_file(res_loader, root, self)
 			}
 			ResourceFileKind::ResourceFileContainer(_) => ResourceFileContainer::load_content(self),
 			ResourceFileKind::ResourceFileContent(_) => ResourceFileContent::load_content(self),
@@ -152,7 +165,7 @@ impl ResourceFile {
 						if bytes_to_read == 0 {
 							return Ok(Vec::new().into_boxed_slice());
 						}
-						is.read_n_bytes(bytes_to_read)
+						Ok(is.read_n_bytes(bytes_to_read)?.into_boxed_slice())
 					},
 				)?;
 

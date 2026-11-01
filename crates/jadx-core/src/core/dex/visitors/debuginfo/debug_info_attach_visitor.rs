@@ -18,11 +18,12 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::nodes::utils::type_utils::TypeUtils;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::utils::exceptions::invalid_data_exception::INVALID_DATA_EXCEPTION;
+use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, ClassId, InsnId, MethodId};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use crate::java::util::HashMap;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::{JStr, JStrBuilder, JavaThrowable};
 
 /// Java:
 /// ```java
@@ -204,7 +205,7 @@ impl DebugInfoAttachVisitor {
 
 			let type_: ArgType = get_var_type(cx.root, mth, var);
 			let debug_info_attr: AttrRef<RegDebugInfoAttr> =
-				AttrRef::new(RegDebugInfoAttr::new(type_, var.get_name().clone()));
+				AttrRef::new(RegDebugInfoAttr::new(type_, var.get_name().cloned()));
 			if start <= 0 {
 				// attach to method arguments
 				let this_arg: Option<ArgId> = MethodNode::get_this_arg(cx, mth);
@@ -307,7 +308,15 @@ impl DebugInfoAttachVisitor {
 /// Java `public static ArgType getVarType(MethodNode mth, ILocalVar var)`.
 /// Touches only root data (method attributes / comments, type utils), so it takes `root`.
 pub fn get_var_type(root: &mut RootNode, mth: MethodId, var: &dyn ILocalVar) -> ArgType {
-	let type_: ArgType = arg_type::parse_string(var.get_type());
+	// JAVA: ArgType.parse(var.getType()); getType() is real null for DexLocalVar (OWNERSHIP.tsv:183),
+	// and ArgType.parse(null) throws JadxRuntimeException("Failed to parse type string: " + null).
+	let type_: ArgType = match var.get_type() {
+		Some(t) => arg_type::parse_string(t),
+		None => throw(JavaThrowable::new(
+			&JADX_RUNTIME_EXCEPTION,
+			JStr::from("Failed to parse type string: null"),
+		)),
+	};
 	let sign: Option<JStr> = var.get_signature().cloned();
 	let sign: JStr = match sign {
 		None => return type_,
@@ -317,7 +326,9 @@ pub fn get_var_type(root: &mut RootNode, mth: MethodId, var: &dyn ILocalVar) -> 
 		let g_type: Option<ArgType> = SignatureParser::new(sign.clone()).consume_type();
 		// Java: expandTypeVariables(mth, null) -> NPE on type.containsTypeVariable(), caught below.
 		let g_type: ArgType = g_type.expect("NPE: gType");
-		let expanded_type: ArgType = TypeUtils::expand_type_variables_method_node_arg_type(root, mth, g_type);
+		// JAVA: mth.root().getTypeUtils().expandTypeVariables(mth, gType)
+		let type_utils: TypeUtils = *root.get_type_utils(); // Copy value: frees the root borrow
+		let expanded_type: ArgType = type_utils.expand_type_variables_method_node_arg_type(root, mth, g_type);
 		if check_signature(root, mth, &type_, &expanded_type) {
 			return Ok(Some(expanded_type));
 		}
@@ -360,6 +371,13 @@ fn check_signature(root: &mut RootNode, mth: MethodId, type_: &ArgType, g_type: 
 impl Default for DebugInfoAttachVisitor {
 	fn default() -> Self {
 		DebugInfoAttachVisitor::new()
+	}
+}
+
+/// Java `Object.getClass()` for `DebugInfoAttachVisitor`.
+impl crate::java::JavaObject for DebugInfoAttachVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.debuginfo.DebugInfoAttachVisitor"
 	}
 }
 

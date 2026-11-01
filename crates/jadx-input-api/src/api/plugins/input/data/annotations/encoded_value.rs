@@ -217,6 +217,8 @@ pub struct EncodedValue {
 	value: EncodedVal,
 }
 
+jadx_java::java_object!(EncodedValue, "jadx.api.plugins.input.data.annotations.EncodedValue");
+
 impl EncodedValue {
 	/// Java `public EncodedValue(EncodedType type, Object value)`. Single constructor, so `new`.
 	pub fn new(type_: EncodedType, value: EncodedVal) -> EncodedValue {

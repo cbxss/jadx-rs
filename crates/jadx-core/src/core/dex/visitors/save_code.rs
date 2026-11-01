@@ -1,13 +1,14 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/SaveCode.java
 
-// GUIDE GAP (reported): the shared core has no `java::io` (`File`, `PrintWriter`) and no
-// `java::nio::charset` (`StandardCharsets.UTF_8`). Each missing JDK operation is isolated in a
-// private helper at the end of this file ("Missing shared-core JDK operations"), so the ported
-// control flow, catch arms and messages stay in place. Phase 4 swaps in the shared-core call.
+// GUIDE GAP (reported): the shared core has no `java::io::PrintWriter` (with
+// `StandardCharsets.UTF_8`). The missing JDK operation is isolated in a private helper at the end
+// of this file ("Missing shared-core JDK operations"), so the ported control flow, catch arms and
+// messages stay in place. Phase 4 swaps in the shared-core call.
 
 use crate::api::i_code_info::{self, ICodeInfo};
 use crate::api::jadx_args::OutputFormatEnum;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::root_node::RootNode;
@@ -15,7 +16,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_
 use crate::core::utils::files::file_utils::prepare_file;
 use crate::ir::{ClassId, Shared};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
-use crate::java::io::{File, PrintWriter};
+use crate::java::io::File;
 use crate::java::{JStr, JStrBuilder};
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(SaveCode.class);` -> `tracing`
@@ -34,7 +35,9 @@ pub fn save_file_class_node_i_code_info(
 	cls: ClassId,
 	code: Option<&Shared<dyn ICodeInfo>>,
 ) {
-	if root.arenas.classes[cls].contains_a_flag(AFlag::DONT_GENERATE) {
+	// JAVA: cls.contains(AFlag.DONT_GENERATE) — inherited from NotificationAttrNode (the embedded
+	// base), since ClassNode itself does not forward IAttributeNode yet.
+	if root.arenas.classes[cls].notification_attr_node.contains_a_flag(AFlag::DONT_GENERATE) {
 		return;
 	}
 	let code = match code {
@@ -64,7 +67,7 @@ pub fn save_file_class_node_i_code_info(
 	if !args.get_security().get().is_valid_entry_name(&file_name) {
 		return;
 	}
-	save_string_file(&code_str, &new_file_string(dir, &file_name));
+	save_string_file(&code_str, &File::new_file_string(dir, &file_name));
 }
 
 /// Java `public static void save(ICodeInfo codeInfo, File file)`.
@@ -78,10 +81,8 @@ pub fn save_string_file(code: &JStr, file: &File) {
 	// JAVA: try (PrintWriter out = new PrintWriter(outFile, StandardCharsets.UTF_8)) { out.println(code); }
 	// catch (Exception e) { LOG.error("Save file error", e); }
 	match java_try(|| {
-		let mut out = print_writer_file_utf8(&out_file)?;
-		print_writer_println(&mut out, code);
 		// try-with-resources: PrintWriter.close() throws nothing that reaches here.
-		Ok(())
+		print_writer_file_utf8_println(&out_file, code)
 	}) {
 		Ok(()) => {}
 		Err(e) if e.is_instance_of(&EXCEPTION) => {
@@ -115,20 +116,10 @@ pub fn get_file_extension(root: &RootNode) -> JStr {
 // Missing shared-core JDK operations (isolated; see the GUIDE GAP note at the top)
 // ---------------------------------------------------------------------------------------------
 
-/// `new File(parent, child)` (`java.io.File(File parent, String child)`).
-fn new_file_string(parent: &File, child: &JStr) -> File {
-	let _ = (parent, child);
-	todo!("SaveCode.java:46: needs crate::java::io::File::new_file_string(&File, &JStr) (new File(File parent, String child))")
-}
-
-/// `new PrintWriter(File, Charset)` with `StandardCharsets.UTF_8`; throws `FileNotFoundException`.
-fn print_writer_file_utf8(file: &File) -> JResult<PrintWriter> {
-	let _ = file;
-	todo!("SaveCode.java:55: needs crate::java::io::PrintWriter::new_file_charset(&File, UTF_8) (throws FileNotFoundException)")
-}
-
-/// `PrintWriter.println(String)`.
-fn print_writer_println(out: &mut PrintWriter, s: &JStr) {
-	let _ = (out, s);
-	todo!("SaveCode.java:56: needs crate::java::io::PrintWriter::println(&JStr)")
+/// `try (PrintWriter out = new PrintWriter(file, StandardCharsets.UTF_8)) { out.println(s); }`:
+/// the constructor throws `FileNotFoundException`; `println` and `close` swallow write errors
+/// (PrintWriter only records them for `checkError`); unmappable chars encode as `?`.
+fn print_writer_file_utf8_println(file: &File, s: &JStr) -> JResult<()> {
+	let _ = (file, s);
+	todo!("SaveCode.java:55-56: needs crate::java::io::PrintWriter::new_file_charset(&File, UTF_8) (throws FileNotFoundException) + PrintWriter::println(&JStr)")
 }

@@ -1,12 +1,12 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/DotGraphVisitor.java
 
-use std::path::Path;
-
+use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::utils::dot_graph_utils::DotGraphUtils;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, MethodId, RegionId};
+use crate::java::io::File;
 use crate::java::{JResult, JStr};
 
 /// Java `private static final String NL = "\\l";`
@@ -34,6 +34,8 @@ pub struct DotGraphVisitor {
 	/// OWNERSHIP.tsv `DotGraphVisitor.highlightRegion`: `Optional<IRegion>` -> `Option<RegionId>`.
 	highlight_region: Option<RegionId>,
 }
+
+crate::java_object!(DotGraphVisitor, "jadx.core.dex.visitors.DotGraphVisitor");
 
 impl DotGraphVisitor {
 	/// Java `public static DotGraphVisitor dump()`.
@@ -86,7 +88,7 @@ impl DotGraphVisitor {
 	/// Java `@Override public void visit(MethodNode mth)` (OVERLOADS.tsv: `visit_method_node`).
 	/// Java declares no `throws`, so no `JResult` here; the trait impl wraps it.
 	pub fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) {
-		if cx.root.arenas.methods[mth].is_no_code() {
+		if MethodNode::is_no_code(cx.root, mth) {
 			return;
 		}
 		DotGraphUtils::new_boolean_boolean_optional(self.use_regions, self.raw_insn, self.highlight_region)
@@ -94,8 +96,8 @@ impl DotGraphVisitor {
 	}
 
 	/// Java `public void save(File dir, MethodNode mth)`.
-	pub fn save(&self, cx: &mut Ctx<'_>, dir: &Path, mth: MethodId) {
-		if cx.root.arenas.methods[mth].is_no_code() {
+	pub fn save(&self, cx: &mut Ctx<'_>, dir: &File, mth: MethodId) {
+		if MethodNode::is_no_code(cx.root, mth) {
 			return;
 		}
 		DotGraphUtils::new_boolean_boolean_optional(self.use_regions, self.raw_insn, self.highlight_region)

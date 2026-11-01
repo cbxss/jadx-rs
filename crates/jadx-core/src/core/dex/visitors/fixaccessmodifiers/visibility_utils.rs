@@ -105,7 +105,6 @@ impl VisibilityUtils {
 	fn is_super_type(&self, root: &RootNode, cls: ClassId, super_cls: ClassId) -> bool {
 		let cls_raw_name = ClassNode::get_raw_name(root, cls);
 		root.get_clsp()
-			.expect("NPE: RootNode.clsp")
 			.get_super_types(&cls_raw_name)
 			.iter()
 			.any(|x| *x == ClassNode::get_raw_name(root, super_cls))

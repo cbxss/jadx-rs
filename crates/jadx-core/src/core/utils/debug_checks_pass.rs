@@ -25,6 +25,8 @@ pub struct DebugChecksPass {
 	visitor_name: JStr,
 }
 
+crate::java_object!(DebugChecksPass, "jadx.core.utils.DebugChecksPass");
+
 impl DebugChecksPass {
 	/// Java `public DebugChecksPass(String visitorName)`: single constructor → `new`.
 	pub fn new(visitor_name: JStr) -> DebugChecksPass {

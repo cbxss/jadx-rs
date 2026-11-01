@@ -392,8 +392,6 @@ impl IPackageUpdate for PackageNode {
 
 /// Java `IDexNode` overrides; each delegates to the inherent function of the same name above.
 impl IDexNode for PackageNode {
-	type Id = PackageId;
-
 	fn type_name(root: &RootNode, this: PackageId) -> JStr {
 		PackageNode::type_name(root, this)
 	}

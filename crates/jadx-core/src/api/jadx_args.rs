@@ -21,6 +21,7 @@ use crate::api::i_code_writer::ICodeWriter;
 use crate::api::impl_::annotated_code_writer::AnnotatedCodeWriter;
 use crate::api::impl_::in_memory_code_cache::InMemoryCodeCache;
 use crate::api::jadx_decompiler::JadxDecompiler;
+use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::loader::jadx_base_plugin_loader::JadxBasePluginLoader;
 use crate::api::plugins::loader::jadx_plugin_loader::JadxPluginLoader;
 use crate::api::security::i_jadx_security::IJadxSecurity;
@@ -33,6 +34,7 @@ use crate::core::deobf::conditions::jadx_rename_conditions;
 use crate::core::deobf::deobf_alias_provider::DeobfAliasProvider;
 use crate::core::export::export_gradle_type::ExportGradleType;
 use crate::core::plugins::files::i_jadx_files_getter::IJadxFilesGetter;
+use crate::core::plugins::jadx_plugin_manager::JadxPluginManager;
 use crate::core::plugins::files::temp_files_getter::TempFilesGetter;
 use crate::core::utils::files::file_utils;
 use crate::ir::Shared;
@@ -1228,8 +1230,10 @@ fn build_plugins_hash(decompiler: Option<&JadxDecompiler>) -> JStr {
 	// JAVA: .stream().map(PluginContext::getInputsHash).collect(Collectors.joining(":"))
 	let mut sb = JStrBuilder::new();
 	let mut first = true;
-	for context_key in decompiler.get_plugin_manager().get_resolved_plugin_contexts().iter() {
-		let hash: JStr = context_key.context().get().get_inputs_hash();
+	let plugin_manager: Shared<JadxPluginManager> = decompiler.get_plugin_manager();
+	let plugin_manager = plugin_manager.get_ref();
+	for context_key in plugin_manager.get_resolved_plugin_contexts().iter() {
+		let hash: JStr = context_key.context().get_ref().get_inputs_hash();
 		if !first {
 			sb.append_str(":");
 		}

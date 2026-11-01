@@ -13,7 +13,10 @@
 use crate::api::i_code_writer::ICodeWriter;
 use crate::core::codegen::region_gen::RegionGen;
 use crate::core::dex::instructions::switch_insn::SwitchKey;
+use crate::core::dex::info::field_info::FieldInfo;
 use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::field_node::FieldNode;
+use crate::core::dex::nodes::i_field_info_ref::FieldInfoRef;
 use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::regions::abstract_region::{AbstractRegion, AbstractRegionKind};
 use crate::core::utils::utils;
@@ -184,13 +187,20 @@ impl SwitchRegion {
 					result.add(if matches!(k, SwitchKey::Default) {
 						JStr::from("default")
 					} else {
-						k.java_to_string(cx)
+						// k.toString(): Object.toString dispatch over the SwitchKey payload
+						match k {
+							SwitchKey::Int(i) => JStr::from(i.to_string()),
+							SwitchKey::Field(FieldInfoRef::FieldInfo(id)) => FieldInfo::to_jstring(&*cx.root, *id),
+							SwitchKey::Field(FieldInfoRef::FieldNode(id)) => FieldNode::to_jstring(&*cx.root, *id),
+							SwitchKey::Str(s) => s.clone(),
+							SwitchKey::Default => unreachable!("handled by the DEFAULT_CASE_KEY branch"),
+						}
 					});
 				}
 				result
 			};
 			sb.append_str("\n case ")
-				.append(&utils::list_to_string_iterable(&key_strings))
+				.append(&utils::list_to_string_iterable(cx, key_strings.iter()))
 				.append_str(" -> ")
 				.append(&case_info.get_container().java_to_string(cx));
 		}

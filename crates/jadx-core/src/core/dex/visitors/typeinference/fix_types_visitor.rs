@@ -3,6 +3,7 @@
 use crate::core::consts;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::phi_list_attr::PhiListAttr;
 use crate::core::dex::instructions::arith_node::ArithNode;
 use crate::core::dex::instructions::arith_op::ArithOp;
@@ -41,7 +42,7 @@ use crate::core::utils::block_utils;
 use crate::core::utils::exceptions::jadx_overflow_exception::JADX_OVERFLOW_EXCEPTION;
 use crate::core::utils::insn_list;
 use crate::core::utils::insn_utils;
-use crate::core::utils::utils::{get_stack_trace_throwable, list_to_string_iterable};
+use crate::core::utils::utils::{get_stack_trace_throwable, list_to_string_iterable_function};
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, ClassId, InsnId, MethodId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
@@ -90,30 +91,18 @@ crate::java_object!(FixTypesVisitor, "jadx.core.dex.visitors.typeinference.FixTy
 /// Java `bound.getType()` on an element of `TypeInfo.bounds` (`ITypeBound` dynamic dispatch; the
 /// dynamic bounds read IR, so it takes `cx`). `None` is Java's null type.
 fn bound_get_type(cx: &Ctx<'_>, bound: &TypeBoundKey) -> Option<ArgType> {
-	let _ = (cx, bound);
-	todo!(
-		"FixTypesVisitor.java:175: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; \
-		 needs ITypeBound.getType() with cx (dynamic bounds use get_type_cx)"
-	)
+	bound.bound().get_ref().get_type_cx(cx)
 }
 
 /// Java `bound.getBound()` on an element of `TypeInfo.bounds`.
 fn bound_get_bound(bound: &TypeBoundKey) -> BoundEnum {
-	let _ = bound;
-	todo!(
-		"FixTypesVisitor.java:788: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; \
-		 needs ITypeBound.getBound()"
-	)
+	bound.bound().get_ref().get_bound()
 }
 
 /// Java `bound instanceof TypeBoundCheckCastAssign` + `(TypeBoundCheckCastAssign) bound` on an
 /// element of `TypeInfo.bounds`: the same object, or `None` for other bound classes.
 fn bound_as_check_cast(bound: &TypeBoundKey) -> Option<Shared<TypeBoundCheckCastAssign>> {
-	let _ = bound;
-	todo!(
-		"FixTypesVisitor.java:369: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; \
-		 needs a downcast to Shared<TypeBoundCheckCastAssign> (TypeBoundCheckCastAssign.class::isInstance)"
-	)
+	bound.as_check_cast()
 }
 
 
@@ -389,7 +378,7 @@ impl FixTypesVisitor {
 				msg.append(&SSAVar::to_short_string(cx, var));
 				msg.append_str(".");
 				msg.append_str(" Raw type applied. Possible types: ");
-				msg.append(&list_to_string_iterable(cx, obj_types.iter()));
+				msg.append(&list_to_string_iterable_function(obj_types.iter(), |t: &ArgType| t.to_jstring()));
 				MethodNode::add_debug_comment(cx.root, mth, msg.build());
 				return true;
 			}
@@ -526,8 +515,9 @@ impl FixTypesVisitor {
 			_ => return false,
 		};
 		let details: Option<MethodDetails> = {
-			let cxr: &Ctx<'_> = cx;
-			MethodNode::root(&*cxr.root, mth).get_method_utils().get_method_details_base_invoke_node(cxr, invoke)
+			// MethodUtils is stateless (Clone); cloned to release the root borrow before passing &mut cx.
+			let method_utils = MethodNode::root(&*cx.root, mth).get_method_utils().clone();
+			method_utils.get_method_details_base_invoke_node(cx, invoke)
 		};
 		let Some(details) = details else {
 			return false;
@@ -991,7 +981,6 @@ impl FixTypesVisitor {
 			// JAVA: for-each over clsp.getSuperTypes(..); type updates never change the classpath graph.
 			let ancestors: Vec<JStr> = MethodNode::root(&*cx.root, mth)
 				.get_clsp()
-				.expect("NPE: RootNode.clsp")
 				.get_super_types(&obj_type.get_object())
 				.iter()
 				.cloned()

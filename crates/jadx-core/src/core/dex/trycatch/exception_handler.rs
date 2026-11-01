@@ -15,6 +15,7 @@
 use crate::core::consts::CLASS_THROWABLE;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::nodes::block_node::BlockNode;
@@ -123,6 +124,12 @@ impl ExceptionHandler {
 	/// Java `public List<ClassInfo> getCatchTypes()` (live list).
 	pub fn get_catch_types<'a>(cx: &'a Ctx<'_>, this: HandlerId) -> &'a [ClassInfoId] {
 		&cx.body().handlers[this].catch_types
+	}
+
+	/// Java `public List<ClassInfo> getCatchTypes()` (live list, mutable view; e.g.
+	/// `BlockExceptionHandler.sortHandlers` calls `handler.getCatchTypes().sort(...)`).
+	pub fn get_catch_types_mut<'a>(cx: &'a mut Ctx<'_>, this: HandlerId) -> &'a mut Vec<ClassInfoId> {
+		&mut cx.body_mut().handlers[this].catch_types
 	}
 
 	/// Java `public ArgType getArgType()`.
@@ -242,14 +249,15 @@ impl ExceptionHandler {
 		let mut splitter: Option<BlockId> = None;
 		let handler_block: BlockId = Self::get_handler_block(cx, this).expect("NPE: getHandlerBlock()");
 		for &handler_predecessor in BlockNode::get_predecessors(cx, handler_block) {
-			if !cx.body().blocks[handler_predecessor].contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER) {
+			if !cx.body().blocks[handler_predecessor].attr_node.contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER) {
 				continue;
 			}
 
 			for &splitter_predecessor in BlockNode::get_predecessors(cx, handler_predecessor) {
 				let try_body: Option<TryBlockId> = cx.body().blocks[splitter_predecessor]
+					.attr_node
 					.get::<TryBlockId>(&a_type::TRY_BLOCK)
-					.map(|a| *a.get());
+					.map(|a| *a.get_ref());
 				// Java `tryBody == searchForTryBody` (identity, null == null)
 				if try_body == search_for_try_body {
 					splitter = Some(handler_predecessor);
@@ -270,7 +278,7 @@ impl ExceptionHandler {
 		// `this.blocks.forEach(b -> b.add(AFlag.REMOVE))`: adding a flag doesn't touch the list.
 		let blocks: Vec<BlockId> = cx.body().handlers[this].blocks.clone();
 		for b in blocks {
-			cx.body_mut().blocks[b].add_a_flag(AFlag::REMOVE);
+			cx.body_mut().blocks[b].attr_node.add_a_flag(AFlag::REMOVE);
 		}
 	}
 

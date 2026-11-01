@@ -70,3 +70,9 @@ impl Attr for LoopLabelAttr {
 		self.to_jstring(cx)
 	}
 }
+
+impl crate::java::JavaObject for LoopLabelAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.LoopLabelAttr"
+	}
+}

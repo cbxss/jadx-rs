@@ -3,6 +3,7 @@
 use crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION;
 use crate::java::jstr::JStr;
 use crate::java::util::JavaEnum;
+use crate::jthrow;
 
 /// Java `enum CommentsLevel`. Equality is Java enum identity (`==`), i.e. variant equality.
 /// Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.

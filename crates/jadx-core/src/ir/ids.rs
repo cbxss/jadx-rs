@@ -19,6 +19,20 @@ macro_rules! ids {
 	)*};
 }
 
+// PORTING.md: an arena node's identity hashCode -> identity_hash_stand_in(index).
+// Lets IDs key java::util::HashSet/HashMap. BlockId is excluded: its JavaHash (Java
+// BlockNode.hashCode() == cid, with arena index == cid) lives in core/dex/nodes/block_node.rs;
+// a second impl here would conflict (E0119).
+macro_rules! identity_java_hash {
+	($($name:ident),* $(,)?) => {$(
+		impl crate::java::hash::JavaHash for $name {
+			fn java_hash(&self) -> i32 {
+				crate::java::hash::identity_hash_stand_in(self.0 as usize)
+			}
+		}
+	)*};
+}
+
 ids! {
 	// root scope (RootArenas)
 	ClassId, MethodId, FieldId, PackageId, ClassInfoId, MethodInfoId, FieldInfoId, ClspClassId, ClspMethodId,
@@ -28,6 +42,12 @@ ids! {
 	CodeVarId,
 	// body scope (MethodBody)
 	BlockId, InsnId, ArgId, SsaVarId, RegionId, InsnContainerId, LoopId, HandlerId, TryBlockId, CondId, CompareId,
+}
+
+identity_java_hash! {
+	ClassId, MethodId, FieldId, PackageId, ClassInfoId, MethodInfoId, FieldInfoId, ClspClassId, ClspMethodId,
+	UnitId, CodeVarId,
+	InsnId, ArgId, SsaVarId, RegionId, InsnContainerId, LoopId, HandlerId, TryBlockId, CondId, CompareId,
 }
 
 /// `MethodNode.unload/reload` counter; body IDs held outside their body are `(MethodId, Epoch, id)`.

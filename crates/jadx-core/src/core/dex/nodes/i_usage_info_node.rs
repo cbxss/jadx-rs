@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/nodes/IUsageInfoNode.java
 
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::java::JList;
 
 /// Java `public interface IUsageInfoNode` (open implementors -> Rust trait).
 ///
@@ -23,7 +24,8 @@ use crate::core::dex::nodes::root_node::RootNode;
 /// The getter returns the node's internal list as a live view (PORTING.md "Lists returned by
 /// getters"), so it is `&[UseIn]`. Java callers mutate that list in place (`ListUtils.safeRemove` /
 /// `ListUtils.safeAdd` in `ProcessAnonymous`, `FieldNode.addUseIn`), so the trait also declares the
-/// `_mut` twin (PORTING.md "Resolved questions" 1). Callers that mutate use `get_use_in_mut`; the
+/// `_mut` twin (PORTING.md "Resolved questions" 1), returning `JList` because the Java fields start as
+/// `Collections.emptyList()` (immutable until `setUseIn`; PORTING.md rule 17e). Callers that mutate use `get_use_in_mut`; the
 /// `&[UseIn]` getter is for read-only callers.
 pub trait IUsageInfoNode {
 	/// Identity type of the implementing arena node.
@@ -36,5 +38,5 @@ pub trait IUsageInfoNode {
 	fn get_use_in<'a>(root: &'a RootNode, this: Self::Id) -> &'a [Self::UseIn];
 
 	/// Mutable twin of `get_use_in`, for Java callers that mutate the returned list in place.
-	fn get_use_in_mut<'a>(root: &'a mut RootNode, this: Self::Id) -> &'a mut Vec<Self::UseIn>;
+	fn get_use_in_mut<'a>(root: &'a mut RootNode, this: Self::Id) -> &'a mut JList<Self::UseIn>;
 }

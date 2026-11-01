@@ -19,8 +19,9 @@ use crate::java::JList;
 /// Java `ValuesParser extends ParserConstants`: the inherited constants are the module-level
 /// constants of `parser_constants.rs`. TYPES.tsv: scope `value`, equality `identity`.
 pub struct ValuesParser {
-	/// OWNERSHIP.tsv: `ValuesParser.strings`, `BinaryXMLStrings`, final.
-	strings: BinaryXMLStrings,
+	/// OWNERSHIP.tsv: `ValuesParser.strings`, `BinaryXMLStrings`, final. Nullable: Java
+	/// `ResTableBinaryParser.decodeFiles` can pass a null `strings`; NPE deferred to the dereference.
+	strings: Option<BinaryXMLStrings>,
 	/// OWNERSHIP.tsv: `ValuesParser.resMap`, `java_util::HashMap<i32, JStr>`, final.
 	res_map: HashMap<i32, JStr>,
 }
@@ -54,7 +55,7 @@ fn append_nullable(sb: &mut JStrBuilder, s: &Option<JStr>) {
 
 impl ValuesParser {
 	/// Java `public ValuesParser(BinaryXMLStrings strings, Map<Integer, String> resMap)`.
-	pub fn new(strings: BinaryXMLStrings, res_map: HashMap<i32, JStr>) -> ValuesParser {
+	pub fn new(strings: Option<BinaryXMLStrings>, res_map: HashMap<i32, JStr>) -> ValuesParser {
 		ValuesParser { strings, res_map }
 	}
 
@@ -132,7 +133,7 @@ impl ValuesParser {
 	pub fn decode_value_int_int(&mut self, data_type: i32, data: i32) -> Option<JStr> {
 		match data_type {
 			TYPE_NULL => None,
-			TYPE_STRING => Some(self.strings.get(data)),
+			TYPE_STRING => Some(self.strings.as_mut().expect("NPE: ValuesParser.strings").get(data)),
 			TYPE_INT_DEC => Some(JStr::from(data.to_string())),
 			TYPE_INT_HEX => Some(JStr::from(format!("0x{}", int_to_hex_string(data)))),
 			TYPE_INT_BOOLEAN => Some(JStr::from(if data == 0 { "false" } else { "true" })),

@@ -38,6 +38,7 @@ fn order_blocks(blocks: &[BlockId]) -> Vec<BlockId> {
 	// JAVA: new ArrayList<>(blocks)
 	let dup: Vec<BlockId> = blocks.to_vec();
 	// Collections.sort(dup, (blk1, blk2) -> Integer.compare(blk1.getCId(), blk2.getCId()));
+	// (JAVA: the sort is commented out in the Java source too.)
 	dup
 }
 
@@ -99,6 +100,7 @@ impl PredecessorMergeActivePathTraverserHandler {
 				other_state = finally_state;
 			}
 			Ok(Self::duplicate_for_paths(
+				cx,
 				&comparator,
 				&advancing_state,
 				&other_state,
@@ -152,8 +154,8 @@ impl PredecessorMergeActivePathTraverserHandler {
 			let candidate_state_factory = terminal_traverser_state::get_factory(TerminationReason::UNMERGEABLE_STATE);
 			let new_state = traverser_active_path_state::produce_from_factories(
 				this.get_comparator(),
-				finally_state_factory,
-				candidate_state_factory,
+				&*finally_state_factory,
+				&*candidate_state_factory,
 			);
 			// JAVA: List.of(newState)
 			states = JList::unmodifiable(vec![new_state]);
@@ -165,6 +167,7 @@ impl PredecessorMergeActivePathTraverserHandler {
 	/// UnknownAdvanceStrategyTraverserState advancingState, TraverserState otherState,
 	/// boolean duplicateIsFromFinally)`.
 	fn duplicate_for_paths(
+		cx: &Ctx<'_>,
 		comparator: &Shared<TraverserActivePathState>,
 		advancing_state: &Shared<TraverserState>,
 		other_state: &Shared<TraverserState>,
@@ -181,26 +184,27 @@ impl PredecessorMergeActivePathTraverserHandler {
 			// owned CentralityState, so a copy is passed; see guide_gaps (CentralityState aliasing).
 			let centrality_state: CentralityState = advancing_state.get().get_centrality_state().duplicate();
 			let duplicate_path_block_info = TraverserBlockInfo::new_block_node(predecessor);
-			let duplicate_path_state_factory =
+			let duplicate_path_state_factory: Box<dyn TraverserStateFactory<State = TraverserState>> =
 				new_block_traverser_state::get_factory(centrality_state, duplicate_path_block_info);
 			// JAVA: new DuplicatedTraverserStateFactory<>(otherState) keeps a reference to the same
-			// state object, so the handle is passed.
+			// state object, so the handle is passed (DuplicatedTraverserStateFactory.baseState is
+			// `borrowed?` in OWNERSHIP.tsv; its constructor must take Shared<TraverserState>).
 			let other_state_factory: Box<dyn TraverserStateFactory<State = TraverserState>> =
 				Box::new(DuplicatedTraverserStateFactory::new(other_state.clone()));
 
-			let comparator_duplicated: Shared<TraverserActivePathState> = comparator.get().duplicate();
+			let comparator_duplicated: Shared<TraverserActivePathState> = comparator.get_ref().duplicate(cx);
 			let new_path_state: Shared<TraverserActivePathState>;
 			if duplicate_is_from_finally {
 				new_path_state = traverser_active_path_state::produce_from_factories(
 					&comparator_duplicated,
-					duplicate_path_state_factory,
-					other_state_factory,
+					&*duplicate_path_state_factory,
+					&*other_state_factory,
 				);
 			} else {
 				new_path_state = traverser_active_path_state::produce_from_factories(
 					&comparator_duplicated,
-					other_state_factory,
-					duplicate_path_state_factory,
+					&*other_state_factory,
+					&*duplicate_path_state_factory,
 				);
 			}
 			new_paths.add(new_path_state);
@@ -217,7 +221,7 @@ impl PredecessorMergeActivePathTraverserHandler {
 		candidate_blocks: &[BlockId],
 	) -> Shared<TraverserActivePathState> {
 		let comparator: Shared<TraverserActivePathState> = this.get_comparator().clone();
-		let mth: MethodId = this.get_comparator().get().get_global_common_state().get().get_method_node();
+		let mth: MethodId = this.get_comparator().get_ref().get_global_common_state().get_ref().get_method_node();
 
 		let finally_state: Shared<TraverserState> = comparator.get().get_finally_state();
 		let candidate_state: Shared<TraverserState> = comparator.get().get_candidate_state();
@@ -268,6 +272,6 @@ impl PredecessorMergeActivePathTraverserHandler {
 			},
 		);
 
-		traverser_active_path_state::produce_from_factories(&comparator, finally_state_factory, candidate_state_factory)
+		traverser_active_path_state::produce_from_factories(&comparator, &*finally_state_factory, &*candidate_state_factory)
 	}
 }

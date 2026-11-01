@@ -16,5 +16,8 @@ pub trait ITypeBoundDynamic: ITypeBound {
 	///
 	/// This method will be executed instead of `ITypeBound::get_type()` if `TypeUpdateInfo` is
 	/// available.
-	fn get_type_type_update_info(&self, cx: &Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType;
+	///
+	/// `cx` is `&mut` because implementors call `TypeUtils.replaceClassGenerics`, which resolves
+	/// classes and caches `ClassTypeVarsAttr` on them (needs `&mut RootNode`).
+	fn get_type_type_update_info(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType;
 }

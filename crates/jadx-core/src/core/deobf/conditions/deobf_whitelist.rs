@@ -15,6 +15,7 @@ use std::sync::LazyLock;
 use crate::api::deobf::i_deobf_condition::Action;
 use crate::core::deobf::conditions::abstract_deobf_condition::{AbstractDeobfCondition, AbstractDeobfConditionKind};
 use crate::core::dex::info::class_info::ClassInfo;
+use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::utils::list_to_string_iterable_string_function;
 use crate::ir::{ClassId, PackageId};
@@ -103,7 +104,7 @@ impl DeobfWhitelist {
 	/// `@Override public Action check(ClassNode cls)`
 	pub fn check_class_node(this: &AbstractDeobfCondition, root: &RootNode, cls: ClassId) -> Action {
 		let data = Self::data(this);
-		let cls_info = root.arenas.classes[cls].get_class_info();
+		let cls_info = ClassNode::get_class_info(root, cls);
 		if data.classes.contains(&ClassInfo::get_full_name(root, cls_info)) {
 			return Action::FORBID_RENAME;
 		}

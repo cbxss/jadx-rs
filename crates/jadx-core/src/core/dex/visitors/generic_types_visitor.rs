@@ -1,5 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/GenericTypesVisitor.java
 
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::generic_info_attr::GenericInfoAttr;
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::code_var::CodeVar;
@@ -53,6 +54,13 @@ impl GenericTypesVisitor {
 impl Default for GenericTypesVisitor {
 	fn default() -> Self {
 		Self::new()
+	}
+}
+
+/// Java `Object.getClass()` for `GenericTypesVisitor`.
+impl crate::java::JavaObject for GenericTypesVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.GenericTypesVisitor"
 	}
 }
 

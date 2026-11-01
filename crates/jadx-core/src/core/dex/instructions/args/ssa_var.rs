@@ -363,7 +363,7 @@ impl SSAVar {
 
     pub fn get_detailed_var_info(cx: &Ctx<'_>, this: SsaVarId, mth: MethodId) -> JStr {
         let mut types: HashSet<ArgType> = HashSet::new();
-        let mut names: HashSet<JStr> = HashSet::new(); // JAVA: Collections.emptySet()
+        let mut names: HashSet<Option<JStr>> = HashSet::new(); // JAVA: Collections.emptySet(); Java HashSet admits null names
 
         let count = cx.body().ssa_vars[this].use_list.len() as i32;
         let mut use_args = JList::with_capacity(1i32.wrapping_add(count) as usize);
@@ -378,7 +378,7 @@ impl SSAVar {
                     .attr_node
                     .get::<RegDebugInfoAttr>(&a_type::REG_DEBUG_INFO);
                 if let Some(debug_info_attr) = debug_info_attr {
-                    let name = debug_info_attr.get().get_name();
+                    let name = debug_info_attr.get().get_name().cloned();
                     names.add(name);
                     let type_ = debug_info_attr.get().get_reg_type();
                     types.add(type_);
@@ -402,7 +402,12 @@ impl SSAVar {
         sb.append_char('v' as u16);
         sb.append_str(&cx.body().ssa_vars[this].version.to_string());
         if !names.is_empty() {
-            let mut ordered_names: JList<JStr> = names.iter().cloned().collect::<Vec<_>>().into();
+            // JAVA: stream().sorted() throws NPE on a null name
+            let mut ordered_names: JList<JStr> = names
+                .iter()
+                .map(|name| name.clone().expect("NPE: sorted() null name"))
+                .collect::<Vec<_>>()
+                .into();
             ordered_names.sort_by(JStr::java_cmp);
             let mut joined = JStrBuilder::new();
             joined.append_str("[");

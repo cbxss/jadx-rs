@@ -11,6 +11,7 @@ use crate::jthrow;
 
 pub const INVALID_STRING_PLACEHOLDER: &str = "\u{27E8}STRING_DECODE_ERROR\u{27E9}";
 
+#[derive(Clone)]
 pub struct BinaryXMLStrings {
 	string_count: i32,
 

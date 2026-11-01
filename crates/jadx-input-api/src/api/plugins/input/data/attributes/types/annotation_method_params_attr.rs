@@ -46,6 +46,8 @@ pub struct AnnotationMethodParamsAttr {
 	param_list: Vec<Option<AttrRef<AnnotationsAttr>>>,
 }
 
+jadx_java::java_object!(AnnotationMethodParamsAttr, "jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr");
+
 impl AnnotationMethodParamsAttr {
 	/// Java `private AnnotationMethodParamsAttr(List<AnnotationsAttr> paramsList)`. Single
 	/// constructor, so the name is `new`. Private in Java, so private here: only `pack` calls it.

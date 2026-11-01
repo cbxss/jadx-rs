@@ -105,21 +105,23 @@ impl ICodeDataUpdateListener for ProcessListener {
 	}
 }
 
-/// Java `IAliasProvider.forClass(cls)` through the shared handle; the guard is dropped before the
-/// caller mutates `root`.
-fn alias_for_class(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, cls: ClassId) -> JStr {
+/// Java `IAliasProvider.forClass(cls)` through the shared handle (`get()` is the exclusive guard the
+/// `&mut self` trait methods need); the guard is dropped before the caller mutates `root`.
+/// The Java `forX` methods return a nullable `String`, so these return `Option<JStr>`; callers pass
+/// it on where the Java callee accepts null and otherwise unwrap where Java would dereference.
+fn alias_for_class(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode, cls: ClassId) -> Option<JStr> {
 	alias_provider.get().for_class(root, cls)
 }
 
-fn alias_for_package(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, pkg: PackageId) -> JStr {
+fn alias_for_package(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, pkg: PackageId) -> Option<JStr> {
 	alias_provider.get().for_package(root, pkg)
 }
 
-fn alias_for_field(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, fld: FieldId) -> JStr {
+fn alias_for_field(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, fld: FieldId) -> Option<JStr> {
 	alias_provider.get().for_field(root, fld)
 }
 
-fn alias_for_method(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, mth: MethodId) -> JStr {
+fn alias_for_method(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, mth: MethodId) -> Option<JStr> {
 	alias_provider.get().for_method(root, mth)
 }
 
@@ -175,12 +177,14 @@ fn check_names(root: &mut RootNode) {
 		for &pkg in packages.iter() {
 			let pkg_path = root.arenas.packages[pkg].get_alias_pkg_info().get_full_name().to_lower_case();
 			if !pkg_paths.add(pkg_path) {
-				let alias = alias_for_package(&alias_provider, root, pkg);
+				let alias = alias_for_package(&alias_provider, root, pkg)
+					.expect("NPE: RenameVisitor.java:73: pkg.setLeafAlias(aliasProvider.forPackage(pkg), false)");
 				PackageNode::set_leaf_alias(root, pkg, &alias, false);
 				pkg_updated = true;
 				// verify the new name also doesn't conflict
 				if !pkg_paths.add(root.arenas.packages[pkg].get_alias_pkg_info().get_full_name().to_lower_case()) {
-					let alias = alias_for_package(&alias_provider, root, pkg);
+					let alias = alias_for_package(&alias_provider, root, pkg)
+						.expect("NPE: RenameVisitor.java:77: pkg.setLeafAlias(aliasProvider.forPackage(pkg), false)");
 					PackageNode::set_leaf_alias(root, pkg, &alias, false);
 				}
 			}
@@ -196,14 +200,14 @@ fn check_names(root: &mut RootNode) {
 			let cls_info = ClassNode::get_class_info(root, cls);
 			if !cls_full_paths.add(ClassInfo::get_alias_full_path(root, cls_info).to_lower_case()) {
 				let alias = alias_for_class(&alias_provider, root, cls);
-				ClassInfo::change_short_name(root, cls_info, Some(&alias));
+				ClassInfo::change_short_name(root, cls_info, alias.as_ref());
 				let mut attr = class_reason(root, cls);
 				attr.append(&JStr::from("case insensitive filesystem"));
 				add_class_attr(root, cls, attr);
 				// verify the new name also doesn't conflict
 				if !cls_full_paths.add(ClassInfo::get_alias_full_path(root, cls_info).to_lower_case()) {
 					let alias = alias_for_class(&alias_provider, root, cls);
-					ClassInfo::change_short_name(root, cls_info, Some(&alias));
+					ClassInfo::change_short_name(root, cls_info, alias.as_ref());
 				}
 			}
 		}
@@ -223,7 +227,8 @@ fn check_class_name(alias_provider: &Shared<dyn IAliasProvider>, root: &mut Root
 	let new_short_name = fix_cls_short_name(root.get_args(), &cls_name);
 	let Some(new_short_name) = new_short_name else {
 		// rename failed, use deobfuscator
-		let alias = alias_for_class(alias_provider, root, cls);
+		let alias = alias_for_class(alias_provider, root, cls)
+			.expect("NPE: RenameVisitor.java:111: cls.rename(aliasProvider.forClass(cls))");
 		ClassNode::rename(root, cls, alias);
 		let mut attr = class_reason(root, cls);
 		attr.not_printable();
@@ -241,7 +246,8 @@ fn check_class_name(alias_provider: &Shared<dyn IAliasProvider>, root: &mut Root
 		let mut parent_class = ClassInfo::get_parent_class(root, class_info);
 		while let Some(parent) = parent_class {
 			if ClassInfo::get_alias_short_name(root, parent) == new_short_name {
-				let alias = alias_for_class(alias_provider, root, cls);
+				let alias = alias_for_class(alias_provider, root, cls)
+					.expect("NPE: RenameVisitor.java:124: cls.rename(aliasProvider.forClass(cls))");
 				ClassNode::rename(root, cls, alias);
 				let mut attr = class_reason(root, cls);
 				attr.append(&JStr::from("collision with other inner class name"));
@@ -264,7 +270,8 @@ fn check_package(root: &mut RootNode, alias_provider: &Shared<dyn IAliasProvider
 	let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&pkg_name);
 	let not_printable = root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&pkg_name);
 	if not_valid || not_printable {
-		let alias = alias_for_package(alias_provider, root, pkg);
+		let alias = alias_for_package(alias_provider, root, pkg)
+			.expect("NPE: RenameVisitor.java:146: pkg.setLeafAlias(aliasProvider.forPackage(pkg), false)");
 		PackageNode::set_leaf_alias(root, pkg, &alias, false);
 		return true;
 	}
@@ -328,7 +335,9 @@ fn check_fields(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode
 		let not_printable =
 			root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&field_name);
 		if not_unique || not_valid || not_printable {
-			let alias = alias_for_field(alias_provider, root, field);
+			// Rust FieldNode::rename takes a non-null alias.
+			let alias = alias_for_field(alias_provider, root, field)
+				.expect("NPE: RenameVisitor.java:187: field.rename(aliasProvider.forField(field))");
 			FieldNode::rename(root, field, alias);
 			let attr = RenameReasonAttr::new_attr_node_boolean_boolean(
 				&root.arenas.fields[field].notification_attr_node.line_attr_node.attr_node,
@@ -362,7 +371,9 @@ fn check_methods(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNod
 		let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&alias);
 		let not_printable = root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&alias);
 		if not_valid || not_printable {
-			let new_alias = alias_for_method(alias_provider, root, mth);
+			// Rust MethodNode::rename takes a non-null name.
+			let new_alias = alias_for_method(alias_provider, root, mth)
+				.expect("NPE: RenameVisitor.java:208: mth.rename(aliasProvider.forMethod(mth))");
 			MethodNode::rename(root, mth, new_alias);
 			let attr = RenameReasonAttr::new_attr_node_boolean_boolean(
 				&root.arenas.methods[mth].notification_attr_node.line_attr_node.attr_node,
@@ -379,7 +390,9 @@ fn check_methods(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNod
 			let signature =
 				MethodInfo::make_signature_boolean_boolean(root, MethodNode::get_method_info(root, mth), true, false);
 			if !names.add(signature) && can_rename(root, mth) {
-				let new_alias = alias_for_method(alias_provider, root, mth);
+				// Rust MethodNode::rename takes a non-null name.
+				let new_alias = alias_for_method(alias_provider, root, mth)
+					.expect("NPE: RenameVisitor.java:217: mth.rename(aliasProvider.forMethod(mth))");
 				MethodNode::rename(root, mth, new_alias);
 				add_method_attr(
 					root,
@@ -428,7 +441,9 @@ fn process_root_packages(alias_provider: &Shared<dyn IAliasProvider>, root: &mut
 			let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
 			for &field in fields.iter() {
 				if root_pkgs.contains(&FieldNode::get_alias(root, field)) {
-					let alias = alias_for_field(alias_provider, root, field);
+					// Rust FieldNode::rename takes a non-null alias.
+					let alias = alias_for_field(alias_provider, root, field)
+						.expect("NPE: RenameVisitor.java:250: field.rename(aliasProvider.forField(field))");
 					FieldNode::rename(root, field, alias);
 					add_field_attr(
 						root,

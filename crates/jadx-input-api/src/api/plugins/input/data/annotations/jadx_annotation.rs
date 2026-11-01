@@ -80,6 +80,12 @@ impl IAnnotation for JadxAnnotation {
 		&self.values
 	}
 
+	/// Java `getValues()` used as a mutable live view (callers mutate the returned map, e.g.
+	/// `entry.setValue(...)` in ModVisitor.replaceConstsInAnnotationsAttr / replaceConstValue).
+	fn get_values_mut(&mut self) -> &mut HashMap<JStr, EncodedValue> {
+		&mut self.values
+	}
+
 	/// Java `Object.toString()` dispatched through an `IAnnotation` reference; delegates to the
 	/// inherent `to_jstring` (inherent methods win path resolution, so this does not recurse).
 	fn to_jstring(&self) -> JStr {

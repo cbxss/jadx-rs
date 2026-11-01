@@ -4,12 +4,11 @@
 // class; it is called as the free function `code_metadata_storage::build` (PORTING.md rule: static
 // methods are free functions). `ICodeInfo` / `ICodeMetadata` are interfaces with identity equality
 // and empty Rust columns, so they are `Shared<dyn ..>` handles (PORTING.md rule 9).
-// NOTE (guide gap): `ICodeMetadata.EMPTY` is an interface static constant; `hasMetadata` needs the
-// singleton for Java's `!=` identity test. No convention exists yet (same gap as
-// `NoOpCodeCache`'s `ICodeInfo.EMPTY`), so that one expression is a `todo!`.
+// `ICodeMetadata.EMPTY` (interface static constant) is the accessor `i_code_metadata::empty()`,
+// which returns the one shared singleton so `hasMetadata`'s `!=` identity test is preserved.
 use crate::api::i_code_info::ICodeInfo;
 use crate::api::metadata::i_code_annotation::ICodeAnnotation;
-use crate::api::metadata::i_code_metadata::ICodeMetadata;
+use crate::api::metadata::i_code_metadata::{self, ICodeMetadata};
 use crate::api::metadata::impl_::code_metadata_storage;
 use crate::ir::Shared;
 use crate::java::util::HashMap;
@@ -66,8 +65,6 @@ impl ICodeInfo for AnnotatedCodeInfo {
 	/// Java `@Override public boolean hasMetadata()`: `metadata != ICodeMetadata.EMPTY`.
 	fn has_metadata(&self) -> bool {
 		// JAVA: metadata != ICodeMetadata.EMPTY (identity test against the interface singleton)
-		let empty: Shared<dyn ICodeMetadata> =
-			todo!("AnnotatedCodeInfo.java:33: needs ICodeMetadata.EMPTY (interface static constant `CodeMetadataStorage.empty()`); no convention for interface static constants yet");
-		!self.metadata.ptr_eq(&empty)
+		!self.metadata.ptr_eq(&i_code_metadata::empty())
 	}
 }

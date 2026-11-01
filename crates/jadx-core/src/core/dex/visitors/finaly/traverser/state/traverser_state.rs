@@ -149,24 +149,19 @@ impl TraverserState {
 	/// Java `public abstract @Nullable AbstractBlockTraverserHandler getNextHandler();`
 	pub fn get_next_handler(this: &Shared<TraverserState>) -> Option<AbstractBlockTraverserHandler> {
 		// The guard is dropped at the end of this statement, before the override runs.
-		let handler_fn: fn(&Shared<TraverserState>) -> Option<AbstractBlockTraverserHandler> = match &this.get().kind {
-			TraverserStateKind::AwaitingInsnCompareTraverserState(_) => {
-				AwaitingInsnCompareTraverserState::get_next_handler
+		let simple_name = this.get().kind.simple_name();
+		match simple_name {
+			"AwaitingInsnCompareTraverserState" => AwaitingInsnCompareTraverserState::get_next_handler(this),
+			"IdentifiedScopeWithTerminatorTraverserState" => {
+				IdentifiedScopeWithTerminatorTraverserState::get_next_handler(this)
 			}
-			TraverserStateKind::IdentifiedScopeWithTerminatorTraverserState(_) => {
-				IdentifiedScopeWithTerminatorTraverserState::get_next_handler
-			}
-			TraverserStateKind::NewBlockTraverserState(_) => NewBlockTraverserState::get_next_handler,
-			TraverserStateKind::NoBlockTraverserState(_) => NoBlockTraverserState::get_next_handler,
-			TraverserStateKind::RecoveredFromCacheTraverserState(_) => {
-				RecoveredFromCacheTraverserState::get_next_handler
-			}
-			TraverserStateKind::TerminalTraverserState(_) => TerminalTraverserState::get_next_handler,
-			TraverserStateKind::UnknownAdvanceStrategyTraverserState(_) => {
-				UnknownAdvanceStrategyTraverserState::get_next_handler
-			}
-		};
-		handler_fn(this)
+			"NewBlockTraverserState" => NewBlockTraverserState::get_next_handler(this),
+			"NoBlockTraverserState" => NoBlockTraverserState::get_next_handler(this),
+			"RecoveredFromCacheTraverserState" => RecoveredFromCacheTraverserState::get_next_handler(this),
+			"TerminalTraverserState" => TerminalTraverserState::get_next_handler(this),
+			"UnknownAdvanceStrategyTraverserState" => UnknownAdvanceStrategyTraverserState::get_next_handler(this),
+			_ => unreachable!(),
+		}
 	}
 
 	/// Java `public abstract ComparisonState getCompareState();`
@@ -240,28 +235,19 @@ impl TraverserState {
 
 	/// `_mut` twin of `getUnderlyingCentralityState` (callers mutate the returned object).
 	pub(crate) fn get_underlying_centrality_state_mut(&mut self) -> Option<&mut CentralityState> {
-		match &self.kind {
-			TraverserStateKind::AwaitingInsnCompareTraverserState(_) => {
-				AwaitingInsnCompareTraverserState::get_underlying_centrality_state_mut(self)
-			}
-			TraverserStateKind::IdentifiedScopeWithTerminatorTraverserState(_) => {
+		// The subclass bodies take the whole base; read the kind first so the
+		// borrow of `self.kind` ends before `self` is passed on.
+		match self.kind.simple_name() {
+			"AwaitingInsnCompareTraverserState" => AwaitingInsnCompareTraverserState::get_underlying_centrality_state_mut(self),
+			"IdentifiedScopeWithTerminatorTraverserState" => {
 				IdentifiedScopeWithTerminatorTraverserState::get_underlying_centrality_state_mut(self)
 			}
-			TraverserStateKind::NewBlockTraverserState(_) => {
-				NewBlockTraverserState::get_underlying_centrality_state_mut(self)
-			}
-			TraverserStateKind::NoBlockTraverserState(_) => {
-				NoBlockTraverserState::get_underlying_centrality_state_mut(self)
-			}
-			TraverserStateKind::RecoveredFromCacheTraverserState(_) => {
-				RecoveredFromCacheTraverserState::get_underlying_centrality_state_mut(self)
-			}
-			TraverserStateKind::TerminalTraverserState(_) => {
-				TerminalTraverserState::get_underlying_centrality_state_mut(self)
-			}
-			TraverserStateKind::UnknownAdvanceStrategyTraverserState(_) => {
-				UnknownAdvanceStrategyTraverserState::get_underlying_centrality_state_mut(self)
-			}
+			"RecoveredFromCacheTraverserState" => RecoveredFromCacheTraverserState::get_underlying_centrality_state_mut(self),
+			"TerminalTraverserState" => TerminalTraverserState::get_underlying_centrality_state_mut(self),
+			"UnknownAdvanceStrategyTraverserState" => UnknownAdvanceStrategyTraverserState::get_underlying_centrality_state_mut(self),
+			"NewBlockTraverserState" => NewBlockTraverserState::get_underlying_centrality_state_mut(self),
+			"NoBlockTraverserState" => NoBlockTraverserState::get_underlying_centrality_state_mut(self),
+			_ => unreachable!(),
 		}
 	}
 
@@ -294,28 +280,19 @@ impl TraverserState {
 
 	/// `_mut` twin of `getUnderlyingBlockInsnInfo` (callers mutate the returned object).
 	pub(crate) fn get_underlying_block_insn_info_mut(&mut self) -> Option<&mut TraverserBlockInfo> {
-		match &self.kind {
-			TraverserStateKind::AwaitingInsnCompareTraverserState(_) => {
-				AwaitingInsnCompareTraverserState::get_underlying_block_insn_info_mut(self)
-			}
-			TraverserStateKind::IdentifiedScopeWithTerminatorTraverserState(_) => {
+		// The subclass bodies take the whole base; read the kind first so the
+		// borrow of `self.kind` ends before `self` is passed on.
+		match self.kind.simple_name() {
+			"AwaitingInsnCompareTraverserState" => AwaitingInsnCompareTraverserState::get_underlying_block_insn_info_mut(self),
+			"IdentifiedScopeWithTerminatorTraverserState" => {
 				IdentifiedScopeWithTerminatorTraverserState::get_underlying_block_insn_info_mut(self)
 			}
-			TraverserStateKind::NewBlockTraverserState(_) => {
-				NewBlockTraverserState::get_underlying_block_insn_info_mut(self)
-			}
-			TraverserStateKind::NoBlockTraverserState(_) => {
-				NoBlockTraverserState::get_underlying_block_insn_info_mut(self)
-			}
-			TraverserStateKind::RecoveredFromCacheTraverserState(_) => {
-				RecoveredFromCacheTraverserState::get_underlying_block_insn_info_mut(self)
-			}
-			TraverserStateKind::TerminalTraverserState(_) => {
-				TerminalTraverserState::get_underlying_block_insn_info_mut(self)
-			}
-			TraverserStateKind::UnknownAdvanceStrategyTraverserState(_) => {
-				UnknownAdvanceStrategyTraverserState::get_underlying_block_insn_info_mut(self)
-			}
+			"RecoveredFromCacheTraverserState" => RecoveredFromCacheTraverserState::get_underlying_block_insn_info_mut(self),
+			"TerminalTraverserState" => TerminalTraverserState::get_underlying_block_insn_info_mut(self),
+			"UnknownAdvanceStrategyTraverserState" => UnknownAdvanceStrategyTraverserState::get_underlying_block_insn_info_mut(self),
+			"NewBlockTraverserState" => NewBlockTraverserState::get_underlying_block_insn_info_mut(self),
+			"NoBlockTraverserState" => NoBlockTraverserState::get_underlying_block_insn_info_mut(self),
+			_ => unreachable!(),
 		}
 	}
 
@@ -451,7 +428,7 @@ impl TraverserState {
 	/// Java `public final GlobalTraverserSourceState getGlobalState()`.
 	///
 	/// Takes the `Shared` handle: `getGlobalStateFor` compares `this` by identity.
-	pub fn get_global_state(this: &Shared<TraverserState>) -> GlobalTraverserSourceState {
+	pub fn get_global_state(this: &Shared<TraverserState>) -> Shared<GlobalTraverserSourceState> {
 		let comparator_state = this.get().get_comparator_state();
 		let global_state = comparator_state.get().get_global_state_for(this);
 		global_state

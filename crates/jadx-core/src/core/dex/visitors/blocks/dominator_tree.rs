@@ -109,7 +109,7 @@ fn intersect(cx: &Ctx<'_>, sorted: &[BlockId], doms: &[Option<BlockId>], b1: Blo
 /// Java `private static void apply(List<BlockNode> sorted, BlockNode[] doms)`.
 fn apply(cx: &mut Ctx<'_>, sorted: &[BlockId], doms: &[Option<BlockId>]) {
 	let enter_block = sorted[0];
-	BlockNode::set_doms(cx, enter_block, empty_bit_set::empty());
+	BlockNode::set_doms(cx, enter_block, Some(empty_bit_set::empty()));
 	BlockNode::set_i_dom(cx, enter_block, None);
 	let blocks_count = sorted.len();
 	for i in 1..blocks_count {
@@ -120,7 +120,7 @@ fn apply(cx: &mut Ctx<'_>, sorted: &[BlockId], doms: &[Option<BlockId>]) {
 		BlockNode::add_dominates_on(cx, idom, block);
 		let mut dom_bs = collect_doms(cx, doms, idom);
 		dom_bs.clear_int(i as i32);
-		BlockNode::set_doms(cx, block, dom_bs);
+		BlockNode::set_doms(cx, block, Some(dom_bs));
 	}
 }
 
@@ -134,18 +134,15 @@ pub fn collect_doms(cx: &Ctx<'_>, doms: &[Option<BlockId>], idom: BlockId) -> Bi
 			break;
 		}
 		dom_bs.set_int(id);
-		let cur_doms: &BitSet = BlockNode::get_doms(cx, next_i_dom);
-		// JAVA: `curDoms != null` — always true here: OWNERSHIP.tsv BlockNode.doms is non-null
-		// `BitSet`, although BlockProcessor.java:851 does `setDoms(null)` (see guide_gaps).
-		{
+		// JAVA: `BitSet curDoms = nextIDom.getDoms(); if (curDoms != null)` — OWNERSHIP.tsv
+		// BlockNode.doms is `Option<BitSet>` (setDoms(null) in BlockProcessor.java:851).
+		let cur_doms: Option<&BitSet> = BlockNode::get_doms_nullable(cx, next_i_dom);
+		if let Some(cur_doms) = cur_doms {
 			// use already collected set
 			dom_bs.or(cur_doms);
 			break;
 		}
-		#[allow(unreachable_code)]
-		{
-			next_i_dom = doms[id as usize].expect("NPE: doms[id]");
-		}
+		next_i_dom = doms[id as usize].expect("NPE: doms[id]");
 	}
 	dom_bs
 }

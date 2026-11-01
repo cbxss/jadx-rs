@@ -101,4 +101,10 @@ pub trait InsnData {
 
 	/// Java `ICustomPayload getPayload()`: `None` for instructions without a payload (Java `null`).
 	fn get_payload(&self) -> Option<Shared<dyn ICustomPayload>>;
+
+	/// Java `Object.toString()`, reached virtually through the interface (e.g. `"" + insn` in
+	/// `ArithNode.build`/`buildLit` exception messages). Not declared in the Java interface; the
+	/// in-scope implementor `DexInsnData` overrides `toString`, so this is a required method
+	/// returning that exact text (PORTING.md: `toString()` -> `fn to_jstring(&self) -> JStr`).
+	fn to_jstring(&self) -> JStr;
 }

@@ -25,6 +25,10 @@ pub struct CatchAttr {
 	handlers: Vec<HandlerId>,
 }
 
+// `getClass().getName()` for the core attribute view (`Attr` supertrait). `hashCode` is overridden
+// (`hash_code`), so no identity hash is tracked.
+crate::java_object!(CatchAttr, "jadx.core.dex.trycatch.CatchAttr");
+
 /// Java `public static CatchAttr build(List<ExceptionHandler> handlers)`.
 ///
 /// Static method -> free function. Sorts the caller's list in place by handler offset (stable, as

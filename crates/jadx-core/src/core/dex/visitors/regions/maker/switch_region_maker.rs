@@ -32,7 +32,7 @@ use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, InsnContainerId, InsnId, LoopId, MethodId, RegionId, Shared};
 // JAVA: java.util.BitSet — needs crate::java::util::BitSet (not yet in the shared core; same
 // assumption as block_utils.rs / empty_bit_set.rs).
-use crate::java::util::{BitSet, HashSet, LinkedHashMap};
+use crate::java::util::{BitSet, LinkedHashMap};
 use crate::java::exceptions::{throw, UNSUPPORTED_OPERATION_EXCEPTION};
 use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
 
@@ -371,7 +371,7 @@ impl<'a> SwitchRegionMaker<'a> {
 	///
 	/// Java `private boolean canRemove(IContainer container, BlockNode outBlock)`.
 	fn can_remove(&self, cx: &Ctx<'_>, container: Container, out_block: Option<BlockId>) -> bool {
-		if region_utils::is_empty(cx, container) {
+		if region_utils::is_empty(cx, Some(container)) {
 			if let Container::BlockNode(block) = container {
 				// Base case - empty path from block node to outBlock
 				return Some(block_utils::follow_empty_path_block_node(cx, block)) == out_block;
@@ -460,9 +460,11 @@ impl<'a> SwitchRegionMaker<'a> {
 				&& case_block != switch_out
 			{
 				// search predecessor of loop end on path from this successor
-				let mut list: HashSet<BlockId> = HashSet::new();
+				// JAVA: `new HashSet<>(..)` is lookup-only here (never iterated), so a plain std set
+				// keyed by block identity (BlockNode.equals is identity-equivalent per body) is exact.
+				let mut list: std::collections::HashSet<BlockId> = std::collections::HashSet::new();
 				for b in block_utils::collect_blocks_dominated_by(cx, self.mth, case_block, case_block).into_iter() {
-					list.add(b);
+					list.insert(b);
 				}
 				if list.contains(&switch_out) || BlockNode::get_predecessors(cx, switch_out).iter().any(|p| list.contains(p)) {
 					// 'continue' not needed
@@ -472,7 +474,7 @@ impl<'a> SwitchRegionMaker<'a> {
 						if list.contains(&p) || p == case_block {
 							if BlockNode::is_synthetic(cx, p) {
 								let continue_insn: InsnId = InsnNode::new_insn_type_int(cx, InsnType::CONTINUE, 0);
-								BlockNode::get_instructions_mut(cx, p).push(continue_insn);
+								BlockNode::get_instructions_mut(cx, p).add(continue_insn);
 								inserted = true;
 							}
 							break;

@@ -25,6 +25,8 @@ use crate::java::{JResult, JStr};
 /// no explicit constructor, so the implicit default constructor is `new()`.
 pub struct DeobfuscatorVisitor;
 
+crate::java_object!(DeobfuscatorVisitor, "jadx.core.deobf.DeobfuscatorVisitor");
+
 impl DeobfuscatorVisitor {
 	/// Implicit default constructor.
 	pub fn new() -> DeobfuscatorVisitor {
@@ -58,15 +60,12 @@ pub fn process(
 	let packages: Vec<PackageId> = root.get_packages().to_vec();
 	for pkg in packages {
 		if rename_condition.get().should_rename_package_node(root, pkg) {
-			let alias: JStr = alias_provider.get().for_package(root, pkg);
-			// JAVA: if (alias != null) -- IAliasProvider.forPackage returns JStr here, but Java's
-			// null ("no alias") is a real value: needs Option<JStr> (guide rule 3, overrides.tsv).
-			todo!(
-				"DeobfuscatorVisitor.java:39: IAliasProvider.forPackage returns JStr; Java `alias != null` \
-				 needs Option<JStr> (nullable String from DeobfPresets/alias providers)"
-			);
-			PackageNode::rename_string_boolean(root, pkg, &alias, false);
-			pkg_updated = true;
+			// JAVA: if (alias != null)
+			let alias: Option<JStr> = alias_provider.get().for_package(root, pkg);
+			if let Some(alias) = alias {
+				PackageNode::rename_string_boolean(root, pkg, &alias, false);
+				pkg_updated = true;
+			}
 		}
 	}
 	if pkg_updated {
@@ -76,36 +75,30 @@ pub fn process(
 	let classes: Vec<ClassId> = root.get_classes().to_vec();
 	for cls in classes {
 		if rename_condition.get().should_rename_class_node(root, cls) {
-			let cls_alias: JStr = alias_provider.get().for_class(root, cls);
-			// JAVA: if (clsAlias != null) -- same nullable-String gap as forPackage (line 39).
-			todo!(
-				"DeobfuscatorVisitor.java:52: IAliasProvider.forClass returns JStr; Java `clsAlias != null` \
-				 needs Option<JStr> (nullable String from DeobfPresets/alias providers)"
-			);
-			ClassNode::rename(root, cls, cls_alias);
+			// JAVA: if (clsAlias != null)
+			let cls_alias: Option<JStr> = alias_provider.get().for_class(root, cls);
+			if let Some(cls_alias) = cls_alias {
+				ClassNode::rename(root, cls, cls_alias);
+			}
 		}
 		let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
 		for fld in fields {
 			if rename_condition.get().should_rename_field_node(root, fld) {
-				let fld_alias: JStr = alias_provider.get().for_field(root, fld);
-				// JAVA: if (fldAlias != null) -- same nullable-String gap as forPackage (line 39).
-				todo!(
-					"DeobfuscatorVisitor.java:59: IAliasProvider.forField returns JStr; Java `fldAlias != null` \
-					 needs Option<JStr> (nullable String from DeobfPresets/alias providers)"
-				);
-				FieldNode::rename(root, fld, fld_alias);
+				// JAVA: if (fldAlias != null)
+				let fld_alias: Option<JStr> = alias_provider.get().for_field(root, fld);
+				if let Some(fld_alias) = fld_alias {
+					FieldNode::rename(root, fld, fld_alias);
+				}
 			}
 		}
 		let methods: Vec<MethodId> = ClassNode::get_methods(root, cls).to_vec();
 		for mth in methods {
 			if rename_condition.get().should_rename_method_node(root, mth) {
-				let mth_alias: JStr = alias_provider.get().for_method(root, mth);
-				// JAVA: if (mthAlias != null) -- same nullable-String gap as forPackage (line 39).
-				todo!(
-					"DeobfuscatorVisitor.java:67: IAliasProvider.forMethod returns JStr; Java `mthAlias != null` \
-					 needs Option<JStr> (nullable String from DeobfPresets/alias providers)"
-				);
-				MethodNode::rename(root, mth, mth_alias);
+				// JAVA: if (mthAlias != null)
+				let mth_alias: Option<JStr> = alias_provider.get().for_method(root, mth);
+				if let Some(mth_alias) = mth_alias {
+					MethodNode::rename(root, mth, mth_alias);
+				}
 			}
 		}
 	}

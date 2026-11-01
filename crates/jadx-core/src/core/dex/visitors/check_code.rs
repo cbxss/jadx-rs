@@ -24,6 +24,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// Java `public class CheckCode extends AbstractVisitor` (stateless).
 pub struct CheckCode;
 
+crate::java_object!(CheckCode, "jadx.core.dex.visitors.CheckCode");
+
 impl CheckCode {
 	pub fn new() -> CheckCode {
 		CheckCode

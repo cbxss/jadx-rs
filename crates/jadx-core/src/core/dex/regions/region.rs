@@ -41,11 +41,17 @@ impl Region {
 		}
 	}
 
-	/// Java `public Region(IRegion parent)`.
+	/// Java `public Region(IRegion parent)` with a non-null parent.
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId) -> RegionId {
+		Self::new_opt(cx, Some(parent))
+	}
+
+	/// Java `public Region(IRegion parent)`; `parent` may be null (e.g. the method region built by
+	/// `RegionMaker.makeRegion` with `stack.peekRegion()` returning null).
+	pub fn new_opt(cx: &mut Ctx<'_>, parent: Option<RegionId>) -> RegionId {
 		let region = AbstractRegion::new_kind(
 			AbstractRegionKind::Region(Region { blocks: Vec::with_capacity(1) }),
-			Some(parent),
+			parent,
 		);
 		cx.body_mut().regions.alloc(region)
 	}
@@ -60,12 +66,12 @@ impl Region {
 
 	/// Mutating twin of `getSubBlocks()`: the Java caller modifies the live `blocks` list
 	/// (`set`, `add`, `remove`, ...).
-	pub fn get_sub_blocks_mut(cx: &mut Ctx<'_>, this: RegionId) -> &mut Vec<Container> {
+	pub fn get_sub_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: RegionId) -> &'a mut Vec<Container> {
 		&mut Region::data_mut(cx, this).blocks
 	}
 
-	/// Java `public void add(IContainer region)`.
-	pub fn add(cx: &mut Ctx<'_>, this: RegionId, region: Container) {
+	/// Java `public void add(IContainer region)` (OVERLOADS.tsv: `add_i_container`).
+	pub fn add_i_container(cx: &mut Ctx<'_>, this: RegionId, region: Container) {
 		AbstractRegion::update_parent(cx, region, this);
 		Region::data_mut(cx, this).blocks.push(region);
 	}

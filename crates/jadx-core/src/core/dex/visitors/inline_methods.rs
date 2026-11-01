@@ -43,6 +43,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// used by the class, so it has no Rust counterpart.
 pub struct InlineMethods;
 
+crate::java_object!(InlineMethods, "jadx.core.dex.visitors.InlineMethods");
+
 impl InlineMethods {
 	pub fn new() -> InlineMethods {
 		InlineMethods
@@ -182,7 +184,7 @@ impl InlineMethods {
 				let mut regs: Vec<Option<ArgId>> = vec![None; regs_count as usize];
 				// JAVA: int[] regNums = mia.getArgsRegNums(); the final array is never mutated, so a
 				// copy reads the same values without holding the attribute guard.
-				let reg_nums: Vec<i32> = mia.get().get_args_reg_nums().to_vec();
+				let reg_nums: Vec<i32> = mia.get().get_args_regs_nums().to_vec();
 				for i in 0..reg_nums.len() {
 					let arg: ArgId = InsnNode::get_arg(cx, insn, i as i32);
 					// JAVA: out-of-range index throws ArrayIndexOutOfBoundsException; Rust indexing
@@ -354,14 +356,14 @@ impl InlineMethods {
 		let mut use_in_mth: JList<MethodId> = JList::new();
 		use_in_mth.add_all(ClassNode::get_use_in_mth(&*cx.root, parent_class).iter().copied());
 		let new_use_in_mth: JList<MethodId> = list_utils::safe_replace(use_in_mth, &inlined_mth, mth);
-		ClassNode::set_use_in_mth(&mut *cx.root, parent_class, new_use_in_mth.into_items());
+		ClassNode::set_use_in_mth(&mut *cx.root, parent_class, new_use_in_mth);
 
 		let mut use_in: JList<ClassId> = JList::new();
 		use_in.add_all(ClassNode::get_use_in(&*cx.root, parent_class).iter().copied());
 		let inlined_parent: ClassId = MethodNode::get_parent_class(&*cx.root, inlined_mth);
 		let mth_parent: ClassId = MethodNode::get_parent_class(&*cx.root, mth);
 		let new_use_in: JList<ClassId> = list_utils::safe_replace(use_in, &inlined_parent, mth_parent);
-		ClassNode::set_use_in(&mut *cx.root, parent_class, new_use_in.into_items());
+		ClassNode::set_use_in(&mut *cx.root, parent_class, new_use_in);
 	}
 }
 

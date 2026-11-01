@@ -3,7 +3,7 @@
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
-use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::block_node::{BlockKey, BlockNode};
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::nodes::method_node::MethodNode;
@@ -16,7 +16,7 @@ use crate::core::utils::block_utils;
 use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, BlockId, HandlerId, MethodId, RegionId, TryBlockId};
-use crate::java::util::HashSet;
+use crate::java::util::{BitSet, HashSet};
 use crate::java::JStrBuilder;
 
 /// Java `public class ExcHandlersRegionMaker`.
@@ -58,13 +58,15 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 		};
 		for &tc in tcs.iter() {
 			let mut blocks: Vec<BlockId> = Vec::with_capacity(TryCatchBlockAttr::get_handlers_count(cx, tc) as usize);
-			let mut splitters: HashSet<BlockId> = HashSet::new();
+			// Java `Set<BlockNode>`: keyed by `BlockNode.equals`/`hashCode` (final `cid`) -> `BlockKey`.
+			let mut splitters: HashSet<BlockKey> = HashSet::new();
 			let handlers: Vec<HandlerId> = TryCatchBlockAttr::get_handlers(cx, tc).to_vec();
 			for &handler in handlers.iter() {
 				let handler_block: Option<BlockId> = ExceptionHandler::get_handler_block(cx, handler);
 				if let Some(handler_block) = handler_block {
 					blocks.push(handler_block);
-					splitters.add(block_utils::get_top_splitter_for_handler(cx, handler_block));
+					let splitter: BlockId = block_utils::get_top_splitter_for_handler(cx, handler_block);
+					splitters.add(BlockKey::of(cx, splitter));
 				} else {
 					let mut msg = JStrBuilder::new();
 					msg.append_str("No exception handler block: ");
@@ -72,8 +74,8 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 					MethodNode::add_debug_comment(&mut *cx.root, self.mth, msg.build());
 				}
 			}
-			let mut exits: HashSet<BlockId> = HashSet::new();
-			let splitters_list: Vec<BlockId> = splitters.iter().copied().collect();
+			let mut exits: HashSet<BlockKey> = HashSet::new();
+			let splitters_list: Vec<BlockId> = splitters.iter().map(|k| k.block).collect();
 			for &splitter in splitters_list.iter() {
 				for &handler in blocks.iter() {
 					if cx.body().blocks[handler].contains_a_flag(AFlag::REMOVE) {
@@ -89,10 +91,10 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 					}
 					let ss: BlockId = s[0];
 					let cross: Option<BlockId> =
-						block_utils::get_path_cross_method_node_block_node_block_node(cx, self.mth, ss, handler);
+						block_utils::get_path_cross_method_node_block_node_block_node(cx, self.mth, Some(ss), Some(handler));
 					if let Some(cross) = cross {
 						if cross != ss && cross != handler {
-							exits.add(cross);
+							exits.add(BlockKey::of(cx, cross));
 						}
 					}
 				}
@@ -109,11 +111,14 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 	///
 	/// Java `private @Nullable IRegion processHandlersOutBlocks(List<TryCatchBlockAttr> tcs)`.
 	fn process_handlers_out_blocks(&mut self, cx: &mut Ctx<'_>, tcs: &[TryBlockId]) -> Option<RegionId> {
-		let mut all_region_blocks: HashSet<BlockRef> = HashSet::new();
+		// Lookup-only set (never iterated): `region_utils::get_all_region_blocks` fills a std set.
+		let mut all_region_blocks: std::collections::HashSet<BlockRef> = std::collections::HashSet::new();
 		let mth_region = MethodNode::get_region(cx, self.mth).expect("NPE: mth.getRegion()");
 		region_utils::get_all_region_blocks(cx, Container::AbstractRegion(mth_region), &mut all_region_blocks);
 
-		let mut successor_blocks: HashSet<BlockRef> = HashSet::new();
+		// Java `Set<IBlock> successorBlocks`: only `BlockNode`s are ever added (`getSuccessors()`), so
+		// its Java hash/equals is `BlockNode`'s (`cid`) -> keyed by `BlockKey`, iterated in Java order.
+		let mut successor_blocks: HashSet<BlockKey> = HashSet::new();
 		for &tc in tcs.iter() {
 			let handlers: Vec<HandlerId> = TryCatchBlockAttr::get_handlers(cx, tc).to_vec();
 			for &handler in handlers.iter() {
@@ -122,7 +127,8 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 					let last_block: Option<BlockRef> = region_utils::get_last_block(cx, region.clone());
 					if let Some(BlockRef::BlockNode(last_block)) = last_block {
 						for &succ in BlockNode::get_successors(cx, last_block).iter() {
-							successor_blocks.add(BlockRef::BlockNode(succ));
+							let key = BlockKey::of(cx, succ);
+							successor_blocks.add(key);
 						}
 					}
 					region_utils::get_all_region_blocks(cx, region, &mut all_region_blocks);
@@ -131,13 +137,13 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 		}
 		// Java `successorBlocks.removeAll(allRegionBlocks)`: removal does not reorder the remaining
 		// entries, so the result (and its iteration order) equals a filtered retain.
-		successor_blocks.retain(|b| !all_region_blocks.contains(b));
+		successor_blocks.retain(|k| !all_region_blocks.contains(&BlockRef::BlockNode(k.block)));
 		if successor_blocks.is_empty() {
 			return None;
 		}
-		let mth_region = MethodNode::get_region(cx, self.mth);
+		let mth_region = MethodNode::get_region(cx, self.mth).expect("NPE: mth.getRegion()");
 		let exc_out_region: RegionId = Region::new(cx, mth_region);
-		let successor_list: Vec<BlockRef> = successor_blocks.iter().cloned().collect();
+		let successor_list: Vec<BlockRef> = successor_blocks.iter().map(|k| BlockRef::BlockNode(k.block)).collect();
 		for block in successor_list.into_iter() {
 			if let BlockRef::BlockNode(block) = block {
 				{
@@ -153,7 +159,7 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 	}
 
 	/// Java `private void processExcHandler(ExceptionHandler handler, Set<BlockNode> exits)`.
-	fn process_exc_handler(&mut self, cx: &mut Ctx<'_>, handler: HandlerId, exits: &HashSet<BlockId>) {
+	fn process_exc_handler(&mut self, cx: &mut Ctx<'_>, handler: HandlerId, exits: &HashSet<BlockKey>) {
 		let start: BlockId = match ExceptionHandler::get_handler_block(cx, handler) {
 			Some(start) => start,
 			None => return,
@@ -166,7 +172,7 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 			dom = block_utils::get_top_splitter_for_handler(cx, start);
 		} else {
 			dom = start;
-			self.region_maker.get_stack_mut().add_exits(exits.iter().copied());
+			self.region_maker.get_stack_mut().add_exits(exits.iter().map(|k| k.block));
 		}
 		if cx.body().blocks[dom].contains_a_flag(AFlag::REMOVE) {
 			return;
@@ -179,8 +185,8 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 			handler_exits.push(handler_out_block);
 		} else {
 			// fallback to simple frontier
-			let dom_frontier = BlockNode::get_dom_frontier(cx, dom).expect("NPE: dom.getDomFrontier()").clone();
-			handler_exits.extend(block_utils::bit_set_to_blocks(cx, self.mth, &dom_frontier).iter().copied());
+			let dom_frontier: Option<BitSet> = BlockNode::get_dom_frontier(cx, dom).cloned();
+			handler_exits.extend(block_utils::bit_set_to_blocks(cx, self.mth, dom_frontier.as_ref()).iter().copied());
 		}
 
 		let in_loop: bool = MethodNode::get_loop_for_block(cx, self.mth, start).is_some();
@@ -195,7 +201,7 @@ impl<'a> ExcHandlersRegionMaker<'a> {
 			}
 		}
 		let handler_region: RegionId = self.region_maker.make_region(cx, start);
-		ExceptionHandler::set_handler_region(cx, handler, Some(handler_region));
+		ExceptionHandler::set_handler_region(cx, handler, handler_region);
 
 		let exc_handler_attr: Option<AttrRef<ExcHandlerAttr>> =
 			cx.body().blocks[start].get::<ExcHandlerAttr>(&a_type::EXC_HANDLER);

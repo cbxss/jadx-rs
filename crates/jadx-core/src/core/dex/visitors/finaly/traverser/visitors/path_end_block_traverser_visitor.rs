@@ -21,6 +21,7 @@ use crate::core::dex::visitors::finaly::traverser::visitors::abstract_block_trav
 };
 use crate::ir::context::Ctx;
 use crate::ir::ids::{BlockId, InsnId};
+use crate::ir::Shared;
 
 /// Java `public final class PathEndBlockTraverserVisitor`. No instance data of its own; an instance
 /// is an `AbstractBlockTraverserVisitor` whose kind is
@@ -39,7 +40,7 @@ pub fn is_instruction_path_end(cx: &Ctx<'_>, insn: InsnId) -> bool {
 
 impl PathEndBlockTraverserVisitor {
 	/// Java `public PathEndBlockTraverserVisitor(TraverserState state)`: `super(state)`.
-	pub fn new(state: TraverserState) -> AbstractBlockTraverserVisitor {
+	pub fn new(state: Shared<TraverserState>) -> AbstractBlockTraverserVisitor {
 		AbstractBlockTraverserVisitor::new_kind(AbstractBlockTraverserVisitorKind::PathEndBlockTraverserVisitor, state)
 	}
 
@@ -49,17 +50,22 @@ impl PathEndBlockTraverserVisitor {
 	/// JAVA: `centralityState` and `insnInfo` are the very objects held by `getState()`; the Java
 	/// method mutates them and hands the same objects to the returned state. The visitor's state is
 	/// discarded by the only caller (`BaseBlockTraverserHandler`) once the next state is returned,
-	/// so here they are taken out as owned copies, mutated, and moved into the returned state.
+	/// so here they are taken out as owned copies (`duplicate()` copies every field), mutated, and moved into the returned state.
 	pub(crate) fn visit(cx: &Ctx<'_>, this: &AbstractBlockTraverserVisitor, _block: BlockId) -> TraverserState {
-		let state = this.get_state();
-		let mut centrality_state: CentralityState = state.get_centrality_state().clone();
+		// JAVA: getComparator() is `state.getComparatorState()`; the shared handle
+		// (`Shared<TraverserActivePathState>`) is passed on, as Java passes the same object.
+		let comparator = this.get_comparator();
+		let state_h = this.get_state();
+		let state = state_h.get_ref();
+		let mut centrality_state: CentralityState = state.get_centrality_state().duplicate();
 		// JAVA: getBlockInsnInfo() is @Nullable; the Java code passes it on / dereferences it unchecked.
 		let mut insn_info: TraverserBlockInfo = state
 			.get_block_insn_info()
 			.expect("NullPointerException: TraverserState.getBlockInsnInfo() is null")
 			.clone();
+		drop(state);
 		if !centrality_state.get_allows_central() {
-			return AwaitingInsnCompareTraverserState::new(this.get_comparator().clone(), centrality_state, insn_info);
+			return AwaitingInsnCompareTraverserState::new(comparator.clone(), centrality_state, insn_info);
 		}
 		let insns = insn_info.get_insns_slice(cx);
 		// JAVA: insns.listIterator(insns.size()) walked with hasPrevious()/previous(); the slice is
@@ -88,7 +94,7 @@ impl PathEndBlockTraverserVisitor {
 					// Returned values from instructions can only be register args so we check that the input to the
 					// path end insn is a register arg
 					if matches!(cx.body().args[handler_exit_arg].kind, InsnArgKind::RegisterArg(..)) {
-						centrality_state.add_allowable_output(handler_exit_arg);
+						centrality_state.add_allowable_output(cx, handler_exit_arg);
 					}
 				}
 
@@ -110,10 +116,10 @@ impl PathEndBlockTraverserVisitor {
 		let no_instructions_left = insn_info.get_bottom_offset() >= BlockNode::get_instructions(cx, source_block).len() as i32;
 		if no_instructions_left {
 			// Mark the state to request finding predecessors to search for duplicate instructions for
-			NoBlockTraverserState::new(this.get_comparator().clone(), centrality_state, source_block)
+			NoBlockTraverserState::new(comparator.clone(), centrality_state, source_block)
 		} else {
 			// Mark the current state to await comparing of instructions
-			AwaitingInsnCompareTraverserState::new(this.get_comparator().clone(), centrality_state, insn_info)
+			AwaitingInsnCompareTraverserState::new(comparator.clone(), centrality_state, insn_info)
 		}
 	}
 }

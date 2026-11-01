@@ -28,6 +28,8 @@ pub struct EnumField {
 	cls: Option<ClassId>,
 }
 
+crate::java_object!(EnumField, "jadx.core.dex.attributes.nodes.EnumClassAttr$EnumField");
+
 impl EnumField {
 	/// Java `public EnumField(FieldNode field, ConstructorInsn co, @Nullable String nameStr)`.
 	/// Single constructor, so the name is `new`. `cls` keeps its Java default `null`.
@@ -85,8 +87,12 @@ impl EnumField {
 		sb.append(&render_constr_insn(cx, self.constr_insn));
 		sb.append_str(") ");
 		match self.cls {
-			Some(cls) => sb.append(&ClassNode::to_jstring(&*cx.root, cls)),
-			None => sb.append_str("null"),
+			Some(cls) => {
+				sb.append(&ClassNode::to_jstring(&*cx.root, cls));
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.build()
 	}
@@ -121,6 +127,8 @@ pub struct EnumClassAttr {
 	fields: Vec<EnumField>,
 	static_method: Option<MethodId>,
 }
+
+crate::java_object!(EnumClassAttr, "jadx.core.dex.attributes.nodes.EnumClassAttr");
 
 impl EnumClassAttr {
 	/// Java `public EnumClassAttr(List<EnumField> fields)`. Single constructor, so the name is `new`.

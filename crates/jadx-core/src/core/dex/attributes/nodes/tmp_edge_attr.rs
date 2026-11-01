@@ -71,3 +71,10 @@ impl Attr for TmpEdgeAttr {
 		self.to_jstring(cx)
 	}
 }
+
+/// Java `getClass()` identity (required by `Attr`).
+impl crate::java::JavaObject for TmpEdgeAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.TmpEdgeAttr"
+	}
+}

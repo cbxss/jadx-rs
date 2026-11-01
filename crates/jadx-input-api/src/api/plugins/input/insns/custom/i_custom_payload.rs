@@ -15,4 +15,7 @@ use std::any::Any;
 ///
 /// Implementors in Rust scope: `CallSite`, `DexMethodRef`, `DexArrayPayload`, `SwitchPayload`.
 /// Out of scope: `JavaMethodRef` (jadx-java-input) and `CachedMethodRef` (jadx-gui).
-pub trait ICustomPayload: Any {}
+///
+/// `Send + Sync` because `Shared<dyn ICustomPayload>` is held on its own (insn data, decoders,
+/// visitors), matching the `Send + Sync` bounds on `IMethodProto` and `IMethodRef`.
+pub trait ICustomPayload: Any + Send + Sync {}

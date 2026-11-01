@@ -24,10 +24,8 @@
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
-use crate::core::codegen::utils::code_comment::CodeComment;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
-use crate::core::dex::attributes::attr_list::AttrList;
 use crate::core::dex::attributes::attr_node::{forward_attribute_node, AttrNode};
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
@@ -62,7 +60,8 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::{insn_remover, insn_utils, utils};
 use crate::ir::arena::ArenaId;
-use crate::ir::context::{Attr, Ctx, JavaToString};
+use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::insn_tree::{DetachedCopy, IdMap};
 use crate::ir::{ArgId, InsnId, MethodId};
 use crate::java::exceptions::{throw, JavaThrowable, ILLEGAL_ARGUMENT_EXCEPTION};
 use crate::java::hash;
@@ -748,8 +747,7 @@ impl InsnNode {
 		} else {
 			// JAVA: x.copyAttributesFrom(x) — source is the same object; read it before writing.
 			let node = &mut cx.body_mut().insns[this];
-			let mut source = AttrNode::new();
-			source.copy_attributes_from_attr_node(&node.line_attr_node.attr_node);
+			let source = node.line_attr_node.attr_node.detached_clone();
 			node.line_attr_node.attr_node.copy_attributes_from_attr_node(&source);
 		}
 		Self::add_source_line_from_insn(cx, this, attr_node);
@@ -789,30 +787,32 @@ impl InsnNode {
 
 	/// Java `this.copyAttributeFrom(insn, attrType)` (inherited `AttrNode.copyAttributeFrom`) with
 	/// both nodes insns of this body. Public so every such site shares this one wrapper.
-	pub fn copy_attribute_from_insn<T: Attr>(cx: &mut Ctx<'_>, this: InsnId, other: InsnId, attr_type: &AttrTypeKey) {
+	/// `T` is dropped (IAttributeNode erasure rule).
+	pub fn copy_attribute_from_insn(cx: &mut Ctx<'_>, this: InsnId, other: InsnId, attr_type: &AttrTypeKey) {
 		if this != other {
 			let (dst, src) = cx.body_mut().insns.get2_mut(this, other);
-			dst.line_attr_node.attr_node.copy_attribute_from::<T>(&src.line_attr_node.attr_node, attr_type);
+			dst.line_attr_node.attr_node.copy_attribute_from(&src.line_attr_node.attr_node, attr_type);
 		} else {
 			// JAVA: x.copyAttributeFrom(x, type) — read the source attribute before writing.
 			let node = &mut cx.body_mut().insns[this];
 			let mut source = AttrNode::new();
-			source.copy_attribute_from::<T>(&node.line_attr_node.attr_node, attr_type);
-			node.line_attr_node.attr_node.copy_attribute_from::<T>(&source, attr_type);
+			source.copy_attribute_from(&node.line_attr_node.attr_node, attr_type);
+			node.line_attr_node.attr_node.copy_attribute_from(&source, attr_type);
 		}
 	}
 
 	/// Java `this.rewriteAttributeFrom(insn, attrType)` (inherited `AttrNode.rewriteAttributeFrom`)
 	/// with both nodes insns of this body. Public so every such site shares this one wrapper.
-	pub fn rewrite_attribute_from_insn<T: Attr>(cx: &mut Ctx<'_>, this: InsnId, other: InsnId, attr_type: &AttrTypeKey) {
+	/// `T` is dropped (IAttributeNode erasure rule).
+	pub fn rewrite_attribute_from_insn(cx: &mut Ctx<'_>, this: InsnId, other: InsnId, attr_type: &AttrTypeKey) {
 		if this != other {
 			let (dst, src) = cx.body_mut().insns.get2_mut(this, other);
-			dst.line_attr_node.attr_node.rewrite_attribute_from::<T>(&src.line_attr_node.attr_node, attr_type);
+			dst.line_attr_node.attr_node.rewrite_attribute_from(&src.line_attr_node.attr_node, attr_type);
 		} else {
 			// JAVA: x.rewriteAttributeFrom(x, type) = remove(type) then copyAttributeFrom(x, type),
 			// which then finds nothing to copy.
 			cx.body_mut().insns[this].line_attr_node.attr_node.remove_i_jadx_attr_type(attr_type);
-			Self::copy_attribute_from_insn::<T>(cx, this, this, attr_type);
+			Self::copy_attribute_from_insn(cx, this, this, attr_type);
 		}
 	}
 
@@ -977,12 +977,12 @@ impl InsnNode {
 			if cx.body().insns[this].contains_a_flag(AFlag::SYNTHETIC) {
 				let offset = Self::get_offset(cx, source_insn);
 				Self::set_offset(cx, this, offset);
-				Self::rewrite_attribute_from_insn::<AttrList<CodeComment>>(cx, this, source_insn, &a_type::CODE_COMMENTS);
+				Self::rewrite_attribute_from_insn(cx, this, source_insn, &a_type::CODE_COMMENTS);
 			} else {
-				Self::copy_attribute_from_insn::<AttrList<CodeComment>>(cx, this, source_insn, &a_type::CODE_COMMENTS);
+				Self::copy_attribute_from_insn(cx, this, source_insn, &a_type::CODE_COMMENTS);
 			}
 		} else {
-			Self::copy_attribute_from_insn::<AttrList<CodeComment>>(cx, this, source_insn, &a_type::CODE_COMMENTS);
+			Self::copy_attribute_from_insn(cx, this, source_insn, &a_type::CODE_COMMENTS);
 			Self::add_source_line_from_insn(cx, this, source_insn);
 		}
 	}
@@ -1123,3 +1123,101 @@ impl ILineAttributeNode for InsnNode {
 
 // Java `InsnNode extends LineAttrNode extends AttrNode`: IAttributeNode through the embedded base.
 forward_attribute_node!(InsnNode, line_attr_node, attr_node);
+
+/// Copy of the embedded `LineAttrNode` for a detached copy (`ir::insn_tree::DetachedCopy`):
+/// attribute handles are cloned (shared, `AttributeStorage.addAll` copies the handles), flags and
+/// lines are copied.
+fn detached_line_attr_node(src: &LineAttrNode) -> LineAttrNode {
+	let mut copy = LineAttrNode::new();
+	copy.attr_node.copy_attributes_from_attr_node(&src.attr_node);
+	copy.copy_lines(src);
+	copy
+}
+
+/// `arguments` through `m.arg`, keeping the list class (`Collections.emptyList()` / ArrayList /
+/// caller-supplied immutable list).
+fn detached_arguments(src: &JList<ArgId>, m: &mut dyn IdMap) -> JList<ArgId> {
+	if !src.is_immutable() {
+		let mut copy = src.clone();
+		for i in 0..copy.len() {
+			let id = copy[i];
+			*copy.get_mut(i) = m.arg(id);
+		}
+		return copy;
+	}
+	if src.is_empty() {
+		// emptyList (or an empty unmodifiable list): nothing to map, same list class.
+		return src.clone();
+	}
+	// Non-empty immutable list (only reachable through `new_insn_type_list` with an immutable
+	// caller list): still immutable after the copy.
+	let mapped: Vec<ArgId> = src.iter().map(|&id| m.arg(id)).collect();
+	JList::unmodifiable(mapped)
+}
+
+/// `ir::insn_tree::DetachedCopy` (PORTING.md resolved question 11f/17f): field-for-field copy, insn
+/// and arg IDs through `m`; registers no SSA uses.
+impl DetachedCopy for InsnNode {
+	fn detached_copy(&self, m: &mut dyn IdMap) -> Self {
+		let result = self.result.map(|id| m.arg(id));
+		let arguments = detached_arguments(&self.arguments, m);
+		let kind = self.kind.detached_copy(m);
+		InsnNode {
+			line_attr_node: detached_line_attr_node(&self.line_attr_node),
+			kind,
+			insn_type: self.insn_type,
+			result,
+			arguments,
+			offset: self.offset,
+		}
+	}
+}
+
+/// `GotoNode` payload: only the `int target` offset (no body ID).
+fn detached_goto_node(p: &GotoNode) -> GotoNode {
+	GotoNode { target: p.target }
+}
+
+/// `IfNode` payload: `thenBlock`/`elseBlock` are kept body IDs.
+fn detached_if_node(p: &IfNode, m: &mut dyn IdMap) -> IfNode {
+	m.body_ref("IfNode.thenBlock");
+	m.body_ref("IfNode.elseBlock");
+	IfNode {
+		goto_node: detached_goto_node(&p.goto_node),
+		op: p.op,
+		then_block: p.then_block,
+		else_block: p.else_block,
+	}
+}
+
+/// Per-variant payload copy. Payloads with crate-visible fields and no owned/body IDs are copied
+/// here; the others implement `DetachedCopy` in their own files.
+impl DetachedCopy for InsnNodeKind {
+	fn detached_copy(&self, m: &mut dyn IdMap) -> Self {
+		match self {
+			InsnNodeKind::InsnNode => InsnNodeKind::InsnNode,
+			InsnNodeKind::ArithNode(p) => InsnNodeKind::ArithNode(p.detached_copy(m)),
+			InsnNodeKind::ConstClassNode(p) => InsnNodeKind::ConstClassNode(p.detached_copy(m)),
+			InsnNodeKind::ConstStringNode(p) => InsnNodeKind::ConstStringNode(p.detached_copy(m)),
+			InsnNodeKind::FillArrayData(p) => InsnNodeKind::FillArrayData(p.detached_copy(m)),
+			InsnNodeKind::FillArrayInsn(p) => InsnNodeKind::FillArrayInsn(p.detached_copy(m)),
+			InsnNodeKind::FilledNewArrayNode(p) => InsnNodeKind::FilledNewArrayNode(p.detached_copy(m)),
+			InsnNodeKind::GotoNode(p) => InsnNodeKind::GotoNode(detached_goto_node(p)),
+			InsnNodeKind::IfNode(p) => InsnNodeKind::IfNode(detached_if_node(p, m)),
+			InsnNodeKind::IndexInsnNode(p) => InsnNodeKind::IndexInsnNode(p.detached_copy(m)),
+			InsnNodeKind::InvokeCustomNode(p) => InsnNodeKind::InvokeCustomNode(p.detached_copy(m)),
+			InsnNodeKind::InvokeCustomRawNode(p) => InsnNodeKind::InvokeCustomRawNode(p.detached_copy(m)),
+			// InvokeNode: `type` and `mth` (MethodInfo, not a body ID).
+			InsnNodeKind::InvokeNode(p) => InsnNodeKind::InvokeNode(p.clone()),
+			InsnNodeKind::InvokePolymorphicNode(p) => InsnNodeKind::InvokePolymorphicNode(p.detached_copy(m)),
+			InsnNodeKind::NewArrayNode(p) => InsnNodeKind::NewArrayNode(p.detached_copy(m)),
+			InsnNodeKind::PhiInsn(p) => InsnNodeKind::PhiInsn(p.detached_copy(m)),
+			InsnNodeKind::SwitchData(p) => InsnNodeKind::SwitchData(p.detached_copy(m)),
+			InsnNodeKind::SwitchInsn(p) => InsnNodeKind::SwitchInsn(p.detached_copy(m)),
+			InsnNodeKind::JsrNode(p) => InsnNodeKind::JsrNode(p.detached_copy(m)),
+			// ConstructorInsn: `callMth` (MethodInfo) and `callType` (enum), no body ID.
+			InsnNodeKind::ConstructorInsn(p) => InsnNodeKind::ConstructorInsn(p.clone()),
+			InsnNodeKind::TernaryInsn(p) => InsnNodeKind::TernaryInsn(p.detached_copy(m)),
+		}
+	}
+}

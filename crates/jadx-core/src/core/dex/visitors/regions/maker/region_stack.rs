@@ -55,6 +55,7 @@ impl State {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Region: ");
 		match self.region {
+			// Java `"" + region`: IRegion toString dispatched on the concrete region kind.
 			Some(region) => sb.append(&i_region::to_jstring(cx, region)),
 			None => sb.append_str("null"),
 		};

@@ -13,6 +13,7 @@
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_arg::{self, InsnArg};
 use crate::core::dex::instructions::args::literal_arg::LiteralArg;
@@ -197,5 +198,12 @@ impl ArithNode {
 
 		InsnNode::append_attributes(cx, this, &mut sb);
 		sb.build()
+	}
+}
+
+/// Detached copy of the subclass payload (`op` only; no body IDs to remap).
+impl crate::ir::insn_tree::DetachedCopy for ArithNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		ArithNode { op: self.op }
 	}
 }

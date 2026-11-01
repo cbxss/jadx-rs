@@ -29,9 +29,10 @@ pub struct TypeCompare {
 }
 
 impl TypeCompare {
-	pub fn new(_root: &RootNode) -> TypeCompare {
-		// JAVA: this.root = root; — root is a call-time parameter (OWNERSHIP.tsv `/*&RootNode param*/`);
-		// the Java constructor signature is kept for callers.
+	// JAVA: public TypeCompare(RootNode root)
+	pub fn new() -> TypeCompare {
+		// JAVA: this.root = root; — root is a call-time parameter (OWNERSHIP.tsv `/*&RootNode param*/`),
+		// so the constructor takes none (TypeUpdate is built before RootNode exists).
 		let comparator: ArgTypeCmp = Box::new(|tc, root, a, b| ArgTypeComparator.compare(tc, root, a, b));
 		// JAVA: comparator.reversed() = Collections.reverseOrder(comparator): compare(b, a)
 		let inner: ArgTypeCmp = Box::new(|tc, root, a, b| ArgTypeComparator.compare(tc, root, a, b));

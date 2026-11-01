@@ -12,6 +12,7 @@ use crate::java::JStr;
 /// Subclass data (PORTING.md resolved question 5): the variant payload of
 /// `ResourceFileKind::ResourceFileContent` in `resource_file.rs`. The base's `ResourceFile` value
 /// is built by `ResourceFileContent::new`; the override `loadContent()` is `load_content` below.
+#[derive(Clone)]
 pub struct ResourceFileContent {
 	/// Java `private final ICodeInfo content`. TYPES.tsv: empty Rust column for the identity
 	/// interface `ICodeInfo`, so the holder is `Shared<dyn ICodeInfo>` (PORTING.md rule 9).

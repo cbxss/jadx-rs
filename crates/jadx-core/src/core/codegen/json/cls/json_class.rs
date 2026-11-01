@@ -26,6 +26,7 @@
 //! `[]`; nested nodes recurse with the same rules. Keep the field declaration order below as is.
 
 use crate::core::codegen::json::cls::json_node::{JsonNode, JsonNodeKind};
+use crate::java::reflect::{Annotation, JField, ToJValue};
 use crate::java::JStr;
 
 /// Subclass payload of a `JsonClass` (its own fields; the rest are on `JsonNode`).
@@ -200,5 +201,24 @@ impl JsonClass {
 	/// Java `public void setImports(List<String> imports)`: taken by ownership.
 	pub fn set_imports(this: &mut JsonNode, imports: Option<Vec<JStr>>) {
 		JsonClass::data_mut(this).imports = imports;
+	}
+}
+
+impl JsonClassData {
+	/// Reflective view of the `JsonClass` own fields (Gson `getDeclaredFields` order, Java
+	/// declaration order) with their `@SerializedName` annotations. The base `JsonNode` fields
+	/// follow them in `Reflect::get_fields` for `JsonNode` (json_node.rs).
+	pub(crate) fn reflect_fields(&self) -> Vec<JField> {
+		vec![
+			JField { name: "pkg", annotations: &[Annotation::SerializedName("package")], value: self.pkg.to_jvalue() },
+			JField { name: "type", annotations: &[], value: self.type_.to_jvalue() },
+			JField { name: "superClass", annotations: &[Annotation::SerializedName("extends")], value: self.super_class.to_jvalue() },
+			JField { name: "interfaces", annotations: &[Annotation::SerializedName("implements")], value: self.interfaces.to_jvalue() },
+			JField { name: "dex", annotations: &[], value: self.dex.to_jvalue() },
+			JField { name: "fields", annotations: &[], value: self.fields.to_jvalue() },
+			JField { name: "methods", annotations: &[], value: self.methods.to_jvalue() },
+			JField { name: "innerClasses", annotations: &[], value: self.inner_classes.to_jvalue() },
+			JField { name: "imports", annotations: &[], value: self.imports.to_jvalue() },
+		]
 	}
 }

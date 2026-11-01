@@ -244,7 +244,7 @@ impl UsageInfo {
 		}
 		if type_.is_object() {
 			// TODO: support custom handlers via API
-			let cls_details = root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(type_);
+			let cls_details = root.get_clsp().get_cls_details(type_);
 			if let Some(cls_details) = cls_details {
 				if ClspClass::get_source(root, cls_details) == ClspClassSource::APACHE_HTTP_LEGACY_CLIENT {
 					root.get_gradle_info_storage_mut().set_use_apache_http_legacy(true);
@@ -440,15 +440,15 @@ impl IUsageInfoData for UsageInfo {
 	fn apply(&self, root: &mut RootNode) {
 		self.cls_deps.visit(|cls, deps| {
 			let list = sorted_list(root, deps, ClassNode::compare_to);
-			ClassNode::set_dependencies(root, cls.id, list.into_items());
+			ClassNode::set_dependencies(root, cls.id, list);
 		});
 		self.cls_usage.visit(|cls, deps| {
 			let list = sorted_list(root, deps, ClassNode::compare_to);
-			ClassNode::set_use_in(root, cls.id, list.into_items());
+			ClassNode::set_use_in(root, cls.id, list);
 		});
 		self.cls_use_in_mth.visit(|cls, methods| {
 			let list = self.resolve_mth_list(root, &sorted_list(root, methods, MethodNode::compare_to));
-			ClassNode::set_use_in_mth(root, cls.id, list.into_items());
+			ClassNode::set_use_in_mth(root, cls.id, list);
 		});
 		self.field_usage.visit(|field, methods| {
 			let list = self.resolve_mth_list(root, &sorted_list(root, methods, MethodNode::compare_to));
@@ -479,14 +479,14 @@ impl IUsageInfoData for UsageInfo {
 
 		let cls_key: ClassNodeKey = ClassNodeKey::of(root, cls);
 		let list = sorted_list(root, self.cls_deps.get_or_default(cls_key.clone(), &empty_cls), ClassNode::compare_to);
-		ClassNode::set_dependencies(root, cls, list.into_items());
+		ClassNode::set_dependencies(root, cls, list);
 		let list = sorted_list(root, self.cls_usage.get_or_default(cls_key.clone(), &empty_cls), ClassNode::compare_to);
-		ClassNode::set_use_in(root, cls, list.into_items());
+		ClassNode::set_use_in(root, cls, list);
 		let list = self.resolve_mth_list(
 			root,
 			&sorted_list(root, self.cls_use_in_mth.get_or_default(cls_key, &empty_mth), MethodNode::compare_to),
 		);
-		ClassNode::set_use_in_mth(root, cls, list.into_items());
+		ClassNode::set_use_in_mth(root, cls, list);
 		let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
 		for fld in fields {
 			let fld_key: FieldNodeKey = FieldNodeKey::of(root, fld);

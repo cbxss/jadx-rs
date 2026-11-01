@@ -43,7 +43,7 @@ pub fn build(
 	map: HashMap<i32, Shared<dyn ICodeAnnotation>>,
 ) -> Shared<dyn ICodeMetadata> {
 	if map.is_empty() && lines.is_empty() {
-		return i_code_metadata::EMPTY.clone();
+		return i_code_metadata::empty();
 	}
 	// Comparator<Integer> reverseCmp = Comparator.comparingInt(Integer::intValue).reversed();
 	// NavigableMap<Integer, ICodeAnnotation> navMap = new TreeMap<>(reverseCmp);

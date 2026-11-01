@@ -19,6 +19,8 @@ pub struct SignatureAttr {
 	signature: JStr,
 }
 
+jadx_java::java_object!(SignatureAttr, "jadx.api.plugins.input.data.attributes.types.SignatureAttr");
+
 impl SignatureAttr {
 	/// Java `public SignatureAttr(String signature)`. Single constructor, so the name is `new`.
 	pub fn new(signature: JStr) -> SignatureAttr {

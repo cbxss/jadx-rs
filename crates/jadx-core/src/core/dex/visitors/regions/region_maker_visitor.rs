@@ -1,9 +1,11 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/regions/RegionMakerVisitor.java
 
 use crate::core::dex::attributes::a_flag::AFlag;
-use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::visitors::abstract_visitor;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::core::dex::visitors::regions::clean_regions;
@@ -14,7 +16,7 @@ use crate::core::dex::visitors::regions::post_process_regions;
 use crate::core::dex::visitors::regions::process_try_catch_regions;
 use crate::core::dex::visitors::shrink::code_shrink_visitor;
 use crate::ir::context::Ctx;
-use crate::ir::MethodId;
+use crate::ir::{ClassId, MethodId};
 use crate::java::{JResult, JStr};
 
 /// Java `@JadxVisitor(name = "RegionMakerVisitor", desc = "Pack blocks into regions for code generation")`
@@ -31,8 +33,8 @@ pub fn jadx_visitor_annotation() -> JadxVisitor {
 /// Java `public class RegionMakerVisitor extends AbstractVisitor`.
 ///
 /// No fields and only the implicit constructor, so it is a unit value (TYPES.tsv scope `value`,
-/// equality `identity`). Its `AbstractVisitor` superclass has only no-op defaults; those are the
-/// `IDexTreeVisitor` trait defaults (`init`, `visit(ClassNode)`), not overridden here.
+/// equality `identity`). Its `AbstractVisitor` superclass has only no-op defaults (`init`,
+/// `visit(ClassNode)`); the impl below forwards those to `abstract_visitor`.
 pub struct RegionMakerVisitor;
 
 impl RegionMakerVisitor {
@@ -42,10 +44,16 @@ impl RegionMakerVisitor {
 	}
 }
 
+crate::java_object!(RegionMakerVisitor, "jadx.core.dex.visitors.regions.RegionMakerVisitor");
+
 impl IDexTreeVisitor for RegionMakerVisitor {
 	/// Java `public void visit(MethodNode mth) throws JadxException`.
 	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
-		if MethodNode::is_no_code(&*cx.root, mth) || MethodNode::get_basic_blocks(cx, mth).is_empty() {
+		if MethodNode::is_no_code(&*cx.root, mth)
+			|| MethodNode::get_basic_blocks(cx, mth)
+				.expect("NPE: RegionMakerVisitor.java:21: mth.getBasicBlocks()")
+				.is_empty()
+		{
 			return Ok(());
 		}
 		let mut rm = RegionMaker::new(cx, mth);
@@ -64,6 +72,16 @@ impl IDexTreeVisitor for RegionMakerVisitor {
 		Ok(())
 	}
 
+	/// Inherited `AbstractVisitor.init(RootNode)`: no op implementation.
+	fn init(&mut self, root: &mut RootNode) -> JResult<()> {
+		abstract_visitor::init(root)
+	}
+
+	/// Inherited `AbstractVisitor.visit(ClassNode)`: no op implementation.
+	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+		abstract_visitor::visit_class_node(cx, cls)
+	}
+
 	/// Java `public String getName()`: "RegionMakerVisitor".
 	fn get_name(&self) -> JStr {
 		JStr::from("RegionMakerVisitor")
@@ -75,10 +93,11 @@ fn process_force_inline_insns(cx: &mut Ctx<'_>, mth: MethodId) {
 	let cx_ro: &Ctx<'_> = &*cx;
 	// Java: stream().flatMap(block -> block.getInstructions().stream()).anyMatch(..) (lazy, short-circuit)
 	let need_shrink = MethodNode::get_basic_blocks(cx_ro, mth)
+		.expect("NPE: RegionMakerVisitor.java:39: mth.getBasicBlocks()")
 		.iter()
 		.flat_map(|&block| BlockNode::get_instructions(cx_ro, block).iter())
-		.any(|&insn| InsnNode::contains_a_flag(cx_ro, insn, AFlag::FORCE_ASSIGN_INLINE));
+		.any(|&insn| cx_ro.body().insns[insn].contains_a_flag(AFlag::FORCE_ASSIGN_INLINE));
 	if need_shrink {
-		code_shrink_visitor::shrink_method(&mut *cx.root, mth);
+		code_shrink_visitor::shrink_method(cx, mth);
 	}
 }

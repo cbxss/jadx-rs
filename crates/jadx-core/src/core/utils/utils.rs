@@ -2,12 +2,14 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Arc;
 
 use crate::api::i_code_writer::ICodeWriter;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, OUT_OF_MEMORY_ERROR};
 use crate::java::lang::Integer;
+use crate::java::util::concurrent::{Runnable, Thread, ThreadFactory};
 use crate::java::util::{HashMap, HashSet};
 use crate::java::{JList, JStr, JStrBuilder, JavaHash, JavaThrowable};
 use crate::jthrow;
@@ -691,10 +693,7 @@ pub fn not_empty_t_arr<T>(arr: Option<&[T]>) -> bool {
 }
 
 pub fn check_thread_interrupt() {
-	let interrupted: bool =
-		todo!("Utils.java:606: needs crate::java::lang::Thread: Thread.currentThread().isInterrupted() (cancellation flag)");
-	#[allow(unreachable_code)]
-	if interrupted {
+	if Thread::current_thread().is_interrupted() {
 		jthrow!(JADX_RUNTIME_EXCEPTION, "Thread interrupted");
 	}
 }
@@ -717,12 +716,11 @@ impl SimpleThreadFactory {
 	fn new(name: JStr) -> SimpleThreadFactory {
 		SimpleThreadFactory { number: AtomicI32::new(0), name }
 	}
+}
 
+impl ThreadFactory for SimpleThreadFactory {
 	/// Java `Thread newThread(@NotNull Runnable r)`.
-	///
-	/// Provisional signature: the shared core has no `ThreadFactory` / `Thread` / `Runnable` yet
-	/// (guide gap); the body stays `todo!` until it does.
-	pub fn new_thread(&self, r: Box<dyn FnOnce() + Send + 'static>) -> std::thread::Builder {
+	fn new_thread(&self, r: Runnable) -> Thread {
 		let mut thread_name = JStrBuilder::new();
 		thread_name
 			.append_str("jadx-")
@@ -731,30 +729,29 @@ impl SimpleThreadFactory {
 			.append_str(&POOL.fetch_add(1, Ordering::SeqCst).wrapping_add(1).to_string())
 			.append_char('-' as u16)
 			.append_str(&self.number.fetch_add(1, Ordering::SeqCst).wrapping_add(1).to_string());
-		let _ = (r, thread_name);
-		// thread.setUncaughtExceptionHandler(EXC_HANDLER) -> SimpleUncaughtExceptionHandler::uncaught_exception
-		todo!(
-			"Utils.java:628: needs crate::java::util::concurrent::ThreadFactory / crate::java::lang::Thread: \
-			 new Thread(r, name) with setUncaughtExceptionHandler(EXC_HANDLER)"
-		)
+		let thread = Thread::new_runnable_string(r, thread_name.build());
+		// thread.setUncaughtExceptionHandler(EXC_HANDLER)
+		thread.set_uncaught_exception_handler(Some(Arc::new(|th: &Thread, e: &JavaThrowable| {
+			EXC_HANDLER.uncaught_exception(th, e)
+		})));
+		thread
 	}
 }
+
+/// Java `private static final SimpleUncaughtExceptionHandler EXC_HANDLER`.
+static EXC_HANDLER: SimpleUncaughtExceptionHandler = SimpleUncaughtExceptionHandler;
 
 /// Java `private static class SimpleUncaughtExceptionHandler implements Thread.UncaughtExceptionHandler`.
 pub struct SimpleUncaughtExceptionHandler;
 
 impl SimpleUncaughtExceptionHandler {
-	/// Java `void uncaughtException(Thread thread, Throwable e)`; `thread` is represented by its
-	/// name (the only member used besides `interrupt()`).
-	pub fn uncaught_exception(&self, thread_name: &JStr, e: &JavaThrowable) {
+	/// Java `void uncaughtException(Thread thread, Throwable e)`.
+	pub fn uncaught_exception(&self, thread: &Thread, e: &JavaThrowable) {
 		if e.is_instance_of(&OUT_OF_MEMORY_ERROR) {
-			let _: () = todo!("Utils.java:641: needs crate::java::lang::Thread: thread.interrupt()");
-			#[allow(unreachable_code)]
-			{
-				tracing::error!("OutOfMemoryError in thread: {}, forcing interrupt", thread_name);
-			}
+			thread.interrupt();
+			tracing::error!("OutOfMemoryError in thread: {}, forcing interrupt", thread.get_name());
 		} else {
-			tracing::error!("Uncaught thread exception, thread: {}\n{}", thread_name, get_full_stack_trace(e));
+			tracing::error!("Uncaught thread exception, thread: {}\n{}", thread.get_name(), get_full_stack_trace(e));
 		}
 	}
 }

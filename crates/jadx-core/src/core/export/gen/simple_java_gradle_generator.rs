@@ -4,8 +4,9 @@
 // `generate_files(&mut self)` without `root`, but `generate_files` here reads `RootNode`
 // (`root` is `/*&RootNode param*/` in OWNERSHIP.tsv, not stored) and `export_gradle.rs` already
 // calls `generate_files(root)`. This file implements the root-taking form, as the sibling
-// `android_gradle_generator.rs` does; the trait must be aligned in phase 4. Java `init()` takes no
-// root and touches no root data, so it stays `init(&mut self)` as in the trait.
+// `android_gradle_generator.rs` does; the trait is aligned to `init(&mut self, root: &RootNode)` /
+// `generate_files(&mut self, root: &RootNode)` in phase 4. Java `init()` here touches no root data,
+// so the `root` parameter of `init` is unused.
 //
 // GUIDE GAP (reported): `appDir` is `default null` in OWNERSHIP.tsv. In Java a null parent makes
 // `new File(null, child)` equal to `new File(child)`; this port treats a null `appDir` as
@@ -15,8 +16,8 @@ use crate::api::resource_file::ResourceFile;
 use crate::api::security::i_jadx_security::IJadxSecurity;
 use crate::api::security::sanitize_type::SanitizeType;
 use crate::core::dex::nodes::root_node::RootNode;
-use crate::core::export::gen::gradle_generator_tools;
-use crate::core::export::gen::i_export_gradle_generator::IExportGradleGenerator;
+use crate::core::export::r#gen::gradle_generator_tools;
+use crate::core::export::r#gen::i_export_gradle_generator::IExportGradleGenerator;
 use crate::core::export::out_dirs::OutDirs;
 use crate::core::export::template_file::TemplateFile;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
@@ -53,8 +54,9 @@ impl SimpleJavaGradleGenerator {
 }
 
 impl IExportGradleGenerator for SimpleJavaGradleGenerator {
-	/// Java `public void init()`.
-	fn init(&mut self) {
+	/// Java `public void init()`. `_root` is unused (Java `init()` reads no root data); it is here
+	/// only because the trait passes the `/*&RootNode param*/` root to every implementor.
+	fn init(&mut self, _root: &RootNode) {
 		let app_dir = File::new_file_string(&self.project_dir, &JStr::from("app"));
 		let src_out_dir = File::new_file_string(&app_dir, &JStr::from("src/main/java"));
 		let res_out_dir = File::new_file_string(&app_dir, &JStr::from("src/main/resources"));

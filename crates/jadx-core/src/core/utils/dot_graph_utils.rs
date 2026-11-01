@@ -7,7 +7,8 @@
 //!
 //! - `IContainer` is the ref-enum `Container`, `IBlock` is `BlockRef`, `IRegion` is `RegionId`
 //!   (TYPES.tsv). `instanceof` on them is a variant check / `AbstractRegionKind` check.
-//! - `Set<IBlock>` is `java::util::HashSet<BlockRef>` (as in `RegionUtils.getAllRegionBlocks`).
+//! - `Set<IBlock>` is `std::collections::HashSet<BlockRef>` (as `RegionUtils.getAllRegionBlocks`
+//!   takes it); only `contains`/`add`/`isEmpty` are used, never iterated.
 //! - `Optional<IRegion> highlightRegion` is `Option<RegionId>` (as in `DotGraphVisitor`).
 //! - `dot` / `conn` (OWNERSHIP.tsv: `ICodeWriter`, concrete `SimpleCodeWriter`, owned, final) are
 //!   always `new SimpleCodeWriter()` and never escape this object, so they are held as the concrete
@@ -35,6 +36,12 @@ use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::regions::abstract_region::AbstractRegionKind;
+use crate::core::dex::regions::conditions::if_region::IfRegion;
+use crate::core::dex::regions::loops::loop_region::LoopRegion;
+use crate::core::dex::regions::region::Region;
+use crate::core::dex::regions::switch_region::SwitchRegion;
+use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
+use crate::core::dex::regions::try_catch_region::TryCatchRegion;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::visitors::save_code;
 use crate::core::utils::block_utils;
@@ -48,8 +55,7 @@ use crate::ir::{BlockId, ClassId, ClassInfoId, InsnId, MethodId, MethodInfoId, R
 use crate::java::hash::identity_hash_stand_in;
 use crate::java::io::File;
 use crate::java::nio::file::JPath;
-use crate::java::object;
-use crate::java::util::HashSet;
+use std::collections::HashSet;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `private static final String NL = "\\l";`
@@ -177,7 +183,7 @@ impl DotGraphUtils {
 				let block: BlockId = BlockNode::new(cx, 0, 0, 0);
 				for insn in insn_arr {
 					if let Some(insn) = insn {
-						BlockNode::get_instructions_mut(cx, block).push(insn);
+						BlockNode::get_instructions_mut(cx, block).add(insn);
 					}
 				}
 				enter_block = Some(block);
@@ -325,7 +331,7 @@ impl DotGraphUtils {
 
 	/// Java `private String truncateRegionName(IRegion r)`.
 	fn truncate_region_name(&self, cx: &Ctx<'_>, r: RegionId) -> JStr {
-		let mut region_name = Container::AbstractRegion(r).java_to_string(cx);
+		let mut region_name = region_to_jstring(cx, r);
 		let attrs = self.attributes_string(cx, &cx.body().regions[r]);
 		if !attrs.is_empty() {
 			region_name = region_name.concat(&JStr::from(" | ")).concat(&attrs);
@@ -366,7 +372,7 @@ impl DotGraphUtils {
 				// Set true on the pseudoInRegion to draw the block with a dotted outline and apply a marker to it
 				// to notify that it isn't actually in this region.
 				self.process_block_method_node_block_node_boolean_boolean(cx, mth, floating, true, true);
-				region_blocks.add(BlockRef::BlockNode(floating));
+				region_blocks.insert(BlockRef::BlockNode(floating));
 			}
 		}
 
@@ -376,7 +382,7 @@ impl DotGraphUtils {
 				&& BlockNode::get_predecessors(cx, floating).len() > BlockNode::get_successors(cx, floating).len()
 			{
 				self.process_block_method_node_block_node_boolean_boolean(cx, mth, floating, true, true);
-				region_blocks.add(BlockRef::BlockNode(floating));
+				region_blocks.insert(BlockRef::BlockNode(floating));
 			}
 		}
 	}
@@ -506,7 +512,7 @@ impl DotGraphUtils {
 			BlockRef::BlockNode(b) => self.attributes_string(cx, &cx.body().blocks[b]),
 			BlockRef::InsnContainer(c) => self.attributes_string(cx, &cx.body().insn_containers[c]),
 		};
-		let name = self.make_name(cx, block_ref_to_container(block));
+		let name = self.make_name(cx, block_ref_to_container(block.clone()));
 		self.dot.start_line_string(&name);
 		self.dot.add_string(&JStr::from(" [shape=record,"));
 		if error {
@@ -560,7 +566,7 @@ impl DotGraphUtils {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("cluster_");
 			// Java: c.getClass().getSimpleName()
-			sb.append_str(object::simple_name(cx.body().regions[r].kind.java_class_name()));
+			sb.append_str(region_simple_name(&cx.body().regions[r].kind));
 			sb.append_char('_' as u16);
 			sb.append_str(&hash.to_string());
 			name = sb.build();
@@ -742,6 +748,30 @@ pub fn to_dot_node_name(full_name: &JStr) -> JStr {
 // ---------------------------------------------------------------------------------------------
 
 /// `(IContainer) iblock`.
+/// Java `c.getClass().getSimpleName()` on a concrete region.
+fn region_simple_name(kind: &AbstractRegionKind) -> &'static str {
+	match kind {
+		AbstractRegionKind::Region(..) => "Region",
+		AbstractRegionKind::SwitchRegion(..) => "SwitchRegion",
+		AbstractRegionKind::SynchronizedRegion(..) => "SynchronizedRegion",
+		AbstractRegionKind::TryCatchRegion(..) => "TryCatchRegion",
+		AbstractRegionKind::IfRegion(..) => "IfRegion",
+		AbstractRegionKind::LoopRegion(..) => "LoopRegion",
+	}
+}
+
+/// Java `IRegion.toString()`: virtual `toString()` dispatched on the concrete region kind.
+fn region_to_jstring(cx: &Ctx<'_>, region: RegionId) -> JStr {
+	match &cx.body().regions[region].kind {
+		AbstractRegionKind::Region(..) => Region::to_jstring(cx, region),
+		AbstractRegionKind::SwitchRegion(..) => SwitchRegion::to_jstring(cx, region),
+		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::to_jstring(cx, region),
+		AbstractRegionKind::TryCatchRegion(..) => TryCatchRegion::to_jstring(cx, region),
+		AbstractRegionKind::IfRegion(..) => IfRegion::to_jstring(cx, region),
+		AbstractRegionKind::LoopRegion(..) => LoopRegion::to_jstring(cx, region),
+	}
+}
+
 fn block_ref_to_container(block: BlockRef) -> Container {
 	match block {
 		BlockRef::BlockNode(b) => Container::BlockNode(b),

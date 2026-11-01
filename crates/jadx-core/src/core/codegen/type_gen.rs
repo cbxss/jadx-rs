@@ -1,10 +1,12 @@
 // Ported from jadx-core/src/main/java/jadx/core/codegen/TypeGen.java
 
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::literal_arg::LiteralArg;
 use crate::core::dex::instructions::args::primitive_type::PrimitiveType;
 use crate::core::dex::nodes::i_dex_node::IDexNode;
+use crate::api::data::i_rename_node::IRenameNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::string_utils::{self, StringUtils};
@@ -58,13 +60,13 @@ pub fn signatures(types: &[ArgType]) -> JList<JStr> {
 pub fn literal_to_string_literal_arg_i_dex_node_boolean<N: IDexNode>(
 	cx: &Ctx,
 	arg: ArgId,
-	dex_node: N::Id,
+	dex_node: <N as IRenameNode>::Id,
 	fallback: bool,
 ) -> JStr {
 	let lit = LiteralArg::get_literal(cx, arg);
 	let r#type = cx.body().args[arg].typed.type_.clone();
 	let root: &RootNode = &*cx.root;
-	let string_utils = N::root(root, dex_node).get_string_utils();
+	let string_utils = <N as IDexNode>::root(root, dex_node).get_string_utils();
 	let cast = cx.body().args[arg].typed.attr_node.contains_a_flag(AFlag::EXPLICIT_PRIMITIVE_TYPE);
 	literal_to_string_long_arg_type_string_utils_boolean_boolean(lit, r#type.as_ref(), string_utils, fallback, cast)
 }
@@ -78,13 +80,13 @@ pub fn literal_to_string_long_arg_type_i_dex_node_boolean<N: IDexNode>(
 	root: &RootNode,
 	lit: i64,
 	r#type: Option<&ArgType>,
-	dex_node: N::Id,
+	dex_node: <N as IRenameNode>::Id,
 	fallback: bool,
 ) -> JStr {
 	literal_to_string_long_arg_type_string_utils_boolean_boolean(
 		lit,
 		r#type,
-		N::root(root, dex_node).get_string_utils(),
+		<N as IDexNode>::root(root, dex_node).get_string_utils(),
 		fallback,
 		false,
 	)

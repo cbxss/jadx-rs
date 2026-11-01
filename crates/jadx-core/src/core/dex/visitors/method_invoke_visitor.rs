@@ -21,6 +21,7 @@ use crate::core::dex::nodes::i_method_details::{self, MethodDetails};
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::nodes::utils::type_utils::TypeUtils;
 use crate::core::dex::visitors::abstract_visitor;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::methods::mutable_method_details::MutableMethodDetails;
@@ -88,7 +89,15 @@ impl MethodInvokeVisitor {
 				}
 				let this: &Self = self;
 				InsnNode::visit_insns_consumer(cx, insn, &mut |cx: &mut Ctx<'_>, in_: InsnId| {
-					if BaseInvokeNode::instance_of(&cx.body().insns[in_].kind) {
+					// JAVA: in instanceof BaseInvokeNode
+					if matches!(
+						cx.body().insns[in_].kind,
+						InsnNodeKind::InvokeNode(_)
+							| InsnNodeKind::ConstructorInsn(_)
+							| InsnNodeKind::InvokeCustomNode(_)
+							| InsnNodeKind::InvokeCustomRawNode(_)
+							| InsnNodeKind::InvokePolymorphicNode(_)
+					) {
 						this.process_invoke(cx, mth, in_);
 					}
 				});
@@ -103,8 +112,8 @@ impl MethodInvokeVisitor {
 		if MethodInfo::get_args_count(&*cx.root, call_mth) == 0 {
 			return;
 		}
-		let mth_details: Option<MethodDetails> =
-			cx.root.get_method_utils().get_method_details_base_invoke_node(&*cx, invoke_insn);
+		let method_utils = cx.root.get_method_utils().clone();
+		let mth_details: Option<MethodDetails> = method_utils.get_method_details_base_invoke_node(cx, invoke_insn);
 		match mth_details {
 			None => {
 				if consts::DEBUG {
@@ -133,8 +142,9 @@ impl MethodInvokeVisitor {
 	fn process_overloaded(&self, cx: &mut Ctx<'_>, parent_mth: MethodId, invoke_insn: InsnId, mth_details: &MethodDetails) {
 		let call_mth: MethodInfoId = BaseInvokeNode::get_call_mth(cx, invoke_insn);
 		let call_cls: Option<ArgType> = self.get_call_class_from_invoke(cx, parent_mth, invoke_insn, call_mth);
+		let method_utils = cx.root.get_method_utils().clone();
 		let overload_methods: JList<MethodDetails> =
-			cx.root.get_method_utils().collect_overloaded_methods(&*cx.root, call_cls.as_ref(), call_mth);
+			method_utils.collect_overloaded_methods(&mut *cx.root, call_cls.as_ref(), call_mth);
 		if overload_methods.is_empty() {
 			// not overloaded
 			return;
@@ -199,14 +209,15 @@ impl MethodInvokeVisitor {
 	}
 
 	/// Java `private Map<ArgType, ArgType> getTypeVarsMapping(BaseInvokeNode invokeInsn)`.
-	fn get_type_vars_mapping(&self, cx: &Ctx<'_>, invoke_insn: InsnId) -> HashMap<ArgType, ArgType> {
+	fn get_type_vars_mapping(&self, cx: &mut Ctx<'_>, invoke_insn: InsnId) -> HashMap<ArgType, ArgType> {
 		let call_mth_info: MethodInfoId = BaseInvokeNode::get_call_mth(cx, invoke_insn);
 		let decl_class = MethodInfo::get_decl_class(&*cx.root, call_mth_info);
 		let decl_cls_type: ArgType = ClassInfo::get_type(&*cx.root, decl_class);
 		let call_cls_type: ArgType = self.get_cls_call_type(cx, invoke_insn, decl_cls_type);
 
-		let type_utils = cx.root.get_type_utils();
-		let cls_type_vars: HashMap<ArgType, ArgType> = type_utils.get_type_variables_mapping(&*cx.root, &call_cls_type);
+		// Java `root.getTypeUtils()`: the stateless handle is copied out so `root` can be lent mutably.
+		let type_utils: TypeUtils = *cx.root.get_type_utils();
+		let cls_type_vars: HashMap<ArgType, ArgType> = type_utils.get_type_variables_mapping(&mut *cx.root, &call_cls_type);
 		let mth_type_vars: HashMap<ArgType, ArgType> = type_utils.get_type_var_mapping_for_invoke(cx, invoke_insn);
 		utils::merge_maps(cls_type_vars, mth_type_vars)
 	}
@@ -615,7 +626,7 @@ fn get_insn_compiler_type(cx: &Ctx<'_>, arg: ArgId, insn: InsnId) -> ArgType {
 impl IDexTreeVisitor for MethodInvokeVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
-		abstract_visitor::get_name(self)
+		JStr::from("MethodInvokeVisitor")
 	}
 
 	/// Java `init(RootNode)` override: delegates to the inherent method.

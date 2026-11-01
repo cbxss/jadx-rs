@@ -10,7 +10,7 @@ use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
 use crate::core::dex::regions::try_catch_region::TryCatchRegion;
 use crate::ir::context::Ctx;
 use crate::ir::RegionId;
-use crate::java::JList;
+use crate::java::{JList, JStr};
 
 // Java `public interface IRegion extends IContainer` (`getParent`, `setParent`, `getSubBlocks`,
 // `replaceSubBlock`).
@@ -75,7 +75,7 @@ pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 /// - `PrepareForCodeGen` and `MethodNode.getRegion()` are `Region`.
 /// The `cleanupSet` path (`getBlockContainer` returning a non-`Region` container) was not proven
 /// unreachable; if it is reached, the `todo!` below fires rather than silently diverging.
-pub fn get_sub_blocks_mut(cx: &mut Ctx<'_>, this: RegionId) -> &mut Vec<Container> {
+pub fn get_sub_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: RegionId) -> &'a mut Vec<Container> {
 	match cx.body().regions[this].kind {
 		AbstractRegionKind::Region(..) => Region::get_sub_blocks_mut(cx, this),
 		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::get_sub_blocks_mut(cx, this),
@@ -99,5 +99,19 @@ pub fn replace_sub_block(cx: &mut Ctx<'_>, this: RegionId, old_block: Container,
 		AbstractRegionKind::SwitchRegion(..)
 		| AbstractRegionKind::SynchronizedRegion(..)
 		| AbstractRegionKind::TryCatchRegion(..) => AbstractRegion::replace_sub_block(cx, this, old_block, new_block),
+	}
+}
+
+/// Java `String toString()` on an `IRegion` receiver: the virtual `Object.toString()` dispatch over
+/// the region subclasses (each overrides it). Not declared in `IRegion.java`; this is the shared
+/// kind dispatcher so callers like `UsePlace.toString()` need not duplicate it.
+pub fn to_jstring(cx: &Ctx<'_>, this: RegionId) -> JStr {
+	match &cx.body().regions[this].kind {
+		AbstractRegionKind::Region(..) => Region::to_jstring(cx, this),
+		AbstractRegionKind::SwitchRegion(..) => SwitchRegion::to_jstring(cx, this),
+		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::to_jstring(cx, this),
+		AbstractRegionKind::TryCatchRegion(..) => TryCatchRegion::to_jstring(cx, this),
+		AbstractRegionKind::IfRegion(..) => IfRegion::to_jstring(cx, this),
+		AbstractRegionKind::LoopRegion(..) => LoopRegion::to_jstring(cx, this),
 	}
 }

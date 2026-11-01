@@ -16,12 +16,17 @@ use crate::core::dex::instructions::insn_type::InsnType;
 use crate::core::dex::nodes::i_method_details;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::nodes::utils::type_utils::TypeUtils;
+use crate::core::clsp::clsp_class::ClspClass;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::visitors::typeinference::args_list_update_callback::ArgsListUpdateCallback;
 use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::{ITypeBound, TypeBoundKey};
 use crate::core::dex::visitors::typeinference::i_type_bound_dynamic::ITypeBoundDynamic;
 use crate::core::dex::visitors::typeinference::i_type_update_callback::ITypeUpdateCallback;
-use crate::core::dex::visitors::typeinference::invoke_update_callback::InvokeUpdateCallback;
+use crate::core::dex::visitors::typeinference::invoke_update_callback::{
+	ArgTypeFunction, InvokeUpdateCallback, ReturnTypeSupplier,
+};
 use crate::core::dex::visitors::typeinference::type_compare::TypeCompare;
 use crate::core::dex::visitors::typeinference::type_compare_enum::TypeCompareEnum;
 use crate::core::dex::visitors::typeinference::type_update_flags::{
@@ -417,8 +422,9 @@ impl TypeUpdate {
 			if candidate_type.contains_type_variable() {
 				// reject unknown type vars
 				let mth = update_info.get_ref().get_mth();
+				let type_utils: TypeUtils = *cx.root.get_type_utils();
 				let unknown_type_var: Option<ArgType> =
-					cx.root.get_type_utils().check_for_unknown_type_vars(cx, mth, candidate_type);
+					type_utils.check_for_unknown_type_vars(&mut *cx.root, mth, candidate_type);
 				if let Some(unknown_type_var) = unknown_type_var {
 					if consts::DEBUG_TYPE_INFERENCE {
 						tracing::debug!(
@@ -459,10 +465,10 @@ impl TypeUpdate {
 		}
 		// JAVA: inBounds(updateInfo, ssaVar, typeInfo.getBounds(), candidateType) — iterates the live
 		// set; both borrows of `cx` are shared, and each element is converted when it is reached.
+		// Snapshot of the set: the dynamic bounds take `&mut Ctx` and never modify the bounds set.
 		let in_bounds = {
-			let cx_ref: &Ctx<'_> = &*cx;
-			let bounds: &LinkedHashSet<TypeBoundKey> = SSAVar::get_type_info(cx_ref, ssa_var).get_bounds();
-			self.in_bounds_type_update_info_ssa_var_set_arg_type(cx_ref, update_info, ssa_var, bounds, candidate_type)
+			let bounds: Vec<TypeBoundKey> = SSAVar::get_type_info(cx, ssa_var).get_bounds().iter().cloned().collect();
+			self.in_bounds_type_update_info_ssa_var_set_arg_type(cx, update_info, ssa_var, &bounds, candidate_type)
 		};
 		if !in_bounds {
 			return Some(REJECT);
@@ -539,7 +545,8 @@ impl TypeUpdate {
 			let bound = type_bound_of(key);
 			let bound = bound.get_ref();
 			// Java null is real: TypeBoundInvokeAssign.getReturnType returns null (PORTING.md 14c).
-			let bound_type: Option<ArgType> = bound.get_type(cx);
+			// JAVA: bound.getType() — cx-carrying form (dynamic bounds read body IR, see i_type_bound.rs).
+			let bound_type: Option<ArgType> = bound.get_type_cx(cx);
 			if let Some(bound_type) = bound_type {
 				if !self.check_bound(&*cx.root, candidate_type, &*bound, &bound_type) {
 					return false;
@@ -549,12 +556,15 @@ impl TypeUpdate {
 		true
 	}
 
+	/// Java `private boolean inBounds(TypeUpdateInfo updateInfo, SSAVar ssaVar, Set<ITypeBound> bounds,
+	/// ArgType candidateType)`. `cx` is `&mut`: `ITypeBoundDynamic.getType(updateInfo)` may resolve
+	/// generics through the root caches; `bounds` is a snapshot of the live set (see caller).
 	fn in_bounds_type_update_info_ssa_var_set_arg_type(
 		&self,
-		cx: &Ctx<'_>,
+		cx: &mut Ctx<'_>,
 		update_info: &Shared<TypeUpdateInfo>,
 		ssa_var: SsaVarId,
-		bounds: &LinkedHashSet<TypeBoundKey>,
+		bounds: &[TypeBoundKey],
 		candidate_type: &ArgType,
 	) -> bool {
 		for key in bounds.iter() {
@@ -563,9 +573,10 @@ impl TypeUpdate {
 			let bound_type: Option<ArgType>;
 			// JAVA: updateInfo != null — always true (only caller passes its non-null updateInfo)
 			if let Some(dynamic) = as_type_bound_dynamic(&*bound) {
-				bound_type = dynamic.get_type_type_update_info(cx, &update_info.get_ref());
+				bound_type = Some(dynamic.get_type_type_update_info(cx, &update_info.get_ref()));
 			} else {
-				bound_type = bound.get_type(cx);
+				// JAVA: bound.getType() — cx-carrying form (see i_type_bound.rs).
+				bound_type = bound.get_type_cx(cx);
 			}
 			// Java null is real: TypeBoundInvokeAssign.getReturnType returns null (PORTING.md 14c).
 			let bound_type = match bound_type {
@@ -678,22 +689,26 @@ impl TypeUpdate {
 			return Some(SAME);
 		}
 		if BaseInvokeNode::get_instance_arg(cx, invoke) == Some(arg) {
-			let method_details = cx.root.get_method_utils().get_method_details_base_invoke_node(cx, invoke);
+			// JAVA: root.getMethodUtils().getMethodDetails(invoke) — MethodUtils is stateless, clone it
+			// to release the `cx.root` borrow before passing `&mut cx`.
+			let method_utils = cx.root.get_method_utils().clone();
+			let method_details = method_utils.get_method_details_base_invoke_node(cx, invoke);
 			let method_details = match method_details {
 				None => return Some(SAME),
 				Some(method_details) => method_details,
 			};
 			let mth = update_info.get_ref().get_mth();
-			let known_type_vars: HashSet<ArgType> = cx.root.get_type_utils().get_known_type_vars_at_method(cx, mth);
+			let type_utils: TypeUtils = *cx.root.get_type_utils();
+			let known_type_vars: HashSet<ArgType> = type_utils.get_known_type_vars_at_method(&mut *cx.root, mth);
 			let type_vars_map: HashMap<ArgType, ArgType> =
-				cx.root.get_type_utils().get_type_variables_mapping(&*cx.root, candidate_type);
+				type_utils.get_type_variables_mapping(&mut *cx.root, candidate_type);
 
 			let return_type: ArgType = i_method_details::get_return_type(&*cx.root, &method_details);
 			let arg_types: Vec<ArgType> = i_method_details::get_arg_types(&*cx.root, &method_details);
 			let args_count = arg_types.len() as i32;
 
-			let get_return_type: Box<dyn Fn(&Ctx<'_>) -> Option<ArgType>>;
-			let get_arg_type: Box<dyn Fn(&Ctx<'_>, i32) -> Option<ArgType>>;
+			let get_return_type: ReturnTypeSupplier;
+			let get_arg_type: ArgTypeFunction;
 			if type_vars_map.is_empty() {
 				// generics can't be resolved => use as is
 				get_return_type = Box::new(move |_cx| Some(return_type.clone()));
@@ -701,12 +716,16 @@ impl TypeUpdate {
 			} else {
 				// resolve types before apply
 				get_return_type = Box::new(move |cx| {
-					cx.root.get_type_utils().replace_type_variables_using_map(&*cx.root, &return_type, &type_vars_map)
+					cx.root.get_type_utils().replace_type_variables_using_map(&return_type, &type_vars_map)
 				});
 				let instance_type = candidate_type.clone();
+				// JAVA: root.getTypeUtils().replaceClassGenerics(candidateType, argTypes.get(argNum)) —
+				// caches class type vars on the root, so it needs `&mut RootNode` (ArgTypeFunction
+				// must receive `&mut Ctx`, see invoke_update_callback.rs).
 				get_arg_type = Box::new(move |cx, arg_num| {
-					cx.root.get_type_utils().replace_class_generics_arg_type_arg_type(
-						&*cx.root,
+					let type_utils: TypeUtils = *cx.root.get_type_utils();
+					type_utils.replace_class_generics_arg_type_arg_type(
+						&mut *cx.root,
 						&instance_type,
 						&arg_types[arg_num as usize],
 					)
@@ -888,7 +907,7 @@ impl TypeUpdate {
 			}
 		}
 		if res == TypeCompareEnum::CONFLICT_BY_GENERIC {
-			if !InsnNode::contains_a_flag(cx, insn, AFlag::SOFT_CAST) {
+			if !cx.body().insns[insn].contains_a_flag(AFlag::SOFT_CAST) {
 				return Some(REJECT);
 			}
 		}
@@ -906,15 +925,15 @@ impl TypeUpdate {
 		if !first_type.is_object() || !second_type.is_object() {
 			return false;
 		}
-		let first_cls = root.get_clsp().get_cls_details(root, first_type);
-		let second_cls = root.get_clsp().get_cls_details(root, second_type);
+		let first_cls = root.get_clsp().get_cls_details(first_type);
+		let second_cls = root.get_clsp().get_cls_details(second_type);
 		if let Some(first_cls) = first_cls {
-			if !root.arenas.clsp_classes[first_cls].is_interface() {
+			if !ClspClass::is_interface(root, first_cls) {
 				return false;
 			}
 		}
 		if let Some(second_cls) = second_cls {
-			if !root.arenas.clsp_classes[second_cls].is_interface() {
+			if !ClspClass::is_interface(root, second_cls) {
 				return false;
 			}
 		}
@@ -922,7 +941,7 @@ impl TypeUpdate {
 			(Some(f), Some(s)) => (f, s),
 			_ => return true,
 		};
-		root.arenas.clsp_classes[second_cls].is_interface() && root.arenas.clsp_classes[first_cls].is_interface()
+		ClspClass::is_interface(root, second_cls) && ClspClass::is_interface(root, first_cls)
 	}
 
 	fn array_get_listener(
@@ -1093,7 +1112,7 @@ fn process_callbacks(
 			Some(cb_req) => cb_req,
 		};
 		let callback: Shared<dyn ITypeUpdateCallback> =
-			cb_req.get_callback().cloned().expect("NPE: Objects.requireNonNull(callback)");
+			cb_req.get_callback().expect("NPE: Objects.requireNonNull(callback)");
 		current = run_callback(cx, &callback, current.expect("NPE: callback result is null"));
 		match current {
 			None => {
@@ -1117,15 +1136,16 @@ fn is_assign(cx: &Ctx<'_>, insn: InsnId, arg: ArgId) -> bool {
 }
 
 /// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`) as the Java `ITypeBound` object.
+/// `TypeBoundKey` (i_type_bound.rs) wraps the `Shared<dyn ITypeBound>` handle; `bound()` returns it.
 fn type_bound_of(key: &TypeBoundKey) -> Shared<dyn ITypeBound> {
-	let _ = key;
-	todo!("TypeUpdate.java:316: TypeBoundKey (TypeInfo.bounds element) is not defined in i_type_bound.rs; needs an accessor to its Shared<dyn ITypeBound>")
+	key.bound().clone()
 }
 
 /// Java `bound instanceof ITypeBoundDynamic` + cast on a `dyn ITypeBound`.
+/// Uses the `ITypeBound::as_dynamic` downcast hook (default `None`, overridden by the four
+/// `ITypeBoundDynamic` implementors).
 fn as_type_bound_dynamic(bound: &dyn ITypeBound) -> Option<&dyn ITypeBoundDynamic> {
-	let _ = bound;
-	todo!("TypeUpdate.java:325: instanceof ITypeBoundDynamic on a dyn ITypeBound needs a downcast hook on the ITypeBound trait")
+	bound.as_dynamic()
 }
 
 /// Java `"" + bound` on an `ITypeBound` (string concatenation calls its `toString()`).

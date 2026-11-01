@@ -19,6 +19,8 @@ use crate::java::{JResult, JStr, JStrBuilder};
 /// the `IDexTreeVisitor` impl below.
 pub struct DebugRegionCounter;
 
+crate::java_object!(DebugRegionCounter, "jadx.core.dex.visitors.regions.DebugRegionCounter");
+
 impl DebugRegionCounter {
 	/// Java implicit public no-arg constructor.
 	pub fn new() -> DebugRegionCounter {

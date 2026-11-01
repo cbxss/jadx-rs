@@ -10,6 +10,7 @@ use crate::core::dex::attributes::a_type;
 use crate::core::dex::nodes::i_method_details::MethodDetails;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::ids::MethodId;
+use crate::java::object::JavaObject;
 use crate::java::util::HashSet;
 use crate::java::{JStr, JStrBuilder};
 
@@ -126,5 +127,13 @@ impl IJadxAttribute for MethodOverrideAttr {
 impl Attr for MethodOverrideAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// `getClass().getName()` for the core attribute view (`Attr` supertrait). No identity hash:
+/// TYPES.tsv equality `identity`, but `hashCode` is never called on this attribute.
+impl JavaObject for MethodOverrideAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.MethodOverrideAttr"
 	}
 }

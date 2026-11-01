@@ -101,7 +101,7 @@ impl BlockNode {
 	/// Java `public BlockNode(int cid, int pos, int offset)` (field initializers first, as Java's
 	/// implicit `super()` + initializers run before the constructor body).
 	pub fn new(cx: &mut Ctx<'_>, cid: i32, pos: i32, offset: i32) -> BlockId {
-		cx.body_mut().blocks.alloc(BlockNode {
+		let id = cx.body_mut().blocks.alloc(BlockNode {
 			attr_node: AttrNode::new(),
 			cid,
 			pos,
@@ -116,7 +116,12 @@ impl BlockNode {
 			idom: None,
 			i_post_dom: None,
 			dominates_on: JList::with_capacity(3),
-		})
+		});
+		// JAVA: `impl JavaHash for BlockId` hashes by arena index, which must equal `cid`
+		// (`mth.getNextBlockCId()`, counted in creation order and reset with the body arena).
+		// Only DotGraphUtils' debug-only `new BlockNode(0, 0, 0)` breaks this.
+		debug_assert!(id.0 as i32 == cid || cid == 0, "BlockNode cid {} != arena index {}", cid, id.0);
+		id
 	}
 
 	/// Java `public int getCId()`.
@@ -440,6 +445,17 @@ impl Eq for BlockKey {}
 impl JavaHash for BlockKey {
 	fn java_hash(&self) -> i32 {
 		self.cid
+	}
+}
+
+/// Java `BlockNode.hashCode() { return cid; }`. `cid` comes from `MethodNode.getNextBlockCId()`
+/// (`blocksMaxCId++`, starts at 0, reset in `unload`) and BlockSplitter is the only real creator,
+/// so the body-arena index equals `cid` (checked in `BlockNode::new`; only DotGraphUtils'
+/// debug-only `BlockNode(0, 0, 0)` differs). Lets `java::util::HashSet<BlockId>` (OWNERSHIP.tsv:
+/// IfInfo.skipBlocks, LoopInfo.loopBlocks, RegionStack.State.exits, ...) iterate in Java order.
+impl JavaHash for BlockId {
+	fn java_hash(&self) -> i32 {
+		self.0 as i32
 	}
 }
 

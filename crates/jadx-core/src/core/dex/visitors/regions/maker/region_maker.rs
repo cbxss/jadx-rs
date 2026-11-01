@@ -73,7 +73,7 @@ impl RegionMaker {
 		// JAVA: Objects.requireNonNull(startBlock); — `start_block` is a non-null `BlockId`.
 		// JAVA: `new Region(stack.peekRegion())` — the parent is null for the method region (initial
 		// stack state), so it is passed as `Option<RegionId>`.
-		let region: RegionId = Region::new(cx, self.stack.peek_region());
+		let region: RegionId = Region::new_opt(cx, self.stack.peek_region());
 		if self.stack.contains_exit(start_block) {
 			self.insert_edge_insns(cx, region, start_block);
 			return region;
@@ -167,7 +167,7 @@ impl RegionMaker {
 			}
 		}
 		if !processed {
-			Region::add(cx, r, Container::BlockNode(block));
+			Region::add_i_container(cx, r, Container::BlockNode(block));
 			next = get_next_block(cx, block);
 		}
 		if let Some(n) = next {
@@ -191,7 +191,7 @@ impl RegionMaker {
 		self.add_one_insn_of_type(cx, &mut insns, &edge_insns, InsnType::BREAK);
 		self.add_one_insn_of_type(cx, &mut insns, &edge_insns, InsnType::CONTINUE);
 		let container = InsnContainer::new_list(cx, insns);
-		Region::add(cx, region, Container::InsnContainer(container));
+		Region::add_i_container(cx, region, Container::InsnContainer(container));
 	}
 
 	/// Java `private void addOneInsnOfType(List<InsnNode> insns, List<EdgeInsnAttr> edgeInsns,

@@ -212,6 +212,12 @@ pub fn change_visibility(root: &mut RootNode, node: CodeNodeRef, new_vis_flag: i
 	}
 }
 
+impl crate::java::JavaObject for FixAccessModifiers {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.fixaccessmodifiers.FixAccessModifiers"
+	}
+}
+
 impl IDexTreeVisitor for FixAccessModifiers {
 	/// Inherited `AbstractVisitor.getName()`: `getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {

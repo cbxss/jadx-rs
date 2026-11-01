@@ -304,7 +304,9 @@ impl GenericType {
         }
         let mut out = JStrBuilder::new();
         out.append(&self.base.obj_name).append_str(" extends ")
-            .append(&utils::list_to_string_iterable_string(&ext_types, &JStr::from(" & ")));
+            // Utils.listToString(extendTypes, " & "): ArgType.toString needs no cx.
+            .append(&utils::list_to_string_iterable_string_function(
+                ext_types.iter(), &JStr::from(" & "), |t: &ArgType| t.to_jstring()));
         out.build()
     }
 }
@@ -424,7 +426,8 @@ impl GenericObject {
     fn to_jstring(&self) -> JStr {
         let mut out = JStrBuilder::new();
         out.append(&self.base.to_jstring()).append_char(b'<' as u16)
-            .append(&utils::list_to_string_iterable(&self.generics));
+            // Utils.listToString(generics): ArgType.toString needs no cx.
+            .append(&utils::list_to_string_iterable_function(self.generics.iter(), |t: &ArgType| t.to_jstring()));
         out.append_char(b'>' as u16).build()
     }
 }
@@ -589,7 +592,15 @@ impl UnknownArg {
             JStr::from("??")
         } else {
             let mut out = JStrBuilder::new();
-            out.append_str("??[").append(&utils::array_to_str(&self.possible_types));
+            // Utils.arrayToStr(possibleTypes) (String.valueOf per element), inlined: the shared
+            // helper needs a cx that PrimitiveType.toString does not.
+            out.append_str("??[");
+            for (i, t) in self.possible_types.iter().enumerate() {
+                if i != 0 {
+                    out.append_str(", ");
+                }
+                out.append(&t.to_jstring());
+            }
             out.append_char(b']' as u16).build()
         }
     }
@@ -792,7 +803,7 @@ pub fn is_cast_needed(root: &RootNode, from: &ArgType, to: &ArgType) -> bool {
     if from == to {
         return false;
     }
-    let result = root.get_type_compare().compare_types_arg_type_arg_type(root, from, to);
+    let result = root.get_type_compare().get_ref().compare_types_arg_type_arg_type(root, from, to);
     !result.is_narrow()
 }
 
@@ -803,12 +814,12 @@ pub fn is_instance_of(root: &RootNode, type_: &ArgType, of: &ArgType) -> bool {
     if !type_.is_object() || !of.is_object() {
         return false;
     }
-    root.get_clsp().expect("NPE: RootNode.clsp").is_implements(&type_.get_object(), &of.get_object())
+    root.get_clsp().is_implements(&type_.get_object(), &of.get_object())
 }
 
 pub fn is_cls_known(root: &RootNode, cls: &ArgType) -> bool {
     if cls.is_object() {
-        return root.get_clsp().expect("NPE: RootNode.clsp").is_cls_known(&cls.get_object());
+        return root.get_clsp().is_cls_known(&cls.get_object());
     }
     false
 }
@@ -1102,6 +1113,8 @@ impl std::hash::Hash for ArgType {
         state.write_i32(self.0.hash);
     }
 }
+
+crate::java_to_string_no_cx!(ArgType);
 
 impl JavaHash for ArgType {
     fn java_hash(&self) -> i32 {

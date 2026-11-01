@@ -27,10 +27,11 @@ use crate::java::jstr::JStr;
 /// generic over the implementor (`N: IDexNode` with `(root, N::Id)`) work today. Callers that store or
 /// pass a value of unknown implementor need a decision in the guide (a closed enum over the four
 /// `Id`s, for example).
+///
+/// The identity type is the supertrait's `IRenameNode::Id` (one `Id` per implementor). Declaring a
+/// second `type Id` here would make `Self::Id` ambiguous, so `impl IDexNode for X` blocks must not
+/// repeat `type Id`; it is set once in `impl IRenameNode for X`.
 pub trait IDexNode: IRenameNode {
-	/// Identity type of the implementing arena node.
-	type Id: Copy;
-
 	/// Java `String typeName()` (`"class"`, `"method"`, `"field"`, `"package"`).
 	fn type_name(root: &RootNode, this: Self::Id) -> JStr;
 

@@ -10,14 +10,16 @@
 use crate::core::dex::attributes::attr_node::{forward_attribute_node, AttrNode};
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{InsnContainerId, InsnId};
-use crate::java::JStr;
+use crate::java::{JList, JStr};
 
 /// Java `public final class InsnContainer extends AttrNode implements IBlock`.
 pub struct InsnContainer {
 	/// Java `extends AttrNode` (embedded base; `IAttributeNode` is forwarded through it).
 	pub(crate) attr_node: AttrNode,
-	/// Java `private final List<InsnNode> insns;` (OWNERSHIP.tsv: `Vec<InsnId>`).
-	insns: Vec<InsnId>,
+	/// Java `private final List<InsnNode> insns;` (OWNERSHIP.tsv: `Vec<InsnId>`). Every caller
+	/// passes a fresh `ArrayList`, so this is `JList` like `BlockNode.instructions`, which keeps
+	/// `BlockRef::get_instructions_mut` to one list type.
+	insns: JList<InsnId>,
 }
 
 impl InsnContainer {
@@ -38,7 +40,7 @@ impl InsnContainer {
 	fn new(cx: &mut Ctx<'_>, insns: Vec<InsnId>) -> InsnContainerId {
 		cx.body_mut().insn_containers.alloc(InsnContainer {
 			attr_node: AttrNode::new(),
-			insns,
+			insns: JList::from(insns),
 		})
 	}
 
@@ -49,7 +51,7 @@ impl InsnContainer {
 
 	/// `_mut` twin of `getInstructions()`: `IBlock` callers mutate the returned list in Java
 	/// (`getInstructions().add(..)`, `.clear()`, `.addAll(..)`).
-	pub fn get_instructions_mut<'a>(cx: &'a mut Ctx<'_>, this: InsnContainerId) -> &'a mut Vec<InsnId> {
+	pub fn get_instructions_mut<'a>(cx: &'a mut Ctx<'_>, this: InsnContainerId) -> &'a mut JList<InsnId> {
 		&mut cx.body_mut().insn_containers[this].insns
 	}
 

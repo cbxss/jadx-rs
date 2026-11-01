@@ -246,6 +246,11 @@ impl InsnData for DexInsnData {
 	fn get_payload(&self) -> Option<Shared<dyn ICustomPayload>> {
 		self.payload.clone()
 	}
+
+	/// Java `public String toString()` (trait-level, so `&dyn InsnData` callers reach it).
+	fn to_jstring(&self) -> JStr {
+		DexInsnData::to_jstring(self)
+	}
 }
 
 impl DexInsnData {
@@ -350,8 +355,7 @@ impl DexInsnData {
 		self.payload = payload;
 	}
 
-	/// Java `public String toString()`. Callers holding `&dyn InsnData` (InsnDecoder error
-	/// messages) can't reach this until the trait gains `to_jstring` (guide gap).
+	/// Java `public String toString()`. Also exposed via `InsnData::to_jstring`.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		// Java `String.format("0x%04X", offset)`: Rust `{:X}` on i32 is two's complement, like Java.

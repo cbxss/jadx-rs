@@ -2,6 +2,7 @@
 
 use crate::core::codegen::type_gen;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::{self, ClassInfo};
 use crate::core::dex::info::method_info::{self, MethodInfo};
 use crate::core::dex::instructions::index_insn_node::IndexInsnNode;
@@ -56,6 +57,13 @@ impl ConstructorVisitor {
 impl Default for ConstructorVisitor {
 	fn default() -> Self {
 		Self::new()
+	}
+}
+
+/// Java `Object.getClass()` for `ConstructorVisitor`.
+impl crate::java::JavaObject for ConstructorVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.ConstructorVisitor"
 	}
 }
 

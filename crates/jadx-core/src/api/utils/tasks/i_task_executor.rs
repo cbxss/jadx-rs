@@ -1,5 +1,9 @@
 // Ported from jadx-core/src/main/java/jadx/api/utils/tasks/ITaskExecutor.java
 
+// JAVA: import java.util.concurrent.ExecutorService;
+// Re-exported (pub) so implementors (`TaskExecutor`) name the same type as the trait signature.
+pub use crate::java::util::concurrent::ExecutorService;
+
 /// Java `public interface ITaskExecutor`: schedule and execute tasks combined into stages with
 /// parallel or sequential execution (similar to the fork-join pattern).
 ///
@@ -14,10 +18,8 @@
 /// `JadxDecompiler.appendSourcesSave` batch lambda), so the implementor's stage type takes the
 /// same `'a`.
 ///
-/// `ExecutorService` (`java.util.concurrent`) has no entry in TYPES.tsv or the shared core yet
-/// (guide_gap: needs an `ExecutorService` handle type). `get_internal_executor` names it
-/// `ExecutorService` and is left for the phase-4 compile pass; it returns a borrow of the live
-/// reference, so it cannot outlive a later stop (Java nulls `executor` in `stopExecution`).
+/// `ExecutorService` is the shared-core `crate::java::util::concurrent::ExecutorService` handle.
+/// `get_internal_executor` returns a borrow of the live reference, so it cannot outlive a later stop (Java nulls `executor` in `stopExecution`).
 ///
 /// No method of this interface is overloaded in OVERLOADS.tsv, so all names are plain snake_case.
 pub trait ITaskExecutor<'a> {

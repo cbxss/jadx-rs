@@ -248,7 +248,7 @@ impl<'a> LoopRegionMaker<'a> {
 						&& !cx.body().blocks[block].contains_a_flag(AFlag::ADDED_TO_REGION)
 						&& !region_utils::is_region_contains_block(cx, Container::AbstractRegion(body), block)
 					{
-						Region::add(cx, body, Container::BlockNode(block));
+						Region::add_i_container(cx, body, Container::BlockNode(block));
 					}
 				}
 			}
@@ -563,15 +563,16 @@ impl<'a> LoopRegionMaker<'a> {
 
 		// This case does not apply if a merged if cannot be made
 		let current_if: Option<IfInfo> = if_region_maker::make_if_info(cx, self.mth, possible_first_if);
-		let mut current_if: IfInfo = match current_if {
+		let current_if: IfInfo = match current_if {
 			None => return false,
 			Some(i) => i,
 		};
 
-		let merged_if: Option<IfInfo> = if_region_maker::merge_nested_if_nodes(cx, &mut current_if);
+		// `Err(_)` is Java's `return null` (currentIf is not used afterwards).
+		let merged_if: Result<IfInfo, IfInfo> = if_region_maker::merge_nested_if_nodes(cx, current_if);
 		let merged_if: IfInfo = match merged_if {
-			None => return false,
-			Some(i) => i,
+			Err(_) => return false,
+			Ok(i) => i,
 		};
 
 		// Note: work will be repeated for large merged ifs. Results could be cached to improve performance

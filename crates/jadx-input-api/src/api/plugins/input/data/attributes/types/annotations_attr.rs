@@ -26,6 +26,8 @@ pub struct AnnotationsAttr {
 	map: HashMap<JStr, Shared<dyn IAnnotation>>,
 }
 
+jadx_java::java_object!(AnnotationsAttr, "jadx.api.plugins.input.data.attributes.types.AnnotationsAttr");
+
 impl AnnotationsAttr {
 	/// Java `public static @Nullable AnnotationsAttr pack(List<IAnnotation> annotationList)`.
 	///

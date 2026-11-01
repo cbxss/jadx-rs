@@ -24,7 +24,7 @@ use crate::core::dex::visitors::finaly::traverser::factory::duplicated_traverser
 use crate::core::dex::visitors::finaly::traverser::factory::traverser_state_factory::TraverserStateFactory;
 use crate::core::dex::visitors::finaly::traverser::state::no_block_traverser_state;
 use crate::core::dex::visitors::finaly::traverser::state::terminal_traverser_state::{self, TerminationReason};
-use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::{self, TraverserActivePathState};
+use crate::core::dex::visitors::finaly::traverser::state::traverser_active_path_state::{self, MatchedInsnSet, TraverserActivePathState};
 use crate::core::dex::visitors::finaly::traverser::state::traverser_block_info::TraverserBlockInfo;
 use crate::core::dex::visitors::finaly::traverser::state::traverser_state::TraverserState;
 use crate::core::dex::visitors::finaly::traverser::visitors::comparator::abstract_traverser_comparator_visitor::{
@@ -35,7 +35,6 @@ use crate::ir::context::Ctx;
 use crate::ir::ids::{BlockId, InsnId};
 use crate::ir::Shared;
 use crate::java::exceptions::UNSUPPORTED_OPERATION_EXCEPTION;
-use crate::java::util::HashSet;
 use crate::java::JList;
 
 /// Java `public final class InstructionBlockComparatorTraverserVisitor`. A zero-size marker for the
@@ -47,6 +46,12 @@ pub struct InstructionBlockComparatorTraverserVisitor;
 pub struct InstructionBlockComparatorTraverserVisitorData {
 	/// Java `private final SameInstructionsStrategy sameInstructionsStrategy = new SameInstructionsStrategyImpl();`
 	pub(crate) same_instructions_strategy: SameInstructionsStrategy,
+}
+
+/// Java `new DuplicatedTraverserStateFactory<>(state)`: the factory keeps a reference to the state
+/// object (aliased, as in Java) and duplicates it when it generates.
+fn duplicated_factory_of(state: &Shared<TraverserState>) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
+	Box::new(DuplicatedTraverserStateFactory::new(state.clone()))
 }
 
 /// Java `private static TraverserActivePathState createStateForPerfectMatch(TraverserActivePathState previousState,
@@ -93,8 +98,10 @@ fn create_state_for_uneven_match(
 	let finally_overruns = finally_insns_size > candidate_insns_size;
 
 	let insns_delta: i32;
-	let new_finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>>;
-	let new_candidate_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>>;
+	// JAVA: the DuplicatedTraverserStateFactory side is assigned in the branches below; here it is
+	// left as None and created after the bottom-offset write (see duplicated_factory_of).
+	let mut new_finally_state_producer: Option<Box<dyn TraverserStateFactory<State = TraverserState>>> = None;
+	let mut new_candidate_state_producer: Option<Box<dyn TraverserStateFactory<State = TraverserState>>> = None;
 	// JAVA: TraverserBlockInfo adjustedBlockInfo = <state>.getBlockInsnInfo(); — a live reference
 	// into the state's block info. Held here as the state handle whose block info is adjusted, and
 	// re-fetched through it at the write below.
@@ -112,12 +119,11 @@ fn create_state_for_uneven_match(
 		}
 
 		insns_delta = finally_insns_size.wrapping_sub(max_iterate_count);
-		// JAVA: new DuplicatedTraverserStateFactory<>(finallyState) keeps a reference to the same
-		// state object; the bottom-offset write below happens before the factory generates, and the
-		// factory must observe it, so the handle (not a copy) is passed.
-		new_finally_state_producer = Box::new(DuplicatedTraverserStateFactory::new(finally_state.clone()));
+		// JAVA: newFinallyStateProducer = new DuplicatedTraverserStateFactory<>(finallyState); keeps a
+		// reference to the same state object; the bottom-offset write below happens before the
+		// factory generates, and the factory must observe it, so it is created after that write.
 		adjusted_block_info_owner = finally_state;
-		new_candidate_state_producer = no_block_traverser_state::get_factory(candidate_centrality_state, candidate_block);
+		new_candidate_state_producer = Some(no_block_traverser_state::get_factory(candidate_centrality_state, candidate_block));
 	} else {
 		// More candidate instructions than finally instructions
 		let mut finally_centrality_state: CentralityState = finally_state.get().get_centrality_state().duplicate();
@@ -132,10 +138,10 @@ fn create_state_for_uneven_match(
 
 		insns_delta = candidate_insns_size.wrapping_sub(max_iterate_count);
 		candidate_state.get().get_centrality_state_mut().set_allows_central(false);
-		// JAVA: same aliasing as the finally branch above.
-		new_candidate_state_producer = Box::new(DuplicatedTraverserStateFactory::new(candidate_state.clone()));
+		// JAVA: newCandidateStateProducer = new DuplicatedTraverserStateFactory<>(candidateState);
+		// same aliasing as the finally branch above; created after the bottom-offset write.
 		adjusted_block_info_owner = candidate_state;
-		new_finally_state_producer = no_block_traverser_state::get_factory(finally_centrality_state, finally_block);
+		new_finally_state_producer = Some(no_block_traverser_state::get_factory(finally_centrality_state, finally_block));
 	}
 	{
 		let mut owner_guard = adjusted_block_info_owner.get();
@@ -146,6 +152,10 @@ fn create_state_for_uneven_match(
 		let bottom_offset = adjusted_block_info.get_bottom_offset().wrapping_add(insns_delta);
 		adjusted_block_info.set_bottom_offset(bottom_offset);
 	}
+	let new_finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
+		new_finally_state_producer.unwrap_or_else(|| duplicated_factory_of(finally_state));
+	let new_candidate_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
+		new_candidate_state_producer.unwrap_or_else(|| duplicated_factory_of(candidate_state));
 
 	traverser_active_path_state::produce_from_factories(previous_state, &*new_finally_state_producer, &*new_candidate_state_producer)
 }
@@ -187,7 +197,7 @@ fn create_state_for_block_skip(
 		let new_finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
 			no_block_traverser_state::get_factory(finally_centrality_state, finally_block);
 		let new_candidate_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
-			Box::new(DuplicatedTraverserStateFactory::new(candidate_state.clone()));
+			duplicated_factory_of(candidate_state);
 		traverser_active_path_state::produce_from_factories(previous_state, &*new_finally_state_producer, &*new_candidate_state_producer)
 	} else {
 		let candidate_centrality_state: CentralityState = {
@@ -200,7 +210,7 @@ fn create_state_for_block_skip(
 		let new_candidate_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
 			no_block_traverser_state::get_factory(candidate_centrality_state, candidate_block);
 		let new_finally_state_producer: Box<dyn TraverserStateFactory<State = TraverserState>> =
-			Box::new(DuplicatedTraverserStateFactory::new(finally_state.clone()));
+			duplicated_factory_of(finally_state);
 		traverser_active_path_state::produce_from_factories(previous_state, &*new_finally_state_producer, &*new_candidate_state_producer)
 	}
 }
@@ -307,7 +317,7 @@ impl InstructionBlockComparatorTraverserVisitor {
 		// JAVA: state.getMatchedInsns().addAll(matchingInsns); — the set is shared with every state
 		// produced from this one (produceFromFactories passes the same set on), so the adds go
 		// through the shared handle, in list order.
-		let matched_insns: Shared<HashSet<Pair<InsnId>>> = state.get_ref().get_matched_insns();
+		let matched_insns: Shared<MatchedInsnSet> = state.get_ref().get_matched_insns();
 		{
 			let mut matched_insns_guard = matched_insns.get();
 			for m in matching_insns.into_iter() {

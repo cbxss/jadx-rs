@@ -21,6 +21,8 @@ pub struct AnnotationDefaultAttr {
 	value: EncodedValue,
 }
 
+jadx_java::java_object!(AnnotationDefaultAttr, "jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr");
+
 impl AnnotationDefaultAttr {
 	/// Java `public AnnotationDefaultAttr(EncodedValue value)`. Single constructor, so the name is
 	/// `new`.

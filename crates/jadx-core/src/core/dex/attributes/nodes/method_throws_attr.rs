@@ -5,7 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 use jadx_input_api::api::plugins::input::data::attributes::pinned_attribute::PinnedAttribute;
 
 use crate::core::dex::attributes::a_type;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::java::util::HashSet;
 use crate::java::{JStr, JStrBuilder};
 
@@ -19,6 +19,8 @@ pub struct MethodThrowsAttr {
 	list: HashSet<JStr>,
 	visited: bool,
 }
+
+crate::java_object!(MethodThrowsAttr, "jadx.core.dex.attributes.nodes.MethodThrowsAttr");
 
 impl MethodThrowsAttr {
 	/// Java `public MethodThrowsAttr(Set<String> list)`. Single constructor, so the name is `new`.
@@ -44,6 +46,12 @@ impl MethodThrowsAttr {
 	/// (PORTING.md "getter returning an internal list").
 	pub fn get_list(&self) -> &HashSet<JStr> {
 		&self.list
+	}
+
+	/// Java `public Set<String> getList()`, mutable live view (callers add to / merge into the
+	/// returned set in place, e.g. MethodThrowsVisitor).
+	pub fn get_list_mut(&mut self) -> &mut HashSet<JStr> {
+		&mut self.list
 	}
 
 	/// Java `public IJadxAttrType<MethodThrowsAttr> getAttrType()`: `return AType.METHOD_THROWS;`.
@@ -88,9 +96,13 @@ impl IJadxAttribute for MethodThrowsAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for MethodThrowsAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so it
+/// delegates to the overridden `toString()` (`to_jstring`).
+impl Attr for MethodThrowsAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(MethodThrowsAttr);
 

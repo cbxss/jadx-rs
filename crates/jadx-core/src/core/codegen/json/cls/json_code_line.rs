@@ -1,5 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/codegen/json/cls/JsonCodeLine.java
 
+use crate::java::reflect::{JField, Reflect, ToJValue};
 use crate::java::JStr;
 
 /// Plain JSON output value. TYPES.tsv: scope `value`, equality `identity` (no `equals` override,
@@ -53,5 +54,17 @@ impl JsonCodeLine {
 	/// `@Nullable Integer sourceLine`: `JsonCodeGen` passes `lineMapping.get(line)`, which may be null.
 	pub fn set_source_line(&mut self, source_line: Option<i32>) {
 		self.source_line = source_line;
+	}
+}
+
+/// Gson's reflective walk of `JsonCodeLine` (Java declaration order; `ToJValue` comes from the
+/// blanket `impl<T: Reflect> ToJValue for T`).
+impl Reflect for JsonCodeLine {
+	fn get_fields(&self) -> Vec<JField> {
+		vec![
+			JField { name: "code", annotations: &[], value: self.code.to_jvalue() },
+			JField { name: "offset", annotations: &[], value: self.offset.to_jvalue() },
+			JField { name: "sourceLine", annotations: &[], value: self.source_line.to_jvalue() },
+		]
 	}
 }

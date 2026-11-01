@@ -22,7 +22,8 @@
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::java::exceptions::{self, java_try, JResult, JavaThrowable, IO_EXCEPTION};
 use crate::java::io::{
-	get_bytes, BufferedInputStream, ByteArrayOutputStream, Charset, File, FileOutputStream, InputStream, OutputStream,
+	get_bytes, BufferedInputStream, ByteArrayOutputStream, Charset, File, InputStream, OutputStream,
+	FILE_NOT_FOUND_EXCEPTION,
 };
 use crate::java::util::{HashMap, JavaEnum};
 use crate::java::{JStr, JStrBuilder, JavaBoxed};
@@ -87,9 +88,9 @@ impl TemplateFile {
 		#[allow(unreachable_code)]
 		match res {
 			None => {
-				todo!(
-					"TemplateFile.java:46: needs crate::java::exceptions::FILE_NOT_FOUND_EXCEPTION (\"java.io.FileNotFoundException\", parent IO_EXCEPTION): \"Resource not found: \" + path"
-				)
+				let mut msg = JStrBuilder::new();
+				msg.append_str("Resource not found: ").append(&path);
+				Err(JavaThrowable::new(&FILE_NOT_FOUND_EXCEPTION, msg.build()))
 			}
 			Some(res) => Ok(TemplateFile::new(path, res)),
 		}
@@ -126,7 +127,12 @@ impl TemplateFile {
 	}
 
 	pub fn save(&mut self, out_file: &File) -> JResult<()> {
-		let mut out = FileOutputStream::new(out_file)?;
+		// JAVA: new FileOutputStream(outFile) (throws FileNotFoundException)
+		let mut out: Box<dyn OutputStream> = todo!(
+			"needs crate::java::io::FileOutputStream::new(&File) -> JResult<FileOutputStream> (an OutputStream) for {}",
+			out_file.get_path()
+		);
+		#[allow(unreachable_code)]
 		let r = java_try(|| self.process_output_stream(&mut out));
 		let c = out.close();
 		match r {
@@ -146,6 +152,7 @@ impl TemplateFile {
 			None => return Err(JavaThrowable::new(&IO_EXCEPTION, "Template already processed")),
 			Some(t) => t,
 		};
+		let mut template = template;
 		if template.available()? == 0 {
 			// JAVA: the stream is not closed on this path; keep it in the field
 			self.template = Some(template);

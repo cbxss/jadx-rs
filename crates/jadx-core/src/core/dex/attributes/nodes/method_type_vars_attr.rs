@@ -7,7 +7,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
 use crate::java::util::HashSet;
 use crate::java::{JStr, JStrBuilder};
@@ -37,6 +37,8 @@ pub struct MethodTypeVarsAttr {
 	/// reference identity Java's `toString()` reads.
 	is_empty_instance: bool,
 }
+
+crate::java_object!(MethodTypeVarsAttr, "jadx.core.dex.attributes.nodes.MethodTypeVarsAttr");
 
 impl MethodTypeVarsAttr {
 	/// Java `private MethodTypeVarsAttr(Set<ArgType> typeVars)`. Single constructor, so the name is
@@ -113,9 +115,13 @@ impl IJadxAttribute for MethodTypeVarsAttr {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so the
-/// default `to_attr_string_cx` applies.
-impl Attr for MethodTypeVarsAttr {}
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so it
+/// delegates to the overridden `toString()` (`to_jstring`).
+impl Attr for MethodTypeVarsAttr {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
+}
 
 crate::java_to_string_no_cx!(MethodTypeVarsAttr);
 

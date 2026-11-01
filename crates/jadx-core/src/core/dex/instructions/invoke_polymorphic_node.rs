@@ -57,18 +57,12 @@ impl InvokePolymorphicNode {
 		base_ref: MethodInfoId,
 		is_range: bool,
 	) -> InsnId {
-		let node = InvokeNode::new_kind_method_info_insn_data_invoke_type_boolean_boolean(
-			cx,
-			|invoke| {
-				InsnNodeKind::InvokePolymorphicNode(InvokePolymorphicNode { invoke, proto, base_call_ref: base_ref })
-			},
-			call_mth,
-			insn,
-			InvokeType::POLYMORPHIC,
-			true,
-			is_range,
-		);
-		cx.body_mut().insns.alloc(node)
+		let kind = InsnNodeKind::InvokePolymorphicNode(InvokePolymorphicNode {
+			invoke: InvokeNode::new_data(call_mth, InvokeType::POLYMORPHIC),
+			proto,
+			base_call_ref: base_ref,
+		});
+		InvokeNode::new_kind_method_info_insn_data_boolean_boolean(cx, kind, call_mth, insn, true, is_range)
 	}
 
 	/// Java `public InvokePolymorphicNode(MethodInfo callMth, int argsCount, IMethodProto proto,
@@ -80,15 +74,12 @@ impl InvokePolymorphicNode {
 		proto: Box<dyn IMethodProto>,
 		base_ref: MethodInfoId,
 	) -> InsnId {
-		let node = InvokeNode::new_kind_method_info_invoke_type_int(
-			cx,
-			|invoke| {
-				InsnNodeKind::InvokePolymorphicNode(InvokePolymorphicNode { invoke, proto, base_call_ref: base_ref })
-			},
-			call_mth,
-			InvokeType::POLYMORPHIC,
-			args_count,
-		);
+		let kind = InsnNodeKind::InvokePolymorphicNode(InvokePolymorphicNode {
+			invoke: InvokeNode::new_data(call_mth, InvokeType::POLYMORPHIC),
+			proto,
+			base_call_ref: base_ref,
+		});
+		let node = InvokeNode::new_kind_int(kind, args_count);
 		cx.body_mut().insns.alloc(node)
 	}
 
@@ -153,5 +144,18 @@ impl InvokePolymorphicNode {
 		sb.append(&Self::data(cx, this).proto.to_jstring());
 		sb.append_char(b'\n' as u16);
 		sb.build()
+	}
+}
+
+/// No owned insn/arg IDs: `invoke` holds only `InvokeType` and a `MethodInfoId` (root scoped);
+/// the proto is shared by reference in Java, `clone_box` is the Rust equivalent (protos are
+/// immutable once built).
+impl crate::ir::insn_tree::DetachedCopy for InvokePolymorphicNode {
+	fn detached_copy(&self, _m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		InvokePolymorphicNode {
+			invoke: self.invoke.clone(),
+			proto: self.proto.clone_box(),
+			base_call_ref: self.base_call_ref,
+		}
 	}
 }

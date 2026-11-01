@@ -8,6 +8,8 @@
 //! taking `(cx, this: LoopId)`.
 
 use crate::core::dex::attributes::a_type;
+#[allow(unused_imports)]
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::edge::Edge;
 use crate::core::utils::block_utils;
@@ -62,7 +64,7 @@ impl LoopInfo {
 		for &block in blocks.iter() {
 			// exit: successor node not from this loop, (don't change to getCleanSuccessors)
 			for &s in BlockNode::get_successors(cx, block).iter() {
-				if !blocks.contains(&s) && !cx.body().blocks[s].contains_i_jadx_attr_type(&a_type::EXC_HANDLER) {
+				if !blocks.contains(&s) && !cx.body().blocks[s].attr_node.contains_i_jadx_attr_type(&a_type::EXC_HANDLER) {
 					nodes.add(block);
 				}
 			}

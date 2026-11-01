@@ -22,7 +22,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::core::utils::files::file_utils;
 use crate::ir::{ClassId, ClassInfoId, ClspClassId, ClspMethodId, MethodId};
 use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
-use crate::java::file::JPath;
+use crate::java::nio::file::JPath;
 use crate::java::io::{self, BufferedInputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
 use crate::java::util::{HashMap, JavaEnum};
 use crate::java::{JList, JResult, JStr, JavaThrowable};

@@ -13,6 +13,7 @@
 
 use std::rc::Rc;
 
+use crate::core::dex::instructions::args::register_arg::RegisterArgKey;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::visitors::finaly::centrality_state::CentralityState;
 use crate::core::dex::visitors::finaly::traverser::global_traverser_source_state::GlobalTraverserSourceState;
@@ -33,7 +34,7 @@ use crate::ir::context::Ctx;
 use crate::ir::ids::{ArgId, BlockId};
 use crate::ir::Shared;
 use crate::java::exceptions::java_try;
-use crate::java::util::HashSet;
+use crate::java::util::HashMap;
 use crate::java::{JList, JResult};
 use crate::jthrow;
 
@@ -42,7 +43,7 @@ fn create_non_matching_terminator(state: &Shared<TraverserActivePathState>) -> S
 	let finally_state_factory = terminal_traverser_state::get_factory(TerminationReason::NON_MATCHING_PATHS);
 	let candidate_state_factory = terminal_traverser_state::get_factory(TerminationReason::NON_MATCHING_PATHS);
 
-	traverser_active_path_state::produce_from_factories(state, &finally_state_factory, &candidate_state_factory)
+	traverser_active_path_state::produce_from_factories(state, &*finally_state_factory, &*candidate_state_factory)
 }
 
 /// Java `private static boolean isStateOnTerminus(TraverserState state, BlockNode terminus)`.
@@ -127,21 +128,27 @@ fn get_scope_split_post_merge_status(paths_taken: &[Shared<TraverserActivePathSt
 		let finally_centrality_state: &CentralityState = finally_guard.get_centrality_state();
 		// Each state is locked in its own scope: both handles may be the same object.
 		let finally_allows_central = finally_centrality_state.get_allows_central();
-		let finally_outputs: Vec<ArgId> = finally_centrality_state.get_allowable_output_arguments().iter().copied().collect();
+		let finally_outputs: Vec<(RegisterArgKey, ArgId)> =
+			finally_centrality_state.get_allowable_output_arguments().iter().map(|(&k, &a)| (k, a)).collect();
 		drop(finally_guard);
 		let candidate_guard = candidate_state.get();
 		let candidate_centrality_state: &CentralityState = candidate_guard.get_centrality_state();
 		let candidate_allows_central = candidate_centrality_state.get_allows_central();
-		let candidate_outputs: Vec<ArgId> =
-			candidate_centrality_state.get_allowable_output_arguments().iter().copied().collect();
+		let candidate_outputs: Vec<(RegisterArgKey, ArgId)> =
+			candidate_centrality_state.get_allowable_output_arguments().iter().map(|(&k, &a)| (k, a)).collect();
 		drop(candidate_guard);
 		status.finally_allows_central &= finally_allows_central;
 		status.candidate_allows_central &= candidate_allows_central;
-		for arg in finally_outputs {
-			status.finally_allowable_outputs.add(arg);
+		// JAVA: Set.addAll — HashSet.add keeps the existing equal element.
+		for (k, a) in finally_outputs {
+			if !status.finally_allowable_outputs.contains_key(&k) {
+				status.finally_allowable_outputs.insert(k, a);
+			}
 		}
-		for arg in candidate_outputs {
-			status.candidate_allowable_outputs.add(arg);
+		for (k, a) in candidate_outputs {
+			if !status.candidate_allowable_outputs.contains_key(&k) {
+				status.candidate_allowable_outputs.insert(k, a);
+			}
 		}
 	}
 	status
@@ -149,15 +156,14 @@ fn get_scope_split_post_merge_status(paths_taken: &[Shared<TraverserActivePathSt
 
 /// Java `private static final class PostMergeStatus`.
 ///
-/// GAP: Java `Set<RegisterArg>` dedups by `RegisterArg.equals`/`hashCode` (regNum + sVar); the
-/// OWNERSHIP.tsv row (and `CentralityState.allowableOutputArguments`, which these feed) types it
-/// `java_util::HashSet<ArgId>` (identity). Kept per the table so the two stay interoperable; a
-/// `RegisterArgKey`-keyed override must change both together.
+/// Java `Set<RegisterArg>` dedups by `RegisterArg.equals`/`hashCode` (regNum + sVar), so the sets
+/// are held as `RegisterArgKey -> ArgId` maps, the same form as
+/// `CentralityState.allowableOutputArguments`, which these feed.
 struct PostMergeStatus {
 	/// Java `public final Set<RegisterArg> finallyAllowableOutputs = new HashSet<>();`
-	pub finally_allowable_outputs: HashSet<ArgId>,
+	pub finally_allowable_outputs: HashMap<RegisterArgKey, ArgId>,
 	/// Java `public final Set<RegisterArg> candidateAllowableOutputs = new HashSet<>();`
-	pub candidate_allowable_outputs: HashSet<ArgId>,
+	pub candidate_allowable_outputs: HashMap<RegisterArgKey, ArgId>,
 	/// Java `public boolean finallyAllowsCentral;` (default `false`)
 	pub finally_allows_central: bool,
 	/// Java `public boolean candidateAllowsCentral;` (default `false`)
@@ -170,8 +176,8 @@ impl PostMergeStatus {
 	/// Java implicit default constructor with field initializers.
 	fn new() -> PostMergeStatus {
 		PostMergeStatus {
-			finally_allowable_outputs: HashSet::new(),
-			candidate_allowable_outputs: HashSet::new(),
+			finally_allowable_outputs: HashMap::new(),
+			candidate_allowable_outputs: HashMap::new(),
 			finally_allows_central: false,
 			candidate_allows_central: false,
 			perfect_match: true,
@@ -196,7 +202,7 @@ impl MergePathActivePathTraverserHandler {
 		cx: &mut Ctx<'_>,
 		this: &AbstractActivePathTraverserHandler,
 	) -> JResult<JList<Shared<TraverserActivePathState>>> {
-		let comparator: Shared<TraverserActivePathState> = TraverserActivePathState::duplicate(this.get_comparator(), cx);
+		let comparator: Shared<TraverserActivePathState> = this.get_comparator().get_ref().duplicate(cx);
 		let common_state = comparator.get().get_global_common_state();
 		let finally_state: Shared<TraverserState> = comparator.get().get_finally_state();
 		if !matches!(
@@ -245,8 +251,8 @@ impl MergePathActivePathTraverserHandler {
 
 				let new_state = traverser_active_path_state::produce_from_factories(
 					&comparator,
-					&finally_state_factory,
-					&candidate_state_factory,
+					&*finally_state_factory,
+					&*candidate_state_factory,
 				);
 				traversal_paths.add(new_state);
 				i += 1;
@@ -277,7 +283,7 @@ impl MergePathActivePathTraverserHandler {
 			// path that we searched evaluated the two termini. At this point, we can ignore a non-perfect
 			// match if the path could continue from the point of the termini.
 			let has_terminus_been_evaluated_in_paths =
-				common_state.get().has_blocks_been_cached(finally_terminus, candidate_terminus);
+				common_state.get().has_blocks_been_cached(cx, finally_terminus, candidate_terminus);
 			let current_post_merge = get_scope_split_post_merge_status(&current_paths);
 			if !current_post_merge.perfect_match && !has_terminus_been_evaluated_in_paths {
 				// No match
@@ -314,9 +320,10 @@ impl MergePathActivePathTraverserHandler {
 			new_block_traverser_state::get_factory(new_candidate_centrality_state, candidate_terminus_block_info);
 
 		let next_state =
-			traverser_active_path_state::produce_from_factories(&comparator, &finally_state_factory, &candidate_state_factory);
-		// No guard of `next_state` is held: merge_with locks it internally.
-		TraverserActivePathState::merge_with(&next_state, cx, &paths);
+			traverser_active_path_state::produce_from_factories(&comparator, &*finally_state_factory, &*candidate_state_factory);
+		// `next_state` is freshly produced and not among `paths`, so its shared guard does not
+		// overlap the guards merge_with takes on `paths`.
+		next_state.get_ref().merge_with(cx, &paths);
 		Ok(JList::unmodifiable(vec![next_state]))
 	}
 }

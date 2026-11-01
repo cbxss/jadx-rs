@@ -84,7 +84,7 @@ impl ResourcesSaver {
 		match rc.get_data_type() {
 			DataType::TEXT | DataType::RES_TABLE => {
 				let text = rc.get_text();
-				save_code::save_i_code_info_file(&*text.get(), out_file);
+				save_code::save_i_code_info_file(&text, out_file);
 			}
 
 			DataType::DECODED_DATA => {

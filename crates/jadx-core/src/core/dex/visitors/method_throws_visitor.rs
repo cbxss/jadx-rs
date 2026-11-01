@@ -332,7 +332,7 @@ impl MethodThrowsVisitor {
 			} else {
 				let cls_type: ArgType = ClassInfo::get_type(cx.root, class_info);
 				let cls_details: Option<ClspClassId> =
-					cx.root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(&cls_type);
+					cx.root.get_clsp().get_cls_details(&cls_type);
 				if let Some(cls_details) = cls_details {
 					let c_mth: Option<ClspMethodId> =
 						self.search_overridden_method_clsp_class_string(cx.root, cls_details, &signature);
@@ -395,7 +395,7 @@ impl MethodThrowsVisitor {
 			return ExceptionType::NO_EXCEPTION;
 		}
 		if !cls_type.is_type_known()
-			|| !root.get_clsp().expect("NPE: RootNode.clsp").is_cls_known(&cls_type.get_object())
+			|| !root.get_clsp().is_cls_known(&cls_type.get_object())
 		{
 			return ExceptionType::UNKNOWN_TYPE;
 		}
@@ -415,7 +415,7 @@ impl MethodThrowsVisitor {
 		if exception == possible_parent {
 			return true;
 		}
-		root.get_clsp().expect("NPE: RootNode.clsp").is_implements(exception, possible_parent)
+		root.get_clsp().is_implements(exception, possible_parent)
 	}
 
 	/// Java `private boolean isImplements(ArgType type, ArgType baseType)`.
@@ -423,9 +423,7 @@ impl MethodThrowsVisitor {
 		if *type_ == *base_type {
 			return true;
 		}
-		root.get_clsp()
-			.expect("NPE: RootNode.clsp")
-			.is_implements(&type_.get_object(), &base_type.get_object())
+		root.get_clsp().is_implements(&type_.get_object(), &base_type.get_object())
 	}
 
 	/// Java `private @Nullable MethodNode searchOverriddenMethod(ClassNode cls, MethodInfo mth, String signature)`
@@ -499,6 +497,12 @@ impl MethodThrowsVisitor {
 impl Default for MethodThrowsVisitor {
 	fn default() -> Self {
 		MethodThrowsVisitor::new()
+	}
+}
+
+impl crate::java::JavaObject for MethodThrowsVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.MethodThrowsVisitor"
 	}
 }
 

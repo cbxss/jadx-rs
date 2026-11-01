@@ -11,6 +11,7 @@ use crate::core::utils::string_utils;
 use crate::core::xmlgen::binary_xml_strings::BinaryXMLStrings;
 use crate::core::xmlgen::common_binary_parser::CommonBinaryParser;
 use crate::core::xmlgen::entry::values_parser::ValuesParser;
+use crate::core::xmlgen::manifest_attributes::ManifestAttributes;
 use crate::core::xmlgen::parser_constants::{
 	is_res_internal_id, ANDROID_NS_URL, ANDROID_NS_VALUE, RES_NULL_TYPE, RES_STRING_POOL_TYPE, RES_XML_CDATA_TYPE,
 	RES_XML_END_ELEMENT_TYPE, RES_XML_END_NAMESPACE_TYPE, RES_XML_RESOURCE_MAP_TYPE, RES_XML_START_ELEMENT_TYPE,
@@ -34,12 +35,12 @@ use crate::java::{JResult, JStr, JStrBuilder};
 /// `rootNode`: OWNERSHIP.tsv `BinaryXMLParser.rootNode` = `/*&RootNode param*/`, so it is not
 /// stored; every method that reads it takes `root` as a parameter.
 ///
-/// `manifestAttributes`: table gap (aliased with `RootNode.manifestAttributes`, both rows owned);
-/// read through `root.init_manifest_attributes()` until both rows are `Shared<ManifestAttributes>`.
-pub struct BinaryXMLParser {
+/// `manifestAttributes`: shared with `RootNode.manifestAttributes` (`Shared<ManifestAttributes>`).
+pub struct BinaryXMLParser<'a> {
 	/// Java superclass `CommonBinaryParser` (holds `protected ParserStream is`).
-	base: CommonBinaryParser,
+	base: CommonBinaryParser<'a>,
 
+	manifest_attributes: Shared<ManifestAttributes>,
 	attr_new_line: bool,
 
 	/// OWNERSHIP.tsv: `Option<HashMap<i32, JStr>>`; always set by the constructor.
@@ -63,11 +64,38 @@ pub struct BinaryXMLParser {
 	class_name_cache: Option<HashMap<JStr, ClassId>>,
 }
 
-impl BinaryXMLParser {
+impl<'a> BinaryXMLParser<'a> {
+	/// Rust-only: rebinds the stream lifetime so a long-lived owner (Java `ResourcesLoader`
+	/// caches the parser across `parse` calls) can store it as `BinaryXMLParser<'static>`.
+	/// `parse` always resets `is` to `None` on return, so no borrowed stream is carried over;
+	/// every other field is moved unchanged (same Java object state).
+	pub fn detach(self) -> BinaryXMLParser<'static> {
+		BinaryXMLParser {
+			base: CommonBinaryParser::new(),
+			manifest_attributes: self.manifest_attributes,
+			attr_new_line: self.attr_new_line,
+			res_names: self.res_names,
+			ns_map: self.ns_map,
+			ns_map_generated: self.ns_map_generated,
+			defined_namespaces: self.defined_namespaces,
+			tag_attr_deobf_names: self.tag_attr_deobf_names,
+			writer: self.writer,
+			strings: self.strings,
+			current_tag: self.current_tag,
+			first_element: self.first_element,
+			values_parser: self.values_parser,
+			is_last_end: self.is_last_end,
+			is_one_line: self.is_one_line,
+			namespace_depth: self.namespace_depth,
+			resource_ids: self.resource_ids,
+			app_package_name: self.app_package_name,
+			class_name_cache: self.class_name_cache,
+		}
+	}
+
 	/// Java `public BinaryXMLParser(RootNode rootNode)`.
-	pub fn new(root: &mut RootNode) -> BinaryXMLParser {
-		// JAVA: this.manifestAttributes = rootNode.initManifestAttributes(); (see struct doc)
-		root.init_manifest_attributes();
+	pub fn new(root: &mut RootNode) -> BinaryXMLParser<'a> {
+		let manifest_attributes = root.init_manifest_attributes();
 		let attr_new_line = !root.get_args().is_skip_xml_pretty_print();
 		let res_names = match java_try(|| {
 			let const_storage = root.get_const_values();
@@ -81,6 +109,7 @@ impl BinaryXMLParser {
 		};
 		BinaryXMLParser {
 			base: CommonBinaryParser::new(),
+			manifest_attributes,
 			attr_new_line,
 			res_names: Some(res_names),
 			ns_map: None,
@@ -102,7 +131,7 @@ impl BinaryXMLParser {
 	}
 
 	/// Java field access `is.<method>` (`CommonBinaryParser.is`); null → NullPointerException.
-	fn is(&mut self) -> &mut ParserStream {
+	fn is(&mut self) -> &mut ParserStream<'a> {
 		self.base.is.as_mut().expect("NullPointerException: CommonBinaryParser.is")
 	}
 
@@ -125,7 +154,7 @@ impl BinaryXMLParser {
 
 	/// Java `public synchronized ICodeInfo parse(InputStream inputStream) throws IOException`.
 	/// The caller keeps the stream (as in Java); `is` borrows it only while `parse` runs.
-	pub fn parse(&mut self, root: &mut RootNode, input_stream: &mut dyn InputStream) -> JResult<Shared<dyn ICodeInfo>> {
+	pub fn parse(&mut self, root: &mut RootNode, input_stream: &'a mut dyn InputStream) -> JResult<Shared<dyn ICodeInfo>> {
 		// JAVA: synchronized(this)
 		self.resource_ids = None;
 		self.base.is = Some(ParserStream::new(Box::new(input_stream)));
@@ -434,7 +463,7 @@ impl BinaryXMLParser {
 			self.writer().get().add_char(' ' as u16);
 		}
 		self.writer().get().add_string(&attr_full_name).add_string(&JStr::from("=\""));
-		let decoded_attr = root.init_manifest_attributes().decode(&attr_full_name, attr_val_data as i64);
+		let decoded_attr = self.manifest_attributes.get().decode(&attr_full_name, attr_val_data as i64);
 		if let Some(mut decoded_attr) = decoded_attr {
 			self.memorize_package_name(&attr_name, Some(&decoded_attr));
 			if self.is_deobf_candidate_attr(&attr_full_name) {

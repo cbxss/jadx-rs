@@ -52,7 +52,7 @@ impl TypeUtils {
 		if let Some(class_node) = class_node {
 			return ClassNode::get_generic_type_parameters(root, class_node).to_vec();
 		}
-		let cls_details: Option<ClspClassId> = root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(type_);
+		let cls_details: Option<ClspClassId> = root.get_clsp().get_cls_details(type_);
 		let cls_details = match cls_details {
 			None => return Vec::new(),
 			Some(cls_details) => {
@@ -259,9 +259,10 @@ impl TypeUtils {
 	}
 
 	/// Java `public Map<ArgType, ArgType> getTypeVarMappingForInvoke(BaseInvokeNode invokeInsn)`.
-	pub fn get_type_var_mapping_for_invoke(&self, cx: &Ctx<'_>, invoke_insn: InsnId) -> HashMap<ArgType, ArgType> {
-		let mth_details: Option<MethodDetails> =
-			cx.root.get_method_utils().get_method_details_base_invoke_node(cx, invoke_insn);
+	pub fn get_type_var_mapping_for_invoke(&self, cx: &mut Ctx<'_>, invoke_insn: InsnId) -> HashMap<ArgType, ArgType> {
+		// Java `root.getMethodUtils()`: the stateless handle is cloned out so `cx` can be lent mutably.
+		let method_utils = cx.root.get_method_utils().clone();
+		let mth_details: Option<MethodDetails> = method_utils.get_method_details_base_invoke_node(cx, invoke_insn);
 		let mth_details = match mth_details {
 			None => return HashMap::new(),
 			Some(mth_details) => mth_details,
@@ -445,7 +446,7 @@ impl TypeUtils {
 		if let Some(cls) = cls {
 			ClassNode::visit_super_types(root, cls, consumer);
 		} else {
-			let clsp_class: Option<ClspClassId> = root.get_clsp().expect("NPE: RootNode.clsp").get_cls_details(type_);
+			let clsp_class: Option<ClspClassId> = root.get_clsp().get_cls_details(type_);
 			if let Some(clsp_class) = clsp_class {
 				// The clsp parents list is never mutated during the visit; copied so the consumer
 				// and the recursion can take `&mut RootNode`.

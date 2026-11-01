@@ -15,6 +15,7 @@ use crate::core::dex::visitors::finaly::traverser::visitors::comparator::instruc
 	InstructionBlockComparatorTraverserVisitor, InstructionBlockComparatorTraverserVisitorData,
 };
 use crate::ir::context::Ctx;
+use crate::ir::Shared;
 
 /// Java `public abstract class AbstractTraverserComparatorVisitor`.
 pub struct AbstractTraverserComparatorVisitor {
@@ -38,11 +39,12 @@ impl AbstractTraverserComparatorVisitor {
 
 	/// Java `public abstract TraverserActivePathState visit(TraverserActivePathState state)`.
 	/// The abstract method is dispatched on the subclass kind; each override body lives in the
-	/// subclass file as an associated function taking the base. `state` is `&mut` because the Java
-	/// overrides mutate the argument in place (`registerWithBlockInfo`, `getMatchedInsns().addAll`)
-	/// and a Java caller observes those writes through the same reference. `cx` is `&Ctx` because
-	/// the overrides only read IR.
-	pub fn visit(&self, cx: &Ctx, state: &mut TraverserActivePathState) -> TraverserActivePathState {
+	/// subclass file as an associated function taking the base. `state` is an aliased
+	/// `&Shared<..>` handle (TYPES.tsv: identity) because the Java overrides mutate the argument in
+	/// place (`registerWithBlockInfo`, `getMatchedInsns().addAll`) and a Java caller observes those
+	/// writes through the same reference; the returned state is likewise a `Shared` handle. `cx` is
+	/// `&Ctx` because the overrides only read IR.
+	pub fn visit(&self, cx: &Ctx<'_>, state: &Shared<TraverserActivePathState>) -> Shared<TraverserActivePathState> {
 		match &self.kind {
 			AbstractTraverserComparatorVisitorKind::InstructionBlockComparatorTraverserVisitor(_) => {
 				InstructionBlockComparatorTraverserVisitor::visit(self, cx, state)

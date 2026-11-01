@@ -54,13 +54,15 @@ use crate::api::i_code_info::ICodeInfo;
 use crate::api::java_method::JavaMethod;
 use crate::api::metadata::annotations::node_declare_ref::NodeDeclareRef;
 use crate::api::metadata::annotations::var_node::VarNodeRef;
-use crate::api::metadata::i_code_annotation::AnnType;
+use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
+use crate::api::metadata::impl_::code_metadata_storage::CodeMetadataStorage;
 use crate::api::metadata::i_code_metadata::ICodeMetadata;
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::utils::code_utils;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::attr_node::forward_attribute_node;
+use crate::core::dex::attributes::attribute_storage;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
 use crate::core::dex::attributes::nodes::loop_info::LoopInfo;
@@ -83,13 +85,14 @@ use crate::core::dex::nodes::i_loadable::ILoadable;
 use crate::core::dex::nodes::i_method_details::{self, MethodDetails};
 use crate::core::dex::nodes::i_usage_info_node::IUsageInfoNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::nodes::utils::type_utils::TypeUtils;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::visitors::init_code_variables;
 use crate::core::utils::exceptions::decode_exception::{self, DECODE_EXCEPTION};
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
-use crate::ir::context::{Ctx, JavaToStringNoCx, MethodBody};
-use crate::ir::{ArgId, BlockId, ClassId, Epoch, HandlerId, InsnId, LoopId, MethodId, MethodInfoId, RegionId, Shared, SsaVarId};
+use crate::ir::context::{Attr, Ctx, JavaToStringNoCx, MethodBody};
+use crate::ir::{ArgId, AttrRef, BlockId, ClassId, Epoch, HandlerId, InsnId, LoopId, MethodId, MethodInfoId, RegionId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::util::HashSet;
 use crate::java::fmt;
@@ -189,8 +192,8 @@ pub struct MethodNode {
 
 	/// Methods that use this method.
 	/// Java `private List<MethodNode> useIn = Collections.emptyList();` (OWNERSHIP.tsv `Vec<MethodId>`;
-	/// `IUsageInfoNode::get_use_in_mut` hands out the `Vec`).
-	pub(crate) use_in: Vec<MethodId>,
+	/// held as `JList` like FieldNode/ClassNode, since `IUsageInfoNode::get_use_in_mut` hands it out).
+	pub(crate) use_in: JList<MethodId>,
 	/// Unresolved methods that use this method.
 	/// Java `private List<MethodInfo> unresolvedUsed = Collections.emptyList();`
 	pub(crate) unresolved_used: JList<MethodInfoId>,
@@ -215,7 +218,10 @@ pub struct MethodNode {
 pub fn build(root: &mut RootNode, class_node: ClassId, method_data: &dyn IMethodData) -> MethodId {
 	let method_node = MethodNode::new(root, class_node, method_data);
 	let method_node = root.arenas.methods.alloc(method_node);
-	root.arenas.methods[method_node].add_attrs(&method_data.get_attributes());
+	// JAVA: methodNode.addAttrs(methodData.getAttributes()) — input-API attrs re-viewed as core `Attr`.
+	let attrs: Vec<AttrRef<dyn Attr>> =
+		method_data.get_attributes().iter().cloned().map(attribute_storage::from_input_attr).collect();
+	root.arenas.methods[method_node].add_attrs(&attrs);
 	method_node
 }
 
@@ -283,7 +289,7 @@ impl MethodNode {
 			ret_type,
 			arg_types,
 			type_parameters,
-			use_in: Vec::new(),
+			use_in: JList::empty_list(),
 			unresolved_used: JList::empty_list(),
 			methods_used: HashSet::new(),
 			calls_self: false,
@@ -430,7 +436,8 @@ impl MethodNode {
 		} else {
 			let parent_class = cx.root.arenas.methods[this].parent_class;
 			let parent_type = ClassNode::get_type(&*cx.root, parent_class);
-			let this_cls_type = cx.root.get_type_utils().expand_type_variables_method_node_arg_type(cx, this, parent_type);
+			let type_utils: TypeUtils = *cx.root.get_type_utils(); // Copy value: frees the root borrow
+			let this_cls_type = type_utils.expand_type_variables_method_node_arg_type(cx.root, this, parent_type);
 			let arg = insn_arg::reg_int_arg_type(cx, pos, Some(this_cls_type));
 			pos = pos.wrapping_add(1);
 			cx.body_of_mut(this).args[arg].add_a_flag(AFlag::THIS);
@@ -443,8 +450,8 @@ impl MethodNode {
 		}
 		cx.body_of_mut(this).args_list = Some(JList::with_capacity(args.len()));
 		for arg_type in args {
-			let expanded_type =
-				cx.root.get_type_utils().expand_type_variables_method_node_arg_type(cx, this, arg_type.clone());
+			let type_utils: TypeUtils = *cx.root.get_type_utils(); // Copy value: frees the root borrow
+			let expanded_type = type_utils.expand_type_variables_method_node_arg_type(cx.root, this, arg_type.clone());
 			let reg_arg = insn_arg::reg_int_arg_type(cx, pos, Some(expanded_type));
 			cx.body_of_mut(this).args[reg_arg].add_a_flag(AFlag::METHOD_ARGUMENT);
 			cx.body_of_mut(this).args[reg_arg].add_a_flag(AFlag::IMMUTABLE_TYPE);
@@ -527,12 +534,19 @@ impl MethodNode {
 		let line_end_pos = code_utils::get_line_end_for_pos(&code_info.get_code_str(), mth_def_pos);
 		let args_count = MethodInfo::get_args_count(root, root.arenas.methods[this].mth_info);
 		let mut args: JList<VarNodeRef> = JList::with_capacity(args_count as usize);
-		code_info.get_code_metadata().get().search_down(mth_def_pos, |pos, ann| -> Option<bool> {
+		let metadata: Shared<dyn ICodeMetadata> = code_info.get_code_metadata();
+		// `searchDown` is generic (`where Self: Sized`); CodeMetadataStorage is the only
+		// ICodeMetadata implementor, so dispatch statically on it.
+		let storage: Shared<CodeMetadataStorage> = metadata
+			.downcast::<CodeMetadataStorage>(metadata_as_any)
+			.expect("ClassCastException: ICodeMetadata is not a CodeMetadataStorage");
+		storage.get().search_down(mth_def_pos, |pos: i32, ann: Shared<dyn ICodeAnnotation>| -> Option<bool> {
 			if pos > line_end_pos {
 				// Stop at line end
 				return Some(true);
 			}
 			if let Some(decl) = ann.downcast::<NodeDeclareRef>(|a| a as &dyn Any) {
+				let decl: Shared<NodeDeclareRef> = decl;
 				let decl_ref: CodeNodeRef = decl.get().get_node().clone();
 				if let CodeNodeRef::Var(var_node) = decl_ref {
 					if !MethodNode::java_equals(root, var_node.get_mth(), this) {
@@ -718,15 +732,16 @@ impl MethodNode {
 	/// this method's body).
 	pub fn get_pre_exit_blocks<'a>(cx: &'a Ctx<'_>, this: MethodId) -> &'a [BlockId] {
 		let exit_block = MethodNode::get_exit_block(cx, this).expect("NPE: exitBlock");
-		&cx.body_of(this).blocks[exit_block].predecessors
+		debug_assert_eq!(cx.mth, Some(this), "BlockNode accessors read the current method's body");
+		BlockNode::get_predecessors(cx, exit_block)
 	}
 
 	/// Java `public boolean isPreExitBlock(BlockNode block)` (blocks read from this method's body).
 	pub fn is_pre_exit_block(cx: &Ctx<'_>, this: MethodId, block: BlockId) -> bool {
-		let body: &MethodBody = cx.body_of(this);
+		debug_assert_eq!(cx.mth, Some(this), "BlockNode accessors read the current method's body");
 		// JAVA: BlockNode.equals: same node or same `cid`.
-		let block_equals = |a: BlockId, b: BlockId| a == b || body.blocks[a].cid == body.blocks[b].cid;
-		let successors: &[BlockId] = &body.blocks[block].successors;
+		let block_equals = |a: BlockId, b: BlockId| BlockNode::java_equals(cx, a, b);
+		let successors: &[BlockId] = BlockNode::get_successors(cx, block);
 		let exit_block = MethodNode::get_exit_block(cx, this);
 		if successors.len() == 1 {
 			// JAVA: successors.get(0).equals(exitBlock) — equals(null) is false.
@@ -737,7 +752,7 @@ impl MethodNode {
 		}
 		let exit_block = exit_block.expect("NPE: exitBlock");
 		// List.contains(block): block.equals(e)
-		body.blocks[exit_block].predecessors.iter().any(|&p| block_equals(block, p))
+		BlockNode::get_predecessors(cx, exit_block).iter().any(|&p| block_equals(block, p))
 	}
 
 	/// Java `public void resetLoops()`.
@@ -765,7 +780,8 @@ impl MethodNode {
 		}
 		for &loop_ in loops {
 			// JAVA: loop.getLoopBlocks().contains(block)
-			if cx.body_of(this).loops[loop_].loop_blocks.contains(&block) {
+			debug_assert_eq!(cx.mth, Some(this), "LoopInfo accessors read the current method's body");
+			if LoopInfo::get_loop_blocks(cx, loop_).contains(&block) {
 				return Some(loop_);
 			}
 		}
@@ -782,7 +798,8 @@ impl MethodNode {
 		let mut list: JList<LoopId> = JList::with_capacity(loops.len());
 		for &loop_ in loops {
 			// JAVA: loop.getLoopBlocks().contains(block)
-			if cx.body_of(this).loops[loop_].loop_blocks.contains(&block) {
+			debug_assert_eq!(cx.mth, Some(this), "LoopInfo accessors read the current method's body");
+			if LoopInfo::get_loop_blocks(cx, loop_).contains(&block) {
 				list.add(loop_);
 			}
 		}
@@ -871,7 +888,7 @@ impl MethodNode {
 
 	/// Return true if exists method with same name and arguments count
 	/// Java `public boolean isArgsOverloaded()`.
-	pub fn is_args_overloaded(root: &RootNode, this: MethodId) -> bool {
+	pub fn is_args_overloaded(root: &mut RootNode, this: MethodId) -> bool {
 		let this_mth_info = root.arenas.methods[this].mth_info;
 		let parent_class = root.arenas.methods[this].parent_class;
 		// quick check in current class
@@ -884,7 +901,8 @@ impl MethodNode {
 			}
 		}
 		let cls_type = ClassInfo::get_type(root, ClassNode::get_class_info(root, parent_class));
-		root.get_method_utils().is_method_args_overloaded(root, cls_type, this_mth_info)
+		let method_utils = root.get_method_utils().clone();
+		method_utils.is_method_args_overloaded(root, &cls_type, this_mth_info)
 	}
 
 	/// Java `public boolean isConstructor()`.
@@ -1119,7 +1137,8 @@ impl MethodNode {
 		}
 		if let Some(blocks) = MethodNode::get_basic_blocks(cx, this) {
 			// JAVA: block.getInstructions().size()
-			return blocks.iter().map(|&block| cx.body_of(this).blocks[block].instructions.len() as i64).sum();
+			debug_assert_eq!(cx.mth, Some(this), "BlockNode accessors read the current method's body");
+			return blocks.iter().map(|&block| BlockNode::get_instructions(cx, block).len() as i64).sum();
 		}
 		-1
 	}
@@ -1161,11 +1180,11 @@ impl MethodNode {
 
 	/// Java `public void setUseIn(List<MethodNode> useIn)`.
 	/// Do not modify passed list after setting
-	pub fn set_use_in(root: &mut RootNode, this: MethodId, use_in: Vec<MethodId>) {
-		root.arenas.methods[this].use_in = use_in;
+	pub fn set_use_in(root: &mut RootNode, this: MethodId, use_in: impl Into<JList<MethodId>>) {
+		root.arenas.methods[this].use_in = use_in.into();
 
 		// Notify all methods (callers) this method (callee) is used in
-		let use_in: Vec<MethodId> = root.arenas.methods[this].use_in.clone();
+		let use_in: Vec<MethodId> = root.arenas.methods[this].use_in.to_vec();
 		for method_used_in in use_in {
 			MethodNode::add_used(root, method_used_in, this);
 		}
@@ -1376,8 +1395,6 @@ impl IRenameNode for MethodNode {
 
 /// Java `IDexNode` overrides; each delegates to the inherent function of the same name above.
 impl IDexNode for MethodNode {
-	type Id = MethodId;
-
 	fn type_name(root: &RootNode, this: MethodId) -> JStr {
 		MethodNode::type_name(root, this)
 	}
@@ -1404,7 +1421,7 @@ impl IUsageInfoNode for MethodNode {
 		MethodNode::get_use_in(root, this)
 	}
 
-	fn get_use_in_mut<'a>(root: &'a mut RootNode, this: MethodId) -> &'a mut Vec<MethodId> {
+	fn get_use_in_mut<'a>(root: &'a mut RootNode, this: MethodId) -> &'a mut JList<MethodId> {
 		&mut root.arenas.methods[this].use_in
 	}
 }
@@ -1446,3 +1463,8 @@ impl ILineAttributeNode for MethodNode {
 // MethodNode extends NotificationAttrNode extends LineAttrNode extends AttrNode: inherits
 // AttrNode's IAttributeNode.
 forward_attribute_node!(MethodNode, notification_attr_node, line_attr_node, attr_node);
+
+/// `Shared::downcast` witness for `Shared<dyn ICodeMetadata>` (never called).
+fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn Any {
+	unreachable!("Shared::downcast never calls as_any")
+}

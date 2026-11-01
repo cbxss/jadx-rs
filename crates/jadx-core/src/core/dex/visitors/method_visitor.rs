@@ -49,6 +49,8 @@ impl MethodVisitor {
 	}
 }
 
+crate::java_object!(MethodVisitor, "jadx.core.dex.visitors.MethodVisitor");
+
 impl IDexTreeVisitor for MethodVisitor {
 	fn get_name(&self) -> JStr {
 		MethodVisitor::get_name(self)

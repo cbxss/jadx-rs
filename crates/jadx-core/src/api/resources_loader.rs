@@ -48,7 +48,7 @@ use crate::core::xmlgen::res_table_binary_parser_provider::ResTableBinaryParserP
 use crate::ir::shared::WeakShared;
 use crate::ir::Shared;
 use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, RUNTIME_EXCEPTION};
-use crate::java::io::{BufferedInputStream, ByteArrayOutputStream, Charset, Closeable, File, FileInputStream, InputStream};
+use crate::java::io::{BufferedInputStream, ByteArrayOutputStream, Charset, Closeable, File, InputStream};
 use crate::java::object::object_to_string;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaThrowable};
 
@@ -65,7 +65,7 @@ pub struct ResourcesLoader {
 	/// Java `private final List<IResContainerFactory> resContainerFactories = new ArrayList<>()`.
 	res_container_factories: JList<Shared<dyn IResContainerFactory>>,
 	/// Java `private BinaryXMLParser binaryXmlParser` (lazily created).
-	binary_xml_parser: Option<BinaryXMLParser>,
+	binary_xml_parser: Option<BinaryXMLParser<'static>>,
 }
 
 /// `JadxDecompiler` state the load path reads while the decompiler's guard is held (rule 13e):
@@ -193,7 +193,11 @@ pub fn decode_stream<T>(rf: &ResourceFile, mut decoder: impl ResourceDecoder<T>)
 		} else {
 			let file = File::new_string(rf.get_original_name());
 			// try (InputStream inputStream = new BufferedInputStream(new FileInputStream(file)))
-			let mut input_stream = BufferedInputStream::new(Box::new(FileInputStream::new(&file)?));
+			let file_input_stream: Box<dyn InputStream> = todo!(
+				"ResourcesLoader.java:104: needs crate::java::io::FileInputStream::new(&File) -> JResult<FileInputStream> \
+				 (new FileInputStream(file))"
+			);
+			let mut input_stream = BufferedInputStream::new(file_input_stream);
 			let r = java_try(|| decoder.decode(file.length(), &mut input_stream));
 			let c = input_stream.close();
 			match r {
@@ -267,7 +271,12 @@ impl ResourcesLoader {
 		}
 		match res_file.get_type() {
 			ResourceType::MANIFEST | ResourceType::XML => {
-				let content: Shared<dyn ICodeInfo> = self.load_binary_xml_parser(root).parse(root, input_stream)?;
+				// Cached parser is taken out for the parse (its lifetime narrows to the stream) and
+				// detached back to <'static> for the cache afterwards.
+				let mut p: BinaryXMLParser<'_> = self.load_binary_xml_parser(root);
+				let r = p.parse(root, input_stream);
+				self.binary_xml_parser = Some(p.detach());
+				let content: Shared<dyn ICodeInfo> = r?;
 				Ok(res_container::text_resource(res_file.get_deobf_name().clone(), content))
 			}
 
@@ -304,7 +313,7 @@ impl ResourcesLoader {
 		}
 		let mut parser: Option<Shared<dyn IResTableParser>> = None;
 		for provider in self.res_table_parser_providers.iter() {
-			parser = provider.get().get_parser(res_file);
+			parser = provider.get().get_parser(&*root, res_file);
 			if parser.is_some() {
 				break;
 			}
@@ -339,7 +348,7 @@ fn decode_image(rf: &ResourceFile, input_stream: &mut dyn InputStream) -> ResCon
 					 this caller holds &mut dyn InputStream from decodeStream"
 				);
 				if decoder.decode(in_, &mut os) {
-					return Ok(Some(res_container::decoded_data(rf.get_deobf_name().clone(), os.to_byte_array())));
+					return Ok(Some(res_container::decoded_data(rf.get_deobf_name().clone(), os.to_byte_array().into_boxed_slice())));
 				}
 				Ok(None)
 			});
@@ -463,11 +472,9 @@ pub fn load_to_code_writer_input_stream_charset(is: &mut dyn InputStream, charse
 impl ResourcesLoader {
 	/// Java `private synchronized BinaryXMLParser loadBinaryXmlParser()`.
 	/// `root` is a parameter: Java passes `decompiler.getRoot()` to the parser constructor.
-	fn load_binary_xml_parser(&mut self, root: &mut RootNode) -> &mut BinaryXMLParser {
+	/// Returns the cached parser by value (taken out of the cache); the caller stores it back.
+	fn load_binary_xml_parser(&mut self, root: &mut RootNode) -> BinaryXMLParser<'static> {
 		// JAVA: synchronized(this)
-		if self.binary_xml_parser.is_none() {
-			self.binary_xml_parser = Some(BinaryXMLParser::new(root));
-		}
-		self.binary_xml_parser.as_mut().expect("binaryXmlParser set above")
+		self.binary_xml_parser.take().unwrap_or_else(|| BinaryXMLParser::new(root))
 	}
 }

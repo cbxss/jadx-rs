@@ -11,7 +11,9 @@ use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::ITypeBound;
 use crate::core::dex::visitors::typeinference::i_type_bound_dynamic::ITypeBoundDynamic;
 use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
-use crate::ir::context::Ctx;
+use crate::core::dex::nodes::utils::type_utils::TypeUtils;
+use crate::ir::arena::ArenaId;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, InsnId};
 use crate::java::hash::identity_hash_stand_in;
 use crate::java::{JStr, JStrBuilder, JavaHash};
@@ -39,17 +41,21 @@ impl TypeBoundInvokeAssign {
 	/// Java `public ArgType getType()`, with the `cx` the trait method does not receive:
 	/// `getReturnType(getInstanceArg().getType())`. Callers holding a `Ctx` use this; the
 	/// `ITypeBound::get_type` impl below cannot (see its `todo!`).
-	pub fn get_type_cx(&self, cx: &Ctx<'_>) -> ArgType {
+	pub fn get_type_cx(&self, cx: &mut Ctx<'_>) -> ArgType {
 		let instance_arg: ArgId = self.get_instance_arg(cx);
 		let instance_type: ArgType = InsnArg::get_type(cx, instance_arg).expect("NPE: InsnArg.getType()");
 		self.get_return_type(cx, instance_type)
 	}
 
 	/// Java `private ArgType getReturnType(ArgType instanceType)`.
-	fn get_return_type(&self, cx: &Ctx<'_>, instance_type: ArgType) -> ArgType {
+	/// `cx` is `&mut`: `TypeUtils.replaceClassGenerics` caches class type vars on the root.
+	fn get_return_type(&self, cx: &mut Ctx<'_>, instance_type: ArgType) -> ArgType {
 		let mth_decl_type: ArgType;
+		// Java `root.getMethodUtils().getMethodDetails(invokeNode)`: the (stateless) handle is cloned
+		// out first so `cx` can be passed `&mut`.
+		let method_utils = cx.root.get_method_utils().clone();
 		let method_details: Option<MethodDetails> =
-			cx.root.get_method_utils().get_method_details_base_invoke_node(cx, self.invoke_node);
+			method_utils.get_method_details_base_invoke_node(cx, self.invoke_node);
 		if let Some(method_details) = method_details {
 			// use methods detail to resolve declaration class for virtual invokes
 			let mth_info = i_method_details::get_method_info(&*cx.root, &method_details);
@@ -58,8 +64,10 @@ impl TypeBoundInvokeAssign {
 		} else {
 			mth_decl_type = instance_type.clone();
 		}
-		let result_generic: Option<ArgType> = cx.root.get_type_utils().replace_class_generics_arg_type_arg_type_arg_type(
-			&*cx.root,
+		// Java `root.getTypeUtils().replaceClassGenerics(..)`: the (Copy) handle is copied out first.
+		let type_utils: TypeUtils = *cx.root.get_type_utils();
+		let result_generic: Option<ArgType> = type_utils.replace_class_generics_arg_type_arg_type_arg_type(
+			&mut *cx.root,
 			&instance_type,
 			&mth_decl_type,
 			&self.generic_return_type,
@@ -98,7 +106,7 @@ impl TypeBoundInvokeAssign {
 	/// Java `public String toString()`:
 	/// `"InvokeAssign{" + invokeNode.getCallMth().getShortId() + ", returnType=" + genericReturnType
 	///  + ", currentType=" + getType() + ", instanceArg=" + getInstanceArg() + '}'`.
-	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+	pub fn to_jstring(&self, cx: &mut Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("InvokeAssign{");
 		let call_mth = InvokeNode::get_call_mth(cx, self.invoke_node);
@@ -138,14 +146,52 @@ impl ITypeBound for TypeBoundInvokeAssign {
 			 trait method has no cx parameter (use get_arg_cx)"
 		)
 	}
+
+	/// Java `public ArgType getType()` (line 39) with context. The body (`get_type_cx` inherent
+	/// method above) needs `&mut Ctx`: `MethodUtils.getMethodDetails` and
+	/// `TypeUtils.replaceClassGenerics` write root caches, and this trait method only gets `&Ctx`.
+	fn get_type_cx(&self, _cx: &Ctx<'_>) -> Option<ArgType> {
+		todo!(
+			"needs &mut Ctx in ITypeBound::get_type_cx: MethodUtils.getMethodDetails / \
+			 TypeUtils.replaceClassGenerics take &mut (use TypeBoundInvokeAssign::get_type_cx inherent)"
+		)
+	}
+
+	/// Java `bound instanceof ITypeBoundDynamic`: this class implements it.
+	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
+		Some(self)
+	}
+}
+
+impl JavaToString for TypeBoundInvokeAssign {
+	/// Java `public String toString()`. The body is `to_jstring(&mut Ctx)` above: `currentType=" +
+	/// getType()` needs `&mut Ctx` (root caches), and this trait method only gets `&Ctx`.
+	fn java_to_string(&self, _cx: &Ctx<'_>) -> JStr {
+		todo!(
+			"needs &mut Ctx in JavaToString::java_to_string: toString() calls getType(), which needs \
+			 &mut Ctx (use TypeBoundInvokeAssign::to_jstring)"
+		)
+	}
+}
+
+impl TypeBoundInvokeAssign {
+	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` (line 34), with the `&mut Ctx` the
+	/// trait method does not receive: `getReturnType` needs `&mut` (`MethodUtils.getMethodDetails`
+	/// and `TypeUtils.replaceClassGenerics` write root caches). The only caller
+	/// (`TypeUpdate.inBounds`) holds `&mut Ctx`.
+	pub fn get_type_type_update_info_mut(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
+		let instance_arg: ArgId = self.get_instance_arg(cx);
+		// JAVA: updateInfo.getType(arg) — null only for non-register args; getReturnType would then NPE
+		// in replaceClassGenerics (instanceType.getOuterType()).
+		let instance_type: ArgType = update_info.get_type(cx, instance_arg).expect("NPE: TypeUpdateInfo.getType()");
+		self.get_return_type(cx, instance_type)
+	}
 }
 
 impl ITypeBoundDynamic for TypeBoundInvokeAssign {
 	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` (line 34).
-	fn get_type_type_update_info(&self, cx: &Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
-		let instance_arg: ArgId = self.get_instance_arg(cx);
-		let instance_type: ArgType = update_info.get_type(cx, instance_arg);
-		self.get_return_type(cx, instance_type)
+	fn get_type_type_update_info(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
+		self.get_type_type_update_info_mut(cx, update_info)
 	}
 }
 

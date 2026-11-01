@@ -1,5 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/AttachMethodDetails.java
 
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::base_invoke_node::BaseInvokeNode;
 use crate::core::dex::nodes::i_method_details::MethodDetails;
 use crate::core::dex::nodes::insn_node::InsnNodeKind;
@@ -52,7 +53,7 @@ impl AttachMethodDetails {
 			.method_utils
 			.as_ref()
 			.expect("NPE: AttachMethodDetails.methodUtils is null (init not called)")
-			.get_method_details_method_info(&*cx.root, call_mth);
+			.get_method_details_method_info(&mut *cx.root, call_mth);
 		// Java: if (methodDetails != null) insn.addAttr(methodDetails);
 		if let Some(method_details) = method_details {
 			// IMethodDetails extends IJadxAttribute, so addAttr takes it as an AttrRef<dyn Attr>.
@@ -71,6 +72,8 @@ impl AttachMethodDetails {
 		}
 	}
 }
+
+crate::java_object!(AttachMethodDetails, "jadx.core.dex.visitors.AttachMethodDetails");
 
 impl Default for AttachMethodDetails {
 	fn default() -> Self {

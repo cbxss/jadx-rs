@@ -17,6 +17,7 @@ use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::{insn_remover, insn_utils};
 use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::insn_tree::{DetachedCopy, IdMap};
 use crate::ir::{ArgId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::{JStr, JStrBuilder};
@@ -461,6 +462,11 @@ impl InsnArg {
 		InsnArg { typed: Typed::new(), parent_insn: None, kind }
 	}
 
+	/// Same as `new_kind` (the Java implicit `super()` of the subclass constructors).
+	pub(crate) fn new(kind: InsnArgKind) -> InsnArg {
+		Self::new_kind(kind)
+	}
+
 	pub fn get_type(cx: &Ctx, this: ArgId) -> Option<ArgType> {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => Some(RegisterArg::get_type(cx, this)),
@@ -511,6 +517,35 @@ impl InsnArg {
 			InsnArgKind::LiteralArg(_) => LiteralArg::to_jstring(cx, this),
 			InsnArgKind::InsnWrapArg(_) => InsnWrapArg::to_jstring(cx, this),
 			InsnArgKind::NamedArg(_) => NamedArg::to_jstring(cx, this),
+		}
+	}
+}
+
+/// `ir::insn_tree::DetachedCopy` (PORTING.md resolved question 11f/17f): field-for-field copy of
+/// the embedded `Typed`/`AttrNode` base (attribute handles shared, as `AttributeStorage.addAll`),
+/// `parentInsn` through `m.parent_insn`, subclass payload through its own `DetachedCopy`
+/// (RegisterArg maps `sVar` via `m.ssa_var`, InsnWrapArg maps `wrappedInsn` via `m.insn`).
+/// Registers no SSA uses.
+impl DetachedCopy for InsnArg {
+	fn detached_copy(&self, m: &mut dyn IdMap) -> Self {
+		let mut typed = Typed::new();
+		typed.attr_node.copy_attributes_from_attr_node(&self.typed.attr_node);
+		typed.type_ = self.typed.type_.clone();
+		let parent_insn = self.parent_insn.map(|id| m.parent_insn(id));
+		let kind = self.kind.detached_copy(m);
+		InsnArg { typed, parent_insn, kind }
+	}
+}
+
+/// Subclass payload copy: each payload implements `DetachedCopy` in its own file
+/// (register_arg.rs, literal_arg.rs, insn_wrap_arg.rs, named_arg.rs), since their fields are private.
+impl DetachedCopy for InsnArgKind {
+	fn detached_copy(&self, m: &mut dyn IdMap) -> Self {
+		match self {
+			InsnArgKind::RegisterArg(p) => InsnArgKind::RegisterArg(p.detached_copy(m)),
+			InsnArgKind::LiteralArg(p) => InsnArgKind::LiteralArg(p.detached_copy(m)),
+			InsnArgKind::InsnWrapArg(p) => InsnArgKind::InsnWrapArg(p.detached_copy(m)),
+			InsnArgKind::NamedArg(p) => InsnArgKind::NamedArg(p.detached_copy(m)),
 		}
 	}
 }

@@ -5,6 +5,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::xmlgen::res_container::ResContainer;
 use crate::java::exceptions::JResult;
 use crate::java::io::InputStream;
+use crate::java::object::JavaObject;
 
 /// Java `public interface IResContainerFactory`.
 ///
@@ -16,7 +17,11 @@ use crate::java::io::InputStream;
 ///
 /// Both methods take `&mut self`: an implementor may keep state across calls (Java allows it),
 /// and the factory is reached through `Shared::get()`.
-pub trait IResContainerFactory {
+///
+/// `JavaObject` supertrait (PORTING.md 'Erased values'): `ResourcesLoader.init` logs the factory
+/// via its un-overridden `toString()` (`object_to_string(&*factory)`). Every implementor writes its
+/// own `java_object!` line.
+pub trait IResContainerFactory: JavaObject {
 	/// Java `default void init(RootNode root)`: optional init method.
 	///
 	/// Java's default body is empty; it is reproduced as an empty default body here. Root-scope

@@ -9,6 +9,7 @@ use crate::core::dex::instructions::phi_insn::PhiInsn;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::InsnId;
+use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class PhiListAttr implements IJadxAttribute`.
@@ -89,5 +90,13 @@ impl IJadxAttribute for PhiListAttr {
 impl Attr for PhiListAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// `getClass().getName()` for the core attribute view (no identity hash: `hashCode` is never
+/// called on this attribute).
+impl JavaObject for PhiListAttr {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.nodes.PhiListAttr"
 	}
 }

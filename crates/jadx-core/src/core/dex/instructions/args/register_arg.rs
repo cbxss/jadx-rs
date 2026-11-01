@@ -3,12 +3,15 @@
 use std::sync::LazyLock;
 
 use crate::core::dex::attributes::a_flag::AFlag;
+#[allow(unused_imports)]
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::code_var::CodeVar;
 use crate::core::dex::instructions::args::insn_arg::{InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::named::Named;
 use crate::core::dex::instructions::args::named_arg::NamedArg;
 use crate::core::dex::instructions::args::ssa_var::{SSAVar, SSAVarKey};
+use crate::core::dex::instructions::args::typed::Typed;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
@@ -28,12 +31,27 @@ pub struct RegisterArg {
     s_var: Option<SsaVarId>,
 }
 
+impl crate::ir::insn_tree::DetachedCopy for RegisterArg {
+    fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+        RegisterArg {
+            reg_num: self.reg_num,
+            s_var: self.s_var.map(|id| m.ssa_var(id)),
+        }
+    }
+}
+
 impl RegisterArg {
     pub fn new(cx: &mut Ctx<'_>, rn: i32, type_: Option<ArgType>) -> ArgId {
-        let mut arg = InsnArg::new(InsnArgKind::RegisterArg(RegisterArg {
-            reg_num: rn,
-            s_var: None,
-        }));
+        // Java implicit super() chain: InsnArg() -> Typed() (type = null, empty AttrNode),
+        // parentInsn = null.
+        let mut arg = InsnArg {
+            typed: Typed::new(),
+            parent_insn: None,
+            kind: InsnArgKind::RegisterArg(RegisterArg {
+                reg_num: rn,
+                s_var: None,
+            }),
+        };
         // Initial type, not changing, can be unknown. OWNERSHIP.tsv Typed.type is nullable.
         arg.typed.type_ = type_;
         cx.body_mut().args.alloc(arg)
@@ -53,7 +71,7 @@ impl RegisterArg {
 
     pub fn get_type(cx: &Ctx<'_>, this: ArgId) -> ArgType {
         if let Some(s_var) = Self::data(cx, this).s_var {
-            return SSAVar::get_type_info(cx, s_var).get_type();
+            return SSAVar::get_type_info(cx, s_var).get_type().clone();
         }
         arg_type::UNKNOWN.clone()
     }
@@ -367,7 +385,7 @@ impl Named for RegisterArg {
 /// ArgId with insert-if-absent (`LinkedHashMap<RegisterArgKey, ArgId>` / `HashMap`).
 /// A snapshot: regNum and SSAVar's regNum/version are final, but setSVar/resetSSAVar can
 /// change Java equality later. Use only where the arg's sVar is not reassigned while keyed.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RegisterArgKey {
     reg_num: i32,
     s_var: Option<SSAVarKey>,

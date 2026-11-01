@@ -4,6 +4,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::Att
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::edge::Edge;
 use crate::core::dex::nodes::insn_node::InsnNode;
@@ -27,6 +28,8 @@ pub struct EdgeInsnAttr {
 	end: BlockId,
 	insn: InsnId,
 }
+
+crate::java_object!(EdgeInsnAttr, "jadx.core.dex.attributes.nodes.EdgeInsnAttr");
 
 impl EdgeInsnAttr {
 	/// Java `private EdgeInsnAttr(BlockNode start, BlockNode end, InsnNode insn)`.
@@ -153,7 +156,7 @@ pub fn add_edge_insn_block_node_block_node_insn_node(cx: &mut Ctx<'_>, start: Bl
 fn get_all_contains(cx: &Ctx<'_>, block: BlockId, o: &EdgeInsnAttr) -> bool {
 	match cx.body().blocks[block].get_all::<EdgeInsnAttr>(&a_type::EDGE_INSN) {
 		Some(list) => {
-			let guard = list.get();
+			let guard = list.get_ref();
 			guard.get_list().iter().any(|e| o.java_equals(cx, e))
 		}
 		None => false,

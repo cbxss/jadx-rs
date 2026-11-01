@@ -25,9 +25,11 @@ impl CodeComment {
 	}
 
 	/// Java `public CodeComment(ICodeComment comment)`: `this(comment.getComment(), comment.getStyle())`.
-	/// Stores a null comment or style as-is, like Java's constructor (no dereference).
+	/// Stores a null comment or style as-is, like Java's constructor (no dereference). The Rust
+	/// `ICodeComment` trait currently returns non-null `JStr` / `CommentStyle`, so both are wrapped
+	/// in `Some`; if the trait gains `Option` returns, pass them through unchanged.
 	pub fn new_i_code_comment(comment: &dyn ICodeComment) -> CodeComment {
-		CodeComment::new_string_comment_style(comment.get_comment(), comment.get_style())
+		CodeComment::new_string_comment_style(Some(comment.get_comment()), Some(comment.get_style()))
 	}
 
 	/// Java `public String getComment()`.
@@ -47,13 +49,21 @@ impl CodeComment {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("CodeComment{");
 		match &self.style {
-			Some(style) => sb.append(&style.to_jstring()),
-			None => sb.append_str("null"),
+			Some(style) => {
+				sb.append(&style.to_jstring());
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.append_str(": '");
 		match &self.comment {
-			Some(comment) => sb.append(comment),
-			None => sb.append_str("null"),
+			Some(comment) => {
+				sb.append(comment);
+			}
+			None => {
+				sb.append_str("null");
+			}
 		}
 		sb.append_str("'}");
 		sb.build()

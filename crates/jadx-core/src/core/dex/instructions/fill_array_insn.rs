@@ -123,7 +123,7 @@ impl FillArrayInsn {
 	/// `arrayData.getLiteralArgs(elType)`.
 	pub fn get_literal_args(cx: &mut Ctx<'_>, this: InsnId, el_type: &ArgType) -> JList<ArgId> {
 		let array_data = Self::array_data_id(cx, this);
-		FillArrayData::get_literal_args(cx, array_data, el_type)
+		FillArrayData::get_literal_args(cx, array_data, el_type.clone())
 	}
 
 	/// Java `public String dataToString()`: `Objects.toString(arrayData)`.
@@ -136,5 +136,16 @@ impl FillArrayInsn {
 				sb.build()
 			}
 		}
+	}
+}
+
+/// `arrayData` references a separate `FillArrayData` insn of the body (not owned by this insn),
+/// so it is kept as-is and reported as a body reference.
+impl crate::ir::insn_tree::DetachedCopy for FillArrayInsn {
+	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+		if self.array_data.is_some() {
+			m.body_ref("FillArrayInsn.arrayData");
+		}
+		FillArrayInsn { target: self.target, array_data: self.array_data }
 	}
 }

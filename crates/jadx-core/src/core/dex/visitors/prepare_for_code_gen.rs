@@ -63,6 +63,8 @@ pub fn jadx_visitor() -> JadxVisitor {
 /// Java `public class PrepareForCodeGen extends AbstractVisitor` (stateless).
 pub struct PrepareForCodeGen;
 
+crate::java_object!(PrepareForCodeGen, "jadx.core.dex.visitors.PrepareForCodeGen");
+
 impl PrepareForCodeGen {
 	pub fn new() -> PrepareForCodeGen {
 		PrepareForCodeGen
@@ -163,7 +165,7 @@ fn remove_instructions(cx: &mut Ctx<'_>, block: BlockId) {
 		}
 		if remove {
 			// JAVA: it.remove();
-			BlockNode::get_instructions_mut(cx, block).remove(i);
+			BlockNode::get_instructions_mut(cx, block).remove_at(i);
 		} else {
 			i += 1;
 		}
@@ -186,7 +188,8 @@ fn check_inline(cx: &mut Ctx<'_>, block: BlockId) {
 			let result = InsnNode::get_result(cx, insn);
 			InsnNode::set_result(cx, wrap_insn, result);
 			InsnNode::copy_attributes_from_insn_node(cx, wrap_insn, insn);
-			BlockNode::get_instructions_mut(cx, block)[i] = wrap_insn;
+			// JAVA: list.set(i, wrapInsn);
+			BlockNode::get_instructions_mut(cx, block).set(i, wrap_insn);
 		}
 		i += 1;
 	}

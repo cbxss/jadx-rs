@@ -51,6 +51,7 @@ impl DataType {
 
 /// Java `private final Object data` (OWNERSHIP.tsv `OBJECT_TYPE`: one variant per stored type,
 /// selected by `DataType`).
+#[derive(Clone)]
 pub enum ResData {
 	/// `DataType.TEXT`: an `ICodeInfo`.
 	Text(Shared<dyn ICodeInfo>),
@@ -64,6 +65,7 @@ pub enum ResData {
 
 /// Java `public class ResContainer implements Comparable<ResContainer>`.
 /// TYPES.tsv: value scope, `java` equality (by `name`).
+#[derive(Clone)]
 pub struct ResContainer {
 	/// Java `private final DataType dataType`.
 	data_type: DataType,

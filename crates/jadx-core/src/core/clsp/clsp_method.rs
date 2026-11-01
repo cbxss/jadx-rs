@@ -6,7 +6,7 @@ use jadx_input_api::api::plugins::input::data::access_flags;
 
 use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::core::dex::nodes::i_method_details::MethodDetails;
+use crate::core::dex::nodes::i_method_details::{self, MethodDetails};
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
@@ -118,7 +118,8 @@ impl ClspMethod {
 	/// Java `toAttrString()` override: `IMethodDetails.super.toAttrString() + " (c)"`.
 	pub fn to_attr_string_cx(cx: &Ctx<'_>, this: ClspMethodId) -> JStr {
 		let mut sb = JStrBuilder::new();
-		sb.append(&MethodDetails::default_to_attr_string_cx(cx, &MethodDetails::Clsp(this)));
+		// JAVA: IMethodDetails.super.toAttrString()
+		sb.append(&i_method_details::to_attr_string(cx, &MethodDetails::Clsp(this)));
 		sb.append_str(" (c)");
 		sb.build()
 	}

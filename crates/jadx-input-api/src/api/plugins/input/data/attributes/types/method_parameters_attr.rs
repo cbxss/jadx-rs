@@ -64,6 +64,8 @@ pub struct MethodParametersAttr {
 	list: Vec<Info>,
 }
 
+jadx_java::java_object!(MethodParametersAttr, "jadx.api.plugins.input.data.attributes.types.MethodParametersAttr");
+
 impl MethodParametersAttr {
 	/// Java `public MethodParametersAttr(List<Info> list)`. Single constructor, so the name is `new`.
 	pub fn new(list: Vec<Info>) -> MethodParametersAttr {

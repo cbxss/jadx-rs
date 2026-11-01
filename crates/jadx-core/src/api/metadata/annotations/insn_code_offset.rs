@@ -20,21 +20,21 @@ impl InsnCodeOffset {
 	/// Java `public static void attach(ICodeWriter code, InsnNode insn)`.
 	/// `insn` is `Option` because Java callers pass a null insn (e.g. `RegionGen` passes
 	/// `BlockUtils.getLastInsn(..)`, which is null for an empty block).
-	pub fn attach_i_code_writer_insn_node(cx: &Ctx<'_>, code: &Shared<dyn ICodeWriter>, insn: Option<InsnId>) {
+	pub fn attach_i_code_writer_insn_node(cx: &Ctx<'_>, code: &mut dyn ICodeWriter, insn: Option<InsnId>) {
 		let Some(insn) = insn else {
 			return;
 		};
-		if code.get().is_metadata_supported() {
+		if code.is_metadata_supported() {
 			if let Some(ann) = Self::from(cx, insn) {
-				code.get().attach_line_annotation(Shared::new(ann).upcast(|a| a as _));
+				code.attach_line_annotation(Shared::new(ann).upcast(|a| a as _));
 			}
 		}
 	}
 
 	/// Java `public static void attach(ICodeWriter code, int offset)`.
-	pub fn attach_i_code_writer_int(code: &Shared<dyn ICodeWriter>, offset: i32) {
-		if offset >= 0 && code.get().is_metadata_supported() {
-			code.get().attach_line_annotation(Shared::new(InsnCodeOffset::new(offset)).upcast(|a| a as _));
+	pub fn attach_i_code_writer_int(code: &mut dyn ICodeWriter, offset: i32) {
+		if offset >= 0 && code.is_metadata_supported() {
+			code.attach_line_annotation(Shared::new(InsnCodeOffset::new(offset)).upcast(|a| a as _));
 		}
 	}
 

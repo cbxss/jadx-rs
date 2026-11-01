@@ -107,6 +107,12 @@ impl Default for SwitchOverStringVisitor {
 	}
 }
 
+impl crate::java::JavaObject for SwitchOverStringVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.SwitchOverStringVisitor"
+	}
+}
+
 impl IDexTreeVisitor for SwitchOverStringVisitor {
 	fn get_name(&self) -> JStr {
 		SwitchOverStringVisitor::get_name(self)
@@ -184,7 +190,7 @@ fn restore_switch_over_string(cx: &mut Ctx<'_>, mth: MethodId, part1_region: Reg
 			let part2_region: RegionId = part2_switch.expect("isPart2Switch");
 			let part2_header = SwitchRegion::get_header(cx, part2_region);
 			let part2_sw_insn: Option<InsnId> =
-				block_utils::get_last_insn_with_type(cx, Some(BlockRef::BlockNode(part2_header)), InsnType::SWITCH);
+				block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(part2_header), InsnType::SWITCH);
 			let part2_sw_insn: InsnId = match part2_sw_insn {
 				Some(i) if InsnArg::is_register(cx, InsnNode::get_arg(cx, i, 0)) => i,
 				_ => return Ok(false),
@@ -245,7 +251,7 @@ fn collect_part1_region_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 		let mut hash_cmp_block: Option<BlockId> = get_only_one_insn_block(cx, Some(if_start_block));
 		loop {
 			let if_node: Option<InsnId> =
-				block_utils::get_last_insn_with_type(cx, hash_cmp_block.map(BlockRef::BlockNode), InsnType::IF);
+				hash_cmp_block.and_then(|b| block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(b), InsnType::IF));
 			let if_node: InsnId = match if_node {
 				Some(n) if IfNode::get_op(cx, n) == IfOp::NE || IfNode::get_op(cx, n) == IfOp::EQ => n,
 				_ => return false,
@@ -287,7 +293,7 @@ fn collect_part1_region_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 		let part1_switch: RegionId = data.get_part1_region();
 		let header = SwitchRegion::get_header(cx, part1_switch);
 		let sw_insn: Option<InsnId> =
-			block_utils::get_last_insn_with_type(cx, Some(BlockRef::BlockNode(header)), InsnType::SWITCH);
+			block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(header), InsnType::SWITCH);
 		let sw_insn: InsnId = sw_insn.expect("NPE: Objects.requireNonNull(swInsn)");
 		let keys: Vec<i32> = SwitchInsn::get_keys(cx, sw_insn).to_vec();
 		for i in 0..keys.len() {
@@ -306,7 +312,7 @@ fn collect_part1_region_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 	let entries: Vec<(i32, Option<BlockId>)> = hash_cases.iter().map(|(k, v)| (*k, *v)).collect();
 	for (hashcode, case_block) in entries {
 		let mut if_str_equals_insn: Option<InsnId> =
-			block_utils::get_last_insn_with_type(cx, case_block.map(BlockRef::BlockNode), InsnType::IF);
+			case_block.and_then(|b| block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(b), InsnType::IF));
 		if !is_if_string_equals_insn(cx, if_str_equals_insn) {
 			return false;
 		}
@@ -369,7 +375,7 @@ fn collect_part1_region_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 				.push(CaseData::new(SwitchKey::Str(str_value), num_value, then_block));
 			// there may be more string compare (same hashcode)
 			let next_if_block: Option<BlockId> = get_only_one_insn_block(cx, else_block);
-			if_str_equals_insn = block_utils::get_last_insn_with_type(cx, next_if_block.map(BlockRef::BlockNode), InsnType::IF);
+			if_str_equals_insn = next_if_block.and_then(|b| block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(b), InsnType::IF));
 			if !is_if_string_equals_insn(cx, if_str_equals_insn) {
 				break;
 			}
@@ -493,7 +499,7 @@ fn prepare_merged_switch_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool 
 		let part1_region: RegionId = data.get_part1_region();
 		let header = SwitchRegion::get_header(cx, part1_region);
 		let sw_insn: Option<InsnId> =
-			block_utils::get_last_insn_with_type(cx, Some(BlockRef::BlockNode(header)), InsnType::SWITCH);
+			block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(header), InsnType::SWITCH);
 		let def_block: Option<BlockId> =
 			SwitchInsn::get_def_target_block(cx, sw_insn.expect("NPE: Objects.requireNonNull(swInsn)"));
 		if let Some(def_block) = def_block {
@@ -550,7 +556,7 @@ fn replace_with_merged_switch(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 		};
 	// use string arg directly in switch
 	let sw_insn: Option<InsnId> =
-		block_utils::get_last_insn_with_type(cx, Some(BlockRef::BlockNode(new_header)), InsnType::SWITCH);
+		block_utils::get_last_insn_with_type(cx, BlockRef::BlockNode(new_header), InsnType::SWITCH);
 	let sw_insn: InsnId = sw_insn.expect("NPE: Objects.requireNonNull(swInsn)");
 	let new_sw_insn: InsnId = InsnNode::copy_without_result(cx, sw_insn);
 	let from: ArgId = InsnNode::get_arg(cx, sw_insn, 0);

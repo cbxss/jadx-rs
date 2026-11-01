@@ -34,6 +34,12 @@ impl Default for FallbackModeVisitor {
 	}
 }
 
+impl crate::java::JavaObject for FallbackModeVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.FallbackModeVisitor"
+	}
+}
+
 impl IDexTreeVisitor for FallbackModeVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {

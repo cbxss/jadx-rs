@@ -58,6 +58,13 @@ impl ProcessMethodsForInline {
 	}
 }
 
+/// Java `Object.getClass()` for `ProcessMethodsForInline`.
+impl crate::java::JavaObject for ProcessMethodsForInline {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.ProcessMethodsForInline"
+	}
+}
+
 impl IDexTreeVisitor for ProcessMethodsForInline {
 	/// Java `@Override public String getName()`: `"ProcessMethodsForInline"`.
 	fn get_name(&self) -> JStr {

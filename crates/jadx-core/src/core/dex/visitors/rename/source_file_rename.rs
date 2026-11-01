@@ -6,6 +6,7 @@ use jadx_input_api::api::plugins::input::data::attributes::types::source_file_at
 use crate::api::args::use_source_name_as_class_name_alias::UseSourceNameAsClassNameAlias;
 use crate::core::deobf::name_mapper;
 use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::rename_reason_attr::RenameReasonAttr;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
@@ -35,6 +36,13 @@ impl SourceFileRename {
 	}
 }
 
+/// Java `Object.getClass()` for `SourceFileRename`.
+impl crate::java::JavaObject for SourceFileRename {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.rename.SourceFileRename"
+	}
+}
+
 impl IDexTreeVisitor for SourceFileRename {
 	fn get_name(&self) -> JStr {
 		JStr::from("SourceFileRename")
@@ -59,7 +67,7 @@ impl IDexTreeVisitor for SourceFileRename {
 		}
 		let mut renames: JList<ClsRename> = JList::new();
 		for &cls in classes.iter() {
-			if root.arenas.classes[cls].contains_a_flag(AFlag::DONT_RENAME) {
+			if root.arenas.classes[cls].notification_attr_node.line_attr_node.attr_node.contains_a_flag(AFlag::DONT_RENAME) {
 				continue;
 			}
 			let alias = get_alias_from_source_file(root, cls);
@@ -109,9 +117,13 @@ fn apply_rename(root: &mut RootNode, cls: ClassId, alias: &JStr, use_source_name
 	let cls_info = ClassNode::get_class_info(root, cls);
 	ClassInfo::change_short_name(root, cls_info, Some(alias));
 	// cls.addAttr(new RenameReasonAttr(cls).append("use source file name"));
-	let mut attr = RenameReasonAttr::new_attr_node(&root.arenas.classes[cls]);
+	let mut attr = RenameReasonAttr::new_attr_node(&root.arenas.classes[cls].notification_attr_node.line_attr_node.attr_node);
 	attr.append(&JStr::from("use source file name"));
-	root.arenas.classes[cls].add_attr_i_jadx_attribute(AttrRef::new(attr).upcast(|a| a as _));
+	root.arenas.classes[cls]
+		.notification_attr_node
+		.line_attr_node
+		.attr_node
+		.add_attr_i_jadx_attribute(AttrRef::new(attr).upcast(|a| a as _));
 }
 
 fn get_better_name(current_name: &JStr, source_name: &JStr, use_source_name: UseSourceNameAsClassNameAlias) -> JStr {
@@ -126,7 +138,11 @@ fn get_better_name(current_name: &JStr, source_name: &JStr, use_source_name: Use
 
 fn get_alias_from_source_file(root: &RootNode, cls: ClassId) -> Option<JStr> {
 	let source_file_attr: Option<AttrRef<SourceFileAttr>> =
-		root.arenas.classes[cls].get::<SourceFileAttr>(&jadx_attr_type::SOURCE_FILE);
+		root.arenas.classes[cls]
+			.notification_attr_node
+			.line_attr_node
+			.attr_node
+			.get::<SourceFileAttr>(&jadx_attr_type::SOURCE_FILE);
 	let Some(source_file_attr) = source_file_attr else {
 		return None;
 	};

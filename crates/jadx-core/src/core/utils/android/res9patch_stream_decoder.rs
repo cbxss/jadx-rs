@@ -18,15 +18,22 @@
 //! like `ext_data_input.rs`, this file assumes `crate::java::io::{InputStream, OutputStream}`
 //! (`Box<dyn InputStream>`, `&mut dyn OutputStream`). `java.awt.image.BufferedImage` and
 //! `javax.imageio.ImageIO` have no counterpart at all: the image work is `todo!`; this file
-//! assumes `crate::java::awt::image::BufferedImage` for the `drawHLine`/`drawVLine` parameter.
+//! uses a private opaque `BufferedImage` stand-in for the `drawHLine`/`drawVLine` parameter.
 
 use crate::core::utils::android::data_input_delegate::DataInputDelegate;
 use crate::core::utils::android::ext_data_input::ExtDataInput;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::java::exceptions::{java_try, throw, EXCEPTION, IO_EXCEPTION};
-use crate::java::awt::image::BufferedImage;
 use crate::java::io::{InputStream, OutputStream};
 use crate::java::{JResult, JavaThrowable};
+
+/// JAVA: `java.awt.image.BufferedImage` has no shim in the shared core (needs
+/// `crate::java::awt::image::BufferedImage`); this opaque private stand-in keeps the
+/// `drawHLine`/`drawVLine` signatures until the shim exists. Replace with the shim import then.
+#[allow(dead_code)]
+struct BufferedImage {
+	_private: (),
+}
 
 /// @author Ryszard Wiśniewski "brut.alll@gmail.com"
 pub struct Res9patchStreamDecoder;

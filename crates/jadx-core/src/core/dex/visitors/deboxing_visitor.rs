@@ -42,7 +42,9 @@ pub struct DeboxingVisitor {
 	/// Java `private Set<MethodInfo> valueOfMths;` (a `HashSet`, set in `init`): lookup only, never
 	/// iterated. OWNERSHIP.tsv: `Option<java_util::HashSet<MethodInfoId>>`. MethodInfo objects are
 	/// interned by `InfoStorage.putMethod` (keyed by Java `equals`), so ID equality is Java `equals`.
-	value_of_mths: Option<HashSet<MethodInfoId>>,
+	/// Lookup only (never iterated), so iteration order cannot leak: a plain std set is used, since
+	/// arena IDs do not implement `JavaHash`.
+	value_of_mths: Option<std::collections::HashSet<MethodInfoId>>,
 }
 
 impl DeboxingVisitor {
@@ -63,6 +65,13 @@ impl Default for DeboxingVisitor {
 	}
 }
 
+/// Java `Object.getClass()` for `DeboxingVisitor`.
+impl crate::java::JavaObject for DeboxingVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.DeboxingVisitor"
+	}
+}
+
 impl IDexTreeVisitor for DeboxingVisitor {
 	/// Inherited `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
 	fn get_name(&self) -> JStr {
@@ -71,13 +80,13 @@ impl IDexTreeVisitor for DeboxingVisitor {
 
 	/// Java `@Override public void init(RootNode root)`.
 	fn init(&mut self, root: &mut RootNode) -> JResult<()> {
-		let mut value_of_mths: HashSet<MethodInfoId> = HashSet::new();
-		value_of_mths.add(value_of_mth(root, &arg_type::INT, "java.lang.Integer"));
-		value_of_mths.add(value_of_mth(root, &arg_type::BOOLEAN, "java.lang.Boolean"));
-		value_of_mths.add(value_of_mth(root, &arg_type::BYTE, "java.lang.Byte"));
-		value_of_mths.add(value_of_mth(root, &arg_type::SHORT, "java.lang.Short"));
-		value_of_mths.add(value_of_mth(root, &arg_type::CHAR, "java.lang.Character"));
-		value_of_mths.add(value_of_mth(root, &arg_type::LONG, "java.lang.Long"));
+		let mut value_of_mths: std::collections::HashSet<MethodInfoId> = std::collections::HashSet::new();
+		value_of_mths.insert(value_of_mth(root, &arg_type::INT, "java.lang.Integer"));
+		value_of_mths.insert(value_of_mth(root, &arg_type::BOOLEAN, "java.lang.Boolean"));
+		value_of_mths.insert(value_of_mth(root, &arg_type::BYTE, "java.lang.Byte"));
+		value_of_mths.insert(value_of_mth(root, &arg_type::SHORT, "java.lang.Short"));
+		value_of_mths.insert(value_of_mth(root, &arg_type::CHAR, "java.lang.Character"));
+		value_of_mths.insert(value_of_mth(root, &arg_type::LONG, "java.lang.Long"));
 		self.value_of_mths = Some(value_of_mths);
 		Ok(())
 	}

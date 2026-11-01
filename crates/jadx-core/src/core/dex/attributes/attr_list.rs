@@ -106,6 +106,14 @@ impl<T: JavaToString> JavaToString for AttrList<T> {
 	}
 }
 
+/// `getClass().getName()` for `AttrList` (generic, so `java_object!` cannot be used; erasure gives one
+/// class name for every `T`).
+impl<T> crate::java::JavaObject for AttrList<T> {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.attributes.AttrList"
+	}
+}
+
 impl<T: 'static> IJadxAttribute for AttrList<T> {
 	fn get_attr_type(&self) -> AttrTypeKey {
 		AttrList::get_attr_type(self)
@@ -124,7 +132,7 @@ impl<T: 'static> IJadxAttribute for AttrList<T> {
 
 /// Core attribute rendering with `cx` (`ir::context::Attr`): the body of `toAttrString()` is
 /// `toString()`, which needs `cx` for body-scope elements.
-impl<T: JavaToString + 'static> Attr for AttrList<T> {
+impl<T: JavaToString + Send + Sync + 'static> Attr for AttrList<T> {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

@@ -45,6 +45,8 @@ pub struct AttachCommentsVisitor {
 	cls_comments_map: Shared<Option<ClsCommentsMap>>,
 }
 
+crate::java_object!(AttachCommentsVisitor, "jadx.core.dex.visitors.AttachCommentsVisitor");
+
 impl Default for AttachCommentsVisitor {
 	fn default() -> Self {
 		Self::new()

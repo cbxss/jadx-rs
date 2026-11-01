@@ -1289,3 +1289,6 @@ mod tests {
 	}
 }
 pub use super::reflect;
+/// `java.lang.Thread` lives in `util::concurrent` alongside the executor shims; re-exported so
+/// ports can name it as `crate::java::lang::Thread`.
+pub use super::util::concurrent::Thread;

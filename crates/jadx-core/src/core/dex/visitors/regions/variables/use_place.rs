@@ -71,6 +71,7 @@ impl UsePlace {
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("UsePlace{region=");
+		// Java `"" + region` on an `IRegion`: dispatches to the concrete region kind's `toString()`.
 		sb.append(&i_region::to_jstring(cx, self.region));
 		sb.append_str(", block=");
 		sb.append(&BlockRef::to_jstring(cx, self.block.clone()));

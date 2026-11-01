@@ -18,7 +18,15 @@ use crate::ir::Shared;
 ///
 /// `get_parser` takes `&self`: the Java contract only checks the file and returns a parser, so it
 /// does not mutate the provider. Implementors that need to mutate inside it use interior mutability.
-pub trait IResTableParserProvider {
+/// It also takes `root: &RootNode`: Java implementors (`ResTableBinaryParserProvider`) keep the
+/// `RootNode` from `init` in a field and read it here, but OWNERSHIP.tsv gives `RootNode` the
+/// `/*&RootNode param*/` placeholder (never stored), so the root is passed in instead. The only
+/// caller, `ResourcesLoader.decodeTable`, already has the root.
+///
+/// `JavaObject` supertrait: PORTING.md "Erased values" (`ResourcesLoader.init` prints
+/// `"Failed to init res table provider: " + provider`). Every implementor writes its own
+/// `java_object!` line.
+pub trait IResTableParserProvider: crate::java::object::JavaObject {
 	/// Java `default void init(RootNode root) { }`
 	fn init(&mut self, _root: &mut RootNode) {
 		// optional
@@ -26,5 +34,5 @@ pub trait IResTableParserProvider {
 
 	/// Java `@Nullable IResTableParser getParser(ResourceFile resFile)`.
 	/// `None` when the file is not of the expected format.
-	fn get_parser(&self, res_file: &ResourceFile) -> Option<Shared<dyn IResTableParser>>;
+	fn get_parser(&self, root: &RootNode, res_file: &ResourceFile) -> Option<Shared<dyn IResTableParser>>;
 }

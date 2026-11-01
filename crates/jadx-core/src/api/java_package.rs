@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use crate::api::data::i_rename_node::IRenameNode;
 use crate::api::java_class::JavaClass;
 use crate::api::java_node::JavaNode;
 use crate::api::metadata::i_code_annotation::ICodeAnnotation;
@@ -18,6 +19,9 @@ use crate::java::{JList, JStr};
 /// every member that reads it takes `root`. `equals` / `hashCode` / `compareTo` / `toString`
 /// delegate to `PackageNode` and therefore read the root: they are `java_equals`, `java_hash`,
 /// `compare_to` and `to_jstring` taking `root` instead of `PartialEq` / `JavaHash` / `Ord`.
+/// `Clone` copies the handle (id + lists of handles); `JadxDecompiler.convertPackageNode` caches
+/// and returns clones.
+#[derive(Clone)]
 pub struct JavaPackage {
 	pkg_node: PackageId,
 	classes: JList<JavaClass>,
@@ -94,7 +98,7 @@ impl JavaPackage {
 
 	/// Java `void rename(String alias)`.
 	pub fn rename(&self, root: &mut RootNode, alias: &JStr) {
-		PackageNode::rename_string(root, self.pkg_node, alias);
+		PackageNode::rename_string(root, self.pkg_node, alias.clone());
 	}
 
 	// removeAlias: see `impl JavaNode for JavaPackage` below.
@@ -139,8 +143,10 @@ impl JavaPackage {
 	// `impl JavaNode for JavaPackage` below.
 
 	/// Java `void addUseIn(List<JavaNode> list)`.
-	pub fn add_use_in<'a>(&'a self, list: &mut JList<&'a dyn JavaNode>) {
-		list.add_all(self.classes.iter().map(|c| c as &'a dyn JavaNode));
+	/// Owned node handles (`JavaClass` clones alias the same Java object), matching
+	/// `JavaNode::get_use_in`.
+	pub fn add_use_in(&self, list: &mut JList<Box<dyn JavaNode>>) {
+		list.add_all(self.classes.iter().map(|c| Box::new(c.clone()) as Box<dyn JavaNode>));
 		for sub_pkg in self.sub_pkgs.iter() {
 			sub_pkg.add_use_in(list);
 		}
@@ -195,7 +201,7 @@ impl JavaNode for JavaPackage {
 	}
 
 	/// Java `JavaClass getTopParentClass()`.
-	fn get_top_parent_class<'a>(&'a self, _root: &'a RootNode) -> Option<&'a JavaClass> {
+	fn get_top_parent_class(&self, _root: &mut RootNode) -> Option<JavaClass> {
 		None
 	}
 
@@ -205,15 +211,15 @@ impl JavaNode for JavaPackage {
 	}
 
 	/// Java `List<JavaNode> getUseIn()`.
-	fn get_use_in<'a>(&'a self, _root: &'a RootNode) -> JList<&'a dyn JavaNode> {
-		let mut list: JList<&'a dyn JavaNode> = JList::new();
+	fn get_use_in(&self, _root: &mut RootNode) -> JList<Box<dyn JavaNode>> {
+		let mut list: JList<Box<dyn JavaNode>> = JList::new();
 		self.add_use_in(&mut list);
 		list
 	}
 
 	/// Java `void removeAlias()`.
 	fn remove_alias(&self, root: &mut RootNode) {
-		PackageNode::remove_alias(root, self.pkg_node);
+		root.arenas.packages[self.pkg_node].remove_alias();
 	}
 
 	/// Java `boolean isOwnCodeAnnotation(ICodeAnnotation ann)`.

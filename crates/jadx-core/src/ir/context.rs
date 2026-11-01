@@ -186,7 +186,8 @@ impl JavaToStringNoCx for crate::java::JavaBoxed {
 /// - `JavaObject`: `getClass().getSimpleName()` / un-overridden `Object.toString()` of an erased
 ///   attribute (`AttrNode` debug, `DebugModAttr`). Each attribute struct has a `java_object!`
 ///   line in its own crate.
-/// - `Send`: attributes live in `LazyLock` statics (`MethodInlineAttr` with an `InsnTree`).
+/// - `Send + Sync`: attributes live in `LazyLock` statics (`MethodInlineAttr` with an `InsnTree`);
+///   `Shared<dyn Attr>` is `Send` only when `dyn Attr: Send + Sync`.
 ///
 /// Upcast to the input-API view with `&*a as &dyn IJadxAttribute`; downcast with
 /// `Shared::downcast::<C>(|a| a)`.
@@ -195,6 +196,7 @@ pub trait Attr:
 	+ crate::java::object::JavaObject
 	+ std::any::Any
 	+ Send
+	+ Sync
 {
 	/// Java `toAttrString()`.
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> crate::java::JStr;

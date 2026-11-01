@@ -24,7 +24,7 @@ use crate::api::plugins::input::data::annotations::encoded_value::EncodedValue;
 /// `toString()` is not declared by `IAnnotation.java`, but Java's virtual `Object.toString()` on an
 /// `IAnnotation` reaches output (`EncodedValue.toString()` for `ENCODED_ANNOTATION`,
 /// `AnnotationsAttr.toString()` over its map values), so the trait exposes it as `to_jstring`.
-pub trait IAnnotation {
+pub trait IAnnotation: Send + Sync {
 	/// Java `String getAnnotationClass()`: annotation type descriptor (`JStr` = Java `String`).
 	fn get_annotation_class(&self) -> JStr;
 
@@ -33,6 +33,11 @@ pub trait IAnnotation {
 
 	/// Java `Map<String, EncodedValue> getValues()`: element name -> value.
 	fn get_values(&self) -> &HashMap<JStr, EncodedValue>;
+
+	/// Mutable twin of `get_values` (same Java `getValues()`): Java callers mutate the returned
+	/// live view (ModVisitor.replaceConstsInAnnotationsAttr / replaceConstValue call
+	/// `entry.setValue(...)` on `annotation.getValues().entrySet()`), so `&mut` access is needed.
+	fn get_values_mut(&mut self) -> &mut HashMap<JStr, EncodedValue>;
 
 	/// Java `default @Nullable EncodedValue getDefaultValue()`: `getValues().get("value")`.
 	///

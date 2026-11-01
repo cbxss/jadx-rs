@@ -7,7 +7,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::Att
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::attr_list::AttrList;
 use crate::core::dex::attributes::attr_node::AttrNode;
-use crate::ir::context::{Attr, Ctx, JavaToString};
+use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
 use crate::java::{JList, JStr};
 
@@ -32,11 +32,13 @@ use crate::java::{JList, JStr};
 /// borrow both with `Arena::get2_mut` (or clone the source `AttrNode` first).
 ///
 /// Erasure rule for `AType<T>` / `IJadxAttrType<T>` keys (applied to every member): the key is
-/// `&AttrTypeKey`, and `T` is kept only where it occurs in the return type (`get`, `get_all`) or as
-/// the value type (`add_attr_i_jadx_attr_type_t`'s `obj`). `T` is dropped where it would be
-/// uninferrable (`contains_i_jadx_attr_type`, `remove_i_jadx_attr_type`, `copy_attribute_from`,
-/// `rewrite_attribute_from`). The `T extends IJadxAttribute` bound lives on `get`, which is `T: Attr`
-/// (`Attr: IJadxAttribute + Any`).
+/// `&AttrTypeKey`, and `T` is kept where it occurs in the return type (`get`, `get_all`), as the
+/// value type (`add_attr_i_jadx_attr_type_t`'s `obj`). `T` is dropped from `copy_attribute_from`
+/// and `rewrite_attribute_from` (Java's body uses the erased `IJadxAttribute attr = attrNode.get(..)`,
+/// matching the erased inherent `AttrNode` methods), and from `contains_i_jadx_attr_type` and
+/// `remove_i_jadx_attr_type`. The
+/// `T extends IJadxAttribute` bound is `T: Attr` (`Attr: IJadxAttribute + Any`).
+/// Signatures match `AttrNode`'s inherent methods and `forward_attribute_node!` exactly.
 ///
 /// `copy_attribute_from` / `rewrite_attribute_from` call `addAttr` / `remove(type)` on `this`
 /// virtually in Java; the Rust impl dispatches statically to the inherent `AttrNode` methods. This
@@ -58,17 +60,18 @@ pub trait IAttributeNode {
 	fn add_attrs(&mut self, list: &[AttrRef<dyn Attr>]);
 
 	/// Java `<T> void addAttr(IJadxAttrType<AttrList<T>> type, T obj)`.
-	/// `T: JavaToString` because the storage's `AttrList<T>` must render (`AttrList<T>: Attr`).
-	fn add_attr_i_jadx_attr_type_t<T: JavaToString + 'static>(&mut self, type_: &AttrTypeKey, obj: T)
+	/// Bound `AttrList<T>: Attr` because the storage's list must be an attribute (holds when
+	/// `T: JavaToString`), mirroring `AttrNode::add_attr_i_jadx_attr_type_t`.
+	fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &AttrTypeKey, obj: T)
 	where
-		Self: Sized;
+		Self: Sized,
+		AttrList<T>: Attr;
 
 	/// Java `void copyAttributesFrom(AttrNode attrNode)`.
 	fn copy_attributes_from_attr_node(&mut self, attr_node: &AttrNode);
 
 	/// Java `<T extends IJadxAttribute> void copyAttributeFrom(AttrNode attrNode, AType<T> attrType)`.
-	/// `T` is dropped (erasure rule above): the value is `attrNode.get(attrType)` as an
-	/// `IJadxAttribute`, with no downcast.
+	/// `T` is dropped (erasure rule above): Java copies the erased `IJadxAttribute` handle.
 	fn copy_attribute_from(&mut self, attr_node: &AttrNode, attr_type: &AttrTypeKey);
 
 	/// Java `<T extends IJadxAttribute> void rewriteAttributeFrom(AttrNode attrNode, AType<T> attrType)`.

@@ -1,7 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeSearchVarInfo.java
 
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::core::dex::instructions::args::ssa_var::SsaVar;
+use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::visitors::typeinference::i_type_constraint::ITypeConstraint;
 use crate::ir::context::Ctx;
 use crate::ir::{Shared, SsaVarId};
@@ -104,7 +104,7 @@ impl TypeSearchVarInfo {
 
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
-		sb.append(&SsaVar::to_short_string(cx, self.var));
+		sb.append(&SSAVar::to_short_string(cx, self.var));
 		if self.type_resolved {
 			sb.append_str(", resolved type: ").append(&arg_type_to_string(&self.current_type));
 		} else {

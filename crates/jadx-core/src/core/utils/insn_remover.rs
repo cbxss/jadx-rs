@@ -99,16 +99,15 @@ impl InsnRemover {
 	}
 }
 
+/// Context for a Java `@Nullable MethodNode mth` parameter: when non-null, `mth` owns the
+/// instruction, so its body is used; otherwise the caller's current method is kept.
+fn cx_for_opt_mth<'b>(cx: &'b mut Ctx<'_>, mth: Option<MethodId>) -> Ctx<'b> {
+	Ctx { root: &mut *cx.root, unit: &mut *cx.unit, mth: mth.or(cx.mth) }
+}
+
 pub fn unbind_insn(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 	// Java `mth` (when non-null) owns `insn`: read its body, not whatever `cx.mth` is.
-	let mut cx_mth;
-	let cx: &mut Ctx<'_> = match mth {
-		Some(m) => {
-			cx_mth = cx.for_mth(m);
-			&mut cx_mth
-		}
-		None => cx,
-	};
+	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	unbind_all_args(cx, mth, insn);
 	unbind_result(cx, mth, insn);
 	cx.body_mut().insns[insn].add_a_flag(AFlag::DONT_GENERATE);
@@ -116,14 +115,7 @@ pub fn unbind_insn(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 
 pub fn unbind_insns(cx: &mut Ctx<'_>, mth: Option<MethodId>, insns: &[InsnId]) {
 	// Java `mth` (when non-null) owns `insn`: read its body, not whatever `cx.mth` is.
-	let mut cx_mth;
-	let cx: &mut Ctx<'_> = match mth {
-		Some(m) => {
-			cx_mth = cx.for_mth(m);
-			&mut cx_mth
-		}
-		None => cx,
-	};
+	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	// remove all usage first so on result unbind we can remove unused ssa vars
 	for &insn in insns {
 		unbind_all_args(cx, mth, insn);
@@ -136,14 +128,7 @@ pub fn unbind_insns(cx: &mut Ctx<'_>, mth: Option<MethodId>, insns: &[InsnId]) {
 
 pub fn unbind_all_args(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 	// Java `mth` (when non-null) owns `insn`: read its body, not whatever `cx.mth` is.
-	let mut cx_mth;
-	let cx: &mut Ctx<'_> = match mth {
-		Some(m) => {
-			cx_mth = cx.for_mth(m);
-			&mut cx_mth
-		}
-		None => cx,
-	};
+	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	let args: Vec<ArgId> = InsnNode::get_arguments(cx, insn).to_vec();
 	for arg in args {
 		unbind_arg_usage(cx, mth, arg);
@@ -163,14 +148,7 @@ pub fn unbind_all_args(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 
 pub fn unbind_result(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 	// Java `mth` (when non-null) owns `insn`: read its body, not whatever `cx.mth` is.
-	let mut cx_mth;
-	let cx: &mut Ctx<'_> = match mth {
-		Some(m) => {
-			cx_mth = cx.for_mth(m);
-			&mut cx_mth
-		}
-		None => cx,
-	};
+	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	let r = match InsnNode::get_result(cx, insn) {
 		None => return,
 		Some(r) => r,
@@ -249,8 +227,12 @@ fn remove_ssa_var(cx: &mut Ctx<'_>, mth: MethodId, ssa_var: SsaVarId) {
 		msg.append(&RegisterArg::to_jstring(cx, arg));
 		msg.append_str(" from ");
 		match InsnArg::get_parent_insn(cx, arg) {
-			Some(parent_insn) => msg.append(&InsnNode::to_jstring(cx, parent_insn)),
-			None => msg.append_str("null"),
+			Some(parent_insn) => {
+				msg.append(&InsnNode::to_jstring(cx, parent_insn));
+			}
+			None => {
+				msg.append_str("null");
+			}
 		}
 	}
 	throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()));
@@ -258,14 +240,7 @@ fn remove_ssa_var(cx: &mut Ctx<'_>, mth: MethodId, ssa_var: SsaVarId) {
 
 pub fn unbind_arg_usage(cx: &mut Ctx<'_>, mth: Option<MethodId>, arg: ArgId) {
 	// Java `mth` (when non-null) owns `insn`: read its body, not whatever `cx.mth` is.
-	let mut cx_mth;
-	let cx: &mut Ctx<'_> = match mth {
-		Some(m) => {
-			cx_mth = cx.for_mth(m);
-			&mut cx_mth
-		}
-		None => cx,
-	};
+	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	let is_register = matches!(cx.body().args[arg].kind, InsnArgKind::RegisterArg(..));
 	let is_insn_wrap = matches!(cx.body().args[arg].kind, InsnArgKind::InsnWrapArg(..));
 	if is_register {

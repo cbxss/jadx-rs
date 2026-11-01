@@ -45,27 +45,43 @@ use crate::java::{JList, JStr, JStrBuilder};
 
 // PORTING.md shared-core table: input-API attribute types (the concrete `IJadxAttribute`
 // implementors in jadx-input-api, TYPES.tsv) join the core `Attr` trait here; their text has no IR,
-// so the default `to_attr_string_cx` (= `toAttrString()`) applies. `PinnedAttribute` is abstract.
-impl Attr for EncodedValue {}
-impl Attr for AnnotationDefaultAttr {}
-impl Attr for AnnotationDefaultClassAttr {}
-impl Attr for AnnotationMethodParamsAttr {}
-impl Attr for AnnotationsAttr {}
-impl Attr for ExceptionsAttr {}
-impl Attr for InnerClassesAttr {}
-impl Attr for MethodParametersAttr {}
-impl Attr for SignatureAttr {}
-impl Attr for SourceFileAttr {}
+// so `to_attr_string_cx` is the cx-free `toAttrString()`. `PinnedAttribute` is abstract.
+// (`JavaObject` comes from each type's `java_object!` line in jadx-input-api.)
+macro_rules! input_attrs {
+	($($t:ty),* $(,)?) => {$(
+		impl Attr for $t {
+			fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
+				// Java toAttrString()
+				self.to_attr_string()
+			}
+		}
+	)*};
+}
+input_attrs!(
+	EncodedValue,
+	AnnotationDefaultAttr,
+	AnnotationDefaultClassAttr,
+	AnnotationMethodParamsAttr,
+	AnnotationsAttr,
+	ExceptionsAttr,
+	InnerClassesAttr,
+	MethodParametersAttr,
+	SignatureAttr,
+	SourceFileAttr,
+);
 
 /// Bridge for `addAttrs(x.getAttributes())` (ClassNode/MethodNode/FieldNode): the input API hands
 /// out `AttrRef<dyn IJadxAttribute>`, and `Attr` is the subtrait, so the same object is re-viewed
 /// as `dyn Attr` by trying each input-API implementor above (same object, `ptr_eq` holds).
 /// Java needs no conversion; an object of any other class is Java's `ClassCastException`.
-/// Assumes `IJadxAttribute: Any` (input-api) so `|a| a` coerces to `&dyn Any`.
+/// `Shared::downcast` checks the recorded `TypeId` and never calls its `as_any` closure;
+/// `IJadxAttribute` has no `Any` supertrait, so the closure is a never-called stub.
 pub fn from_input_attr(a: AttrRef<dyn IJadxAttribute>) -> AttrRef<dyn Attr> {
 	macro_rules! try_types {
 		($($t:ty),* $(,)?) => {$(
-			if let Some(c) = a.downcast::<$t>(|a| a) {
+			if let Some(c) = a.downcast::<$t>(|_| {
+				unreachable!("Shared::downcast does not call as_any")
+			}) {
 				return c.upcast(|c| c as _);
 			}
 		)*};
@@ -245,6 +261,15 @@ impl AttributeStorage {
 				attr.downcast::<T>(|a| a)
 					.expect("ClassCastException: attribute is not of the requested type")
 			}),
+		}
+	}
+
+	/// Java `public <T extends IJadxAttribute> T get(IJadxAttrType<T> type)` with erased `T` (result
+	/// used as `IJadxAttribute`, no cast). `EmptyAttrStorage.get` returns null.
+	pub fn get_i_jadx_attribute(&self, type_: &AttrTypeKey) -> Option<AttrRef<dyn Attr>> {
+		match self.kind {
+			AttributeStorageKind::EmptyAttrStorage => None,
+			AttributeStorageKind::AttributeStorage => self.attributes.get(type_).cloned(),
 		}
 	}
 

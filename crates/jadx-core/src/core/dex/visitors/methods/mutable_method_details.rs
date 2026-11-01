@@ -6,10 +6,10 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 use crate::core::dex::attributes::a_type;
 use crate::ir::MethodInfoId;
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::core::dex::nodes::i_method_details::MethodDetails;
+use crate::core::dex::nodes::i_method_details::{self, MethodDetails};
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::utils;
-use crate::ir::context::Attr;
+use crate::ir::context::{Attr, Ctx};
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// Java `public class MutableMethodDetails implements IMethodDetails`.
@@ -38,13 +38,13 @@ impl MutableMethodDetails {
 	// JAVA: Collections.unmodifiableList(..) is a read-only view of base's list; here it is an
 	// unmodifiable copy (base lists are replaced, not mutated in place, by their owners).
 	pub fn new(root: &RootNode, base: &MethodDetails) -> MutableMethodDetails {
-		let mth_info = base.get_method_info(root);
-		let ret_type = base.get_return_type(root);
-		let arg_types = JList::unmodifiable(base.get_arg_types(root).to_vec());
-		let type_params = JList::unmodifiable(base.get_type_parameters(root).to_vec());
-		let throw_types = JList::unmodifiable(base.get_throws(root).to_vec());
-		let var_arg = base.is_var_arg(root);
-		let acc_flags = base.get_raw_access_flags(root);
+		let mth_info = i_method_details::get_method_info(root, base);
+		let ret_type = i_method_details::get_return_type(root, base);
+		let arg_types = JList::unmodifiable(i_method_details::get_arg_types(root, base));
+		let type_params = JList::unmodifiable(i_method_details::get_type_parameters(root, base));
+		let throw_types = JList::unmodifiable(i_method_details::get_throws(root, base));
+		let var_arg = i_method_details::is_var_arg(root, base);
+		let acc_flags = i_method_details::get_raw_access_flags(root, base);
 		MutableMethodDetails {
 			mth_info,
 			ret_type,
@@ -66,19 +66,22 @@ impl MutableMethodDetails {
 		self.ret_type.clone()
 	}
 
-	/// Java `@Override public List<ArgType> getArgTypes()`: the internal list (PORTING.md rule 6).
-	pub fn get_arg_types(&self) -> &[ArgType] {
-		&self.arg_types
+	/// Java `@Override public List<ArgType> getArgTypes()`.
+	// JAVA: returns the stored (unmodifiable) list; here an owned snapshot, because the object lives
+	// behind an `AttrRef` (`Shared`) guard that a borrow cannot outlive (see i_method_details.rs
+	// `get_arg_types`). The setters replace the list, so the snapshot matches Java's view.
+	pub fn get_arg_types(&self) -> Vec<ArgType> {
+		self.arg_types.to_vec()
 	}
 
 	/// Java `@Override public List<ArgType> getTypeParameters()`.
-	pub fn get_type_parameters(&self) -> &[ArgType] {
-		&self.type_params
+	pub fn get_type_parameters(&self) -> Vec<ArgType> {
+		self.type_params.to_vec()
 	}
 
 	/// Java `@Override public List<ArgType> getThrows()`.
-	pub fn get_throws(&self) -> &[ArgType] {
-		&self.throw_types
+	pub fn get_throws(&self) -> Vec<ArgType> {
+		self.throw_types.to_vec()
 	}
 
 	/// Java `@Override public boolean isVarArg()`.
@@ -142,24 +145,23 @@ impl MutableMethodDetails {
 	fn i_method_details_to_attr_string(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("MD:");
-		if utils::not_empty_collection(self.get_type_parameters()) {
+		let type_params = self.get_type_parameters();
+		if utils::not_empty_collection(Some(&type_params)) {
 			sb.append_char('<' as u16);
-			sb.append(&utils::list_to_string_iterable_function(self.get_type_parameters(), |t: &ArgType| {
-				t.to_jstring()
-			}));
+			sb.append(&utils::list_to_string_iterable_function(&type_params, |t: &ArgType| t.to_jstring()));
 			sb.append_str(">:");
 		}
 		sb.append_char('(' as u16);
-		sb.append(&utils::list_to_string_iterable_function(self.get_arg_types(), |t: &ArgType| t.to_jstring()));
+		sb.append(&utils::list_to_string_iterable_function(&self.get_arg_types(), |t: &ArgType| t.to_jstring()));
 		sb.append_str("):");
 		sb.append(&self.get_return_type().to_jstring());
 		if self.is_var_arg() {
 			sb.append_str(" VARARG");
 		}
 		let throws_list = self.get_throws();
-		if utils::not_empty_collection(throws_list) {
-			sb.append_str(" throws ")
-				.append(&utils::list_to_string_iterable_function(throws_list, |t: &ArgType| t.to_jstring()));
+		if utils::not_empty_collection(Some(&throws_list)) {
+			sb.append_str(" throws ");
+			sb.append(&utils::list_to_string_iterable_function(&throws_list, |t: &ArgType| t.to_jstring()));
 		}
 		sb.build()
 	}
@@ -185,8 +187,15 @@ impl IJadxAttribute for MutableMethodDetails {
 	}
 }
 
-/// Core attribute view (`ir/context.rs` `Attr`): default `to_attr_string_cx`.
-impl Attr for MutableMethodDetails {}
+crate::java_object!(MutableMethodDetails, "jadx.core.dex.visitors.methods.MutableMethodDetails");
+
+/// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` reads no context.
+impl Attr for MutableMethodDetails {
+	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
+		let _ = cx;
+		MutableMethodDetails::to_attr_string(self)
+	}
+}
 
 crate::java_to_string_no_cx!(MutableMethodDetails);
 

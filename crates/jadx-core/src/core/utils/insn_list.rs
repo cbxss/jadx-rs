@@ -74,7 +74,11 @@ pub fn remove_list_insn_node(list: &mut Vec<InsnId>, insn: InsnId) {
 
 /// `public static void remove(BlockNode block, InsnNode insn)`.
 pub fn remove_block_node_insn_node(cx: &mut Ctx<'_>, block: BlockId, insn: InsnId) {
-	remove_list_insn_node(BlockNode::get_instructions_mut(cx, block), insn);
+	// JAVA: remove(block.getInstructions(), insn);
+	// The block's list is a `JList` (fail-fast ArrayList shim); `remove_first` with identity
+	// equality is the same loop as `remove(List, InsnNode)` (first match, `iterator.remove()`
+	// bumps modCount, unmodifiable lists throw).
+	BlockNode::get_instructions_mut(cx, block).remove_first(|next| *next == insn);
 }
 
 /// `public static int getIndex(List<InsnNode> list, InsnNode insn)`.

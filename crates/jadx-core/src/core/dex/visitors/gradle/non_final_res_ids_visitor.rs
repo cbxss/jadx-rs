@@ -19,6 +19,7 @@ use jadx_input_api::api::plugins::input::data::annotations::encoded_value::Encod
 use jadx_input_api::api::plugins::input::data::attributes::jadx_attr_type;
 use jadx_input_api::api::plugins::input::data::attributes::types::annotations_attr::AnnotationsAttr;
 
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::code_features_attr::{self, CodeFeature};
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::instructions::switch_insn::SwitchKey;
@@ -210,6 +211,13 @@ fn is_custom_resource_class(root: &RootNode, cls: ClassInfoId) -> bool {
 impl Default for NonFinalResIdsVisitor {
 	fn default() -> Self {
 		NonFinalResIdsVisitor::new()
+	}
+}
+
+/// Java `Object.getClass()` for `NonFinalResIdsVisitor`.
+impl crate::java::JavaObject for NonFinalResIdsVisitor {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.gradle.NonFinalResIdsVisitor"
 	}
 }
 

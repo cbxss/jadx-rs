@@ -16,6 +16,7 @@ use crate::core::dex::visitors::finaly::traverser::state::traverser_block_info::
 use crate::core::dex::visitors::finaly::traverser::state::traverser_state::{
 	ComparisonState, TraverserState, TraverserStateKind,
 };
+use crate::ir::Shared;
 use crate::java::util::JavaEnum;
 
 /// Java `public static TraverserStateFactory<TerminalTraverserState> getFactory(TerminationReason terminationReason)`.
@@ -92,9 +93,11 @@ impl TraverserStateFactory for TerminalStateFactory {
 	type State = TraverserState;
 
 	/// Java `@Override public TerminalTraverserState generateInternalState(TraverserActivePathState state)`.
-	fn generate_internal_state(&self, state: &TraverserActivePathState) -> TraverserState {
-		// JAVA: passes the same TraverserActivePathState reference into the new state.
-		TerminalTraverserState::new(state.clone(), self.termination_reason)
+	fn generate_internal_state(&self, state: Shared<TraverserActivePathState>) -> TraverserState {
+		// Java: return new TerminalTraverserState(state, terminationReason);
+		// JAVA: passes the same TraverserActivePathState reference into the new state, which
+		// TraverserState::new_kind stores as Shared<TraverserActivePathState>.
+		TerminalTraverserState::new(state, self.termination_reason)
 	}
 }
 
@@ -107,7 +110,7 @@ pub struct TerminalTraverserState {
 
 impl TerminalTraverserState {
 	/// Java `public TerminalTraverserState(TraverserActivePathState state, TerminationReason terminationReason)`.
-	pub fn new(state: TraverserActivePathState, termination_reason: TerminationReason) -> TraverserState {
+	pub fn new(state: Shared<TraverserActivePathState>, termination_reason: TerminationReason) -> TraverserState {
 		// Java: super(state); this.terminationReason = terminationReason;
 		TraverserState::new_kind(
 			TraverserStateKind::TerminalTraverserState(TerminalTraverserState { termination_reason }),
@@ -128,7 +131,7 @@ impl TerminalTraverserState {
 	}
 
 	/// Java `@Override public @Nullable AbstractBlockPathTraverserHandler getNextHandler()`.
-	pub fn get_next_handler(_this: &TraverserState) -> Option<AbstractBlockTraverserHandler> {
+	pub fn get_next_handler(_this: &Shared<TraverserState>) -> Option<AbstractBlockTraverserHandler> {
 		None
 	}
 
@@ -139,11 +142,16 @@ impl TerminalTraverserState {
 
 	/// Java `@Override public ComparisonState getCompareState()`.
 	pub fn get_compare_state(_this: &TraverserState) -> ComparisonState {
-		ComparisonState::NOT_READY
+		ComparisonState::NotReady
 	}
 
 	/// Java `@Override protected @Nullable CentralityState getUnderlyingCentralityState()`.
 	pub(crate) fn get_underlying_centrality_state(_this: &TraverserState) -> Option<&CentralityState> {
+		None
+	}
+
+	/// `_mut` twin of `getUnderlyingCentralityState`.
+	pub(crate) fn get_underlying_centrality_state_mut(_this: &mut TraverserState) -> Option<&mut CentralityState> {
 		None
 	}
 
@@ -152,12 +160,17 @@ impl TerminalTraverserState {
 		None
 	}
 
+	/// `_mut` twin of `getUnderlyingBlockInsnInfo`.
+	pub(crate) fn get_underlying_block_insn_info_mut(_this: &mut TraverserState) -> Option<&mut TraverserBlockInfo> {
+		None
+	}
+
 	/// Java `@Override protected TraverserState duplicateInternalState(TraverserActivePathState comparatorState)`.
 	pub(crate) fn duplicate_internal_state(
 		this: &TraverserState,
-		comparator_state: &TraverserActivePathState,
+		comparator_state: Shared<TraverserActivePathState>,
 	) -> TraverserState {
 		// JAVA: passes the same TraverserActivePathState reference into the new state.
-		TerminalTraverserState::new(comparator_state.clone(), Self::data(this).termination_reason)
+		TerminalTraverserState::new(comparator_state, Self::data(this).termination_reason)
 	}
 }

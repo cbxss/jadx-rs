@@ -78,6 +78,12 @@ impl Default for SaveDeobfMapping {
 	}
 }
 
+impl crate::java::JavaObject for SaveDeobfMapping {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.deobf.SaveDeobfMapping"
+	}
+}
+
 impl IDexTreeVisitor for SaveDeobfMapping {
 	/// Java `@Override public String getName() { return "SaveDeobfMapping"; }`.
 	fn get_name(&self) -> JStr {

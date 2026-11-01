@@ -19,6 +19,8 @@ pub struct SourceFileAttr {
 	file_name: JStr,
 }
 
+jadx_java::java_object!(SourceFileAttr, "jadx.api.plugins.input.data.attributes.types.SourceFileAttr");
+
 impl SourceFileAttr {
 	/// Java `public SourceFileAttr(String fileName)`. Single constructor, so the name is `new`.
 	pub fn new(file_name: JStr) -> SourceFileAttr {
