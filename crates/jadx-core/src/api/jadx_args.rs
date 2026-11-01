@@ -91,6 +91,20 @@ impl JavaEnum for RenameEnum {
 }
 
 impl RenameEnum {
+	/// Java compiler-generated `RenameEnum.valueOf(String)` (`Enum.valueOf`): exact constant-name
+	/// lookup, no case folding; a miss throws `IllegalArgumentException` with the JDK message.
+	pub fn value_of(name: JStr) -> RenameEnum {
+		for &e in <Self as crate::java::util::JavaEnum>::VALUES {
+			if name == e.name() {
+				return e;
+			}
+		}
+		crate::java::exceptions::throw(crate::java::JavaThrowable::new(
+			&crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+			format!("No enum constant jadx.api.JadxArgs.RenameEnum.{}", name),
+		))
+	}
+
 	/// Java `Enum.name()`.
 	pub fn name(self) -> &'static str {
 		match self {
@@ -123,6 +137,20 @@ impl JavaEnum for OutputFormatEnum {
 }
 
 impl OutputFormatEnum {
+	/// Java compiler-generated `OutputFormatEnum.valueOf(String)` (`Enum.valueOf`): exact constant-name
+	/// lookup, no case folding; a miss throws `IllegalArgumentException` with the JDK message.
+	pub fn value_of(name: JStr) -> OutputFormatEnum {
+		for &e in <Self as crate::java::util::JavaEnum>::VALUES {
+			if name == e.name() {
+				return e;
+			}
+		}
+		crate::java::exceptions::throw(crate::java::JavaThrowable::new(
+			&crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+			format!("No enum constant jadx.api.JadxArgs.OutputFormatEnum.{}", name),
+		))
+	}
+
 	/// Java `Enum.name()`.
 	pub fn name(self) -> &'static str {
 		match self {
@@ -159,6 +187,20 @@ impl JavaEnum for UseKotlinMethodsForVarNames {
 }
 
 impl UseKotlinMethodsForVarNames {
+	/// Java compiler-generated `UseKotlinMethodsForVarNames.valueOf(String)` (`Enum.valueOf`): exact constant-name
+	/// lookup, no case folding; a miss throws `IllegalArgumentException` with the JDK message.
+	pub fn value_of(name: JStr) -> UseKotlinMethodsForVarNames {
+		for &e in <Self as crate::java::util::JavaEnum>::VALUES {
+			if name == e.name() {
+				return e;
+			}
+		}
+		crate::java::exceptions::throw(crate::java::JavaThrowable::new(
+			&crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+			format!("No enum constant jadx.api.JadxArgs.UseKotlinMethodsForVarNames.{}", name),
+		))
+	}
+
 	/// Java `Enum.name()`.
 	pub fn name(self) -> &'static str {
 		match self {

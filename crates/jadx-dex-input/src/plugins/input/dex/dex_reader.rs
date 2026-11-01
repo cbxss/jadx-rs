@@ -17,12 +17,16 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 /// Java `public class DexReader`.
 ///
 /// Fields (OWNERSHIP.tsv, all `final`): `uniqId: i32`, `inputFileName: JStr`, `buf: ByteBuffer`,
-/// `header: DexHeader` (owned, never null).
+/// `header: DexHeader` (owned; `None` only while the constructor reads it, resolved question 13c).
+///
+/// `Clone`: `SectionReader` holds a `DexReader` value (OWNERSHIP.tsv); the clone shares the `buf`
+/// storage and copies the final fields.
+#[derive(Clone)]
 pub struct DexReader {
 	uniq_id: i32,
 	input_file_name: JStr,
 	buf: ByteBuffer,
-	header: DexHeader,
+	header: Option<DexHeader>,
 }
 
 impl DexReader {
@@ -31,24 +35,21 @@ impl DexReader {
 	pub fn new(uniq_id: i32, input_file_name: JStr, content: Vec<u8>, offset: i32) -> DexReader {
 		let buf = ByteBuffer::wrap(content);
 		// JAVA: this.header = new DexHeader(new SectionReader(this, offset));
-		// The header is read through a `SectionReader` that keeps a reference to the `DexReader`
-		// being constructed (`SectionReader.dexReader`, used later by `DexClassData` and
-		// `getHeader()`). `this` is not a complete value yet, and the struct cannot hold a
-		// back-reference to itself without a shared handle. Needs the `DexReader` / `SectionReader`
-		// ownership decision (see the guide gap in the report).
-		let header: DexHeader = todo!(
-			"DexReader.java:33-34: header read via SectionReader(this, offset) needs a back-reference to the partially constructed DexReader"
-		);
-		DexReader { uniq_id, input_file_name, buf, header }
+		// `header` is `None` until assigned (resolved question 13c): the `SectionReader` clone taken
+		// here has no header, and `DexHeader`'s constructor only reads bytes through it.
+		let mut reader = DexReader { uniq_id, input_file_name, buf, header: None };
+		let header = DexHeader::new(&mut SectionReader::new_dex_reader_int(&reader, offset));
+		reader.header = Some(header);
+		reader
 	}
 
 	/// Java `public void visitClasses(Consumer<IClassData> consumer)`.
 	pub fn visit_classes(&self, consumer: &mut dyn FnMut(Shared<dyn IClassData>)) {
-		let count = self.header.get_class_defs_size();
+		let count = self.get_header().get_class_defs_size();
 		if count == 0 {
 			return;
 		}
-		let class_defs_off = self.header.get_class_defs_off();
+		let class_defs_off = self.get_header().get_class_defs_off();
 		// JAVA: SectionReader in = new SectionReader(this, classDefsOff);
 		// `in` is aliased: `classData` keeps the same object and sees the `shiftOffset` below.
 		let in_ = Shared::new(SectionReader::new_dex_reader_int(self, class_defs_off));
@@ -76,7 +77,7 @@ impl DexReader {
 
 	/// Java `public DexHeader getHeader()`.
 	pub fn get_header(&self) -> &DexHeader {
-		&self.header
+		self.header.as_ref().expect("DexReader.header read before assignment")
 	}
 
 	/// Java `public String getInputFileName()`.

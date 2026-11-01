@@ -45,6 +45,20 @@ impl JavaEnum for LogLevelEnum {
 }
 
 impl LogLevelEnum {
+	/// Java compiler-generated `LogLevelEnum.valueOf(String)` (`Enum.valueOf`): exact constant-name
+	/// lookup, no case folding; a miss throws `IllegalArgumentException` with the JDK message.
+	pub fn value_of(name: JStr) -> LogLevelEnum {
+		for &e in <Self as jadx_java::java::util::JavaEnum>::VALUES {
+			if name == e.name() {
+				return e;
+			}
+		}
+		jadx_java::java::exceptions::throw(jadx_java::java::JavaThrowable::new(
+			&jadx_java::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+			format!("No enum constant jadx.cli.LogHelper.LogLevelEnum.{}", name),
+		))
+	}
+
 	pub fn name(self) -> &'static str {
 		match self {
 			LogLevelEnum::QUIET => "QUIET",

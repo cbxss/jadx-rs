@@ -31,10 +31,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "jadx-cli"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-dex-input",
+ "jadx-input-api",
+ "jadx-java",
+ "jadx-zip",
+ "tracing",
+]
+
+[[package]]
 name = "jadx-core"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "jadx-input-api",
+ "jadx-java",
+ "jadx-zip",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-dex-input"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
  "jadx-input-api",
  "jadx-java",
  "jadx-zip",

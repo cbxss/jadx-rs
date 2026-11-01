@@ -15,10 +15,11 @@ use jadx_core::api::jadx_args::JadxArgs;
 use jadx_core::core::dex::nodes::root_node::RootNode;
 use jadx_core::core::utils::android::text_res_map_file;
 use jadx_core::core::utils::files::file_utils::expand_dirs;
+use jadx_core::core::xmlgen::i_res_table_parser::IResTableParser;
 use jadx_core::core::xmlgen::res_table_binary_parser::ResTableBinaryParser;
 use jadx_java::java::exceptions::{java_try, JResult};
 use jadx_java::java::fmt::int_to_hex_string;
-use jadx_java::java::io::{File, InputStream};
+use jadx_java::java::io::{File, FileInputStream, InputStream};
 use jadx_java::java::util::HashMap;
 use jadx_java::java::{JList, JStr};
 use jadx_zip::zip::zip_reader::ZipReader;
@@ -75,7 +76,7 @@ pub fn main(args: &[JStr]) -> JResult<()> {
 		if file_name_string(res_file).ends_with(&JStr::from(".jar")) {
 			// Load resources.arsc from android.jar
 			// JAVA: try (ZipContent zip = zipReader.open(resFile.toFile())) { ... }
-			let mut zip = zip_reader.open(&File::from(res_file.as_path()))?;
+			let mut zip = zip_reader.open(&File::from_path(res_file.as_path()))?;
 			let body: JResult<bool> = java_try(|| {
 				let entry = zip.search_entry(&JStr::from("resources.arsc"));
 				let Some(entry) = entry else {
@@ -100,11 +101,17 @@ pub fn main(args: &[JStr]) -> JResult<()> {
 		} else {
 			// Load resources.arsc from extracted file
 			// JAVA: try (InputStream inputStream = Files.newInputStream(resFile)) { resTableParser.decode(inputStream); }
-			let _ = &mut res_table_parser;
-			todo!("ConvertArscFile.java:74: needs crate::java::io/nio: Files.newInputStream(resFile) as an InputStream for ResTableBinaryParser.decode")
+			// DIVERGENCE: `Files.newInputStream` throws NoSuchFileException / AccessDeniedException
+			// (path as message); `FileInputStream` throws FileNotFoundException("<path> (<reason>)").
+			// Both are IOExceptions that propagate out of `main` unchanged.
+			let mut input_stream = FileInputStream::new(&File::from_path(res_file.as_path()))?;
+			let decoded: JResult<()> = res_table_parser.decode(&mut root, &mut input_stream);
+			let closed: JResult<()> = InputStream::close(&mut input_stream);
+			decoded?;
+			closed?;
 		}
 		let single_res_map: HashMap<i32, JStr> =
-			res_table_parser.get_res_storage().expect("NPE: ResTableBinaryParser.resStorage").get_resources_names();
+			res_table_parser.get_res_storage().get_resources_names();
 		merge_res_maps(&mut res_map, &single_res_map);
 		tracing::info!(
 			"{} entries count: {}, after merge: {}",

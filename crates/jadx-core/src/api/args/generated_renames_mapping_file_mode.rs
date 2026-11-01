@@ -35,6 +35,20 @@ impl JavaEnum for GeneratedRenamesMappingFileMode {
 }
 
 impl GeneratedRenamesMappingFileMode {
+	/// Java compiler-generated `GeneratedRenamesMappingFileMode.valueOf(String)` (`Enum.valueOf`): exact constant-name
+	/// lookup, no case folding; a miss throws `IllegalArgumentException` with the JDK message.
+	pub fn value_of(name: JStr) -> GeneratedRenamesMappingFileMode {
+		for &e in <Self as crate::java::util::JavaEnum>::VALUES {
+			if name == e.name() {
+				return e;
+			}
+		}
+		crate::java::exceptions::throw(crate::java::JavaThrowable::new(
+			&crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+			format!("No enum constant jadx.api.args.GeneratedRenamesMappingFileMode.{}", name),
+		))
+	}
+
 	/// Java `public boolean shouldRead()`.
 	pub fn should_read(self) -> bool {
 		self == GeneratedRenamesMappingFileMode::READ || self == GeneratedRenamesMappingFileMode::READ_OR_SAVE

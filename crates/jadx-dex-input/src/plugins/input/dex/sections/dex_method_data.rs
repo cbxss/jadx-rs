@@ -1,11 +1,10 @@
 // Ported from jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexMethodData.java
 
-use std::sync::MutexGuard;
 
 use jadx_java::java::exceptions::NULL_POINTER_EXCEPTION;
 use jadx_java::java::{JList, JStr};
 use jadx_java::jthrow;
-use jadx_java::shared::{AttrRef, Shared};
+use jadx_java::shared::{AttrRef, Shared, SharedMut};
 
 use jadx_core::api::plugins::utils::utils::add_to_list_collection_t;
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
@@ -60,7 +59,7 @@ impl DexMethodData {
 	/// Java `public DexMethodRef getMethodRef()` with the concrete return type, for callers that
 	/// mutate the shared ref in place (`DexClassData.readMethods`: `reset()` + `initMethodRef`).
 	/// `None` where Java's field is still `null`.
-	pub fn get_method_ref_mut(&self) -> Option<MutexGuard<'_, DexMethodRef>> {
+	pub fn get_method_ref_mut(&self) -> Option<SharedMut<'_, DexMethodRef>> {
 		self.method_ref.as_ref().map(|r| r.get())
 	}
 

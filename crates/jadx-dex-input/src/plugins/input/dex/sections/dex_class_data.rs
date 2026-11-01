@@ -95,7 +95,7 @@ impl DexClassData {
 		let annotation_offset_map = self.annotations_parser.get().read_fields_annotation_offset_map();
 		let field_data = Shared::new(DexFieldData::new(Some(self.annotations_parser.clone())));
 		let cls_type = self.get_type();
-		field_data.get().set_parent_class_type(cls_type);
+		field_data.get().set_parent_class_type(Some(cls_type));
 		self.read_fields(field_consumer, data, &field_data, static_fields_count, &annotation_offset_map, true);
 		self.read_fields(field_consumer, data, &field_data, instance_fields_count, &annotation_offset_map, false);
 	}

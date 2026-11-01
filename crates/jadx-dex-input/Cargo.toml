@@ -8,4 +8,5 @@ license.workspace = true
 jadx-java = { path = "../jadx-java" }
 jadx-input-api = { path = "../jadx-input-api" }
 jadx-core = { path = "../jadx-core" }
+jadx-zip = { path = "../jadx-zip" }
 tracing = "0.1"

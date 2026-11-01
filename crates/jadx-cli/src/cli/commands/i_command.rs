@@ -3,6 +3,7 @@
 use jadx_java::java::JStr;
 
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
+use crate::ext::jcommander::{JCommander, JCommanderBuilder};
 
 /// Java `interface ICommand`: a sub-command of the jadx CLI.
 ///

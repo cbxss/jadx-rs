@@ -49,18 +49,18 @@ impl DexFieldData {
 	}
 
 	/// Java `public void setParentClassType(String parentClassType)`.
-	pub fn set_parent_class_type(&mut self, parent_class_type: JStr) {
-		self.parent_class_type = Some(parent_class_type);
+	pub fn set_parent_class_type(&mut self, parent_class_type: Option<JStr>) {
+		self.parent_class_type = parent_class_type;
 	}
 
 	/// Java `public void setType(String type)`.
-	pub fn set_type(&mut self, type_: JStr) {
-		self.type_ = Some(type_);
+	pub fn set_type(&mut self, type_: Option<JStr>) {
+		self.type_ = type_;
 	}
 
 	/// Java `public void setName(String name)`.
-	pub fn set_name(&mut self, name: JStr) {
-		self.name = Some(name);
+	pub fn set_name(&mut self, name: Option<JStr>) {
+		self.name = name;
 	}
 
 	/// Java `public void setAccessFlags(int accessFlags)`.

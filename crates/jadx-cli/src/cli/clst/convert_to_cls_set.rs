@@ -21,6 +21,7 @@ use jadx_core::core::utils::files::file_utils::to_files;
 use jadx_java::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use jadx_java::java::util::EnumSet;
 use jadx_java::java::{JList, JStr};
+use jadx_java::shared::Shared;
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(ConvertToClsSet.class);`
 // -> `tracing` macros.
@@ -62,7 +63,7 @@ pub fn main(args: &[JStr]) {
 	// JAVA: JadxArgs jadxArgs = new JadxArgs();
 	let mut jadx_args: JadxArgs = JadxArgs::new();
 	// JAVA: jadxArgs.setInputFiles(FileUtils.toFiles(inputPaths));
-	jadx_args.set_input_files(to_files(&input_paths).into_items());
+	jadx_args.set_input_files(to_files(&input_paths));
 
 	// disable not needed passes executed at prepare stage
 	jadx_args.set_deobfuscation_on(false);
@@ -78,21 +79,22 @@ pub fn main(args: &[JStr]) {
 	// JAVA: try (JadxDecompiler decompiler = new JadxDecompiler(jadxArgs)) { ... }
 	//       catch (Exception e) { LOG.error("Failed with error", e); }
 	let r: JResult<()> = java_try(|| {
-		let mut decompiler: JadxDecompiler = JadxDecompiler::new_jadx_args(jadx_args);
+		let decompiler: Shared<JadxDecompiler> = JadxDecompiler::new_jadx_args(jadx_args);
 		let body: JResult<()> = java_try(|| {
+			let mut decompiler = decompiler.get();
 			decompiler.load();
-			let root = decompiler.get_root();
+			let root = decompiler.get_root_mut();
 			let mut set: ClsSet = ClsSet::new(root);
 			set.set_android_api_level(android_api_level);
 			set.load_from(root);
-			set.save_path(&output)?;
+			set.save_path(root, &output)?;
 
 			tracing::info!("Output: {}", output.display());
 			tracing::info!("done");
 			Ok(())
 		});
 		// try-with-resources: close runs on both normal and exceptional exit.
-		decompiler.close();
+		decompiler.get().close();
 		body
 	});
 	match r {

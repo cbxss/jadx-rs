@@ -15,6 +15,7 @@
 use jadx_core::api::i_code_info::ICodeInfo;
 use jadx_core::api::jadx_decompiler::JadxDecompiler;
 use jadx_core::core::dex::attributes::a_flag::AFlag;
+use jadx_core::core::dex::attributes::i_attribute_node::IAttributeNode;
 use jadx_core::core::dex::info::class_info::ClassInfo;
 use jadx_core::core::dex::nodes::class_node::ClassNode;
 use jadx_core::core::dex::visitors::save_code;
@@ -96,7 +97,7 @@ pub fn process(jadx: &mut JadxDecompiler, cli_args: &JadxCLIArgs) -> bool {
 	}
 	let cls_for_process: ClassId = cls_for_process.expect("NPE: clsForProcess");
 	let code_info: Shared<dyn ICodeInfo>;
-	match java_try(|| Ok(ClassNode::decompile(jadx.get_root_mut(), cls_for_process))) {
+	match java_try(|| Ok(jadx.get_root_mut().with_class_unit(cls_for_process, |cx| ClassNode::decompile(cx, cls_for_process)))) {
 		Ok(v) => code_info = v,
 		Err(e) if e.is_instance_of(&EXCEPTION) => {
 			throw(jadx_runtime_exception::new_string_throwable(

@@ -3,10 +3,10 @@
 // GUIDE GAP (reported): `jadx.analysis.callgraph.JadxCallGraph` / `ICallGraph` (jadx-plugins
 // analysis module) and `jadx.plugins.tools.JadxExternalPluginsLoader` (jadx-plugins-tools) are not
 // in `port-map.tsv` or `TYPES.tsv`; their uses are `todo!` at each call site, keeping Java's
-// control flow. The reflection handle `Class<T>` (`JadxCLIArgs.class`) has no binding either
-// (same placeholder as `jadx_config_adapter.rs`).
+// control flow. `Class<T>` (`JadxCLIArgs.class`) is `PhantomData<T>` (PORTING.md Gson row).
 
 use std::io::Write;
+use std::marker::PhantomData;
 use std::path::PathBuf;
 
 use jadx_core::api::i_code_writer::ICodeWriter;
@@ -24,7 +24,7 @@ use jadx_java::shared::Shared;
 
 use crate::cli::config::jadx_config_adapter::JadxConfigAdapter;
 use crate::cli::jadx_app_common;
-use crate::cli::jadx_cli_args::{CallGraphSaveMode, JadxCLIArgs};
+use crate::cli::jadx_cli_args::{self, CallGraphSaveMode, JadxCLIArgs};
 use crate::cli::log_helper::{self, LogLevelEnum};
 use crate::cli::plugins::jadx_files_getter::JadxFilesGetter;
 use crate::cli::single_class_mode;
@@ -55,22 +55,20 @@ pub fn execute_string_arr(args: &[JStr]) -> i32 {
 /// Java `public static int execute(String[] args, @Nullable Consumer<JadxArgs> argsMod)`.
 pub fn execute_string_arr_consumer(args: &[JStr], args_mod: Option<&mut dyn FnMut(&mut JadxArgs)>) -> i32 {
 	let r: Result<i32, JavaThrowable> = java_try(|| {
-		let cli_args: Option<JadxCLIArgs> = JadxCLIArgs::process_args_string_arr_t_jadx_config_adapter(
+		let mut config_adapter = JadxConfigAdapter::new_class_string(PhantomData::<JadxCLIArgs>, JStr::from("cli"));
+		let cli_args: Option<Shared<JadxCLIArgs>> = jadx_cli_args::process_args_string_arr_t_jadx_config_adapter(
 			args,
-			JadxCLIArgs::new(),
-			Some(JadxConfigAdapter::new_class_string(
-				todo!("JadxCLI.java:45: needs Class<T> binding for `JadxCLIArgs.class` (reflection handle not in shared core)"),
-				JStr::from("cli"),
-			)),
+			Shared::new(JadxCLIArgs::new()),
+			Some(&mut config_adapter),
 		);
 		let Some(cli_args) = cli_args else {
 			return Ok(0);
 		};
-		let mut jadx_args: JadxArgs = build_args(&cli_args);
+		let mut jadx_args: JadxArgs = build_args(&cli_args.get_ref());
 		if let Some(args_mod) = args_mod {
 			args_mod(&mut jadx_args);
 		}
-		Ok(run_save(jadx_args, &cli_args))
+		Ok(run_save(jadx_args, &cli_args.get_ref()))
 	});
 	match r {
 		Ok(v) => v,
@@ -107,19 +105,19 @@ fn build_args(cli_args: &JadxCLIArgs) -> JadxArgs {
 /// Java `private static int runSave(JadxArgs jadxArgs, JadxCLIArgs cliArgs)`.
 fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs) -> i32 {
 	// JAVA: try (JadxDecompiler jadx = new JadxDecompiler(jadxArgs)) { ... }
-	let mut jadx = JadxDecompiler::new_jadx_args(jadx_args);
+	let jadx = JadxDecompiler::new_jadx_args(jadx_args);
 	let r: Result<i32, JavaThrowable> = java_try(|| {
-		jadx.load();
-		if check_for_errors(&mut jadx) {
+		jadx.get().load();
+		if check_for_errors(&mut jadx.get()) {
 			return Ok(2);
 		}
-		write_call_graph(&jadx, cli_args);
-		if !single_class_mode::process(&mut jadx, cli_args) {
-			save(&mut jadx);
+		write_call_graph(&jadx.get_ref(), cli_args);
+		if !single_class_mode::process(&mut jadx.get(), cli_args) {
+			save(&mut jadx.get());
 		}
-		let errors_count: i32 = jadx.get_errors_count();
+		let errors_count: i32 = jadx.get_ref().get_errors_count();
 		if errors_count != 0 {
-			jadx.print_errors_report();
+			jadx.get_ref().print_errors_report();
 			tracing::error!("finished with errors, count: {}", errors_count);
 			return Ok(3);
 		}
@@ -127,7 +125,7 @@ fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs) -> i32 {
 		Ok(0)
 	});
 	// try-with-resources: close runs on both normal and exceptional exit.
-	jadx.close();
+	jadx.get().close();
 	match r {
 		Ok(v) => v,
 		// runSave declares no checked exceptions: anything caught here is unchecked.

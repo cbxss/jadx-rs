@@ -18,6 +18,7 @@ use jadx_java::java::fmt;
 use jadx_java::java::util::HashMap;
 use jadx_java::java::{JStr, JStrBuilder};
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
+use jadx_java::shared::Shared;
 
 use crate::plugins::input::dex::insns::dex_opcodes;
 use crate::plugins::input::dex::smali::insn_formatter::InsnFormatter;
@@ -87,7 +88,7 @@ impl SmaliInsnFormat {
 			// See the module borrow note: the writer is taken out of `fi` while the loop reads the insn.
 			let mut code = std::mem::replace(fi.get_code_writer_mut(), SmaliCodeWriter::new());
 			code.add_string(&name);
-			let regs_count = fi.get_insn().get_regs_count();
+			let regs_count = fi.get_insn().get_ref().get_regs_count();
 			let mut i = 0;
 			while i < regs_count {
 				if i == 0 {
@@ -105,7 +106,7 @@ impl SmaliInsnFormat {
 	/// `private InsnFormatter gotoInsn(String name)`.
 	fn goto_insn(name: JStr) -> Box<dyn InsnFormatter> {
 		Box::new(move |fi: &mut InsnFormatterInfo| {
-			let target = JStr::from(fmt::int_to_hex_string(fi.get_insn().get_target()));
+			let target = JStr::from(fmt::int_to_hex_string(fi.get_insn().get_ref().get_target()));
 			fi.get_code_writer_mut().add_string(&name).add_string(&JStr::from(" :goto")).add_string(&target);
 		})
 	}
@@ -158,7 +159,8 @@ impl SmaliInsnFormat {
 			// See the module borrow note: the writer is taken out of `fi` while `regsList` reads the insn.
 			let mut code = std::mem::replace(fi.get_code_writer_mut(), SmaliCodeWriter::new());
 			code.add_string(&name).add_char(b' ' as u16);
-			Self::regs_list(&mut code, fi.get_insn());
+			let insn = fi.get_insn();
+			Self::regs_list(&mut code, &*insn.get_ref());
 			code.add_string(&JStr::from(", "));
 			let method = Self::method(fi);
 			code.add_string(&method);
@@ -183,28 +185,28 @@ impl SmaliInsnFormat {
 
 	/// `private String literal(InsnFormatterInfo fi)`.
 	fn literal(fi: &InsnFormatterInfo) -> JStr {
-		JStr::from("0x").concat(&JStr::from(fmt::long_to_hex_string(fi.get_insn().get_literal())))
+		JStr::from("0x").concat(&JStr::from(fmt::long_to_hex_string(fi.get_insn().get_ref().get_literal())))
 	}
 
 	/// `private String str(InsnFormatterInfo fi)`.
 	fn str(fi: &InsnFormatterInfo) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("\"");
-		sb.append(&fi.get_insn().get_index_as_string());
+		sb.append(&fi.get_insn().get_ref().get_index_as_string());
 		sb.append_str("\"");
 		sb.build()
 	}
 
 	/// `private String field(InsnFormatterInfo fi)`.
 	fn field(fi: &InsnFormatterInfo) -> JStr {
-		let field_ref = fi.get_insn().get_index_as_field();
+		let field_ref = fi.get_insn().get_ref().get_index_as_field();
 		let s = field_ref.get().to_jstring();
 		s
 	}
 
 	/// `private String method(InsnFormatterInfo fi)`.
 	fn method(fi: &InsnFormatterInfo) -> JStr {
-		let method_ref = fi.get_insn().get_index_as_method();
+		let method_ref = fi.get_insn().get_ref().get_index_as_method();
 		let s = method_ref.get().to_jstring();
 		s
 	}
@@ -228,15 +230,15 @@ impl SmaliInsnFormat {
 	fn reg_at(fi: &InsnFormatterInfo, arg_num: i32) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("v");
-		sb.append_str(&fi.get_insn().get_reg(arg_num).to_string());
+		sb.append_str(&fi.get_insn().get_ref().get_reg(arg_num).to_string());
 		sb.build()
 	}
 
 	/// `public void format(InsnFormatterInfo formatInfo)`.
 	pub fn format_insn_formatter_info(&self, format_info: &mut InsnFormatterInfo) {
-		let insn = format_info.get_insn_mut();
-		insn.decode();
-		let raw_opcode_unit = insn.get_raw_opcode_unit();
+		let insn = format_info.get_insn();
+		insn.get().decode();
+		let raw_opcode_unit = insn.get_ref().get_raw_opcode_unit();
 		let opcode = raw_opcode_unit & 0xFF;
 		let insn_formatter = self.formatters.get(&opcode);
 		if let Some(insn_formatter) = insn_formatter {
@@ -244,7 +246,7 @@ impl SmaliInsnFormat {
 		} else {
 			// Java `add(insn.getOpcode())` is `add(Object)` -> `String.valueOf(opcode)`, the enum's
 			// `toString()`; `JavaBoxed` has no enum variant, so the text is appended as a string.
-			let opcode_str = format_info.get_insn().get_opcode().to_jstring();
+			let opcode_str = format_info.get_insn().get_ref().get_opcode().to_jstring();
 			let hex = JStr::from(fmt::int_to_hex_string(raw_opcode_unit));
 			format_info
 				.get_code_writer_mut()
@@ -257,7 +259,7 @@ impl SmaliInsnFormat {
 	}
 
 	/// `public String format(InsnData insn)`.
-	pub fn format_insn_data(&self, insn: &mut dyn InsnData) -> JStr {
+	pub fn format_insn_data(&self, insn: Shared<dyn InsnData>) -> JStr {
 		let mut format_info = InsnFormatterInfo::new_smali_code_writer_insn_data(SmaliCodeWriter::new(), insn);
 		self.format_insn_formatter_info(&mut format_info);
 		format_info.get_code_writer().get_code()

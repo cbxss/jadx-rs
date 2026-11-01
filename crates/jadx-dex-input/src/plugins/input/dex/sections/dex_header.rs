@@ -9,6 +9,7 @@ use crate::plugins::input::dex::sections::dex_consts;
 use crate::plugins::input::dex::sections::section_reader::SectionReader;
 
 // Java class `DexHeader`: value type, identity equality (no equals/hashCode in Java).
+#[derive(Clone)]
 pub struct DexHeader {
 	version: JStr,
 	class_defs_size: i32,

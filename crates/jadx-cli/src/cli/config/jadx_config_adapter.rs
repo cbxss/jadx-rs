@@ -2,15 +2,18 @@
 
 //! `public class JadxConfigAdapter<T extends IJadxConfig>`: loads/saves a config object as JSON.
 //!
-//! Gson (`Gson`, `GsonBuilder`, `ExclusionStrategy`, `FieldAttributes`, `JsonReader`), the
-//! reflection handle `Class<T>` and `jadx.commons.app.JadxCommonFiles` are external to the port
-//! scope (no `TYPES.tsv` row, no binding in `jadx_java::java`). Their names below are the same
-//! placeholders `crate::core::utils::gson_utils` uses, to be resolved by the Gson-binding decision;
-//! the calls into them are `todo!`s. Java structure, member order and evaluation order are kept.
+//! Gson is `jadx_java::java::ext::gson` (PORTING.md "External libraries"); `Class<T>` is
+//! `PhantomData<T>`. `gson.toJson` / `gson.fromJson` need `T: Reflect + Default`, and
+//! `JadxCLIArgs` has no `Reflect` impl yet, so those four calls stay `todo!`.
+//! `jadx.commons.app.JadxCommonFiles` is outside port-map.tsv (its call sites stay `todo!`).
+//! Java structure, member order and evaluation order are kept.
 
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 use jadx_java::java::exceptions::{java_try, throw, EXCEPTION, IO_EXCEPTION};
+use jadx_java::java::ext::gson::{ExclusionStrategy, Gson, GsonBuilder};
+use jadx_java::java::reflect::{Annotation, JField};
 use jadx_java::java::{JStr, JavaThrowable};
 
 use jadx_core::core::utils::exceptions::jadx_args_validate_exception;
@@ -21,31 +24,18 @@ use crate::cli::config::i_jadx_config::IJadxConfig;
 
 /// `private static final ExclusionStrategy GSON_EXCLUSION_STRATEGY = new ExclusionStrategy() {..}`.
 ///
-/// The anonymous class becomes this unit struct; once a Gson binding exists it becomes
-/// `impl ExclusionStrategy for GsonExclusionStrategy`.
-struct GsonExclusionStrategy;
+/// `shouldSkipField(FieldAttributes f)`: `return f.getAnnotation(JadxConfigExclude.class) != null;`
+/// `shouldSkipClass(Class<?> clazz)`: `return false;` (the binding's `ExclusionStrategy` is the
+/// field predicate only; `shouldSkipClass` is always `false` in jadx).
+const GSON_EXCLUSION_STRATEGY: ExclusionStrategy = should_skip_field;
 
-/// `GSON_EXCLUSION_STRATEGY` (stateless, so a const instance).
-const GSON_EXCLUSION_STRATEGY: GsonExclusionStrategy = GsonExclusionStrategy;
-
-impl GsonExclusionStrategy {
-	/// `@Override public boolean shouldSkipField(FieldAttributes f)`:
-	/// `return f.getAnnotation(JadxConfigExclude.class) != null;`
-	#[allow(unused_variables)]
-	fn should_skip_field(&self, f: &FieldAttributes) -> bool {
-		todo!("JadxConfigAdapter.java:24: f.getAnnotation(JadxConfigExclude.class) needs the external Gson FieldAttributes / reflection binding")
-	}
-
-	/// `@Override public boolean shouldSkipClass(Class<?> clazz)`: `return false;`
-	#[allow(unused_variables)]
-	fn should_skip_class<C>(&self, clazz: &Class<C>) -> bool {
-		false
-	}
+fn should_skip_field(f: &JField) -> bool {
+	f.has_annotation(&Annotation::Custom("JadxConfigExclude"))
 }
 
 pub struct JadxConfigAdapter<T: IJadxConfig> {
 	/// `private final Class<T> configCls;`
-	config_cls: Class<T>,
+	config_cls: PhantomData<T>,
 	/// `private final String defaultConfigFileName;`
 	default_config_file_name: JStr,
 	/// `private final Gson gson;`
@@ -57,26 +47,22 @@ pub struct JadxConfigAdapter<T: IJadxConfig> {
 impl<T: IJadxConfig> JadxConfigAdapter<T> {
 	/// `public JadxConfigAdapter(Class<T> configCls, String defaultConfigName)`:
 	/// `this(configCls, defaultConfigName, gsonBuilder -> {});`
-	pub fn new_class_string(config_cls: Class<T>, default_config_name: JStr) -> JadxConfigAdapter<T> {
+	pub fn new_class_string(config_cls: PhantomData<T>, default_config_name: JStr) -> JadxConfigAdapter<T> {
 		Self::new_class_string_consumer(config_cls, default_config_name, |_gson_builder: &mut GsonBuilder| {})
 	}
 
 	/// `public JadxConfigAdapter(Class<T> configCls, String defaultConfigName, Consumer<GsonBuilder> applyGsonOptions)`
 	pub fn new_class_string_consumer(
-		config_cls: Class<T>,
+		config_cls: PhantomData<T>,
 		default_config_name: JStr,
 		apply_gson_options: impl FnOnce(&mut GsonBuilder),
 	) -> JadxConfigAdapter<T> {
 		let default_config_file_name = default_config_name.concat(&JStr::from(".json"));
 		let mut gson_builder: GsonBuilder = gson_utils::default_gson_builder();
-		let _ = &GSON_EXCLUSION_STRATEGY;
-		todo!("JadxConfigAdapter.java:48: gsonBuilder.setExclusionStrategies(GSON_EXCLUSION_STRATEGY) needs the external Gson GsonBuilder binding");
-		#[allow(unreachable_code)]
-		{
-			apply_gson_options(&mut gson_builder);
-			let gson: Gson = todo!("JadxConfigAdapter.java:50: gsonBuilder.create() needs the external Gson GsonBuilder binding");
-			JadxConfigAdapter { config_cls, default_config_file_name, gson, config_path: None }
-		}
+		gson_builder.set_exclusion_strategies(GSON_EXCLUSION_STRATEGY);
+		apply_gson_options(&mut gson_builder);
+		let gson: Gson = gson_builder.create();
+		JadxConfigAdapter { config_cls, default_config_file_name, gson, config_path: None }
 	}
 
 	/// `public void useConfigRef(String configRef)`
@@ -105,7 +91,7 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 		match java_try(|| {
 			// try (JsonReader reader = gson.newJsonReader(Files.newBufferedReader(configPath)))
 			let _reader = std::fs::File::open(config_path).map(std::io::BufReader::new).map_err(io_exception)?;
-			todo!("JadxConfigAdapter.java:71-72: gson.newJsonReader(..) / gson.fromJson(reader, configCls) need the external Gson binding")
+			todo!("JadxConfigAdapter.java:71-72: gson.newJsonReader(..) / gson.fromJson(reader, configCls) need `T: Reflect + Default` (JadxCLIArgs has no Reflect impl yet)")
 		}) {
 			Ok(v) => Some(v),
 			// catch (Exception e)
@@ -143,13 +129,13 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 	/// `public String objectToJsonString(T configObject)`: `return gson.toJson(configObject, configCls);`
 	#[allow(unused_variables)]
 	pub fn object_to_json_string(&self, config_object: &T) -> JStr {
-		todo!("JadxConfigAdapter.java:89: gson.toJson(configObject, configCls) needs the external Gson binding")
+		todo!("JadxConfigAdapter.java:89: gson.toJson(configObject, configCls) needs `T: Reflect` (JadxCLIArgs has no Reflect impl yet)")
 	}
 
 	/// `public T jsonStringToObject(String jsonStr)`: `return gson.fromJson(jsonStr, configCls);`
 	#[allow(unused_variables)]
 	pub fn json_string_to_object(&self, json_str: &JStr) -> T {
-		todo!("JadxConfigAdapter.java:93: gson.fromJson(jsonStr, configCls) needs the external Gson binding")
+		todo!("JadxConfigAdapter.java:93: gson.fromJson(jsonStr, configCls) needs `T: Reflect` (JadxCLIArgs has no Reflect impl yet)")
 	}
 
 	/// `private Path resolveConfigRef(String configRef)`
@@ -162,18 +148,13 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 			todo!("JadxConfigAdapter.java:99: JadxCommonFiles.getConfigDir().resolve(defaultConfigFileName): jadx.commons.app.JadxCommonFiles is outside port-map.tsv")
 		}
 		if config_ref.contains(&JStr::from("/")) || config_ref.contains(&JStr::from("\\")) {
-			let lower: JStr =
-				todo!("JadxConfigAdapter.java:102: configRef.toLowerCase() needs jadx_java::java::JStr::to_lower_case");
-			#[allow(unreachable_code)]
-			{
-				if !lower.ends_with(&JStr::from(".json")) {
-					throw(jadx_args_validate_exception::new_string(Some(JStr::from(
-						"Config file extension should be '.json'",
-					))));
-				}
-				// Path.of(configRef)
-				return PathBuf::from(config_ref.to_string_lossy());
+			if !config_ref.to_lower_case().ends_with(&JStr::from(".json")) {
+				throw(jadx_args_validate_exception::new_string(Some(JStr::from(
+					"Config file extension should be '.json'",
+				))));
 			}
+			// Path.of(configRef)
+			return PathBuf::from(config_ref.to_string_lossy());
 		}
 		// treat as a short name
 		todo!("JadxConfigAdapter.java:108: JadxCommonFiles.getConfigDir().resolve(configRef + \".json\"): jadx.commons.app.JadxCommonFiles is outside port-map.tsv")

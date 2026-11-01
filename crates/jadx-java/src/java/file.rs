@@ -244,7 +244,7 @@ impl File {
 	}
 
 	/// The OS path, `None` when invalid.
-	fn os_path(&self) -> Option<PathBuf> {
+	pub(crate) fn os_path(&self) -> Option<PathBuf> {
 		if self.is_invalid() {
 			return None;
 		}

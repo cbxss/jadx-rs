@@ -19,6 +19,8 @@ use jadx_java::java::exceptions::{java_try, throw, EXCEPTION};
 use jadx_java::java::io::{Closeable, InputStream};
 use jadx_java::java::JStr;
 use jadx_java::shared::Shared;
+use jadx_zip::zip::zip_reader::ZipReader;
+use jadx_zip::zip::zip_reader_options::ZipReaderOptions;
 
 use crate::plugins::input::dex::dex_exception::new_string_throwable;
 use crate::plugins::input::dex::dex_file_loader::DexFileLoader;
@@ -138,6 +140,11 @@ impl JadxPlugin for DexInputPlugin {
 		context.add_code_input(todo!(
 			"DexInputPlugin.java:33: addCodeInput(this::loadFiles) needs a Shared<dyn JadxCodeInput> handle to self; init(&mut self) has none"
 		));
-		self.loader.set_zip_reader(context.get_zip_reader());
+		// JAVA: loader.setZipReader(context.getZipReader());
+		// Java shares the reader reference; `ZipReader` holds only immutable options (the security
+		// object stays shared through its `Shared` handle), so an equivalent reader is built here.
+		let opts = context.get_zip_reader().get_options();
+		let zip_reader = ZipReader::new_zip_reader_options(ZipReaderOptions::new(opts.get_zip_security(), opts.get_flags().clone()));
+		self.loader.set_zip_reader(zip_reader);
 	}
 }

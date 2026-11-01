@@ -7,6 +7,7 @@ use jadx_java::java::{JList, JStr, JStrBuilder};
 
 use crate::cli::commands::i_command::ICommand;
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
+use crate::ext::jcommander::{JCommander, JCommanderBuilder};
 use crate::cli::log_helper;
 use crate::cli::log_helper::LogLevelEnum;
 
@@ -321,5 +322,68 @@ impl CommandPlugins {
             None => sb.append_str("null"),
         };
         println!("{}", sb.build());
+    }
+}
+
+// JAVA: jadx-plugins-tools types (`jadx.plugins.tools.data.*`). The module is outside port scope
+// (PORTING.md "External libraries": call sites stay `todo!`), so they are uninhabited stand-ins
+// (the `java::ext::gui` pattern) carrying only the getters this file calls, with the Java
+// nullability; no value of them can exist, so the bodies are unreachable.
+
+/// `jadx.plugins.tools.data.JadxPluginMetadata` (uninhabited stand-in).
+pub enum JadxPluginMetadata {}
+
+impl JadxPluginMetadata {
+    pub fn get_plugin_id(&self) -> JStr {
+        match *self {}
+    }
+    /// `@Nullable String getVersion()`.
+    pub fn get_version(&self) -> Option<JStr> {
+        match *self {}
+    }
+    /// `@Nullable String getRequiredJadxVersion()`.
+    pub fn get_required_jadx_version(&self) -> Option<JStr> {
+        match *self {}
+    }
+    pub fn is_disabled(&self) -> bool {
+        match *self {}
+    }
+    pub fn get_name(&self) -> JStr {
+        match *self {}
+    }
+    pub fn get_description(&self) -> JStr {
+        match *self {}
+    }
+}
+
+/// `jadx.plugins.tools.data.JadxPluginUpdate` (uninhabited stand-in).
+pub enum JadxPluginUpdate {}
+
+impl JadxPluginUpdate {
+    pub fn get_plugin_id(&self) -> JStr {
+        match *self {}
+    }
+    /// `@Nullable String getOldVersion()`.
+    pub fn get_old_version(&self) -> Option<JStr> {
+        match *self {}
+    }
+    /// `@Nullable String getNewVersion()`.
+    pub fn get_new_version(&self) -> Option<JStr> {
+        match *self {}
+    }
+}
+
+/// `jadx.plugins.tools.data.JadxPluginListEntry` (uninhabited stand-in).
+pub enum JadxPluginListEntry {}
+
+impl JadxPluginListEntry {
+    pub fn get_name(&self) -> JStr {
+        match *self {}
+    }
+    pub fn get_description(&self) -> JStr {
+        match *self {}
+    }
+    pub fn get_location_id(&self) -> JStr {
+        match *self {}
     }
 }

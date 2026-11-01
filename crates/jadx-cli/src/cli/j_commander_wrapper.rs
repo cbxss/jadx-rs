@@ -30,15 +30,15 @@ use crate::ext::jcommander::{JCommander, JCommanderBuilder, ParameterDescription
 pub struct JCommanderWrapper {
 	/// Java `private final JCommander jc`.
 	jc: JCommander,
-	/// Java `private final JadxCLIArgs argsObj`. OWNERSHIP.tsv: `JadxCLIArgs` by value. The wrapper
-	/// owns the object; `JadxCLIArgs.processArgs` (same package) keeps using it through this field
-	/// after `parse` filled it, so it is `pub(crate)`.
-	pub(crate) args_obj: JadxCLIArgs,
+	/// Java `private final JadxCLIArgs argsObj`. The caller's object (`JadxCLIArgs.processArgs`
+	/// keeps using the same object after `parse` filled it), so it is a `Shared` handle
+	/// (PORTING.md: caller-supplied object stored by reference).
+	pub(crate) args_obj: Shared<JadxCLIArgs>,
 }
 
 impl JCommanderWrapper {
 	/// Java `public JCommanderWrapper(JadxCLIArgs argsObj)`.
-	pub fn new(args_obj: JadxCLIArgs) -> JCommanderWrapper {
+	pub fn new(args_obj: Shared<JadxCLIArgs>) -> JCommanderWrapper {
 		let mut builder: JCommanderBuilder =
 			todo!("JCommanderWrapper.java:34: JCommander.newBuilder().addObject(argsObj) (com.beust.jcommander not in TYPES.tsv)");
 		todo!("JCommanderWrapper.java:35: builder.acceptUnknownOptions(true) (com.beust.jcommander not in TYPES.tsv)"); // workaround for "default" command
@@ -48,12 +48,12 @@ impl JCommanderWrapper {
 	}
 
 	/// Java `public boolean parse(String[] args)`.
-	pub fn parse(&mut self, args: &[JStr]) -> bool {
+	pub fn parse(&self, args: &[JStr]) -> bool {
 		let result = java_try(|| {
 			let fixed_args = self.fix_args_for_empty_save_config(args);
 			let _ = &fixed_args;
 			todo!("JCommanderWrapper.java:44: jc.parse(fixedArgs) (com.beust.jcommander not in TYPES.tsv)");
-			Self::apply_files(&self.jc, &mut self.args_obj);
+			Self::apply_files(&self.jc, &mut self.args_obj.get());
 			Ok(true)
 		});
 		match result {
@@ -191,19 +191,18 @@ impl JCommanderWrapper {
 		let mut sb = JStrBuilder::new();
 		// load and init all options plugins to print all options
 		// JAVA: try (JadxDecompiler decompiler = new JadxDecompiler(argsObj.toJadxArgs())) { .. }
-		let jadx_args = self.args_obj.to_jadx_args();
-		let mut decompiler = JadxDecompiler::new_jadx_args(jadx_args);
+		let jadx_args = self.args_obj.get_ref().to_jadx_args();
+		let decompiler = JadxDecompiler::new_jadx_args(jadx_args);
 		let body_result = java_try(|| {
 			// JAVA: JadxPluginManager pluginManager = decompiler.getPluginManager();
-			// pluginManager.load(decompiler.getArgs().getPluginLoader());
-			// Both are reached through the decompiler: `get_plugin_manager_mut()` and
-			// `get_args_mut().get_plugin_loader_mut()` are two `&mut` borrows of it at once.
-			todo!("JCommanderWrapper.java:280: needs a split borrow of JadxDecompiler args/pluginManager (pluginManager.load(decompiler.getArgs().getPluginLoader()))");
-			let plugin_manager = decompiler.get_plugin_manager();
+			let plugin_manager = decompiler.get_ref().get_plugin_manager();
+			// JAVA: pluginManager.load(decompiler.getArgs().getPluginLoader());
+			let plugin_loader = decompiler.get_ref().get_args().get_plugin_loader();
+			plugin_manager.get().load(&mut *plugin_loader.get());
 			// JAVA: pluginManager.initAll() (ported `init_all` takes the owning decompiler)
-			plugin_manager.init_all(&decompiler);
+			plugin_manager.get_ref().init_all(&decompiler.get_ref());
 			let inner_result = java_try(|| {
-				for context_key in plugin_manager.get_all_plugin_contexts().iter() {
+				for context_key in plugin_manager.get_ref().get_all_plugin_contexts().iter() {
 					let context = context_key.context().get_ref();
 					let options = context.get_options();
 					if options.is_some() {
@@ -215,14 +214,14 @@ impl JCommanderWrapper {
 				Ok(())
 			});
 			// JAVA: finally { pluginManager.unloadAll(); }
-			plugin_manager.unload_all();
+			plugin_manager.get_ref().unload_all();
 			if let Err(e) = inner_result {
 				exceptions::throw(e);
 			}
 			Ok(())
 		});
 		// JAVA: try-with-resources close()
-		decompiler.close();
+		decompiler.get().close();
 		if let Err(e) = body_result {
 			exceptions::throw(e);
 		}

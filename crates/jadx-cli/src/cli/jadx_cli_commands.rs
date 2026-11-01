@@ -11,6 +11,7 @@ use jadx_java::java::{JStr, JStrBuilder};
 use crate::cli::commands::command_plugins::CommandPlugins;
 use crate::cli::commands::i_command::ICommand;
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
+use crate::ext::jcommander::{JCommander, JCommanderBuilder};
 
 // JAVA: `JCommander` / `JCommander.Builder` (com.beust.jcommander) have no TYPES.tsv row; the names
 // are left unresolved, like in `i_command.rs` and `command_plugins.rs` (see guide_gaps).

@@ -1655,6 +1655,100 @@ impl Closeable for RandomAccessFile {
 }
 
 // ---------------------------------------------------------------------------------------------
+// FileInputStream
+// ---------------------------------------------------------------------------------------------
+
+/// `java.io.FileInputStream` (read side): `new FileInputStream(File)` opens the file; reads go to
+/// the OS file; `close()` is idempotent and later reads throw IOException("Stream Closed").
+pub struct FileInputStream {
+	file: Option<fs::File>,
+}
+
+impl FileInputStream {
+	/// `new FileInputStream(File file)`: invalid path → FileNotFoundException("Invalid file path");
+	/// open failure / directory → FileNotFoundException("<path> (<reason>)").
+	pub fn new(file: &File) -> JResult<FileInputStream> {
+		let Some(path) = file.os_path() else {
+			return Err(JavaThrowable::new(&FILE_NOT_FOUND_EXCEPTION, "Invalid file path".to_string()));
+		};
+		let not_found = |reason: &str| {
+			JavaThrowable::new(&FILE_NOT_FOUND_EXCEPTION, format!("{} ({})", file.get_path(), reason))
+		};
+		if path.is_dir() {
+			return Err(not_found("Is a directory"));
+		}
+		match fs::File::open(&path) {
+			Ok(f) => Ok(FileInputStream { file: Some(f) }),
+			Err(e) => Err(not_found(&std_error_message(&e))),
+		}
+	}
+
+	fn file(&mut self) -> JResult<&mut fs::File> {
+		self.file.as_mut().ok_or_else(|| io_exception("Stream Closed"))
+	}
+}
+
+impl InputStream for FileInputStream {
+	fn read(&mut self) -> JResult<i32> {
+		let f = self.file()?;
+		let mut b = [0u8; 1];
+		loop {
+			match f.read(&mut b) {
+				Ok(0) => return Ok(-1),
+				Ok(_) => return Ok(b[0] as i32),
+				Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+				Err(e) => return Err(from_std(e)),
+			}
+		}
+	}
+
+	fn read_byte_arr_int_int(&mut self, b: &mut [i8], off: i32, len: i32) -> JResult<i32> {
+		check_from_index_size(off, len, b.len() as i32);
+		if len == 0 {
+			return Ok(0);
+		}
+		let f = self.file()?;
+		let mut tmp = vec![0u8; len as usize];
+		let n = loop {
+			match f.read(&mut tmp) {
+				Ok(n) => break n,
+				Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+				Err(e) => return Err(from_std(e)),
+			}
+		};
+		if n == 0 {
+			return Ok(-1);
+		}
+		for i in 0..n {
+			b[off as usize + i] = tmp[i] as i8;
+		}
+		Ok(n as i32)
+	}
+
+	fn available(&mut self) -> JResult<i32> {
+		let f = self.file()?;
+		let len = f.metadata().map_err(from_std)?.len() as i64;
+		let pos = f.stream_position().map_err(from_std)? as i64;
+		Ok((len - pos).clamp(0, i32::MAX as i64) as i32)
+	}
+
+	fn close(&mut self) -> JResult<()> {
+		self.file = None;
+		Ok(())
+	}
+
+	fn class_name(&self) -> &'static str {
+		"java.io.FileInputStream"
+	}
+}
+
+impl Closeable for FileInputStream {
+	fn close(&mut self) -> JResult<()> {
+		InputStream::close(self)
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
 // Charsets: new String(bytes, cs) / String.getBytes(cs)
 // ---------------------------------------------------------------------------------------------
 

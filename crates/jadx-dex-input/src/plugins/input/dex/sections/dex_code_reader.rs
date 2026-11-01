@@ -252,10 +252,10 @@ impl DexCodeReader {
 				jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", handlers_len);
 			}
 			let mut addr: Vec<i32> = vec![0; handlers_len as usize];
-			let mut types: Vec<Option<JStr>> = vec![None; handlers_len as usize];
+			let mut types: Vec<JStr> = vec![JStr::default(); handlers_len as usize];
 			for h in 0..handlers_len as usize {
 				let type_idx = self.in_.get().read_uleb128();
-				types[h] = ext.get_type(type_idx);
+				types[h] = ext.get_type(type_idx).expect("NPE: DexCodeReader.java:174: ext.getType(in.readUleb128())");
 				addr[h] = self.in_.get().read_uleb128();
 			}
 			let catch_all_addr;

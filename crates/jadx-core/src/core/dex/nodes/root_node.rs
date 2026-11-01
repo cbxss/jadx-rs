@@ -264,7 +264,7 @@ impl RootNode {
 
 	/// Not a Java member: run `f` with the unit holding `cls` checked out (Java calls class
 	/// methods that touch method bodies directly on the `ClassNode`).
-	fn with_class_unit<R>(&mut self, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+	pub fn with_class_unit<R>(&mut self, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
 		let _ = cls;
 		let unit_id: UnitId = todo!(
 			"RootNode.java:384: guide gap: ir/context.rs specifies neither when Units are allocated into \
