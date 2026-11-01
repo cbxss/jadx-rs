@@ -29,4 +29,12 @@ name = "jadx-core"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "jadx-java",
+]
+
+[[package]]
+name = "jadx-java"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
 ]

@@ -224,6 +224,29 @@ impl<T> JList<T> {
 	pub fn as_vec(&self) -> &Vec<T> {
 		&self.items
 	}
+
+	/// Move the elements out (consumes the list). For Java code that copies element references
+	/// from a list it then drops, e.g. `target.addAll(source)` with an owned `source`, without a
+	/// `T: Clone` bound.
+	pub fn into_items(self) -> Vec<T> {
+		self.items
+	}
+}
+
+impl<T> IntoIterator for JList<T> {
+	type Item = T;
+	type IntoIter = std::vec::IntoIter<T>;
+	fn into_iter(self) -> Self::IntoIter {
+		self.items.into_iter()
+	}
+}
+
+impl<'a, T> IntoIterator for &'a JList<T> {
+	type Item = &'a T;
+	type IntoIter = std::slice::Iter<'a, T>;
+	fn into_iter(self) -> Self::IntoIter {
+		self.items.iter()
+	}
 }
 
 /// `ArrayList.Itr`: `hasNext` is `cursor != size`; `next` checks modCount first.

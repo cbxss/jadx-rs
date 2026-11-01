@@ -41,6 +41,39 @@ pub struct RootArenas {
 use crate::java::exceptions::NULL_POINTER_EXCEPTION;
 use crate::jthrow;
 
+/// Java `Objects.toString(o)` / string concatenation on a value reached through a generic `T` or a
+/// `dyn` reference (`AttrList<T>` elements, `Utils.listToString`, `"x" + obj`). Generic code bounds
+/// `T: JavaToString`. Implement it next to the type's `to_jstring`: types whose `to_jstring` takes
+/// `cx` forward it; others ignore it via `java_to_string_no_cx!(Type)`.
+pub trait JavaToString {
+	fn java_to_string(&self, cx: &Ctx<'_>) -> crate::java::JStr;
+}
+
+/// `impl JavaToString for $t` delegating to the cx-free `to_jstring(&self)`.
+#[macro_export]
+macro_rules! java_to_string_no_cx {
+	($($t:ty),* $(,)?) => {$(
+		impl $crate::ir::context::JavaToString for $t {
+			fn java_to_string(&self, _cx: &$crate::ir::context::Ctx<'_>) -> $crate::java::JStr {
+				self.to_jstring()
+			}
+		}
+	)*};
+}
+
+/// The object type stored in `AttributeStorage` (`OWNERSHIP.tsv`: `AttrRef<dyn Attr>`): every
+/// attribute — core or input-API — as one erased core trait. `jadx-input-api` can't name `Ctx`, so
+/// `IJadxAttribute.toAttrString()` stays cx-free there; core rendering goes through
+/// `to_attr_string_cx`, which defaults to it and is overridden by attributes whose text renders IR
+/// (e.g. `AttrList<LoopInfo>`). Upcast to the input-API view with `&*a as &dyn IJadxAttribute`;
+/// downcast with `Shared::downcast::<C>(|a| a)`.
+/// Input-API attribute types get their (empty) `impl Attr for X {}` in `attribute_storage.rs`.
+pub trait Attr: jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute + std::any::Any {
+	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> crate::java::JStr {
+		self.to_attr_string()
+	}
+}
+
 /// Decompilation unit: a top-level class with its inner/anonymous/lambda classes.
 pub struct Unit {
 	pub id: UnitId,

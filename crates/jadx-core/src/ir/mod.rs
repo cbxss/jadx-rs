@@ -4,7 +4,8 @@
 
 pub mod arena;
 pub mod ids;
-pub mod shared;
+/// `Shared`/`AttrRef` live in the `jadx-java` crate (used by every crate); re-exported here.
+pub use jadx_java::shared;
 
 pub use arena::Arena;
 pub use ids::*;
