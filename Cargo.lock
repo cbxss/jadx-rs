@@ -35,7 +35,9 @@ name = "jadx-core"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "jadx-input-api",
  "jadx-java",
+ "jadx-zip",
  "tracing",
 ]
 

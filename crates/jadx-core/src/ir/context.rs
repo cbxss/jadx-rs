@@ -12,7 +12,20 @@ use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::package_node::PackageNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::attributes::nodes::loop_info::LoopInfo;
+use crate::core::dex::instructions::args::insn_arg::InsnArg;
+use crate::core::dex::instructions::args::ssa_var::SSAVar;
+use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::insn_container::InsnContainer;
+use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::core::dex::regions::abstract_region::AbstractRegion;
+use crate::core::dex::regions::conditions::compare::Compare;
+use crate::core::dex::regions::conditions::if_condition::IfCondition;
+use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
+use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
+use crate::java::JList;
 use crate::ir::{
+	ArgId, BlockId, CompareId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, RegionId, SsaVarId, TryBlockId,
 	Arena, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
 	PackageId, UnitId,
 };
@@ -198,12 +211,83 @@ pub struct Unit {
 
 /// Everything `MethodNode` holds between `load()` and `unload()`, plus its arenas.
 /// Field list: OWNERSHIP.tsv rows with scope `body(MethodBody)`; arenas for every body-scope type.
+/// Allocation is storage only: registering an object in a Java list (e.g. `MethodNode.sVars`) is a
+/// separate explicit push, as in Java.
 pub struct MethodBody {
 	pub epoch: Epoch,
-	// arenas: blocks, insns, args, ssa_vars, regions, insn_containers, loops, handlers,
-	// try_blocks, conds, compares (see ids.rs). Allocation is storage only: registering an
-	// object in a Java list (e.g. `MethodNode.sVars`) is a separate explicit push, as in Java.
-	// ... (completed by the MethodNode port in phase 4)
+
+	// ---- arenas (one per body-scope type, `ids.rs`) ----
+	pub blocks: Arena<BlockId, BlockNode>,
+	pub insns: Arena<InsnId, InsnNode>,
+	pub args: Arena<ArgId, InsnArg>,
+	pub ssa_vars: Arena<SsaVarId, SSAVar>,
+	pub regions: Arena<RegionId, AbstractRegion>,
+	pub insn_containers: Arena<InsnContainerId, InsnContainer>,
+	pub loops: Arena<LoopId, LoopInfo>,
+	pub handlers: Arena<HandlerId, ExceptionHandler>,
+	pub try_blocks: Arena<TryBlockId, TryCatchBlockAttr>,
+	pub conds: Arena<CondId, IfCondition>,
+	pub compares: Arena<CompareId, Compare>,
+
+	// ---- `MethodNode` fields with scope `body(MethodBody)` (OWNERSHIP.tsv) ----
+	// `blocks` and `loops` name the arenas, so the Java lists `blocks` / `loops` are
+	// `basic_blocks` / `loops_list`.
+	/// Java `MethodNode.thisArg` (null for static methods).
+	pub this_arg: Option<ArgId>,
+	/// Java `MethodNode.argsList` (null until `initArguments` assigns it).
+	pub args_list: Option<JList<ArgId>>,
+	/// Java `MethodNode.instructions`: indexed by offset with gaps; nulled by `unloadInsnArr`.
+	pub instructions: Option<Box<[Option<InsnId>]>>,
+	/// Java `MethodNode.blocks` (null between load and BlockSplitter).
+	pub basic_blocks: Option<JList<BlockId>>,
+	/// Java `MethodNode.blocksMaxCId`.
+	pub blocks_max_c_id: i32,
+	/// Java `MethodNode.enterBlock`.
+	pub enter_block: Option<BlockId>,
+	/// Java `MethodNode.exitBlock`.
+	pub exit_block: Option<BlockId>,
+	/// Java `MethodNode.sVars` (`emptyList()` when unloaded, never null).
+	pub s_vars: JList<SsaVarId>,
+	/// Java `MethodNode.exceptionHandlers` (`emptyList()` when unloaded, never null).
+	pub exception_handlers: JList<HandlerId>,
+	/// Java `MethodNode.loops` (`emptyList()` when unloaded; `lockList` makes it immutable).
+	pub loops_list: JList<LoopId>,
+	/// Java `MethodNode.region`.
+	pub region: Option<RegionId>,
+}
+
+impl MethodBody {
+	/// A fresh body holding Java's `MethodNode.unload()` values for the body fields
+	/// (`thisArg`/`argsList`/`instructions`/`blocks`/`enterBlock`/`exitBlock`/`region` null,
+	/// `sVars`/`exceptionHandlers`/`loops` `Collections.emptyList()`, `blocksMaxCId` 0) and
+	/// empty arenas.
+	pub fn new(epoch: Epoch) -> Self {
+		MethodBody {
+			epoch,
+			blocks: Arena::new(),
+			insns: Arena::new(),
+			args: Arena::new(),
+			ssa_vars: Arena::new(),
+			regions: Arena::new(),
+			insn_containers: Arena::new(),
+			loops: Arena::new(),
+			handlers: Arena::new(),
+			try_blocks: Arena::new(),
+			conds: Arena::new(),
+			compares: Arena::new(),
+			this_arg: None,
+			args_list: None,
+			instructions: None,
+			basic_blocks: None,
+			blocks_max_c_id: 0,
+			enter_block: None,
+			exit_block: None,
+			s_vars: JList::empty_list(),
+			exception_handlers: JList::empty_list(),
+			loops_list: JList::empty_list(),
+			region: None,
+		}
+	}
 }
 
 /// `cx`: first parameter of every ported method that touches a unit or a method body.

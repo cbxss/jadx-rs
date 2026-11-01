@@ -173,28 +173,28 @@ impl ICodeWriter for SimpleCodeWriter {
 	}
 
 	/// Java `public SimpleCodeWriter startLine()`.
-	fn start_line(&mut self) -> &mut Self {
+	fn start_line(&mut self) -> &mut dyn ICodeWriter {
 		self.add_line();
 		self.add_line_indent();
 		self
 	}
 
 	/// Java `public SimpleCodeWriter startLine(char c)`.
-	fn start_line_char(&mut self, c: u16) -> &mut Self {
+	fn start_line_char(&mut self, c: u16) -> &mut dyn ICodeWriter {
 		self.start_line();
 		self.add_char(c);
 		self
 	}
 
 	/// Java `public SimpleCodeWriter startLine(String str)`.
-	fn start_line_string(&mut self, str: &JStr) -> &mut Self {
+	fn start_line_string(&mut self, str: &JStr) -> &mut dyn ICodeWriter {
 		self.start_line();
 		self.add_string(str);
 		self
 	}
 
 	/// Java `public SimpleCodeWriter startLineWithNum(int sourceLine)`.
-	fn start_line_with_num(&mut self, source_line: i32) -> &mut Self {
+	fn start_line_with_num(&mut self, source_line: i32) -> &mut dyn ICodeWriter {
 		if source_line == 0 {
 			self.start_line();
 			return self;
@@ -219,7 +219,7 @@ impl ICodeWriter for SimpleCodeWriter {
 	}
 
 	/// Java `public SimpleCodeWriter addMultiLine(String str)`.
-	fn add_multi_line(&mut self, str: &JStr) -> &mut Self {
+	fn add_multi_line(&mut self, str: &JStr) -> &mut dyn ICodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
 			return AnnotatedCodeWriter::add_multi_line(self, str);
 		}
@@ -234,7 +234,7 @@ impl ICodeWriter for SimpleCodeWriter {
 	}
 
 	/// Java `public SimpleCodeWriter add(String str)`.
-	fn add_string(&mut self, str: &JStr) -> &mut Self {
+	fn add_string(&mut self, str: &JStr) -> &mut dyn ICodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
 			return AnnotatedCodeWriter::add_string(self, str);
 		}
@@ -243,7 +243,7 @@ impl ICodeWriter for SimpleCodeWriter {
 	}
 
 	/// Java `public SimpleCodeWriter add(char c)`.
-	fn add_char(&mut self, c: u16) -> &mut Self {
+	fn add_char(&mut self, c: u16) -> &mut dyn ICodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
 			return AnnotatedCodeWriter::add_char(self, c);
 		}
@@ -252,7 +252,7 @@ impl ICodeWriter for SimpleCodeWriter {
 	}
 
 	/// Java `public ICodeWriter add(ICodeWriter cw)`.
-	fn add_i_code_writer(&mut self, cw: &Shared<dyn ICodeWriter>) -> &mut Self {
+	fn add_i_code_writer(&mut self, cw: &Shared<dyn ICodeWriter>) -> &mut dyn ICodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
 			return AnnotatedCodeWriter::add_i_code_writer(self, cw);
 		}
@@ -262,13 +262,13 @@ impl ICodeWriter for SimpleCodeWriter {
 	}
 
 	/// Java `public SimpleCodeWriter newLine()`.
-	fn new_line(&mut self) -> &mut Self {
+	fn new_line(&mut self) -> &mut dyn ICodeWriter {
 		self.add_line();
 		self
 	}
 
 	/// Java `public SimpleCodeWriter addIndent()`.
-	fn add_indent(&mut self) -> &mut Self {
+	fn add_indent(&mut self) -> &mut dyn ICodeWriter {
 		let single = self.single_indent_str.clone();
 		self.add_string(&single);
 		self

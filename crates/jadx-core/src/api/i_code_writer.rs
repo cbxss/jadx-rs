@@ -1,5 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/api/ICodeWriter.java
 
+use std::any::Any;
+
 use crate::api::i_code_info::ICodeInfo;
 use crate::api::metadata::i_code_annotation::ICodeAnnotation;
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
@@ -15,43 +17,48 @@ use crate::java::{JStr, JStrBuilder};
 /// rule 9). Mutating methods take `&mut self`; callers reach the object through `Shared::get()`.
 ///
 /// Fluent methods: Java returns `this` (`ICodeWriter`). The receiver is `&mut self`, so the
-/// Rust counterpart returns `&mut Self` and chaining keeps working (`cw.add("a").add("b")`).
+/// Rust counterpart returns `&mut dyn ICodeWriter` (the same object, re-viewed through the
+/// interface, exactly Java's static return type). This keeps the trait dyn compatible
+/// (`Shared<dyn ICodeWriter>`) and chaining keeps working (`cw.add("a").add("b")`).
+///
+/// `Any` supertrait: Java casts `(AnnotatedCodeWriter) cw`, i.e. `Shared::downcast` with
+/// `|w| w as &dyn Any`.
 ///
 /// `char` parameters are Java `char` (UTF-16 code units), so they are `u16`.
-pub trait ICodeWriter {
+pub trait ICodeWriter: Any {
 	/// Java `boolean isMetadataSupported()`.
 	fn is_metadata_supported(&self) -> bool;
 
 	/// Java `ICodeWriter startLine()`.
-	fn start_line(&mut self) -> &mut Self;
+	fn start_line(&mut self) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter startLine(char c)`.
-	fn start_line_char(&mut self, c: u16) -> &mut Self;
+	fn start_line_char(&mut self, c: u16) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter startLine(String str)`.
-	fn start_line_string(&mut self, str: &JStr) -> &mut Self;
+	fn start_line_string(&mut self, str: &JStr) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter startLineWithNum(int sourceLine)`.
-	fn start_line_with_num(&mut self, source_line: i32) -> &mut Self;
+	fn start_line_with_num(&mut self, source_line: i32) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter addMultiLine(String str)`.
-	fn add_multi_line(&mut self, str: &JStr) -> &mut Self;
+	fn add_multi_line(&mut self, str: &JStr) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter add(String str)`.
-	fn add_string(&mut self, str: &JStr) -> &mut Self;
+	fn add_string(&mut self, str: &JStr) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter add(char c)`.
-	fn add_char(&mut self, c: u16) -> &mut Self;
+	fn add_char(&mut self, c: u16) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter add(ICodeWriter code)`.
 	/// The argument is only read, so it is borrowed; callers keep their handle.
-	fn add_i_code_writer(&mut self, code: &Shared<dyn ICodeWriter>) -> &mut Self;
+	fn add_i_code_writer(&mut self, code: &Shared<dyn ICodeWriter>) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter newLine()`.
-	fn new_line(&mut self) -> &mut Self;
+	fn new_line(&mut self) -> &mut dyn ICodeWriter;
 
 	/// Java `ICodeWriter addIndent()`.
-	fn add_indent(&mut self) -> &mut Self;
+	fn add_indent(&mut self) -> &mut dyn ICodeWriter;
 
 	/// Java `void incIndent()`.
 	fn inc_indent(&mut self);
