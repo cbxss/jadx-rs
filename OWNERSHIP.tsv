@@ -1,0 +1,333 @@
+class	field	java_type	rust	notes
+dex/nodes/BlockNode	cid	int	i32	
+dex/nodes/BlockNode	pos	int	i32	
+dex/nodes/BlockNode	startOffset	int	i32	
+dex/nodes/BlockNode	instructions	List<InsnNode>	Vec<InsnId>	
+dex/nodes/BlockNode	predecessors	List<BlockNode>	Vec<BlockId>	
+dex/nodes/BlockNode	successors	List<BlockNode>	Vec<BlockId>	
+dex/nodes/BlockNode	cleanSuccessors	List<BlockNode>	Vec<BlockId>	
+dex/nodes/BlockNode	doms	BitSet	BitSet	
+dex/nodes/BlockNode	postDoms	BitSet	BitSet	
+dex/nodes/BlockNode	domFrontier	BitSet	BitSet	
+dex/nodes/BlockNode	idom	BlockNode	Option<BlockId>	
+dex/nodes/BlockNode	iPostDom	BlockNode	Option<BlockId>	
+dex/nodes/BlockNode	dominatesOn	List<BlockNode>	Vec<BlockId>	
+dex/nodes/ClassNode	root	RootNode	&RootNode param	back-ref
+dex/nodes/ClassNode	clsData	IClassData	IClassData	
+dex/nodes/ClassNode	clsInfo	ClassInfo	Option<ClassInfoId>	
+dex/nodes/ClassNode	packageNode	PackageNode	Option<PackageId>	
+dex/nodes/ClassNode	accessFlags	AccessInfo	AccessInfo	
+dex/nodes/ClassNode	superClass	ArgType	ArgType	
+dex/nodes/ClassNode	interfaces	List<ArgType>	Vec<ArgType>	
+dex/nodes/ClassNode	generics	List<ArgType>	Vec<ArgType>	
+dex/nodes/ClassNode	inputFileName	String	String	
+dex/nodes/ClassNode	methods	List<MethodNode>	Vec<MethodId>	
+dex/nodes/ClassNode	fields	List<FieldNode>	Vec<FieldId>	
+dex/nodes/ClassNode	innerClasses	List<ClassNode>	Vec<ClassId>	
+dex/nodes/ClassNode	inlinedClasses	List<ClassNode>	Vec<ClassId>	
+dex/nodes/ClassNode	smali	String	String	
+dex/nodes/ClassNode	parentClass	ClassNode	Option<ClassId>	back-ref
+dex/nodes/ClassNode	state	ProcessState	ProcessState	
+dex/nodes/ClassNode	loadStage	LoadStage	LoadStage	
+dex/nodes/ClassNode	dependencies	List<ClassNode>	Vec<ClassId>	
+dex/nodes/ClassNode	codegenDeps	List<ClassNode>	Vec<ClassId>	
+dex/nodes/ClassNode	useIn	List<ClassNode>	Vec<ClassId>	
+dex/nodes/ClassNode	useInMth	List<MethodNode>	Vec<MethodId>	
+dex/nodes/ClassNode	mthInfoMap	Map<MethodInfo, MethodNode>	HashMap<MethodInfoId, MethodId>	
+dex/nodes/ClassNode	javaNode	JavaClass	JavaClass	
+dex/nodes/Edge	source	BlockNode	Option<BlockId>	
+dex/nodes/Edge	target	BlockNode	Option<BlockId>	
+dex/nodes/FieldNode	parentClass	ClassNode	Option<ClassId>	back-ref
+dex/nodes/FieldNode	fieldInfo	FieldInfo	Option<FieldInfoId>	
+dex/nodes/FieldNode	accFlags	AccessInfo	AccessInfo	
+dex/nodes/FieldNode	type	ArgType	ArgType	
+dex/nodes/FieldNode	useIn	List<MethodNode>	Vec<MethodId>	
+dex/nodes/FieldNode	javaNode	JavaField	JavaField	
+dex/nodes/InsnContainer	insns	List<InsnNode>	Vec<InsnId>	
+dex/nodes/InsnNode	insnType	InsnType	InsnType	
+dex/nodes/InsnNode	result	RegisterArg	Option<ArgId>	
+dex/nodes/InsnNode	arguments	List<InsnArg>	Vec<ArgId>	
+dex/nodes/InsnNode	offset	int	i32	
+dex/nodes/MethodNode	mthInfo	MethodInfo	Option<MethodInfoId>	
+dex/nodes/MethodNode	parentClass	ClassNode	Option<ClassId>	back-ref
+dex/nodes/MethodNode	accFlags	AccessInfo	AccessInfo	
+dex/nodes/MethodNode	codeReader	ICodeReader	ICodeReader	
+dex/nodes/MethodNode	insnsCount	int	i32	
+dex/nodes/MethodNode	noCode	boolean	bool	
+dex/nodes/MethodNode	regsCount	int	i32	
+dex/nodes/MethodNode	argsStartReg	int	i32	
+dex/nodes/MethodNode	loaded	boolean	bool	
+dex/nodes/MethodNode	retType	ArgType	ArgType	
+dex/nodes/MethodNode	argTypes	List<ArgType>	Vec<ArgType>	
+dex/nodes/MethodNode	typeParameters	List<ArgType>	Vec<ArgType>	
+dex/nodes/MethodNode	thisArg	RegisterArg	Option<ArgId>	
+dex/nodes/MethodNode	argsList	List<RegisterArg>	Vec<ArgId>	
+dex/nodes/MethodNode	blocks	List<BlockNode>	Vec<BlockId>	
+dex/nodes/MethodNode	blocksMaxCId	int	i32	
+dex/nodes/MethodNode	enterBlock	BlockNode	Option<BlockId>	
+dex/nodes/MethodNode	exitBlock	BlockNode	Option<BlockId>	
+dex/nodes/MethodNode	sVars	List<SSAVar>	Vec<SsaVarId>	
+dex/nodes/MethodNode	exceptionHandlers	List<ExceptionHandler>	Vec<HandlerId>	
+dex/nodes/MethodNode	loops	List<LoopInfo>	Vec<LoopId>	
+dex/nodes/MethodNode	region	Region	Option<RegionId>	
+dex/nodes/MethodNode	useIn	List<MethodNode>	Vec<MethodId>	
+dex/nodes/MethodNode	unresolvedUsed	List<MethodInfo>	Vec<MethodInfoId>	
+dex/nodes/MethodNode	methodsUsed	Set<MethodNode>	HashSet<MethodId>	
+dex/nodes/MethodNode	callsSelf	boolean	bool	
+dex/nodes/MethodNode	javaNode	JavaMethod	JavaMethod	
+dex/nodes/PackageNode	root	RootNode	&RootNode param	back-ref
+dex/nodes/PackageNode	pkgInfo	PackageInfo	PackageInfo	
+dex/nodes/PackageNode	subPackages	List<PackageNode>	Vec<PackageId>	
+dex/nodes/PackageNode	classes	List<ClassNode>	Vec<ClassId>	
+dex/nodes/PackageNode	aliasPkgInfo	PackageInfo	PackageInfo	
+dex/nodes/PackageNode	javaNode	JavaPackage	JavaPackage	
+dex/nodes/RootNode	args	JadxArgs	JadxArgs	
+dex/nodes/RootNode	errorsCounter	ErrorsCounter	ErrorsCounter	
+dex/nodes/RootNode	stringUtils	StringUtils	StringUtils	
+dex/nodes/RootNode	constValues	ConstStorage	ConstStorage	
+dex/nodes/RootNode	infoStorage	InfoStorage	InfoStorage	
+dex/nodes/RootNode	cacheStorage	CacheStorage	CacheStorage	
+dex/nodes/RootNode	typeUpdate	TypeUpdate	TypeUpdate	
+dex/nodes/RootNode	methodUtils	MethodUtils	MethodUtils	
+dex/nodes/RootNode	typeUtils	TypeUtils	TypeUtils	
+dex/nodes/RootNode	attributes	AttributeStorage	AttributeStorage	
+dex/nodes/RootNode	codeDataUpdateListeners	List<ICodeDataUpdateListener>	Vec<ICodeDataUpdateListener>	
+dex/nodes/RootNode	gradleInfoStorage	GradleInfoStorage	GradleInfoStorage	
+dex/nodes/RootNode	clsMap	Map<ClassInfo, ClassNode>	HashMap<ClassInfoId, ClassId>	
+dex/nodes/RootNode	rawClsMap	Map<String, ClassNode>	HashMap<String, ClassId>	
+dex/nodes/RootNode	classes	List<ClassNode>	Vec<ClassId>	
+dex/nodes/RootNode	pkgMap	Map<String, PackageNode>	HashMap<String, PackageId>	
+dex/nodes/RootNode	packages	List<PackageNode>	Vec<PackageId>	
+dex/nodes/RootNode	preDecompilePasses	List<IDexTreeVisitor>	Vec<IDexTreeVisitor>	
+dex/nodes/RootNode	processClasses	ProcessClass	ProcessClass	
+dex/nodes/RootNode	clsp	ClspGraph	ClspGraph	
+dex/nodes/parser/SignatureParser	sign	String	String	
+dex/nodes/parser/SignatureParser	end	int	i32	
+dex/nodes/parser/SignatureParser	pos	int	i32	
+dex/nodes/parser/SignatureParser	mark	int	i32	
+dex/nodes/utils/MethodUtils	root	RootNode	&RootNode param	back-ref
+dex/nodes/utils/TypeUtils	root	RootNode	&RootNode param	back-ref
+dex/instructions/ArithNode	op	ArithOp	ArithOp	
+dex/instructions/ArithOp	symbol	String	String	
+dex/instructions/ConstClassNode	clsType	ArgType	ArgType	
+dex/instructions/ConstStringNode	str	String	String	
+dex/instructions/FillArrayData	data	Object	Object	
+dex/instructions/FillArrayData	size	int	i32	
+dex/instructions/FillArrayData	elemSize	int	i32	
+dex/instructions/FillArrayData	elemType	ArgType	ArgType	
+dex/instructions/FillArrayInsn	target	int	i32	
+dex/instructions/FillArrayInsn	arrayData	FillArrayData	FillArrayData	
+dex/instructions/FilledNewArrayNode	elemType	ArgType	ArgType	
+dex/instructions/GotoNode	target	int	i32	
+dex/instructions/IfNode	op	IfOp	IfOp	
+dex/instructions/IfNode	thenBlock	BlockNode	Option<BlockId>	
+dex/instructions/IfNode	elseBlock	BlockNode	Option<BlockId>	
+dex/instructions/IfOp	symbol	String	String	
+dex/instructions/IndexInsnNode	index	Object	Object	
+dex/instructions/InsnDecoder	method	MethodNode	Option<MethodId>	
+dex/instructions/InsnDecoder	root	RootNode	&RootNode param	back-ref
+dex/instructions/InvokeCustomNode	implMthInfo	MethodInfo	Option<MethodInfoId>	
+dex/instructions/InvokeCustomNode	handleType	MethodHandleType	MethodHandleType	
+dex/instructions/InvokeCustomNode	callInsn	InsnNode	Option<InsnId>	
+dex/instructions/InvokeCustomNode	inlineInsn	boolean	bool	
+dex/instructions/InvokeCustomNode	useRef	boolean	bool	
+dex/instructions/InvokeCustomRawNode	resolve	InvokeNode	Option<InsnId>	
+dex/instructions/InvokeCustomRawNode	callSiteValues	List<EncodedValue>	Vec<EncodedValue>	
+dex/instructions/InvokeNode	type	InvokeType	InvokeType	
+dex/instructions/InvokeNode	mth	MethodInfo	Option<MethodInfoId>	
+dex/instructions/InvokePolymorphicNode	proto	IMethodProto	IMethodProto	
+dex/instructions/InvokePolymorphicNode	baseCallRef	MethodInfo	Option<MethodInfoId>	
+dex/instructions/NewArrayNode	arrType	ArgType	ArgType	
+dex/instructions/PhiInsn	blockBinds	List<BlockNode>	Vec<BlockId>	
+dex/instructions/SwitchData	size	int	i32	
+dex/instructions/SwitchInsn	dataTarget	int	i32	
+dex/instructions/SwitchInsn	packed	boolean	bool	
+dex/instructions/SwitchInsn	switchData	SwitchData	SwitchData	
+dex/instructions/SwitchInsn	def	int	i32	
+dex/instructions/SwitchInsn	modifiedKeys	Object[]	Vec<Object>	
+dex/instructions/SwitchInsn	targetBlocks	BlockNode[]	Vec<Option<BlockId>>	
+dex/instructions/SwitchInsn	defTargetBlock	BlockNode	Option<BlockId>	
+dex/instructions/args/ArgType	hash	int	i32	
+dex/instructions/args/CodeVar	name	String	String	
+dex/instructions/args/CodeVar	type	ArgType	ArgType	
+dex/instructions/args/CodeVar	ssaVars	List<SSAVar>	Vec<SsaVarId>	
+dex/instructions/args/CodeVar	isFinal	boolean	bool	
+dex/instructions/args/CodeVar	isThis	boolean	bool	
+dex/instructions/args/CodeVar	isDeclared	boolean	bool	
+dex/instructions/args/CodeVar	cachedVarNode	VarNode	VarNode	
+dex/instructions/args/InsnArg	parentInsn	InsnNode	Option<InsnId>	back-ref
+dex/instructions/args/InsnWrapArg	wrappedInsn	InsnNode	Option<InsnId>	
+dex/instructions/args/LiteralArg	literal	long	i64	
+dex/instructions/args/NamedArg	name	String	String	
+dex/instructions/args/PrimitiveType	shortName	String	String	
+dex/instructions/args/PrimitiveType	longName	String	String	
+dex/instructions/args/PrimitiveType	boxType	ArgType	ArgType	
+dex/instructions/args/RegisterArg	regNum	int	i32	
+dex/instructions/args/RegisterArg	sVar	SSAVar	Option<SsaVarId>	
+dex/instructions/args/SSAVar	regNum	int	i32	
+dex/instructions/args/SSAVar	version	int	i32	
+dex/instructions/args/SSAVar	assign	RegisterArg	Option<ArgId>	
+dex/instructions/args/SSAVar	useList	List<RegisterArg>	Vec<ArgId>	
+dex/instructions/args/SSAVar	usedInPhi	List<PhiInsn>	Vec<InsnId>	
+dex/instructions/args/SSAVar	typeInfo	TypeInfo	TypeInfo	
+dex/instructions/args/SSAVar	codeVar	CodeVar	CodeVar	
+dex/instructions/args/Typed	type	ArgType	ArgType	
+dex/instructions/args/VarName	name	String	String	
+dex/instructions/java/JsrNode	target	int	i32	
+dex/instructions/mods/ConstructorInsn	callMth	MethodInfo	Option<MethodInfoId>	
+dex/instructions/mods/ConstructorInsn	callType	CallType	CallType	
+dex/instructions/mods/TernaryInsn	condition	IfCondition	IfCondition	
+dex/attributes/AttrList	type	IJadxAttrType<AttrList<T>>	IJadxAttrType<AttrList<T>>	
+dex/attributes/AttrList	list	List<T>	Vec<T>	
+dex/attributes/AttrNode	storage	AttributeStorage	AttributeStorage	
+dex/attributes/AttributeStorage	flags	Set<AFlag>	HashSet<AFlag>	
+dex/attributes/AttributeStorage	attributes	Map<IJadxAttrType<?>, IJadxAttribute>	HashMap<IJadxAttrType<?, IJadxAttribute>	
+dex/attributes/FieldInitInsnAttr	mth	MethodNode	Option<MethodId>	
+dex/attributes/FieldInitInsnAttr	insn	InsnNode	Option<InsnId>	
+dex/attributes/nodes/AnonymousClassAttr	outerCls	ClassNode	Option<ClassId>	
+dex/attributes/nodes/AnonymousClassAttr	baseType	ArgType	ArgType	
+dex/attributes/nodes/AnonymousClassAttr	inlineType	InlineType	InlineType	
+dex/attributes/nodes/ClassTypeVarsAttr	typeVars	List<ArgType>	Vec<ArgType>	
+dex/attributes/nodes/ClassTypeVarsAttr	superTypeMaps	Map<String, Map<ArgType, ArgType>>	HashMap<String, HashMap<ArgType, ArgType>	
+dex/attributes/nodes/CodeFeaturesAttr	codeFeatures	Set<CodeFeature>	HashSet<CodeFeature>	
+dex/attributes/nodes/DeclareVariablesAttr	vars	List<CodeVar>	Vec<CodeVar>	
+dex/attributes/nodes/DecompileModeOverrideAttr	mode	DecompilationMode	DecompilationMode	
+dex/attributes/nodes/EdgeInsnAttr	start	BlockNode	Option<BlockId>	
+dex/attributes/nodes/EdgeInsnAttr	end	BlockNode	Option<BlockId>	
+dex/attributes/nodes/EdgeInsnAttr	insn	InsnNode	Option<InsnId>	
+dex/attributes/nodes/EnumClassAttr	fields	List<EnumField>	Vec<EnumField>	
+dex/attributes/nodes/EnumClassAttr	staticMethod	MethodNode	Option<MethodId>	
+dex/attributes/nodes/EnumMapAttr	fieldsMap	Map<FieldNode, KeyValueMap>	HashMap<FieldId, KeyValueMap>	
+dex/attributes/nodes/ExcSplitCrossAttr	originalPathCross	BlockNode	Option<BlockId>	
+dex/attributes/nodes/FieldReplaceAttr	replaceType	ReplaceWith	ReplaceWith	
+dex/attributes/nodes/FieldReplaceAttr	replaceObj	Object	Object	
+dex/attributes/nodes/ForceReturnAttr	returnInsn	InsnNode	Option<InsnId>	
+dex/attributes/nodes/GenericInfoAttr	genericTypes	List<ArgType>	Vec<ArgType>	
+dex/attributes/nodes/GenericInfoAttr	explicit	boolean	bool	
+dex/attributes/nodes/InlinedAttr	inlineCls	ClassNode	Option<ClassId>	
+dex/attributes/nodes/JadxCommentsAttr	comments	Map<CommentsLevel, Set<String>>	HashMap<CommentsLevel, HashSet<String>	
+dex/attributes/nodes/JadxError	error	String	String	
+dex/attributes/nodes/JadxError	cause	Throwable	Throwable	
+dex/attributes/nodes/JumpInfo	src	int	i32	
+dex/attributes/nodes/JumpInfo	dest	int	i32	
+dex/attributes/nodes/LineAttrNode	sourceLine	int	i32	
+dex/attributes/nodes/LineAttrNode	defPosition	int	i32	
+dex/attributes/nodes/LocalVarsDebugInfoAttr	localVars	List<ILocalVar>	Vec<ILocalVar>	
+dex/attributes/nodes/LoopInfo	start	BlockNode	Option<BlockId>	
+dex/attributes/nodes/LoopInfo	end	BlockNode	Option<BlockId>	
+dex/attributes/nodes/LoopInfo	loopBlocks	Set<BlockNode>	HashSet<BlockId>	
+dex/attributes/nodes/LoopInfo	id	int	i32	
+dex/attributes/nodes/LoopInfo	parentLoop	LoopInfo	Option<LoopId>	
+dex/attributes/nodes/LoopLabelAttr	loop	LoopInfo	Option<LoopId>	
+dex/attributes/nodes/MethodBridgeAttr	bridgeMth	MethodNode	Option<MethodId>	
+dex/attributes/nodes/MethodInlineAttr	insn	InsnNode	Option<InsnId>	
+dex/attributes/nodes/MethodOverrideAttr	overrideList	List<IMethodDetails>	Vec<IMethodDetails>	
+dex/attributes/nodes/MethodOverrideAttr	relatedMthNodes	SortedSet<MethodNode>	SortedSet<MethodNode>	
+dex/attributes/nodes/MethodOverrideAttr	baseMethods	Set<IMethodDetails>	HashSet<IMethodDetails>	
+dex/attributes/nodes/MethodReplaceAttr	replaceMth	MethodNode	Option<MethodId>	
+dex/attributes/nodes/MethodThrowsAttr	list	Set<String>	HashSet<String>	
+dex/attributes/nodes/MethodThrowsAttr	visited	boolean	bool	
+dex/attributes/nodes/MethodTypeVarsAttr	typeVars	Set<ArgType>	HashSet<ArgType>	
+dex/attributes/nodes/PhiListAttr	list	List<PhiInsn>	Vec<InsnId>	
+dex/attributes/nodes/RegDebugInfoAttr	type	ArgType	ArgType	
+dex/attributes/nodes/RegDebugInfoAttr	name	String	String	
+dex/attributes/nodes/RegionRefAttr	region	IRegion	Option<RegionId>	
+dex/attributes/nodes/RenameReasonAttr	description	String	String	
+dex/attributes/nodes/SkipMethodArgsAttr	skipArgs	BitSet	BitSet	
+dex/attributes/nodes/SpecialEdgeAttr	type	SpecialEdgeType	SpecialEdgeType	
+dex/attributes/nodes/SpecialEdgeAttr	start	BlockNode	Option<BlockId>	
+dex/attributes/nodes/SpecialEdgeAttr	end	BlockNode	Option<BlockId>	
+dex/attributes/nodes/TmpEdgeAttr	block	BlockNode	Option<BlockId>	
+dex/regions/AbstractRegion	parent	IRegion	Option<RegionId>	back-ref
+dex/regions/Region	blocks	List<IContainer>	Vec<Container (enum of IDs)>	
+dex/regions/SwitchRegion	header	BlockNode	Option<BlockId>	
+dex/regions/SwitchRegion	cases	List<CaseInfo>	Vec<CaseInfo>	
+dex/regions/SynchronizedRegion	enterInsn	InsnNode	Option<InsnId>	
+dex/regions/SynchronizedRegion	exitInsns	List<InsnNode>	Vec<InsnId>	
+dex/regions/SynchronizedRegion	region	Region	Option<RegionId>	
+dex/regions/TryCatchRegion	tryRegion	IContainer	Container (enum of IDs)	
+dex/regions/TryCatchRegion	catchRegions	Map<ExceptionHandler, IContainer>	HashMap<HandlerId, Container (enum of IDs)>	
+dex/regions/TryCatchRegion	finallyRegion	IContainer	Container (enum of IDs)	
+dex/regions/TryCatchRegion	tryCatchBlock	TryCatchBlockAttr	Option<TryBlockId>	
+dex/regions/conditions/Compare	insn	IfNode	Option<InsnId>	
+dex/regions/conditions/ConditionRegion	condition	IfCondition	IfCondition	
+dex/regions/conditions/ConditionRegion	conditionBlocks	List<BlockNode>	Vec<BlockId>	
+dex/regions/conditions/IfCondition	mode	Mode	Mode	
+dex/regions/conditions/IfCondition	args	List<IfCondition>	Vec<IfCondition>	
+dex/regions/conditions/IfCondition	compare	Compare	Compare	
+dex/regions/conditions/IfInfo	mth	MethodNode	Option<MethodId>	
+dex/regions/conditions/IfInfo	condition	IfCondition	IfCondition	
+dex/regions/conditions/IfInfo	mergedBlocks	BlockSet	BlockSet	
+dex/regions/conditions/IfInfo	thenBlock	BlockNode	Option<BlockId>	
+dex/regions/conditions/IfInfo	elseBlock	BlockNode	Option<BlockId>	
+dex/regions/conditions/IfInfo	skipBlocks	Set<BlockNode>	HashSet<BlockId>	
+dex/regions/conditions/IfInfo	forceInlineInsns	List<InsnNode>	Vec<InsnId>	
+dex/regions/conditions/IfRegion	thenRegion	IContainer	Container (enum of IDs)	
+dex/regions/conditions/IfRegion	elseRegion	IContainer	Container (enum of IDs)	
+dex/regions/loops/ForEachLoop	varArgInsn	InsnNode	Option<InsnId>	
+dex/regions/loops/ForEachLoop	iterableArgInsn	InsnNode	Option<InsnId>	
+dex/regions/loops/ForLoop	initInsn	InsnNode	Option<InsnId>	
+dex/regions/loops/ForLoop	incrInsn	InsnNode	Option<InsnId>	
+dex/regions/loops/LoopRegion	info	LoopInfo	Option<LoopId>	
+dex/regions/loops/LoopRegion	conditionAtEnd	boolean	bool	
+dex/regions/loops/LoopRegion	body	IRegion	Option<RegionId>	
+dex/regions/loops/LoopRegion	type	LoopType	LoopType	
+dex/info/AccessInfo	accFlags	int	i32	
+dex/info/AccessInfo	type	AFType	AFType	
+dex/info/ClassAliasInfo	shortName	String	String	
+dex/info/ClassAliasInfo	pkg	String	String	
+dex/info/ClassAliasInfo	fullName	String	String	
+dex/info/ClassInfo	type	ArgType	ArgType	
+dex/info/ClassInfo	name	String	String	
+dex/info/ClassInfo	pkg	String	String	
+dex/info/ClassInfo	fullName	String	String	
+dex/info/ClassInfo	parentClass	ClassInfo	Option<ClassInfoId>	back-ref
+dex/info/ClassInfo	alias	ClassAliasInfo	ClassAliasInfo	
+dex/info/ConstStorage	replaceEnabled	boolean	bool	
+dex/info/ConstStorage	globalValues	ValueStorage	ValueStorage	
+dex/info/ConstStorage	classes	Map<ClassNode, ValueStorage>	HashMap<ClassId, ValueStorage>	
+dex/info/ConstStorage	resourcesNames	Map<Integer, String>	HashMap<Integer, String>	
+dex/info/FieldInfo	declClass	ClassInfo	Option<ClassInfoId>	
+dex/info/FieldInfo	name	String	String	
+dex/info/FieldInfo	type	ArgType	ArgType	
+dex/info/FieldInfo	alias	String	String	
+dex/info/InfoStorage	classes	Map<ArgType, ClassInfo>	HashMap<ArgType, ClassInfoId>	
+dex/info/InfoStorage	fields	Map<FieldInfo, FieldInfo>	HashMap<FieldInfoId, FieldInfoId>	
+dex/info/InfoStorage	uniqueMethods	Map<MethodInfo, MethodInfo>	HashMap<MethodInfoId, MethodInfoId>	
+dex/info/InfoStorage	methods	Map<Integer, MethodInfo>	HashMap<Integer, MethodInfoId>	
+dex/info/InfoStorage	packages	Map<String, PackageInfo>	HashMap<String, PackageInfo>	
+dex/info/MethodInfo	name	String	String	
+dex/info/MethodInfo	retType	ArgType	ArgType	
+dex/info/MethodInfo	argTypes	List<ArgType>	Vec<ArgType>	
+dex/info/MethodInfo	declClass	ClassInfo	Option<ClassInfoId>	
+dex/info/MethodInfo	shortId	String	String	
+dex/info/MethodInfo	rawFullId	String	String	
+dex/info/MethodInfo	hash	int	i32	
+dex/info/MethodInfo	alias	String	String	
+dex/info/PackageInfo	fullName	String	String	
+dex/info/PackageInfo	name	String	String	
+dex/trycatch/CatchAttr	handlers	List<ExceptionHandler>	Vec<HandlerId>	
+dex/trycatch/ExcHandlerAttr	handler	ExceptionHandler	Option<HandlerId>	
+dex/trycatch/ExceptionHandler	catchTypes	List<ClassInfo>	Vec<ClassInfoId>	
+dex/trycatch/ExceptionHandler	handlerOffset	int	i32	
+dex/trycatch/ExceptionHandler	handlerBlock	BlockNode	Option<BlockId>	
+dex/trycatch/ExceptionHandler	blocks	List<BlockNode>	Vec<BlockId>	
+dex/trycatch/ExceptionHandler	handlerRegion	IRegion	Option<RegionId>	
+dex/trycatch/ExceptionHandler	arg	InsnArg	Option<ArgId>	
+dex/trycatch/ExceptionHandler	tryBlock	TryCatchBlockAttr	Option<TryBlockId>	
+dex/trycatch/ExceptionHandler	isFinally	boolean	bool	
+dex/trycatch/ExceptionHandler	removed	boolean	bool	
+dex/trycatch/TryCatchBlockAttr	id	int	i32	
+dex/trycatch/TryCatchBlockAttr	handlers	List<ExceptionHandler>	Vec<HandlerId>	
+dex/trycatch/TryCatchBlockAttr	blocks	List<BlockNode>	Vec<BlockId>	
+dex/trycatch/TryCatchBlockAttr	outerTryBlock	TryCatchBlockAttr	Option<TryBlockId>	
+dex/trycatch/TryCatchBlockAttr	innerTryBlocks	List<TryCatchBlockAttr>	Vec<TryBlockId>	
+dex/trycatch/TryCatchBlockAttr	merged	boolean	bool	
+dex/trycatch/TryCatchBlockAttr	topSplitter	BlockNode	Option<BlockId>	
+dex/trycatch/TryEdge	source	BlockNode	Option<BlockId>	
+dex/trycatch/TryEdge	target	BlockNode	Option<BlockId>	
+dex/trycatch/TryEdge	handler	Optional<ExceptionHandler>	Optional<ExceptionHandler>	
+dex/trycatch/TryEdge	type	TryEdgeType	TryEdgeType	
+dex/trycatch/TryEdgeScopeGroupMap	mergedEdges	List<Pair<TryEdge>>	Vec<Pair<TryEdge>	
+dex/trycatch/TryEdgeScopeGroupMap	tryCatch	TryCatchBlockAttr	Option<TryBlockId>	
+dex/trycatch/TryEdgeScopeGroupMap	underlyingMap	Map<TryEdge, Map<TryEdge, BlockNode>>	HashMap<TryEdge, HashMap<TryEdge, BlockId>	
