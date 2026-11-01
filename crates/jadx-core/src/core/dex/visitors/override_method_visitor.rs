@@ -5,7 +5,7 @@ use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::method_bridge_attr::MethodBridgeAttr;
-use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
+use crate::core::dex::attributes::nodes::method_override_attr::{self, MethodOverrideAttr};
 use crate::core::dex::attributes::nodes::rename_reason_attr::RenameReasonAttr;
 use crate::core::dex::info::access_info::AccessInfo;
 use crate::core::dex::info::class_info::ClassInfo;
@@ -277,14 +277,13 @@ impl OverrideMethodVisitor {
 	/// Java `private MethodOverrideAttr applyOverrideAttr(MethodNode mth, List<IMethodDetails>
 	/// overrideList, Set<IMethodDetails> baseMethods, boolean update)`.
 	///
-	/// Not portable yet (guide gap): Java allocates one `SortedSet<MethodNode>` per `new TreeSet<>`
-	/// and shares that object between every `MethodOverrideAttr` built from it, then grows it in
-	/// place (`relatedMethods.addAll(..)`), so attrs of methods outside the current `mthNodes` see the
-	/// change (read by `MethodNode.rename`, `RenameVisitor.canRename`,
-	/// `JavaMethod.getOverrideRelatedMethods`); `relatedMethods != set` is set identity. The ported
-	/// `MethodOverrideAttr.relatedMthNodes` is an owned `BTreeSet<MethodId>` (OWNERSHIP.tsv), which
-	/// can express neither the aliasing (needs `Shared<BTreeSet<..>>` + `ptr_eq`) nor the Java order
-	/// (`SORTED_NEEDS_JAVA_CMP`: `MethodNode.compareTo` = `mthInfo.compareTo`, needs a key wrapper).
+	/// Java `private MethodOverrideAttr applyOverrideAttr(MethodNode mth, List<IMethodDetails>
+	/// overrideList, Set<IMethodDetails> baseMethods, boolean update)`.
+	///
+	/// `SortedSet<MethodNode>` is `Shared<Vec<MethodId>>` kept sorted by `MethodNode.compareTo`
+	/// (`method_override_attr::sorted_set_add_all`); one handle per Java `new TreeSet`, shared by
+	/// every attr built from it, `!=` is `ptr_eq`. Java shares the `baseMethods` set object between
+	/// the attrs; it is never mutated afterwards, so each attr holds a copy.
 	fn apply_override_attr(
 		&self,
 		cx: &mut Ctx<'_>,
@@ -295,11 +294,72 @@ impl OverrideMethodVisitor {
 	) -> AttrRef<MethodOverrideAttr> {
 		// don't rename method if override list contains not resolved method
 		let dont_rename: bool = override_list.iter().any(|m| !matches!(m, MethodDetails::Mth(_)));
+		let mut related_methods: Option<Shared<Vec<MethodId>>> = None;
 		let mth_nodes: Vec<MethodId> = self.get_method_nodes(mth, &override_list);
-		let _ = (cx, base_methods, update, dont_rename, mth_nodes);
-		todo!(
-			"OverrideMethodVisitor.java:193: relatedMthNodes aliasing needs a Shared SortedSet<MethodNode> (one handle per new TreeSet, shared by all attrs, mutated in place, compared by identity) ordered by the Java MethodNode.compareTo key; MethodOverrideAttr.relatedMthNodes is an owned BTreeSet<MethodId>"
-		)
+		let new_tree_set = |root: &RootNode, items: &[MethodId]| -> Shared<Vec<MethodId>> {
+			let mut set: Vec<MethodId> = Vec::new();
+			method_override_attr::sorted_set_add_all(root, &mut set, items.iter().copied());
+			Shared::new(set)
+		};
+		if update {
+			// merge related methods from all override attributes
+			for mth_node in mth_nodes.iter() {
+				let ovrd_attr = cx.root.arenas.methods[*mth_node].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
+				if let Some(ovrd_attr) = ovrd_attr {
+					// use one of already allocated sets
+					related_methods = Some(ovrd_attr.get_ref().get_related_mth_nodes());
+					break;
+				}
+			}
+			match &related_methods {
+				Some(rm) => {
+					let mut set = rm.get();
+					method_override_attr::sorted_set_add_all(&*cx.root, &mut set, mth_nodes.iter().copied());
+				}
+				None => related_methods = Some(new_tree_set(&*cx.root, &mth_nodes)),
+			}
+			let rm: Shared<Vec<MethodId>> = related_methods.clone().expect("NPE: relatedMethods");
+			for mth_node in mth_nodes.iter() {
+				let ovrd_attr = cx.root.arenas.methods[*mth_node].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
+				if let Some(ovrd_attr) = ovrd_attr {
+					let set: Shared<Vec<MethodId>> = ovrd_attr.get_ref().get_related_mth_nodes();
+					if !rm.ptr_eq(&set) {
+						let items: Vec<MethodId> = set.get_ref().clone();
+						method_override_attr::sorted_set_add_all(&*cx.root, &mut rm.get(), items);
+					}
+				}
+			}
+		} else {
+			related_methods = Some(new_tree_set(&*cx.root, &mth_nodes));
+		}
+		let related_methods: Shared<Vec<MethodId>> = related_methods.expect("NPE: relatedMethods");
+
+		let mut depth: i32 = 0;
+		for mth_node in mth_nodes.iter().copied() {
+			if dont_rename {
+				cx.root.arenas.methods[mth_node].add_a_flag(AFlag::DONT_RENAME);
+			}
+			if depth == 0 {
+				// skip current (first) method
+				depth = 1;
+				continue;
+			}
+			if update {
+				let ovrd_attr = cx.root.arenas.methods[mth_node].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
+				if let Some(ovrd_attr) = ovrd_attr {
+					ovrd_attr.get().set_related_mth_nodes(related_methods.clone());
+					continue;
+				}
+			}
+			let attr: AttrRef<MethodOverrideAttr> = Shared::new(MethodOverrideAttr::new(
+				utils::list_tail(&override_list, depth).to_vec(),
+				related_methods.clone(),
+				base_methods.clone(),
+			));
+			cx.root.arenas.methods[mth_node].add_attr_i_jadx_attribute(attr.upcast(|a| a as _));
+			depth += 1;
+		}
+		Shared::new(MethodOverrideAttr::new(override_list, related_methods, base_methods))
 	}
 
 	/// Java `@NotNull private List<MethodNode> getMethodNodes(MethodNode mth,

@@ -186,7 +186,7 @@ impl TypeUpdate {
 					candidate_type
 				);
 			}
-			let update_info = Shared::new(TypeUpdateInfo::new(&*cx.root, mth, flags, cx.root.get_args()));
+			let update_info = Shared::new(TypeUpdateInfo::new(&*cx.root, mth, flags, &cx.root.get_args()));
 			let assign = SSAVar::get_assign(cx, ssa_var);
 			let mut result = self.queue_type_update(cx, &update_info, assign, candidate_type, None);
 			if result.is_none() {

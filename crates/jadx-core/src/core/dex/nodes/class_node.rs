@@ -1361,7 +1361,7 @@ impl ClassNode {
 	/// Java `public String getDisassembledCode()`.
 	pub fn get_disassembled_code(root: &mut RootNode, this: ClassId) -> JStr {
 		if root.arenas.classes[this].smali.is_none() {
-			let mut code = SimpleCodeWriter::new_jadx_args(root.get_args());
+			let mut code = SimpleCodeWriter::new_jadx_args(&root.get_args());
 			ClassNode::get_disassembled_code_simple_code_writer(root, this, &mut code);
 			let mut all_inlined_classes: LinkedHashSet<ClassNodeKey> = LinkedHashSet::new();
 			ClassNode::get_inner_and_inlined_classes_recursive(root, this, &mut all_inlined_classes);

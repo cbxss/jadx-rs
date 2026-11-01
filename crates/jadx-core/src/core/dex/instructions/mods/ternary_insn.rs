@@ -121,10 +121,10 @@ impl TernaryInsn {
 		{
 			return false;
 		}
-		let _this_condition = Self::data_of(cx, this_mth, this).condition.expect("NPE: TernaryInsn.condition");
-		let _that_condition = Self::data_of(cx, other_mth, obj).condition.expect("NPE: TernaryInsn.condition");
+		let this_condition = Self::data_of(cx, this_mth, this).condition.expect("NPE: TernaryInsn.condition");
+		let that_condition = Self::data_of(cx, other_mth, obj).condition.expect("NPE: TernaryInsn.condition");
 		// JAVA: return condition.equals(that.condition);
-		todo!("needs IfCondition::java_equals_cross_body(cx, this_mth, this_condition, other_mth, that_condition)")
+		IfCondition::java_equals_cross_body(cx, this_mth, this_condition, other_mth, that_condition)
 	}
 
 	/// Java `@Override public InsnNode copy()`.

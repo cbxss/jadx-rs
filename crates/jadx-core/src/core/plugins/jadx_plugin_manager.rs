@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jadx_input_api::api::plugins::input::jadx_code_input::JadxCodeInput;
 
-use crate::api::jadx_decompiler::JadxDecompiler;
+use crate::api::jadx_decompiler::{DecompilerRefs, JadxDecompiler};
 use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::jadx_plugin::JadxPlugin;
 use crate::api::plugins::loader::jadx_plugin_loader::JadxPluginLoader;
@@ -123,6 +123,9 @@ pub struct JadxPluginManager {
 	/// `JadxDecompiler` creates this manager in its constructor with `this` (resolved question 13b),
 	/// so the field is a weak back-reference, upgraded on each use (never inside the constructor).
 	decompiler: WeakShared<JadxDecompiler>,
+	/// Not a Java field: the decompiler's reference-valued fields, handed to each `PluginContext`
+	/// (`DecompilerRefs`), so plugin callbacks during `load()` never lock the decompiler.
+	decompiler_refs: DecompilerRefs,
 	/// Java `private final JadxPluginsData pluginsData`: every `PluginContext` stores it (aliased),
 	/// so a `Shared` handle (resolved question 13h).
 	plugins_data: Shared<JadxPluginsData>,
@@ -151,12 +154,17 @@ impl JadxPluginManager {
 	/// `decompiler` is the decompiler's weak self handle (it calls this from inside its own
 	/// `new_cyclic`); `disabled_plugins` is Java's `decompiler.getArgs().getDisabledPlugins()`, read by
 	/// the caller from the args it is being built with.
-	pub fn new(decompiler: WeakShared<JadxDecompiler>, disabled_plugins: HashSet<JStr>) -> Shared<JadxPluginManager> {
+	pub(crate) fn new(
+		decompiler: WeakShared<JadxDecompiler>,
+		disabled_plugins: HashSet<JStr>,
+		decompiler_refs: DecompilerRefs,
+	) -> Shared<JadxPluginManager> {
 		Shared::new_cyclic(|this| {
 			// JAVA: this.pluginsData = new JadxPluginsData(decompiler, this);
 			let plugins_data = Shared::new(JadxPluginsData::new(decompiler.clone(), this.clone()));
 			JadxPluginManager {
 				decompiler,
+				decompiler_refs,
 				plugins_data,
 				disabled_plugins,
 				all_plugins: BTreeSet::new(),
@@ -211,6 +219,7 @@ impl JadxPluginManager {
 		let plugin_class_name: &'static str = plugin.get_ref().java_class_name();
 		let plugin_context = Shared::new(PluginContext::new(
 			self.decompiler.upgrade(),
+			self.decompiler_refs.clone(),
 			self.plugins_data.clone(),
 			plugin,
 		));

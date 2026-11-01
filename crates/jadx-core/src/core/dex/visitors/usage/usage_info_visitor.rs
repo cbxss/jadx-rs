@@ -252,13 +252,10 @@ fn process_insn(root: &mut RootNode, mth: MethodId, insn_data: &mut dyn InsnData
 			let payload: Option<Shared<dyn ICustomPayload>> = insn_data.get_payload();
 			if let Some(payload) = payload {
 				// JAVA: mthRef = (IMethodRef) payload;
-				let _ = payload;
-				mth_ref = todo!(
-					"needs ICustomPayload::as_method_ref (UsageInfoVisitor.java:161: (IMethodRef) payload needs a \
-					 checked cast from Shared<dyn ICustomPayload> to Shared<dyn IMethodRef>; Shared::downcast \
-					 takes a concrete type and the IMethodRef implementor DexMethodRef lives in jadx-dex-input, \
-					 not a jadx-core dependency)"
-				);
+				mth_ref = payload
+					.get_ref()
+					.as_method_ref(&payload)
+					.expect("ClassCastException: payload is not IMethodRef in UsageInfoVisitor");
 			} else {
 				mth_ref = insn_data.get_index_as_method();
 			}
@@ -371,13 +368,10 @@ fn process_annotation_value(root: &mut RootNode, node: &CodeNodeRef, value: &Enc
 			if let EncodedVal::Field(field_ref) = obj {
 				let field_info: FieldInfoId = field_info::from_ref(root, &*field_ref.get());
 				usage_info.field_use_i_code_node_field_info(root, node, field_info);
-			} else {
+			} else if let EncodedVal::CoreFieldInfo(idx) = obj {
 				// JAVA: else if (obj instanceof FieldInfo) { usageInfo.fieldUse(node, (FieldInfo) obj); }
-				// unreachable — EncodedVal has no variant holding a core FieldInfo (the only Java
-				// producer, ModVisitor.java:335, is a todo! in mod_visitor.rs). Once
-				// `EncodedVal::CoreFieldInfo(u32)` exists in jadx-input-api encoded_value.rs, add:
-				// `else if let EncodedVal::CoreFieldInfo(idx) = obj {
-				//     usage_info.field_use_i_code_node_field_info(root, node, FieldInfoId(*idx)); }`
+				usage_info.field_use_i_code_node_field_info(root, node, FieldInfoId(*idx));
+			} else {
 				// JAVA: "Unexpected field type class: " + value.getClass()
 				// `value.getClass()` is the `EncodedValue` class.
 				let mut msg = JStrBuilder::new();

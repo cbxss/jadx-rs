@@ -1,6 +1,7 @@
 // Ported from jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/DexCheckSum.java
 
 use jadx_java::java::exceptions::throw;
+use jadx_java::java::zip::Adler32;
 use jadx_java::java::{JStr, JStrBuilder};
 
 use crate::plugins::input::dex::dex_exception::new_string;
@@ -29,11 +30,9 @@ pub fn verify(file_name: &JStr, content: &[i8], offset: i32) {
 		throw(new_string(msg));
 	}
 	let checksum = read_u4(content, offset.wrapping_add(8));
-	// JAVA: `Adler32 adler32 = new Adler32(); adler32.update(content, offset + 12, len - 12);`
-	//       `int fileChecksum = (int) adler32.getValue();`
-	let file_checksum: i32 = todo!(
-		"DexCheckSum.java:18-20: needs jadx_java::java::zip::Adler32 (java.util.zip.Adler32: new, update(&[i8], off, len), getValue). Adler32.update(off, len) with len-12<0 throws IndexOutOfBoundsException (checkFromIndexSize), not DexException; getValue() is long, cast with `as i32`"
-	);
+	let mut adler32 = Adler32::new();
+	adler32.update(content, offset.wrapping_add(12), len.wrapping_sub(12));
+	let file_checksum: i32 = adler32.get_value() as i32;
 	if checksum != file_checksum {
 		// JAVA: String.format("Bad dex file checksum: 0x%08x, expected: 0x%08x, file: %s", ...)
 		// `%08x` of an int is its unsigned 32-bit two's-complement hex, zero-padded to 8 digits.

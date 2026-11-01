@@ -871,7 +871,7 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 		let mut res_gen = ResXmlGen::new(res_storage, &mut vp, &*manifest_attributes_ref);
 
 		let content = xml_gen_utils::make_xml_dump(&root.make_code_writer(), res_storage);
-		let xml_files: JList<ResContainer> = res_gen.make_resources_xml(root.get_args());
+		let xml_files: JList<ResContainer> = res_gen.make_resources_xml(&root.get_args());
 		res_container::resource_table(self.base_file_name.clone(), xml_files, content)
 	}
 

@@ -92,11 +92,11 @@ impl IDexTreeVisitor for SaveDeobfMapping {
 
 	/// Java `@Override public void init(RootNode root) throws JadxException`.
 	fn init(&mut self, root: &mut RootNode) -> JResult<()> {
-		let args = root.get_args();
-		if args.is_deobfuscation_on() || !args.is_json_output() {
+		// JAVA: JadxArgs args = root.getArgs(); -- read through short guards (shared object)
+		if root.get_args().is_deobfuscation_on() || !root.get_args().is_json_output() {
 			self.save_mappings(root);
 		}
-		if args.is_json_output() {
+		if root.get_args().is_json_output() {
 			json_mapping_gen::dump(root);
 		}
 		Ok(())

@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use jadx_app_commons::commons::app::{jadx_common_files, jadx_temp_files};
+
 use jadx_core::core::plugins::files::i_jadx_files_getter::IJadxFilesGetter;
 
 /// Java `public class JadxFilesGetter implements IJadxFilesGetter` (singleton).
@@ -21,17 +23,17 @@ impl JadxFilesGetter {
 impl IJadxFilesGetter for JadxFilesGetter {
 	/// Java `public Path getConfigDir()`.
 	fn get_config_dir(&self) -> PathBuf {
-		todo!("JadxFilesGetter.java:15: needs JadxCommonFiles.getConfigDir() (jadx-commons/jadx-app-commons, not in port-map or TYPES.tsv)")
+		jadx_common_files::get_config_dir()
 	}
 
 	/// Java `public Path getCacheDir()`.
 	fn get_cache_dir(&self) -> PathBuf {
-		todo!("JadxFilesGetter.java:20: needs JadxCommonFiles.getCacheDir() (jadx-commons/jadx-app-commons, not in port-map or TYPES.tsv)")
+		jadx_common_files::get_cache_dir()
 	}
 
 	/// Java `public Path getTempDir()`.
 	fn get_temp_dir(&self) -> PathBuf {
-		todo!("JadxFilesGetter.java:25: needs JadxTempFiles.getTempRootDir() (jadx-commons/jadx-app-commons, not in port-map or TYPES.tsv)")
+		jadx_temp_files::get_temp_root_dir()
 	}
 }
 

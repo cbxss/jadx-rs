@@ -477,7 +477,7 @@ impl<'a> MethodGen<'a> {
 		}
 		let tmp_code: Shared<dyn ICodeWriter> = {
 			let args = cx.root.get_args();
-			(args.get_code_writer_provider())(args)
+			(args.get_code_writer_provider())(&args)
 		};
 		let r = java_try(|| {
 			let indent = code.get().get_indent();

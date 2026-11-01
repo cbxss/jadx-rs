@@ -15,6 +15,7 @@ use jadx_core::api::impl_::no_op_code_cache::NoOpCodeCache;
 use jadx_core::api::impl_::simple_code_writer::SimpleCodeWriter;
 use jadx_core::api::jadx_args::{JadxArgs, OutputFormatEnum};
 use jadx_core::api::jadx_decompiler::{JadxDecompiler, ProgressListener};
+use jadx_core::api::plugins::loader::jadx_base_plugin_loader::JadxBasePluginLoader;
 use jadx_core::api::usage::impl_::empty_usage_info_cache::EmptyUsageInfoCache;
 use jadx_core::core::utils::exceptions::jadx_args_validate_exception::JADX_ARGS_VALIDATE_EXCEPTION;
 use jadx_core::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
@@ -93,9 +94,9 @@ fn build_args(cli_args: &JadxCLIArgs) -> JadxArgs {
 	let mut jadx_args: JadxArgs = cli_args.to_jadx_args();
 	jadx_args.set_code_cache(Shared::new(NoOpCodeCache::new()).upcast(|a| a as _));
 	jadx_args.set_usage_info_cache(Shared::new(EmptyUsageInfoCache::new()).upcast(|a| a as _));
-	jadx_args.set_plugin_loader(todo!(
-		"JadxCLI.java:67: needs JadxExternalPluginsLoader (jadx-plugins-tools, not in port-map or TYPES.tsv)"
-	));
+	// JAVA: new JadxExternalPluginsLoader() (jadx-plugins-tools, out of scope): classpath plugins
+	// only, via JadxBasePluginLoader (DIVERGENCES.md).
+	jadx_args.set_plugin_loader(Shared::new(JadxBasePluginLoader::new()).upcast(|a| a as _));
 	jadx_args.set_files_getter(Shared::new(JadxFilesGetter::instance()).upcast(|a| a as _));
 	init_code_writer_provider(&mut jadx_args);
 	jadx_app_common::apply_env_vars(&mut jadx_args);
@@ -113,7 +114,7 @@ fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs) -> i32 {
 		}
 		write_call_graph(&jadx.get_ref(), cli_args);
 		if !single_class_mode::process(&mut jadx.get(), cli_args) {
-			save(&mut jadx.get());
+			save(&jadx);
 		}
 		let errors_count: i32 = jadx.get_ref().get_errors_count();
 		if errors_count != 0 {
@@ -184,12 +185,12 @@ impl ProgressListener for SaveProgressListener {
 }
 
 /// Java `private static void save(JadxDecompiler jadx)`.
-fn save(jadx: &mut JadxDecompiler) {
+fn save(jadx: &Shared<JadxDecompiler>) {
 	if log_helper::get_log_level() == Some(LogLevelEnum::QUIET) {
-		jadx.save();
+		JadxDecompiler::save(jadx);
 	} else {
 		tracing::info!("processing ...");
-		jadx.save_int_progress_listener(500, &SaveProgressListener);
+		JadxDecompiler::save_int_progress_listener(jadx, 500, &SaveProgressListener);
 		// dumb line clear :)
 		print!("                                                             \r");
 		let _ = std::io::stdout().flush();

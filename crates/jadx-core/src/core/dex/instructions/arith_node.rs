@@ -200,7 +200,11 @@ impl ArithNode {
 		}
 		// both literals
 		// JAVA: ((LiteralArg) thisSecond).getLiteral() == ((LiteralArg) otherSecond).getLiteral()
-		todo!("needs LiteralArg::literal(&self) -> i64 (payload getter usable on a non-current body)")
+		let lit = |k: &InsnArgKind| match k {
+			InsnArgKind::LiteralArg(l) => l.literal(),
+			_ => unreachable!("checked isLiteral above"),
+		};
+		lit(&this_body.args[this_second].kind) == lit(&other_body.args[other_second].kind)
 	}
 
 	/// Java `@Override public InsnNode copy()`:

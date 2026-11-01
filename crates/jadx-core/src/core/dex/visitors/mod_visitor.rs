@@ -512,14 +512,10 @@ impl ModVisitor {
 			}
 		};
 		if let Some(const_field) = const_field {
-			let _field_info = const_field.get_field_info(root);
-			// guide_gaps: cross-crate type gap — EncodedVal needs a variant carrying a core
-			// FieldInfoId (or an opaque core field ref); AnnotationGen / PrepareForCodeGen /
-			// UsageInfoVisitor ENCODED_FIELD consumers need it too (`value instanceof FieldInfo`).
-			todo!(
-				"ModVisitor.java:335: new EncodedValue(EncodedType.ENCODED_FIELD, constField.getFieldInfo()): \
-				 EncodedVal has no variant holding a core FieldInfo"
-			);
+			// JAVA: new EncodedValue(EncodedType.ENCODED_FIELD, constField.getFieldInfo()) -- the core
+			// FieldInfo is carried as `EncodedVal::CoreFieldInfo` (raw `FieldInfoId` index).
+			let field_info = const_field.get_field_info(root);
+			return EncodedValue::new(EncodedType::ENCODED_FIELD, EncodedVal::CoreFieldInfo(field_info.0));
 		}
 		encoded_value.clone()
 	}

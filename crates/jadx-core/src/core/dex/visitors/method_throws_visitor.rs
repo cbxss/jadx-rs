@@ -307,11 +307,11 @@ impl MethodThrowsVisitor {
 						.map(|a| a.get().is_visited())
 						.unwrap_or(false);
 				if c_visited {
-					self.visit_method_node(cx, c_mth)?;
+					self.visit_method_node(&mut cx.for_mth(c_mth), c_mth)?;
 				} else {
 					let unit_id: UnitId = cx.root.get_class_unit(c_top);
 					// `Ctx::with_unit` does not put the unit back on unwind; catch inside so it does.
-					cx.with_unit(unit_id, |cx| java_try(|| self.visit_method_node(cx, c_mth)))?;
+					cx.with_unit(unit_id, |cx| java_try(|| self.visit_method_node(&mut cx.for_mth(c_mth), c_mth)))?;
 				}
 				let c_attr: Option<AttrRef<MethodThrowsAttr>> =
 					cx.root.arenas.methods[c_mth].get::<MethodThrowsAttr>(&a_type::METHOD_THROWS);

@@ -9,7 +9,7 @@ use jadx_input_api::api::plugins::input::jadx_code_input::JadxCodeInput;
 use jadx_zip::zip::zip_reader::ZipReader;
 
 use crate::api::jadx_args::JadxArgs;
-use crate::api::jadx_decompiler::JadxDecompiler;
+use crate::api::jadx_decompiler::{add_custom_pass_to, DecompilerRefs, JadxDecompiler};
 use crate::api::plugins::data::i_jadx_files::IJadxFiles;
 use crate::api::plugins::data::i_jadx_plugins::IJadxPlugins;
 use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
@@ -57,6 +57,10 @@ use crate::java::{JList, JStr, JStrBuilder, JavaHash};
 /// `PluginContext.decompiler`, `pluginsData`, `plugin`, `appContext`, `codeInputs`, `options`.
 pub struct PluginContext {
 	decompiler: Shared<JadxDecompiler>,
+	/// Not a Java field: `decompiler.getArgs()` / `events()` / `getResourcesLoader()` /
+	/// `getZipReader()` / `addCustomPass` read through these handles, so plugin callbacks during
+	/// `JadxDecompiler.load()` (decompiler borrowed by its caller) never lock the decompiler.
+	decompiler_refs: DecompilerRefs,
 	plugins_data: Shared<JadxPluginsData>,
 	plugin: Shared<dyn JadxPlugin>,
 	plugin_info: JadxPluginInfo,
@@ -76,6 +80,7 @@ impl PluginContext {
 	/// JadxPlugin plugin)`.
 	pub(crate) fn new(
 		decompiler: Shared<JadxDecompiler>,
+		decompiler_refs: DecompilerRefs,
 		plugins_data: Shared<JadxPluginsData>,
 		plugin: Shared<dyn JadxPlugin>,
 	) -> PluginContext {
@@ -83,6 +88,7 @@ impl PluginContext {
 		// JAVA: this.pluginClassLoader = plugin.getClass().getClassLoader(); -- not ported
 		PluginContext {
 			decompiler,
+			decompiler_refs,
 			plugins_data,
 			plugin,
 			plugin_info,
@@ -190,7 +196,7 @@ impl JadxPluginContext for PluginContext {
 	/// Java `public JadxArgs getArgs()`: `decompiler.getArgs()`.
 	/// Returns the decompiler's shared args handle (the same object, rule 13g).
 	fn get_args(&self) -> Shared<JadxArgs> {
-		self.decompiler.get_ref().get_args_handle()
+		self.decompiler_refs.args.clone()
 	}
 
 	/// Java `public JadxDecompiler getDecompiler()`.
@@ -200,11 +206,9 @@ impl JadxPluginContext for PluginContext {
 
 	/// Java `public void addPass(JadxPass pass)`.
 	///
-	/// Guide gap: reached from `JadxDecompiler.load()` -> plugin init; if the decompiler's guard is
-	/// held there, this exclusive `get()` panics (re-entrant Shared access). Needs a cross-file
-	/// decision (custom-pass sink handle, or `init_resolved` run without the decompiler guard).
 	fn add_pass(&mut self, pass: Shared<dyn JadxPass>) {
-		self.decompiler.get().add_custom_pass(pass);
+		// JAVA: decompiler.addCustomPass(pass)
+		add_custom_pass_to(&self.decompiler_refs.custom_passes, pass);
 	}
 
 	/// Java `public void addCodeInput(JadxCodeInput codeInput)`.
@@ -241,12 +245,12 @@ impl JadxPluginContext for PluginContext {
 
 	/// Java `public IJadxEvents events()`: `decompiler.events()`.
 	fn events(&self) -> Shared<dyn IJadxEvents> {
-		self.decompiler.get_ref().events()
+		self.decompiler_refs.events()
 	}
 
 	/// Java `public IResourcesLoader getResourcesLoader()`: `decompiler.getResourcesLoader()`.
 	fn get_resources_loader(&self) -> Shared<dyn IResourcesLoader> {
-		self.decompiler.get_ref().get_resources_loader_handle()
+		self.decompiler_refs.resources_loader.clone().upcast(|a| a as _)
 	}
 
 	/// Java `public @Nullable JadxGuiContext getGuiContext()`: `appContext.getGuiContext()`
@@ -281,7 +285,7 @@ impl JadxPluginContext for PluginContext {
 	/// Java `public ZipReader getZipReader()`: `decompiler.getZipReader()`.
 	/// Returns the decompiler's shared zip reader handle (the same object, rule 13g).
 	fn get_zip_reader(&self) -> Shared<ZipReader> {
-		self.decompiler.get_ref().get_zip_reader_handle()
+		self.decompiler_refs.zip_reader.clone()
 	}
 }
 

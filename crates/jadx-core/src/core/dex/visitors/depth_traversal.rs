@@ -59,7 +59,8 @@ pub fn visit_i_dex_tree_visitor_method_node(visitor: &mut dyn IDexTreeVisitor, c
 		if cx.root.arenas.methods[mth].contains_i_jadx_attr_type(&a_type::JADX_ERROR) {
 			return Ok(());
 		}
-		visitor.visit_method_node(cx, mth)
+		// `cx` focused on `mth` (the Java visitor receives `mth`; its body is `cx.body()`).
+		visitor.visit_method_node(&mut cx.for_mth(mth), mth)
 	}) {
 		Ok(()) => {}
 		Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&BOOTSTRAP_METHOD_ERROR) || e.is_instance_of(&EXCEPTION) => {

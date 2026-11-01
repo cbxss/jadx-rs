@@ -9,7 +9,8 @@ use crate::java::JStr;
 /// (final, value field) read through its getter; `getInputFiles()` returns the internal
 /// `List<File>` -> `&[File]`.
 pub fn guess_project_name(root: &RootNode) -> JStr {
-	let input_files = root.get_args().get_input_files();
+	let args = root.get_args();
+	let input_files = args.get_input_files();
 	if input_files.len() == 1 {
 		return file_utils::get_path_base_name(&input_files[0].to_path());
 	}

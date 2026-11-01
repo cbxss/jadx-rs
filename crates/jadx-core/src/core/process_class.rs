@@ -281,7 +281,7 @@ impl ProcessClass {
 		// nothing is inserted if building or initializing throws.
 		if !cx.root.get_process_classes().modes_map.contains_key(mode) {
 			// JAVA: RootNode root = cls.root();
-			let new_pr_cls = ProcessClass::new(get_passes_for_mode(cx.root.get_args(), mode));
+			let new_pr_cls = ProcessClass::new(get_passes_for_mode(&cx.root.get_args(), mode));
 			Self::init_passes_with(&new_pr_cls.passes, cx.root);
 			cx.root.get_process_classes_mut().modes_map.put(mode, new_pr_cls);
 		}
@@ -458,7 +458,7 @@ fn failed_msg_exception(prefix: &str, root: &RootNode, cls: ClassId, e: JavaThro
 /// same unit sees `PROCESS_STARTED` and does nothing). Otherwise the unit is checked out with
 /// `Ctx::with_unit` and put back even when `f` throws (the throw then continues unwinding).
 fn with_class_unit<R>(cx: &mut Ctx<'_>, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-	let top = ClassNode::get_top_parent_class(cx.root, cls);
+	let top = cx.root.unit_top_class(cls);
 	if cx.unit.top == top {
 		// JAVA: monitor re-entered by the thread that already holds it.
 		return f(&mut Ctx { root: &mut *cx.root, unit: &mut *cx.unit, mth: None });

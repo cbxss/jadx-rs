@@ -549,10 +549,10 @@ fn apply_fields_order(cx: &mut Ctx<'_>, cls: ClassId, ordered_fields: &[FieldId]
 
 /// `base` put insns live in `base_mth`'s body, `other` put insns in `other_mth`'s body.
 fn compare_field_inits(
-	_cx: &Ctx<'_>,
-	_base_mth: MethodId,
+	cx: &Ctx<'_>,
+	base_mth: MethodId,
 	base: &[FieldInitInfo],
-	_other_mth: MethodId,
+	other_mth: MethodId,
 	other: &[FieldInitInfo],
 ) -> bool {
 	if base.len() != other.len() {
@@ -560,15 +560,10 @@ fn compare_field_inits(
 	}
 	let count = base.len();
 	for i in 0..count {
-		let _base_insn: InsnId = base[i].put_insn;
-		let _other_insn: InsnId = other[i].put_insn;
+		let base_insn: InsnId = base[i].put_insn;
+		let other_insn: InsnId = other[i].put_insn;
 		// JAVA: `baseInsn.isSame(otherInsn)`; the two insns live in different constructor bodies.
-		// InsnNode::is_same (and every subclass is_same it dispatches to) reads both insns through
-		// cx.body(), and InsnTree::copy_into of the other insn into base's body hits
-		// todo!("cross-body attr copy: InsnTree sVar") for the RegisterArgs (`this`, value regs).
-		let same: bool = todo!(
-			"needs core::dex::nodes::insn_node::InsnNode::is_same_cross_body(cx, base_mth, base_insn, other_mth, other_insn) (ExtractFieldInit.java:366 baseInsn.isSame(otherInsn) across two constructor bodies)"
-		);
+		let same: bool = InsnNode::is_same_cross_body(cx, base_mth, base_insn, other_mth, other_insn);
 		if !same {
 			return false;
 		}

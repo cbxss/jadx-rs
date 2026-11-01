@@ -905,6 +905,49 @@ impl std::fmt::Display for BitSet {
 	}
 }
 
+/// `java.util.ServiceLoader` as a registry (PORTING.md "External libraries"). Plugin crates'
+/// `register_services()` call `register` (stands in for `META-INF/services` entries); binaries
+/// and the test harness call those once. `load()` instantiates every provider in registration
+/// order (Java: classpath order), a fresh instance per call like a new `ServiceLoader`.
+pub struct ServiceLoader<S: ?Sized>(PhantomData<S>);
+
+type ServiceRegistry = std::sync::Mutex<Vec<(std::any::TypeId, Box<dyn std::any::Any + Send>)>>;
+
+fn service_registry() -> &'static ServiceRegistry {
+	static REGISTRY: std::sync::OnceLock<ServiceRegistry> = std::sync::OnceLock::new();
+	REGISTRY.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+impl<S: ?Sized + 'static> ServiceLoader<S> {
+	/// Register a provider of service `S`. Registering the same provider twice is a no-op
+	/// (a `META-INF/services` file lists a class once).
+	pub fn register(provider: fn() -> crate::shared::Shared<S>) {
+		let key = std::any::TypeId::of::<S>();
+		let mut reg = service_registry().lock().unwrap_or_else(|e| e.into_inner());
+		let dup = reg.iter().any(|(k, p)| {
+			*k == key
+				&& p.downcast_ref::<fn() -> crate::shared::Shared<S>>()
+					.is_some_and(|f| std::ptr::fn_addr_eq(*f, provider))
+		});
+		if !dup {
+			reg.push((key, Box::new(provider)));
+		}
+	}
+
+	/// `ServiceLoader.load(S.class)` iterated to the end.
+	pub fn load() -> Vec<crate::shared::Shared<S>> {
+		let key = std::any::TypeId::of::<S>();
+		let providers: Vec<fn() -> crate::shared::Shared<S>> = {
+			let reg = service_registry().lock().unwrap_or_else(|e| e.into_inner());
+			reg.iter()
+				.filter(|(k, _)| *k == key)
+				.filter_map(|(_, p)| p.downcast_ref::<fn() -> crate::shared::Shared<S>>().copied())
+				.collect()
+		};
+		providers.into_iter().map(|f| f()).collect()
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

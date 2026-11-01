@@ -221,7 +221,7 @@ fn check_class_name(alias_provider: &Shared<dyn IAliasProvider>, root: &mut Root
 	let class_info = ClassNode::get_class_info(root, cls);
 	let cls_name = ClassInfo::get_alias_short_name(root, class_info);
 
-	let new_short_name = fix_cls_short_name(root.get_args(), &cls_name);
+	let new_short_name = fix_cls_short_name(&root.get_args(), &cls_name);
 	let Some(new_short_name) = new_short_name else {
 		// rename failed, use deobfuscator
 		let alias = alias_for_class(alias_provider, root, cls)

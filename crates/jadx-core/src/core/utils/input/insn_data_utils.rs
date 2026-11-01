@@ -41,15 +41,12 @@ pub fn get_method_ref(insn_data: &dyn InsnData) -> Option<Shared<dyn IMethodRef>
 	}
 	if insn_data.get_payload().is_some() {
 		// JAVA: return (IMethodRef) payload;
-		// Once ICustomPayload gains the requested hook, this becomes:
-		//   let payload = insn_data.get_payload().unwrap();
-		//   return Some(payload.get_ref().as_method_ref(&payload)
-		//       .expect("ClassCastException: payload is not IMethodRef in InsnDataUtils.getMethodRef()"));
-		todo!(
-			"needs jadx-input-api ICustomPayload::as_method_ref (InsnDataUtils.java:37: (IMethodRef) payload \
-			 needs a checked cast from Shared<dyn ICustomPayload> to Shared<dyn IMethodRef>; Shared::downcast \
-			 takes a concrete type and the IMethodRef implementor DexMethodRef lives in jadx-dex-input, which \
-			 is not a jadx-core dependency)"
+		let payload = insn_data.get_payload().expect("NPE: payload");
+		return Some(
+			payload
+				.get_ref()
+				.as_method_ref(&payload)
+				.expect("ClassCastException: payload is not IMethodRef in InsnDataUtils.getMethodRef()"),
 		);
 	}
 	Some(insn_data.get_index_as_method())

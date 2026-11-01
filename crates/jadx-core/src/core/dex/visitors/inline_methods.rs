@@ -69,9 +69,9 @@ impl InlineMethods {
 	/// `insn` is an `InvokeNode` (the caller checked `InsnType.INVOKE`); the ID is unchanged.
 	fn process_invoke_insn(&self, cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, insn: InsnId) {
 		// Java: IMethodDetails callMthDetails = insn.get(AType.METHOD_DETAILS);
-		let call_mth_details: Option<MethodDetails> = todo!(
-			"needs i_method_details.rs::MethodDetailsAttr (PORTING 17g; InlineMethods.java:57: insn.get(AType.METHOD_DETAILS) -> cx.body().insns[insn].get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS).map(|a| a.get_ref().0.clone()))"
-		);
+		let call_mth_details: Option<MethodDetails> = cx.body().insns[insn]
+			.get::<crate::core::dex::nodes::i_method_details::MethodDetailsAttr>(&crate::core::dex::attributes::a_type::METHOD_DETAILS)
+			.map(|a| a.get_ref().0.clone());
 		// Java: if (!(callMthDetails instanceof MethodNode)) return; MethodNode callMth = (MethodNode) callMthDetails;
 		let call_mth: MethodId = match call_mth_details {
 			Some(MethodDetails::Mth(call_mth)) => call_mth,
@@ -140,17 +140,14 @@ impl InlineMethods {
 		};
 		if self.replace_regs(cx, mth, call_mth, mia, insn, inl_copy) {
 			// Java: IMethodDetails methodDetailsAttr = inlCopy.get(AType.METHOD_DETAILS);
-			let method_details_attr: Option<MethodDetails> = todo!(
-				"needs i_method_details.rs::MethodDetailsAttr (PORTING 17g; InlineMethods.java:86: inlCopy.get(AType.METHOD_DETAILS))"
-			);
+			let method_details_attr: Option<MethodDetails> = cx.body().insns[inl_copy]
+			.get::<crate::core::dex::nodes::i_method_details::MethodDetailsAttr>(&crate::core::dex::attributes::a_type::METHOD_DETAILS)
+			.map(|a| a.get_ref().0.clone());
 			// replaceInsn replaces the attributes as well, make sure to preserve METHOD_DETAILS
-			#[allow(unreachable_code)]
 			if block_utils::replace_insn_method_node_block_node_insn_node_insn_node(cx, mth, block, insn, inl_copy) {
-				if let Some(_method_details_attr) = method_details_attr {
+				if let Some(method_details_attr) = method_details_attr {
 					// Java: inlCopy.addAttr(methodDetailsAttr);
-					todo!(
-						"needs i_method_details.rs::MethodDetails::into_attr (PORTING 17g; InlineMethods.java:90: inlCopy.addAttr(methodDetailsAttr) -> cx.body_mut().insns[inl_copy].add_attr_i_jadx_attribute(method_details_attr.into_attr()))"
-					);
+					cx.body_mut().insns[inl_copy].add_attr_i_jadx_attribute(method_details_attr.into_attr());
 				}
 				// Java: updateUsageInfo(mth, callMth, mia.getInsn());
 				// The guard is held across the call; update_usage_info never touches this attribute.

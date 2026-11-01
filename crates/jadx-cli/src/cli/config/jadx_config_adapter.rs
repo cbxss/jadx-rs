@@ -5,12 +5,12 @@
 //! Gson is `jadx_java::java::ext::gson` (PORTING.md "External libraries"); `Class<T>` is
 //! `PhantomData<T>`. `gson.toJson` / `gson.fromJson` need `T: Reflect + Default`, and
 //! `JadxCLIArgs` has no `Reflect` impl yet, so those four calls stay `todo!`.
-//! `jadx.commons.app.JadxCommonFiles` is outside port-map.tsv (its call sites stay `todo!`).
 //! Java structure, member order and evaluation order are kept.
 
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
+use jadx_app_commons::commons::app::jadx_common_files;
 use jadx_java::java::exceptions::{java_try, throw, EXCEPTION, IO_EXCEPTION};
 use jadx_java::java::ext::gson::{ExclusionStrategy, Gson, GsonBuilder};
 use jadx_java::java::reflect::{Annotation, JField};
@@ -144,8 +144,7 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 		// saveConfig after a != null check (JadxCLIArgs.java:406), or "" (GUI); OWNERSHIP.tsv: JStr.
 		if config_ref.is_empty() {
 			// use default config file
-			let _ = &self.default_config_file_name;
-			todo!("JadxConfigAdapter.java:99: JadxCommonFiles.getConfigDir().resolve(defaultConfigFileName): jadx.commons.app.JadxCommonFiles is outside port-map.tsv")
+			return jadx_common_files::get_config_dir().join(self.default_config_file_name.to_string_lossy());
 		}
 		if config_ref.contains(&JStr::from("/")) || config_ref.contains(&JStr::from("\\")) {
 			if !config_ref.to_lower_case().ends_with(&JStr::from(".json")) {
@@ -157,7 +156,7 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 			return PathBuf::from(config_ref.to_string_lossy());
 		}
 		// treat as a short name
-		todo!("JadxConfigAdapter.java:108: JadxCommonFiles.getConfigDir().resolve(configRef + \".json\"): jadx.commons.app.JadxCommonFiles is outside port-map.tsv")
+		jadx_common_files::get_config_dir().join(config_ref.concat(&JStr::from(".json")).to_string_lossy())
 	}
 }
 

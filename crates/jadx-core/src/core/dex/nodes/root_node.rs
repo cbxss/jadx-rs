@@ -59,7 +59,7 @@ use crate::core::xmlgen::entry::values_parser::ValuesParser;
 use crate::ir::context::{Ctx, RootArenas, Unit};
 use crate::ir::{Arena, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
 use crate::java::object::{JavaObject, ObjectIdentity};
-use crate::ir::shared::WeakShared;
+use crate::ir::shared::{SharedRef, WeakShared};
 use crate::java::exceptions::{self, java_try, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, RUNTIME_EXCEPTION};
 use crate::java::io::InputStream;
 use crate::java::list::ArrayListItr;
@@ -110,7 +110,9 @@ pub struct RootNode {
 	/// Not a Java field: top-level `ClassNode` -> its decompilation unit (`get_class_unit`).
 	class_units: std::collections::HashMap<ClassId, UnitId>,
 
-	args: JadxArgs,
+	/// Java shares this object with `JadxDecompiler` (`decompiler.getArgs()`; a later
+	/// `getArgs().setCodeData(..)` is read by `notifyCodeDataListeners`) → `Shared` (rule 13h).
+	args: Shared<JadxArgs>,
 	errors_counter: ErrorsCounter,
 	string_utils: StringUtils,
 	const_values: ConstStorage,
@@ -160,26 +162,23 @@ crate::java_object!(RootNode, "jadx.core.dex.nodes.RootNode", identity = java_id
 
 impl RootNode {
 	/// Java `public RootNode(JadxDecompiler decompiler)`.
-	pub fn new_jadx_decompiler(decompiler: Shared<JadxDecompiler>) -> RootNode {
+	///
+	/// `decompiler_now`: the same decompiler, borrowed by the caller (`JadxDecompiler.load` runs
+	/// under its own guard; resolved question 13e).
+	pub fn new_jadx_decompiler(decompiler: Shared<JadxDecompiler>, decompiler_now: &JadxDecompiler) -> RootNode {
 		// JAVA: this(decompiler, decompiler.getArgs());
-		let _weak: WeakShared<JadxDecompiler> = decompiler.downgrade();
-		todo!(
-			"RootNode.java:108: Java shares one JadxArgs object between JadxDecompiler and RootNode \
-			 (decompiler.getArgs(); later getArgs().setCodeData(..) is read by notifyCodeDataListeners). \
-			 Guide gap: JadxDecompiler.args and RootNode.args are both owned JadxArgs in OWNERSHIP.tsv; \
-			 needs overrides rows making both Shared<JadxArgs> (then \
-			 new_jadx_decompiler_jadx_args(Some(weak), args_handle))"
-		)
+		let args: Shared<JadxArgs> = decompiler_now.get_args_handle();
+		RootNode::new_jadx_decompiler_jadx_args(Some(decompiler.downgrade()), args)
 	}
 
 	/// Deprecated. Prefer `RootNode(JadxDecompiler)`
 	#[deprecated]
 	pub fn new_jadx_args(args: JadxArgs) -> RootNode {
-		RootNode::new_jadx_decompiler_jadx_args(None, args)
+		RootNode::new_jadx_decompiler_jadx_args(None, Shared::new(args))
 	}
 
 	/// Java `private RootNode(@Nullable JadxDecompiler decompiler, JadxArgs args)`.
-	fn new_jadx_decompiler_jadx_args(decompiler: Option<WeakShared<JadxDecompiler>>, args: JadxArgs) -> RootNode {
+	fn new_jadx_decompiler_jadx_args(decompiler: Option<WeakShared<JadxDecompiler>>, args: Shared<JadxArgs>) -> RootNode {
 		// field initializers (Java runs them before the constructor body)
 		let errors_counter = ErrorsCounter::default();
 		let info_storage = InfoStorage::new();
@@ -195,9 +194,9 @@ impl RootNode {
 
 		// constructor body
 		let pre_decompile_passes: Vec<Shared<dyn IDexTreeVisitor>> = jadx::get_pre_decompile_passes_list().into_items();
-		let process_classes = ProcessClass::new(jadx::get_passes_list(&args).into_items());
-		let string_utils = StringUtils::new(&args);
-		let const_values = ConstStorage::new(&args);
+		let process_classes = ProcessClass::new(jadx::get_passes_list(&args.get_ref()).into_items());
+		let string_utils = StringUtils::new(&args.get_ref());
+		let const_values = ConstStorage::new(&args.get_ref());
 		// JAVA: new TypeUpdate(this) — the ported TypeUpdate::new takes no root (OWNERSHIP.tsv
 		// `/*&RootNode param*/`).
 		let type_update = TypeUpdate::new();
@@ -271,8 +270,14 @@ impl RootNode {
 	/// class and reused afterwards; its bodies start empty (`MethodNode.load` fills them).
 	/// A class whose top parent changes after its unit was allocated keeps using the unit of the
 	/// top parent at lookup time (bodies loaded earlier stay in the old unit).
+	///
+	/// A top-level class inlined into another class (`ClassNode.addInlinedClass`: anonymous and
+	/// synthetic lambda classes marked by `ProcessAnonymous` in the pre-decompile stage, before any
+	/// body is loaded) belongs to the unit of the class it is inlined into: Java's codegen of the
+	/// outer class reads the inlined class's loaded method bodies directly (`InsnGen`
+	/// `inlineAnonymousConstructor` → `getArgRegs`), which needs both in one unit.
 	pub fn get_class_unit(&mut self, cls: ClassId) -> UnitId {
-		let top: ClassId = ClassNode::get_top_parent_class(self, cls);
+		let top: ClassId = self.unit_top_class(cls);
 		if let Some(&id) = self.class_units.get(&top) {
 			return id;
 		}
@@ -281,6 +286,24 @@ impl RootNode {
 		});
 		self.class_units.insert(top, id);
 		id
+	}
+
+	/// Not a Java member: the class whose unit holds `cls`: its top parent class, followed through
+	/// `InlinedAttr` (see `get_class_unit`). Bounded walk: an inline cycle stops at the start class.
+	pub fn unit_top_class(&self, cls: ClassId) -> ClassId {
+		let start: ClassId = ClassNode::get_top_parent_class(self, cls);
+		let mut top: ClassId = start;
+		for _ in 0..64 {
+			let inlined = self.arenas.classes[top]
+				.get::<crate::core::dex::attributes::nodes::inlined_attr::InlinedAttr>(&crate::core::dex::attributes::a_type::INLINED);
+			let Some(inlined) = inlined else { return top };
+			let next: ClassId = ClassNode::get_top_parent_class(self, inlined.get_ref().get_inline_cls());
+			if next == top || next == start {
+				return top;
+			}
+			top = next;
+		}
+		top
 	}
 
 	/// Not a Java member: ClassId -> UnitId lookup (resolves the top-level parent class and maps it
@@ -306,12 +329,12 @@ impl RootNode {
 	}
 
 	pub fn init(&mut self) {
-		if self.args.is_deobfuscation_on() || !self.args.get_rename_flags().is_empty() {
-			let alias_provider = self.args.get_alias_provider();
+		if self.args.get_ref().is_deobfuscation_on() || !self.args.get_ref().get_rename_flags().is_empty() {
+			let alias_provider = self.args.get_ref().get_alias_provider();
 			alias_provider.get().init(self);
 		}
-		if self.args.is_deobfuscation_on() {
-			let rename_condition = self.args.get_rename_condition();
+		if self.args.get_ref().is_deobfuscation_on() {
+			let rename_condition = self.args.get_ref().get_rename_condition();
 			rename_condition.get().init(self);
 		}
 	}
@@ -366,7 +389,7 @@ impl RootNode {
 		classes.sort_by(|a, b| ClassNode::get_raw_name(self, *a).java_cmp(&ClassNode::get_raw_name(self, *b)));
 		self.classes = classes;
 
-		if self.args.is_move_inner_classes() {
+		if self.args.get_ref().is_move_inner_classes() {
 			// detect and move inner classes
 			self.init_inner_classes();
 		}
@@ -542,7 +565,7 @@ impl RootNode {
 		let r = java_try(|| {
 			if self.clsp.is_none() {
 				let mut new_clsp = ClspGraph::new();
-				if self.args.is_load_jadx_cls_set_file() {
+				if self.args.get_ref().is_load_jadx_cls_set_file() {
 					new_clsp.load_cls_set_file(&mut *self)?;
 				}
 				let classes: Vec<ClassId> = self.classes.clone();
@@ -565,10 +588,10 @@ impl RootNode {
 	}
 
 	fn update_obfuscated_files(&self, parser: &dyn IResTableParser, resources: &mut [ResourceFile]) {
-		if self.args.is_skip_resources() {
+		if self.args.get_ref().is_skip_resources() {
 			return;
 		}
-		let use_headers = self.args.is_use_headers_for_detect_resource_extensions();
+		let use_headers = self.args.get_ref().is_use_headers_for_detect_resource_extensions();
 		let start: i64 = current_time_millis();
 		let mut renamed_count: i32 = 0;
 		let res_storage: &ResourceStorage = parser.get_res_storage();
@@ -653,7 +676,7 @@ impl RootNode {
 	}
 
 	pub fn merge_passes(&mut self, custom_passes: &HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>) {
-		let mode = self.args.get_decompilation_mode();
+		let mode = self.args.get_ref().get_decompilation_mode();
 		if mode == DecompilationMode::FALLBACK || mode == DecompilationMode::SIMPLE {
 			// for predefined modes ignore custom (and plugin) passes
 			return;
@@ -682,11 +705,11 @@ impl RootNode {
 			},
 		);
 
-		if self.args.is_run_debug_checks() {
+		if self.args.get_ref().is_run_debug_checks() {
 			self.pre_decompile_passes = debug_checks::insert_passes(&self.pre_decompile_passes);
 			self.process_classes = ProcessClass::new(debug_checks::insert_passes(self.process_classes.get_passes()));
 		}
-		let disabled_passes: &JList<JStr> = self.args.get_disabled_passes();
+		let disabled_passes: JList<JStr> = self.args.get_ref().get_disabled_passes().clone();
 		if !disabled_passes.is_empty() {
 			let mut disabled_set: HashSet<JStr> = HashSet::new();
 			for p in disabled_passes.iter() {
@@ -759,7 +782,7 @@ impl RootNode {
 		self.pre_decompile_passes.extend(jadx::get_pre_decompile_passes_list().into_items());
 
 		self.process_classes.get_passes_mut().clear();
-		let passes = jadx::get_passes_list(&self.args).into_items();
+		let passes = jadx::get_passes_list(&self.args.get_ref()).into_items();
 		self.process_classes.get_passes_mut().extend(passes);
 	}
 
@@ -1109,8 +1132,8 @@ impl RootNode {
 	}
 
 	pub fn make_code_writer(&self) -> Shared<dyn ICodeWriter> {
-		let jadx_args: &JadxArgs = &self.args;
-		(jadx_args.get_code_writer_provider())(jadx_args)
+		let jadx_args = self.args.get_ref();
+		(jadx_args.get_code_writer_provider())(&jadx_args)
 	}
 
 	pub fn register_code_data_update_listener(&mut self, listener: Box<dyn ICodeDataUpdateListener>) {
@@ -1118,7 +1141,7 @@ impl RootNode {
 	}
 
 	pub fn notify_code_data_listeners(&mut self) {
-		let code_data = self.args.get_code_data();
+		let code_data = self.args.get_ref().get_code_data();
 		// The list is taken out of the root while iterating so a listener can be handed the root
 		// (RenameVisitor `codeData -> process(root)`). Registration order is kept, and any
 		// listeners registered during the callbacks are appended after the existing ones.
@@ -1180,8 +1203,14 @@ impl RootNode {
 		&mut self.cache_storage
 	}
 
-	pub fn get_args(&self) -> &JadxArgs {
-		&self.args
+	/// Read guard on the shared args (Java returns the shared object).
+	pub fn get_args(&self) -> SharedRef<'_, JadxArgs> {
+		self.args.get_ref()
+	}
+
+	/// Not a Java member: the shared args handle itself (Java `getArgs()` stored by callers).
+	pub fn get_args_handle(&self) -> Shared<JadxArgs> {
+		self.args.clone()
 	}
 
 	pub fn get_decompiler(&self) -> Option<Shared<JadxDecompiler>> {
@@ -1197,7 +1226,7 @@ impl RootNode {
 	}
 
 	pub fn get_code_cache(&self) -> Shared<dyn ICodeCache> {
-		self.args.get_code_cache()
+		self.args.get_ref().get_code_cache()
 	}
 
 	pub fn get_method_utils(&self) -> &MethodUtils {
@@ -1229,7 +1258,7 @@ impl RootNode {
 		let attrs: Shared<ManifestAttributes> = match &self.manifest_attributes {
 			Some(attrs) => attrs.clone(),
 			None => {
-				let attrs = Shared::new(ManifestAttributes::new(self.args.get_security()));
+				let attrs = Shared::new(ManifestAttributes::new(self.args.get_ref().get_security()));
 				self.manifest_attributes = Some(attrs.clone());
 				attrs
 			}

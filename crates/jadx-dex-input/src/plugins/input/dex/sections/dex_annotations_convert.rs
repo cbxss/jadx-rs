@@ -147,7 +147,7 @@ fn convert_system_annotations(
 					let excs: Vec<JStr> = list
 						.iter()
 						.map(|ev| match ev.get_value() {
-							EncodedVal::String(s) => s.clone(),
+							EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
 							_ => panic!("ClassCastException: value is not String"),
 						})
 						.collect();
@@ -177,7 +177,7 @@ fn convert_system_annotations(
 					for i in 0..size {
 						// JAVA: (String) names.get(i).getValue()
 						let name: JStr = match names[i].get_value() {
-							EncodedVal::String(s) => s.clone(),
+							EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
 							_ => panic!("ClassCastException: value is not String"),
 						};
 						// JAVA: (int) accFlags.get(i).getValue()
@@ -218,14 +218,14 @@ fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> JStr {
 	};
 	if values.len() == 1 {
 		return match values[0].get_value() {
-			EncodedVal::String(s) => s.clone(),
+			EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
 			_ => panic!("ClassCastException: value is not String"),
 		};
 	}
 	let mut sb = JStrBuilder::new();
 	for part in values.iter() {
 		match part.get_value() {
-			EncodedVal::String(s) => {
+			EncodedVal::String(s) | EncodedVal::Type(s) => {
 				sb.append(s);
 			}
 			_ => panic!("ClassCastException: value is not String"),

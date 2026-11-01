@@ -1223,12 +1223,8 @@ impl JadxArgs {
 		}
 		sb.append_str(", codeWriter=");
 		// JAVA: codeWriterProvider.apply(this).getClass().getSimpleName()
-		// Once `ICodeWriter: JavaObject` (PORTING "Erased values"):
-		//   sb.append_str(code_writer.get_ref().java_simple_name());
-		let _code_writer: Shared<dyn ICodeWriter> = (self.code_writer_provider)(self);
-		sb.append_str(todo!(
-			"needs i_code_writer::ICodeWriter: JavaObject supertrait (and impl JavaObject for SimpleCodeWriter) for getClass().getSimpleName()"
-		));
+		let code_writer: Shared<dyn ICodeWriter> = (self.code_writer_provider)(self);
+		sb.append_str(code_writer.get_ref().java_simple_name());
 		sb.append_str(", useDxInput=");
 		append_bool(&mut sb, self.use_dx_input);
 		sb.append_str(", pluginOptions=");

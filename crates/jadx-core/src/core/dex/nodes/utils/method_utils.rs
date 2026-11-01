@@ -43,17 +43,10 @@ impl MethodUtils {
 	pub fn get_method_details_base_invoke_node(&self, cx: &mut Ctx<'_>, invoke_node: InsnId) -> Option<MethodDetails> {
 		// Java: IMethodDetails methodDetails = invokeNode.get(AType.METHOD_DETAILS);
 		let method_details: Option<MethodDetails> = {
-			let _ = (&cx.body().insns[invoke_node], &*a_type::METHOD_DETAILS);
-			// PORTING 17g, once i_method_details.rs defines MethodDetailsAttr(MethodDetails):
-			// cx.body().insns[invoke_node]
-			//     .get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS)
-			//     .map(|a| a.get_ref().0.clone())
-			todo!(
-				"needs i_method_details.rs::MethodDetailsAttr (PORTING 17g; MethodUtils.java:35: \
-				 invokeNode.get(AType.METHOD_DETAILS))"
-			)
+			cx.body().insns[invoke_node]
+				.get::<i_method_details::MethodDetailsAttr>(&a_type::METHOD_DETAILS)
+				.map(|a| a.get_ref().0.clone())
 		};
-		#[allow(unreachable_code)]
 		if let Some(method_details) = method_details {
 			return Some(method_details);
 		}

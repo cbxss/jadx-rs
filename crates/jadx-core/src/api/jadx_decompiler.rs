@@ -125,10 +125,41 @@ resources_loader: Shared<ResourcesLoader>,
 	custom_code_loaders: JList<Shared<dyn ICodeLoader>>,
 	custom_resources_loaders: JList<Shared<dyn CustomResourcesLoader>>,
 	/// Java `Map<JadxPassType, List<JadxPass>>`; list type matches `RootNode.mergePasses`.
-	custom_passes: HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>,
+	/// Written by plugins during `load()` (`PluginContext.addPass` → `addCustomPass`) while the
+	/// decompiler is borrowed by its caller: a `Shared` cell reachable through `DecompilerRefs`.
+	custom_passes: Shared<HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>>,
 	closeable_list: JList<Box<dyn Closeable>>,
 
-	events: Shared<dyn IJadxEvents>,
+	/// Cell holding the current events impl (`setEventsImpl` replaces it); readable through
+	/// `DecompilerRefs` without the decompiler's guard.
+	events: Shared<Shared<dyn IJadxEvents>>,
+}
+
+/// Not a Java type. Handles to the decompiler's reference-valued fields, cloned at construction
+/// for objects that reach them while the decompiler is borrowed (`PluginContext` during
+/// `load()` → plugin `init`). Java's `args`, `zipReader`, `resourcesLoader` and `customPasses` are
+/// `final`; `events` is a cell, so `setEventsImpl` stays visible. Reading through these handles is
+/// Java's `decompiler.getX()`.
+#[derive(Clone)]
+pub(crate) struct DecompilerRefs {
+	pub(crate) args: Shared<JadxArgs>,
+	pub(crate) zip_reader: Shared<ZipReader>,
+	pub(crate) resources_loader: Shared<ResourcesLoader>,
+	pub(crate) custom_passes: Shared<HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>>,
+	pub(crate) events: Shared<Shared<dyn IJadxEvents>>,
+}
+
+impl DecompilerRefs {
+	/// Java `decompiler.events()`.
+	pub(crate) fn events(&self) -> Shared<dyn IJadxEvents> {
+		self.events.get_ref().clone()
+	}
+}
+
+/// Java `JadxDecompiler.addCustomPass(JadxPass pass)` body, on the shared map.
+pub(crate) fn add_custom_pass_to(custom_passes: &Shared<HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>>, pass: Shared<dyn JadxPass>) {
+	let pass_type: JadxPassType = pass.get().get_pass_type();
+	custom_passes.get().compute_if_absent(pass_type, |_l| Vec::new()).push(pass);
 }
 
 impl JadxDecompiler {
@@ -144,14 +175,25 @@ impl JadxDecompiler {
 	pub fn new_jadx_args(args: JadxArgs) -> Shared<JadxDecompiler> {
 		Shared::new_cyclic(|this| {
 			// JAVA: Objects.requireNonNull(args) unreachable — JadxArgs passed by value
+			let disabled_plugins = args.get_disabled_plugins().clone();
+			let zip_reader = Shared::new(ZipReader::new_i_jadx_zip_security(args.get_security().upcast(|a| a as _)));
+			let args = Shared::new(args);
+			let resources_loader = Shared::new(ResourcesLoader::new(this.clone()));
+			let custom_passes = Shared::new(HashMap::new());
+			let events: Shared<Shared<dyn IJadxEvents>> = Shared::new(Shared::new(JadxEventsImpl::new()).upcast(|a| a as _));
+			let refs = DecompilerRefs {
+				args: args.clone(),
+				zip_reader: zip_reader.clone(),
+				resources_loader: resources_loader.clone(),
+				custom_passes: custom_passes.clone(),
+				events: events.clone(),
+			};
 			// JAVA: new JadxPluginManager(this) reads decompiler.getArgs().getDisabledPlugins();
 			// the decompiler is not constructed yet, so the set comes from `args` (JadxPluginManager::new).
-			let plugin_manager = JadxPluginManager::new(this.clone(), args.get_disabled_plugins().clone());
-			let resources_loader = Shared::new(ResourcesLoader::new(this.clone()));
-			let zip_reader = Shared::new(ZipReader::new_i_jadx_zip_security(args.get_security().upcast(|a| a as _)));
+			let plugin_manager = JadxPluginManager::new(this.clone(), disabled_plugins, refs);
 			JadxDecompiler {
 				this_ref: this.clone(),
-				args: Shared::new(args),
+				args,
 				plugin_manager,
 				loaded_inputs: JList::new(),
 				zip_reader,
@@ -162,9 +204,9 @@ impl JadxDecompiler {
 				resources_loader,
 				custom_code_loaders: JList::new(),
 				custom_resources_loaders: JList::new(),
-				custom_passes: HashMap::new(),
+				custom_passes,
 				closeable_list: JList::new(),
-				events: Shared::new(JadxEventsImpl::new()).upcast(|a| a as _),
+				events,
 			}
 		})
 	}
@@ -185,7 +227,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		self.load_plugins();
 		self.load_input_files();
 
-		self.root = Some(RootNode::new_jadx_decompiler(self.this_handle()));
+		self.root = Some(RootNode::new_jadx_decompiler(self.this_handle(), self));
 		self.root.as_mut().expect("NPE: root").init();
 		// load classes and resources
 		self.root.as_mut().expect("NPE: root").load_classes(&self.loaded_inputs);
@@ -199,7 +241,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		root.finish_class_load();
 		root.init_class_path();
 		// init passes
-		root.merge_passes(&self.custom_passes);
+		root.merge_passes(&self.custom_passes.get_ref());
 		root.run_pre_decompile_stage();
 		root.init_passes();
 		self.load_finished();
@@ -209,14 +251,14 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	/// Java `public void reloadPasses()`.
 	pub fn reload_passes(&mut self) {
 		tracing::info!("reloading (passes only) ...");
-		self.custom_passes.clear();
+		self.custom_passes.get().clear();
 		self.root.as_mut().expect("NPE: root").reset_passes();
-		self.events.get().reset();
+		self.events().get().reset();
 		self.unload_plugins();
 
 		self.load_plugins();
 		let root = self.root.as_mut().expect("NPE: root");
-		root.merge_passes(&self.custom_passes);
+		root.merge_passes(&self.custom_passes.get_ref());
 		root.restart_visitors();
 		root.init_passes();
 		self.load_finished();
@@ -263,7 +305,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		self.root = None;
 		self.classes = None;
 		self.resources = None;
-		self.events.get().reset();
+		self.events().get().reset();
 	}
 
 	/// Java `public void close()` (`Closeable`).
@@ -300,6 +342,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		if tracing::enabled!(tracing::Level::DEBUG) {
 			let passes: Vec<JStr> = self
 				.custom_passes
+				.get_ref()
 				.values()
 				.flat_map(|l| l.iter())
 				.map(|p| p.get_ref().get_info().get_ref().get_name())
@@ -317,7 +360,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	fn load_finished(&mut self) {
 		tracing::debug!("Load finished");
 		let list: Option<Vec<Shared<dyn JadxPass>>> =
-			self.custom_passes.get(&*jadx_after_load_pass::TYPE).map(|l| l.iter().cloned().collect());
+			self.custom_passes.get_ref().get(&*jadx_after_load_pass::TYPE).map(|l| l.iter().cloned().collect());
 		if let Some(list) = list {
 			for pass in list.iter() {
 				// JAVA: ((JadxAfterLoadPass) pass).init(this);
@@ -336,16 +379,22 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	}
 
 	/// Java `public void save()`.
-	pub fn save(&mut self) {
-		let save_sources: bool = !self.args.get_ref().is_skip_sources();
-		let save_resources: bool = !self.args.get_ref().is_skip_resources();
-		self.save_boolean_boolean(save_sources, save_resources);
+	///
+	/// Save entry points are associated functions on the handle: the save tasks lock the
+	/// decompiler while they run (they reach `root`), so they run with no guard held by the caller.
+	pub fn save(this: &Shared<JadxDecompiler>) {
+		let (save_sources, save_resources) = {
+			let d = this.get_ref();
+			let args = d.args.get_ref();
+			(!args.is_skip_sources(), !args.is_skip_resources())
+		};
+		JadxDecompiler::save_boolean_boolean(this, save_sources, save_resources);
 	}
 
 	/// Java `public void save(int intervalInMillis, ProgressListener listener)`.
-	pub fn save_int_progress_listener(&mut self, interval_in_millis: i32, listener: &dyn ProgressListener) {
+	pub fn save_int_progress_listener(this: &Shared<JadxDecompiler>, interval_in_millis: i32, listener: &dyn ProgressListener) {
 		match java_try(|| {
-			let mut tasks: TaskExecutor<'static> = self.get_save_task_executor();
+			let mut tasks: TaskExecutor<'static> = JadxDecompiler::get_save_task_executor(this);
 			tasks.execute();
 			let total: i64 = tasks.get_tasks_count() as i64;
 			while tasks.is_running() {
@@ -370,34 +419,36 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	}
 
 	/// Java `public void saveSources()`.
-	pub fn save_sources(&mut self) {
-		self.save_boolean_boolean(true, false);
+	pub fn save_sources(this: &Shared<JadxDecompiler>) {
+		JadxDecompiler::save_boolean_boolean(this, true, false);
 	}
 
 	/// Java `public void saveResources()`.
-	pub fn save_resources(&mut self) {
-		self.save_boolean_boolean(false, true);
+	pub fn save_resources(this: &Shared<JadxDecompiler>) {
+		JadxDecompiler::save_boolean_boolean(this, false, true);
 	}
 
 	/// Java `private void save(boolean saveSources, boolean saveResources)`.
-	fn save_boolean_boolean(&mut self, save_sources: bool, save_resources: bool) {
-		let mut executor: TaskExecutor<'static> = self.get_save_tasks_boolean_boolean(save_sources, save_resources);
+	fn save_boolean_boolean(this: &Shared<JadxDecompiler>, save_sources: bool, save_resources: bool) {
+		let mut executor: TaskExecutor<'static> = this.get().get_save_tasks_boolean_boolean(save_sources, save_resources);
 		executor.execute();
 		executor.await_termination();
 	}
 
-	/// Java `public ITaskExecutor getSaveTaskExecutor()`.
-	pub fn get_save_task_executor(&mut self) -> TaskExecutor<'static> {
-		let save_sources: bool = !self.args.get_ref().is_skip_sources();
-		let save_resources: bool = !self.args.get_ref().is_skip_resources();
-		self.get_save_tasks_boolean_boolean(save_sources, save_resources)
+	/// Java `public ITaskExecutor getSaveTaskExecutor()`. The returned tasks lock the decompiler
+	/// when run: run them with no guard on the decompiler held.
+	pub fn get_save_task_executor(this: &Shared<JadxDecompiler>) -> TaskExecutor<'static> {
+		let mut d = this.get();
+		let save_sources: bool = !d.args.get_ref().is_skip_sources();
+		let save_resources: bool = !d.args.get_ref().is_skip_resources();
+		d.get_save_tasks_boolean_boolean(save_sources, save_resources)
 	}
 
 	/// Java `@Deprecated(forRemoval = true) public ExecutorService getSaveExecutor()`.
 	/// Java's `@Nullable` `getInternalExecutor()` result → `Option`; `ExecutorService` is a reference
 	/// type (clones share one pool), so the handle is cloned out of the local executor.
-	pub fn get_save_executor(&mut self) -> Option<ExecutorService> {
-		let mut executor: TaskExecutor<'static> = self.get_save_task_executor();
+	pub fn get_save_executor(this: &Shared<JadxDecompiler>) -> Option<ExecutorService> {
+		let mut executor: TaskExecutor<'static> = JadxDecompiler::get_save_task_executor(this);
 		executor.execute();
 		executor.get_internal_executor().cloned()
 	}
@@ -406,7 +457,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	/// The `Runnable` locks the decompiler when run: run it with no guard on the decompiler held.
 	pub fn get_save_tasks(&self) -> JList<Box<dyn Fn()>> {
 		let this = self.this_handle();
-		JList::singleton_list(Box::new(move || this.get().save()) as Box<dyn Fn()>)
+		JList::singleton_list(Box::new(move || JadxDecompiler::save(&this)) as Box<dyn Fn()>)
 	}
 
 	/// Java `private TaskExecutor getSaveTasks(boolean saveSources, boolean saveResources)`.
@@ -446,12 +497,12 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 			self.append_sources_save(&mut executor, out_dirs.get_src_out_dir());
 		}
 		if let Some(mut gradle_export) = gradle_export {
+			let this = self.this_handle();
 			executor.add_sequential_task(Box::new(move || {
-				// JAVA: gradleExport::generateGradleFiles (ExportGradle holds `root`)
-				let root: &RootNode = todo!(
-					"JadxDecompiler.java:331: save task needs the decompiler's root while save() holds the decompiler's exclusive guard (re-entry through this_handle panics); task-side root access unspecified"
-				);
-				#[allow(unreachable_code)]
+				// JAVA: gradleExport::generateGradleFiles (ExportGradle holds `root`); the task locks
+				// the decompiler to reach it (save tasks run with no decompiler guard held).
+				let d = this.get_ref();
+				let root: &RootNode = d.root.as_ref().expect("NPE: root");
 				gradle_export.generate_gradle_files(root);
 			}));
 		}
@@ -552,23 +603,23 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		let mut decompile_tasks: Vec<Box<dyn FnOnce() + 'static>> = Vec::with_capacity(batches.len());
 		for decompile_batch in batches.into_items() {
 			let out_dir: File = out_dir.clone();
+			// Save tasks run with no decompiler guard held (see `get_save_task_executor`); each class
+			// locks the decompiler to reach `root` (Java reads `cls.getClassNode()` directly).
+			let this = self.this_handle();
 			decompile_tasks.push(Box::new(move || {
 				for cls in decompile_batch.iter() {
-					#[allow(unreachable_code)]
 					match java_try(|| {
 						let cls_node: ClassId = cls.get_class_node();
-						let cx: &mut Ctx<'_> = todo!(
-							"JadxDecompiler.java:412: ClassNode.getCode needs cx from root (UnitId lookup for a ClassId unspecified; and the save task cannot reach root while save() holds the decompiler's exclusive guard)"
-						);
-						let code: Shared<dyn ICodeInfo> = ClassNode::get_code(cx, cls_node);
-						save_code::save_file_class_node_i_code_info(&*cx.root, &out_dir, cls_node, Some(&code));
+						let mut d = this.get();
+						let root: &mut RootNode = d.root.as_mut().expect("NPE: root");
+						let code: Shared<dyn ICodeInfo> = root.with_class_unit(cls_node, |cx| ClassNode::get_code(cx, cls_node));
+						save_code::save_file_class_node_i_code_info(root, &out_dir, cls_node, Some(&code));
 						Ok(())
 					}) {
 						Ok(()) => {}
 						Err(e) if e.is_instance_of(&EXCEPTION) => {
-							let root: &RootNode = todo!(
-								"JadxDecompiler.java:417: JavaClass.toString needs root; the save task cannot reach root while save() holds the decompiler's exclusive guard"
-							);
+							let d = this.get_ref();
+							let root: &RootNode = d.root.as_ref().expect("NPE: root");
 							tracing::error!(error = %e, "Error saving class: {}", cls.to_jstring(root));
 						}
 						Err(e) => throw(e),
@@ -1006,12 +1057,12 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 
 	/// Java `public IJadxEvents events()`.
 	pub fn events(&self) -> Shared<dyn IJadxEvents> {
-		self.events.clone()
+		self.events.get_ref().clone()
 	}
 
 	/// Java `public void setEventsImpl(IJadxEvents eventsImpl)`.
 	pub fn set_events_impl(&mut self, events_impl: Shared<dyn IJadxEvents>) {
-		self.events = events_impl;
+		*self.events.get() = events_impl;
 	}
 
 	/// Java `public void addCustomCodeLoader(ICodeLoader customCodeLoader)`.
@@ -1045,8 +1096,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 
 	/// Java `public void addCustomPass(JadxPass pass)`.
 	pub fn add_custom_pass(&mut self, pass: Shared<dyn JadxPass>) {
-		let pass_type: JadxPassType = pass.get().get_pass_type();
-		self.custom_passes.compute_if_absent(pass_type, |_l| Vec::new()).push(pass);
+		add_custom_pass_to(&self.custom_passes, pass);
 	}
 
 	/// Java `public ResourcesLoader getResourcesLoader()`: a short read guard.

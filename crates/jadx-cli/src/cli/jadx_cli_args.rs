@@ -14,6 +14,7 @@
 //! Fields are `pub`: Java `protected` fields are read directly by `LogHelper`, `JadxCLI` and the
 //! jadx-gui subclasses (same package / subclass access).
 
+use jadx_app_commons::commons::app::{jadx_common_files, jadx_temp_files};
 use std::path::{Path, PathBuf};
 
 use jadx_java::java::exceptions::{java_try, throw, EXCEPTION};
@@ -1014,14 +1015,17 @@ fn apply_args(args_obj: &mut JadxCLIArgs) {
 /// Java `private static void printFilesAndDirs(String defaultConfigFileName)`.
 fn print_files_and_dirs(default_config_file_name: &JStr) {
 	println!("Files and directories used by jadx:");
-	let _ = default_config_file_name;
-	todo!("JadxCLIArgs.java:442: JadxCommonFiles.getConfigDir().resolve(defaultConfigFileName).toAbsolutePath(): jadx.commons.app.JadxCommonFiles is outside port-map.tsv");
-	#[allow(unreachable_code)]
-	{
-		todo!("JadxCLIArgs.java:443: JadxCommonFiles.getConfigDir().toAbsolutePath(): jadx.commons.app.JadxCommonFiles is outside port-map.tsv");
-		todo!("JadxCLIArgs.java:444: JadxCommonFiles.getCacheDir().toAbsolutePath(): jadx.commons.app.JadxCommonFiles is outside port-map.tsv");
-		todo!("JadxCLIArgs.java:445: JadxTempFiles.getTempRootDir().getParent().toAbsolutePath(): jadx.commons.app.JadxTempFiles is outside port-map.tsv");
-	}
+	let abs = |p: std::path::PathBuf| std::path::absolute(&p).unwrap_or(p).display().to_string();
+	println!(
+		" - default config file: {}",
+		abs(jadx_common_files::get_config_dir().join(default_config_file_name.to_string_lossy()))
+	);
+	println!(" - config directory:    {}", abs(jadx_common_files::get_config_dir()));
+	println!(" - cache directory:     {}", abs(jadx_common_files::get_cache_dir()));
+	println!(
+		" - temp directory:      {}",
+		abs(jadx_temp_files::get_temp_root_dir().parent().expect("NPE: getParent()").to_path_buf())
+	);
 }
 
 /// Java `private static <T extends JadxCLIArgs> void saveConfig(T argsObj, @Nullable JadxConfigAdapter<T> configAdapter)`.

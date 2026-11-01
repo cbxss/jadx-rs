@@ -64,12 +64,7 @@ impl AttachMethodDetails {
 		// nodes MethodNode / ClspMethod) are stored wrapped as MethodDetailsAttr(MethodDetails), so
 		// readers can use get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS) uniformly.
 		if let Some(method_details) = method_details {
-			let _ = (&method_details, &cx.body().insns[insn]);
-			todo!(
-				"needs i_method_details.rs::MethodDetailsAttr + MethodDetails::into_attr (PORTING 17g; \
-				 AttachMethodDetails.java:44: insn.addAttr(methodDetails)); once present: \
-				 cx.body_mut().insns[insn].add_attr_i_jadx_attribute(method_details.into_attr())"
-			);
+			cx.body_mut().insns[insn].add_attr_i_jadx_attribute(method_details.into_attr());
 		}
 	}
 }

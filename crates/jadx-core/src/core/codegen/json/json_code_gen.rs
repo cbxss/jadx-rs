@@ -93,7 +93,7 @@ impl JsonCodeGen {
 		let class_gen: ClassGen<'_>;
 		match parent_code_gen {
 			None => {
-				class_gen = ClassGen::new_class_node_jadx_args(cls, cx.root.get_args());
+				class_gen = ClassGen::new_class_node_jadx_args(cls, &cx.root.get_args());
 			}
 			Some(parent_code_gen) => {
 				class_gen = ClassGen::new_class_node_class_gen(cls, parent_code_gen);
@@ -129,7 +129,7 @@ impl JsonCodeGen {
 		}
 
 		let cw: Shared<dyn ICodeWriter> =
-			Shared::new(SimpleCodeWriter::new_jadx_args(cx.root.get_args())).upcast(|a| a as _);
+			Shared::new(SimpleCodeWriter::new_jadx_args(&cx.root.get_args())).upcast(|a| a as _);
 		{
 			let root: &RootNode = &*cx.root;
 			code_gen_utils::add_errors_and_comments(
@@ -201,7 +201,7 @@ impl JsonCodeGen {
 			}
 
 			let cw: Shared<dyn ICodeWriter> =
-				Shared::new(SimpleCodeWriter::new_jadx_args(cx.root.get_args())).upcast(|a| a as _);
+				Shared::new(SimpleCodeWriter::new_jadx_args(&cx.root.get_args())).upcast(|a| a as _);
 			class_gen.add_field(cx, &cw, field);
 			let declaration = cw.get_ref().get_code_str();
 			json_field.set_declaration(Some(declaration));
@@ -237,7 +237,7 @@ impl JsonCodeGen {
 
 			let mut mth_gen = MethodGen::new(cx.root, class_gen, mth);
 			let cw: Shared<dyn ICodeWriter> =
-				Shared::new(AnnotatedCodeWriter::new(cx.root.get_args())).upcast(|a| a as _);
+				Shared::new(AnnotatedCodeWriter::new(&cx.root.get_args())).upcast(|a| a as _);
 			mth_gen.add_definition(cx, &cw);
 			let declaration = cw.get_ref().get_code_str();
 			json_mth.set_declaration(Some(declaration));
@@ -314,7 +314,7 @@ impl JsonCodeGen {
 	/// Java `private String getTypeAlias(ClassGen classGen, ArgType clsType)`.
 	fn get_type_alias(&self, cx: &mut Ctx<'_>, class_gen: &ClassGen<'_>, cls_type: &ArgType) -> JStr {
 		let code: Shared<dyn ICodeWriter> =
-			Shared::new(SimpleCodeWriter::new_jadx_args(cx.root.get_args())).upcast(|a| a as _);
+			Shared::new(SimpleCodeWriter::new_jadx_args(&cx.root.get_args())).upcast(|a| a as _);
 		class_gen.use_type(cx.root, &mut *code.get(), cls_type);
 		let code_str = code.get_ref().get_code_str();
 		code_str

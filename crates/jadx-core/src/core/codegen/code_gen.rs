@@ -43,7 +43,7 @@ pub fn generate(cx: &mut Ctx<'_>, cls: ClassId) -> Shared<dyn ICodeInfo> {
 // instead of being passed in, because a `&JadxArgs` borrowed from `cx.root` would conflict with
 // the `&mut Ctx` that `wrap_code_gen` needs.
 fn generate_java_code(cx: &mut Ctx<'_>, cls: ClassId) -> Shared<dyn ICodeInfo> {
-	let mut cls_gen = ClassGen::new_class_node_jadx_args(cls, cx.root.get_args());
+	let mut cls_gen = ClassGen::new_class_node_jadx_args(cls, &cx.root.get_args());
 	wrap_code_gen(cx, cls, |cx| cls_gen.make_class(cx))
 }
 

@@ -31,9 +31,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "jadx-app-commons"
+version = "0.1.0"
+dependencies = [
+ "jadx-java",
+ "tracing",
+]
+
+[[package]]
 name = "jadx-cli"
 version = "0.1.0"
 dependencies = [
+ "jadx-app-commons",
  "jadx-core",
  "jadx-dex-input",
  "jadx-input-api",

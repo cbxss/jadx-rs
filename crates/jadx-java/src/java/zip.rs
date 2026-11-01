@@ -883,8 +883,74 @@ impl InputStream for ZipFileInputStream {
 	}
 }
 
+/// `java.util.zip.Adler32`.
+#[derive(Clone, Debug)]
+pub struct Adler32 {
+	adler: u32,
+}
+
+impl Default for Adler32 {
+	fn default() -> Self {
+		Adler32::new()
+	}
+}
+
+impl Adler32 {
+	const BASE: u32 = 65521;
+
+	/// `new Adler32()`.
+	pub fn new() -> Adler32 {
+		Adler32 { adler: 1 }
+	}
+
+	/// `update(byte[] b, int off, int len)`; `Preconditions.checkFromIndexSize` failures throw
+	/// `ArrayIndexOutOfBoundsException` like the JDK.
+	pub fn update(&mut self, b: &[i8], off: i32, len: i32) {
+		if (off | len) < 0 || len > (b.len() as i32).wrapping_sub(off) {
+			throw(JavaThrowable::new(
+				&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION,
+				format!("Range [{off}, {off} + {len}) out of bounds for length {}", b.len()),
+			));
+		}
+		let mut a = self.adler & 0xffff;
+		let mut s2 = self.adler >> 16;
+		for chunk in b[off as usize..(off + len) as usize].chunks(5552) {
+			for &x in chunk {
+				a += (x as u8) as u32;
+				s2 += a;
+			}
+			a %= Self::BASE;
+			s2 %= Self::BASE;
+		}
+		self.adler = (s2 << 16) | a;
+	}
+
+	/// `update(byte[] b)`.
+	pub fn update_bytes(&mut self, b: &[i8]) {
+		self.update(b, 0, b.len() as i32);
+	}
+
+	/// `reset()`.
+	pub fn reset(&mut self) {
+		self.adler = 1;
+	}
+
+	/// `getValue()`.
+	pub fn get_value(&self) -> i64 {
+		self.adler as i64
+	}
+}
+
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn adler32_known_value() {
+		let mut a = super::Adler32::new();
+		let data: Vec<i8> = b"Wikipedia".iter().map(|&b| b as i8).collect();
+		a.update_bytes(&data);
+		assert_eq!(a.get_value(), 0x11E6_0398);
+	}
+
 	use super::*;
 	use crate::java::exceptions::java_try;
 
