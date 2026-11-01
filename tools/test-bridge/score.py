@@ -22,6 +22,14 @@ JAVA_IR_ONLY = {
 }
 subset = "--tests" in gradle_args
 
+# Bridge notes that are not n/a reasons (besides the 'rs-*' run notes): 'java-in' marks a test on
+# Java-class input; jadx-rs gets the same class files (JavaClassReader dump), so it is scored.
+NOTES = {"java-in"}
+
+
+def is_note(r):
+    return r.startswith("rs-") or r in NOTES
+
 # JUnit results
 junit = {}
 for f in sorted(glob.glob(os.path.join(xml_dir, "*.xml"))):
@@ -115,8 +123,11 @@ for cat in ["pass->pass", "pass->fail", "fail->pass", "fail->fail", "n/a"] + sor
 na = collections.Counter()
 for key in cmp.get("n/a", []):
     for r in details[key][3].split(","):
-        if r and not r.startswith("rs-"):
+        if r and not is_note(r):
             na[r] += 1
+java_in = collections.Counter(details[k][0] for k in details if "java-in" in details[k][3].split(","))
+if java_in:
+    print("\njava-input tests (jadx-rs on class files): " + ", ".join(f"{k} {v}" for k, v in sorted(java_in.items())))
 if na:
     print("\nn/a reasons (a test may have several): " + ", ".join(f"{k} {v}" for k, v in na.most_common()))
 if cmp.get("pass->fail"):

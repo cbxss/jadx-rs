@@ -177,6 +177,54 @@ impl Character {
 	pub fn to_lower_case_int(code_point: i32) -> i32 {
 		map_case(&LOWER_RUNS, code_point)
 	}
+
+	/// `Character.isLowerCase(char)`: general category `Ll` or the Other_Lowercase property.
+	pub fn is_lower_case(c: u16) -> bool {
+		Self::get_type(c as i32) == Self::LOWERCASE_LETTER || is_other_lowercase_bmp(c)
+	}
+
+	/// `Character.toTitleCase(char)`: the UnicodeData titlecase mapping, else the uppercase
+	/// mapping, else unchanged. In the BMP the titlecase mapping differs from the uppercase one only
+	/// for the DŽ/LJ/NJ/DZ digraphs (map to their titlecase form) and Georgian Mkhedruli (titlecase
+	/// is the letter itself, not Mtavruli) -- checked against JDK 25.0.4.
+	pub fn to_title_case(c: u16) -> u16 {
+		match c {
+			0x1C4..=0x1C6 => 0x1C5,
+			0x1C7..=0x1C9 => 0x1C8,
+			0x1CA..=0x1CC => 0x1CB,
+			0x1F1..=0x1F3 => 0x1F2,
+			0x10D0..=0x10FA | 0x10FD..=0x10FF => c,
+			_ => Self::to_upper_case(c),
+		}
+	}
+}
+
+/// BMP code points that are Other_Lowercase but not `Ll` (`Character.isLowerCase(char)` minus
+/// `getType == LOWERCASE_LETTER`), dumped from OpenJDK 25.0.4.
+fn is_other_lowercase_bmp(c: u16) -> bool {
+	matches!(
+		c,
+		0xAA | 0xBA
+			| 0x2B0..=0x2B8
+			| 0x2C0..=0x2C1
+			| 0x2E0..=0x2E4
+			| 0x345 | 0x37A
+			| 0x10FC
+			| 0x1D2C..=0x1D6A
+			| 0x1D78
+			| 0x1D9B..=0x1DBF
+			| 0x2071 | 0x207F
+			| 0x2090..=0x209C
+			| 0x2170..=0x217F
+			| 0x24D0..=0x24E9
+			| 0x2C7C..=0x2C7D
+			| 0xA69C..=0xA69D
+			| 0xA770
+			| 0xA7F2..=0xA7F4
+			| 0xA7F8..=0xA7F9
+			| 0xAB5C..=0xAB5F
+			| 0xAB69
+	)
 }
 
 /// Other_ID_Start (Unicode 16.0 PropList).

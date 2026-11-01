@@ -149,7 +149,12 @@ fn get_alias_from_source_file(root: &RootNode, cls: ClassId) -> Option<JStr> {
 	if ClassInfo::is_inner(root, ClassNode::get_class_info(root, cls)) {
 		return None;
 	}
-	let mut name: JStr = source_file_attr.get().get_file_name().clone();
+	// JAVA: StringUtils.removeSuffix(fileName, ".java") calls str.endsWith → NPE on null fileName.
+	let mut name: JStr = source_file_attr
+		.get()
+		.get_file_name()
+		.expect("NPE: SourceFileRename: StringUtils.removeSuffix(fileName)")
+		.clone();
 	name = string_utils::remove_suffix(&name, &JStr::from(".java"));
 	name = string_utils::remove_suffix(&name, &JStr::from(".kt"));
 	if !name_mapper::is_valid_and_printable(&name) {

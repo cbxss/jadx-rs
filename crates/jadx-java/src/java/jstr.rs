@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::sync::Arc;
 
-use super::exceptions::{throw, JavaThrowable, STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION};
+use super::exceptions::{throw, JavaThrowable, ILLEGAL_ARGUMENT_EXCEPTION, STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION};
 use super::lang;
 
 #[derive(Clone, PartialEq, Eq, Hash, Default)]
@@ -356,6 +356,29 @@ impl JStrBuilder {
 		}
 	}
 
+	/// `StringBuilder.appendCodePoint(int)`: a BMP code point is appended as one unit, a
+	/// supplementary one as a surrogate pair (`Character.toChars`); anything else throws
+	/// `IllegalArgumentException`.
+	pub fn append_code_point(&mut self, code_point: i32) -> &mut Self {
+		if (code_point as u32) >> 16 == 0 {
+			// Character.isBmpCodePoint
+			self.0.push(code_point as u16);
+		} else if (code_point as u32) < 0x11_0000 {
+			// Character.isValidCodePoint -> Character.toSurrogates
+			let cp = code_point as u32;
+			// highSurrogate: (cp >>> 10) + (MIN_HIGH_SURROGATE - (MIN_SUPPLEMENTARY_CODE_POINT >>> 10))
+			self.0.push(((cp >> 10) + (0xD800 - (0x10000 >> 10))) as u16);
+			// lowSurrogate: (cp & 0x3ff) + MIN_LOW_SURROGATE
+			self.0.push(((cp & 0x3FF) + 0xDC00) as u16);
+		} else {
+			throw(JavaThrowable::new(
+				&ILLEGAL_ARGUMENT_EXCEPTION,
+				format!("Not a valid Unicode code point: 0x{:X}", code_point),
+			));
+		}
+		self
+	}
+
 	pub fn len_utf16(&self) -> usize {
 		self.0.len()
 	}
@@ -375,6 +398,68 @@ pub fn value_of_nullable(s: Option<&JStr>) -> JStr {
 		Some(s) => s.clone(),
 		None => JStr::from("null"),
 	}
+}
+
+// ---- Kotlin stdlib String helpers (PORTING.md 19l) ----
+
+/// Kotlin `Char.isWhitespace()`: `Character.isWhitespace(c) || Character.isSpaceChar(c)`.
+/// `Character.isSpaceChar` is general category Zs / Zl / Zp.
+fn kt_is_whitespace(c: u16) -> bool {
+	let cp = c as i32;
+	lang::Character::is_whitespace(cp)
+		|| matches!(
+			lang::Character::get_type(cp),
+			lang::Character::SPACE_SEPARATOR | lang::Character::LINE_SEPARATOR | lang::Character::PARAGRAPH_SEPARATOR
+		)
+}
+
+/// Kotlin `CharSequence.trim()` / `String.trim()`: strips UTF-16 units from both ends while
+/// Kotlin `Char.isWhitespace` holds. Distinct from Java `String.trim()` ([`JStr::trim`]).
+pub fn kt_trim(s: &JStr) -> JStr {
+	let u = s.as_utf16();
+	let mut start = 0;
+	let mut end = u.len();
+	while start < end && kt_is_whitespace(u[start]) {
+		start += 1;
+	}
+	while end > start && kt_is_whitespace(u[end - 1]) {
+		end -= 1;
+	}
+	if start == 0 && end == u.len() { s.clone() } else { JStr::from_utf16(&u[start..end]) }
+}
+
+/// Kotlin `String.substringBefore(Char)`: whole string when the delimiter is missing.
+pub fn kt_substring_before_char(s: &JStr, delimiter: u16) -> JStr {
+	let i = s.index_of_char(delimiter);
+	if i == -1 { s.clone() } else { s.substring(0, i) }
+}
+
+/// Kotlin `String.substringAfter(Char)`: whole string when the delimiter is missing.
+pub fn kt_substring_after_char(s: &JStr, delimiter: u16) -> JStr {
+	let i = s.index_of_char(delimiter);
+	if i == -1 { s.clone() } else { s.substring(i + 1, s.len_utf16() as i32) }
+}
+
+/// Kotlin `String.substringBeforeLast(Char)`: whole string when the delimiter is missing.
+pub fn kt_substring_before_last_char(s: &JStr, delimiter: u16) -> JStr {
+	let i = s.last_index_of_char(delimiter);
+	if i == -1 { s.clone() } else { s.substring(0, i) }
+}
+
+/// Kotlin `String.substringAfter(String)`: whole string when the delimiter is missing.
+pub fn kt_substring_after_string(s: &JStr, delimiter: &JStr) -> JStr {
+	let i = s.index_of(delimiter);
+	if i == -1 { s.clone() } else { s.substring(i + delimiter.len_utf16() as i32, s.len_utf16() as i32) }
+}
+
+/// Kotlin `String.substringBefore(Char)` (alias of [`kt_substring_before_char`]).
+pub fn kt_substring_before(s: &JStr, delimiter: u16) -> JStr {
+	kt_substring_before_char(s, delimiter)
+}
+
+/// Kotlin `String.substringAfter(Char)` (alias of [`kt_substring_after_char`]).
+pub fn kt_substring_after(s: &JStr, delimiter: u16) -> JStr {
+	kt_substring_after_char(s, delimiter)
 }
 
 impl From<&str> for JStr {

@@ -82,7 +82,7 @@
  	}
 --- /dev/null
 +++ b/jadx-core/src/test/java/jadx/tests/api/JadxRsBridge.java
-@@ -0,0 +1,877 @@
+@@ -0,0 +1,894 @@
 +package jadx.tests.api;
 +
 +import java.io.File;
@@ -146,7 +146,8 @@
 + * jadx-rs test bridge (tools/test-bridge in jadx-rs).
 + * <p>
 + * When env JADX_RS_BIN is set, every class code that Java jadx puts into the code cache is replaced
-+ * by the code jadx-rs produces for the same DEX input (captured from DexFileLoader during load) and
++ * by the code jadx-rs produces for the same input (DEX captured from DexFileLoader, or class files from
++ * JavaClassReader for java-input, during load) and
 + * the same JadxArgs (passed to jadx-rs via the hidden '--test-args' option). All code assertions,
 + * the recompilation and the 'check()' auto-run then see jadx-rs output. jadx-rs also gets the
 + * test's code data (user renames/comments) and mock resource map, and writes its code metadata
@@ -258,7 +259,7 @@
 +		private final Map<Integer, String> resMap;
 +		private JadxDecompiler decompiler;
 +		private boolean ran;
-+		private boolean noDex;
++		private boolean noInput;
 +		private int runCount;
 +		private Path runDir;
 +		private Path firstRunDir;
@@ -301,15 +302,30 @@
 +			return JadxInternalAccess.getRoot(decompiler);
 +		}
 +
-+		private List<Path> dexFiles() {
++		/**
++		 * Inputs captured during load: DEX files (DexFileLoader dump) and, for java-input, class files
++		 * (JavaClassReader dump, 'java/NNNNN/Name.class', in load order).
++		 */
++		private List<Path> inputFiles() {
 +			if (!Files.isDirectory(dexDir)) {
 +				return List.of();
 +			}
++			List<Path> files = new ArrayList<>();
 +			try (Stream<Path> s = Files.list(dexDir)) {
-+				return s.filter(p -> p.toString().endsWith(".dex")).sorted().collect(Collectors.toList());
++				s.filter(p -> p.toString().endsWith(".dex")).sorted().forEach(files::add);
 +			} catch (IOException e) {
 +				throw new RuntimeException(e);
 +			}
++			Path javaDir = dexDir.resolve("java");
++			if (Files.isDirectory(javaDir)) {
++				try (Stream<Path> s = Files.walk(javaDir, 2)) {
++					s.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".class"))
++							.sorted().forEach(files::add);
++				} catch (IOException e) {
++					throw new RuntimeException(e);
++				}
++			}
++			return files;
 +		}
 +
 +		private synchronized void runFirst() {
@@ -317,9 +333,9 @@
 +				return;
 +			}
 +			ran = true;
-+			if (dexFiles().isEmpty()) {
-+				noDex = true;
-+				na("no-dex");
++			if (inputFiles().isEmpty()) {
++				noInput = true;
++				na("no-input");
 +				return;
 +			}
 +			try {
@@ -368,7 +384,7 @@
 +				cmd.add("error");
 +				cmd.add("-d");
 +				cmd.add(outDir.toString());
-+				dexFiles().forEach(p -> cmd.add(p.toString()));
++				inputFiles().forEach(p -> cmd.add(p.toString()));
 +				ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
 +				pb.environment().put("RUST_BACKTRACE", "1");
 +				Path logFile = runDir.resolve("jadx-rs.log");
@@ -421,7 +437,7 @@
 +		@Nullable
 +		RsCode firstCode(String clsRawName) {
 +			runFirst();
-+			if (noDex) {
++			if (noInput) {
 +				return null;
 +			}
 +			ClassNode cls = root().resolveRawClass(clsRawName);
@@ -534,7 +550,7 @@
 +		@Nullable
 +		String rsSmali(String clsRawName) {
 +			runFirst();
-+			if (noDex) {
++			if (noInput) {
 +				return null;
 +			}
 +			if (!withSmali) {
@@ -778,7 +794,8 @@
 +	public static Session newSession(JadxArgs args, Path testDir, boolean javaInput, Map<Integer, String> resMap,
 +			boolean removeParentClassOnInput) {
 +		if (javaInput) {
-+			na("java-input");
++			// jadx-rs gets the same class files (JavaClassReader dump); kept as a note, not n/a
++			note("java-in");
 +		}
 +		Session session = new Session(args, testDir, !removeParentClassOnInput, resMap);
 +		args.setCodeCache(new BridgeCodeCache(session));
@@ -1026,3 +1043,43 @@
  	 * Since DEX v41, several sub DEX structures can be stored inside container of a single DEX file
  	 * Use {@link DexFileLoader#loadDexReaders(String, byte[])} instead.
  	 */
+--- a/jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/JavaClassReader.java
++++ b/jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/JavaClassReader.java
+@@ -12,6 +12,37 @@
+ 		this.id = id;
+ 		this.fileName = fileName;
+ 		this.data = data;
++		bridgeDumpClass(fileName, data);
++	}
++
++	/**
++	 * jadx-rs test bridge: when system property 'jadx.rs.bridge.dexdir' is set (by the patched
++	 * IntegrationTest), save every loaded class file to its 'java/NNNNN/' subdir, so jadx-rs can
++	 * decompile the same Java input (the equivalent of the DexFileLoader dump for java-input).
++	 */
++	private static synchronized void bridgeDumpClass(String fileName, byte[] data) {
++		String dir = System.getProperty("jadx.rs.bridge.dexdir");
++		if (dir == null) {
++			return;
++		}
++		try {
++			java.nio.file.Path d = java.nio.file.Paths.get(dir, "java");
++			java.nio.file.Files.createDirectories(d);
++			long n;
++			try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(d)) {
++				n = s.count();
++			}
++			// keep the file name (jar entries: 'x.jar:pkg/A.class' -> 'A.class')
++			String name = fileName.substring(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf(':')) + 1);
++			if (!name.endsWith(".class")) {
++				name += ".class";
++			}
++			java.nio.file.Path sub = d.resolve(String.format("%05d", n));
++			java.nio.file.Files.createDirectories(sub);
++			java.nio.file.Files.write(sub.resolve(name), data);
++		} catch (Exception e) {
++			throw new RuntimeException("jadx-rs bridge: class dump failed", e);
++		}
+ 	}
+ 
+ 	public IClassData loadClassData() {

@@ -646,6 +646,11 @@ pub mod path {
 		fn compare_to(&self, other: &Path) -> Ordering;
 		/// `toFile()`.
 		fn to_file(&self) -> File;
+		/// `relativize(Path)` (UnixPath; unchecked IllegalArgumentException when exactly one of
+		/// the paths is absolute).
+		fn relativize(&self, other: &Path) -> PathBuf;
+		/// `toRealPath(LinkOption...)`: `follow_links == false` is `LinkOption.NOFOLLOW_LINKS`.
+		fn to_real_path(&self, follow_links: bool) -> JResult<PathBuf>;
 	}
 
 	impl JPath for Path {
@@ -746,6 +751,111 @@ pub mod path {
 
 		fn to_file(&self) -> File {
 			File::from_path(self)
+		}
+
+		fn relativize(&self, other: &Path) -> PathBuf {
+			let this_bytes = unix_bytes(self);
+			let obj_bytes = unix_bytes(other);
+			if this_bytes == obj_bytes {
+				return PathBuf::new();
+			}
+			// can only relativize paths of the same type
+			let this_abs = this_bytes.first() == Some(&b'/');
+			if this_abs != (obj_bytes.first() == Some(&b'/')) {
+				throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, "'other' is different type of Path"));
+			}
+			// this path is the empty path
+			if this_bytes.is_empty() {
+				return bytes_to_pathbuf(obj_bytes);
+			}
+			let has_dot_or_dot_dot = |b: &[u8]| names(b).iter().any(|n| *n == b"." || *n == b"..");
+			let (base, child) = if has_dot_or_dot_dot(&this_bytes) || has_dot_or_dot_dot(&obj_bytes) {
+				(unix_bytes(&self.normalize()), unix_bytes(&other.normalize()))
+			} else {
+				(this_bytes.clone(), obj_bytes.clone())
+			};
+			let base_names = names(&base);
+			let child_names = names(&child);
+			let base_count = base_names.len();
+			let child_count = child_names.len();
+			// skip matching names
+			let n = base_count.min(child_count);
+			let mut i = 0;
+			while i < n {
+				if base_names[i] != child_names[i] {
+					break;
+				}
+				i += 1;
+			}
+			// remaining elements in child
+			let child_remaining: Vec<u8> =
+				if i == child_count { Vec::new() } else { join_names(false, &child_names[i..child_count]) };
+			let is_child_empty = child_remaining.is_empty();
+			// matched all of base
+			if i == base_count {
+				return bytes_to_pathbuf(child_remaining);
+			}
+			// the remainder of base cannot contain ".."
+			let base_remaining = join_names(false, &base_names[i..base_count]);
+			if has_dot_or_dot_dot(&base_remaining) {
+				throw(JavaThrowable::new(
+					&ILLEGAL_ARGUMENT_EXCEPTION,
+					format!(
+						"Unable to compute relative  path from {} to {}",
+						bytes_to_jstr(&this_bytes),
+						bytes_to_jstr(&obj_bytes)
+					),
+				));
+			}
+			// if the base remaining is the empty path then we are done
+			if base_remaining.is_empty() {
+				return bytes_to_pathbuf(child_remaining);
+			}
+			// number of ".." needed
+			let dotdots = names(&base_remaining).len();
+			if dotdots == 0 {
+				return bytes_to_pathbuf(child_remaining);
+			}
+			let mut result: Vec<&[u8]> = vec![b".."; dotdots];
+			if !is_child_empty {
+				// "../child", "../../child" etc
+				result.push(&child_remaining);
+			}
+			bytes_to_pathbuf(join_names(false, &result))
+		}
+
+		fn to_real_path(&self, follow_links: bool) -> JResult<PathBuf> {
+			let absolute = self.to_absolute_path();
+			if follow_links {
+				// realpath(absolute), errors rethrown against `this`
+				return std::fs::canonicalize(&absolute).map_err(|e| translate(&e, self, None));
+			}
+			// if not resolving links then eliminate "." and also ".."
+			// where the previous element is not a link.
+			let abs_bytes = unix_bytes(&absolute);
+			let mut result: Vec<&[u8]> = Vec::new(); // names under fs.rootDirectory()
+			for element in names(&abs_bytes) {
+				// eliminate "."
+				if element == b"." {
+					continue;
+				}
+				// cannot eliminate ".." if previous element is a link
+				if element == b".." {
+					let result_path = bytes_to_pathbuf(join_names(true, &result));
+					let attrs = std::fs::symlink_metadata(&result_path)
+						.map_err(|e| translate(&e, &result_path, None))?;
+					if !attrs.file_type().is_symlink() {
+						// result.getParent(), or the root directory when null
+						result.pop();
+						continue;
+					}
+				}
+				result.push(element);
+			}
+			let result_path = bytes_to_pathbuf(join_names(true, &result));
+			// check whether file exists (without following links)
+			std::fs::symlink_metadata(&result_path).map_err(|e| translate(&e, &result_path, None))?;
+			Ok(result_path)
 		}
 	}
 
@@ -1663,6 +1773,48 @@ mod tests {
 		assert!(!files::exists(&d));
 		let e = java_try(|| files::create_temp_directory(&j("a/b"))).unwrap_err();
 		assert!(e.is_instance_of(&crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION));
+	}
+
+	#[test]
+	fn path_relativize() {
+		let rel = |a: &str, b: &str| path_of(&j(a)).relativize(&path_of(&j(b))).to_jstring().to_string();
+		assert_eq!(rel("/a/b", "/a/b/c/d"), "c/d");
+		assert_eq!(rel("/a/b/c", "/a/x"), "../../x");
+		assert_eq!(rel("a/b", "a/b"), "");
+		assert_eq!(rel("", "x/y"), "x/y");
+		assert_eq!(rel("a", ""), "..");
+		assert_eq!(rel("a/b", "c"), "../../c");
+		assert_eq!(rel("/a/./b", "/a/c/../d"), "../d");
+		assert_eq!(rel("a/..", "b"), "b");
+		assert_eq!(rel("/a/b", "/a"), "..");
+		assert_eq!(rel("/", "/x/y"), "x/y");
+		let e = java_try(|| Ok(rel("a/../..", "b"))).unwrap_err();
+		assert!(e.is_instance_of(&crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION));
+		assert_eq!(e.get_message().unwrap().to_string(), "Unable to compute relative  path from a/../.. to b");
+		let e = java_try(|| Ok(rel("/a", "b"))).unwrap_err();
+		assert_eq!(e.get_message().unwrap().to_string(), "'other' is different type of Path");
+	}
+
+	#[test]
+	fn path_to_real_path_nofollow() {
+		let d = scratch();
+		let real = d.to_real_path(false).unwrap();
+		files::create_directory(&d.resolve(&j("x"))).unwrap();
+		files::create_directory(&d.resolve(&j("x/y"))).unwrap();
+		std::os::unix::fs::symlink(d.resolve(&j("x/y")), d.resolve(&j("link"))).unwrap();
+		// "." dropped, ".." pops a non-link name
+		let p = d.resolve(&j("x/./y/../y"));
+		assert_eq!(p.to_real_path(false).unwrap(), real.resolve(&j("x/y")));
+		// links are not resolved, and ".." after a link is kept
+		assert_eq!(d.resolve(&j("link")).to_real_path(false).unwrap(), real.resolve(&j("link")));
+		assert_eq!(d.resolve(&j("link/..")).to_real_path(false).unwrap(), real.resolve(&j("link/..")));
+		// follow_links resolves the link
+		assert_eq!(d.resolve(&j("link")).to_real_path(true).unwrap(), real.resolve(&j("x/y")));
+		// missing file: NoSuchFileException naming the result path
+		let e = d.resolve(&j("x/./missing")).to_real_path(false).unwrap_err();
+		assert!(e.is_instance_of(&NO_SUCH_FILE_EXCEPTION));
+		assert_eq!(e.get_message().unwrap().to_string(), real.resolve(&j("x/missing")).to_jstring().to_string());
+		std::fs::remove_dir_all(&d).unwrap();
 	}
 
 	#[test]

@@ -151,7 +151,7 @@ impl Hash for ClassNodeKey {
 /// Java `public class ClassNode extends NotificationAttrNode ...`.
 pub struct ClassNode {
 	/// Java `extends NotificationAttrNode` (embedded base).
-	pub(crate) notification_attr_node: NotificationAttrNode,
+	pub notification_attr_node: NotificationAttrNode,
 
 	// Java `private final RootNode root;`: the `root` parameter (OWNERSHIP.tsv).
 	/// Java `private final IClassData clsData;` (null for classes created by jadx).
@@ -586,7 +586,12 @@ impl ClassNode {
 			None => return true,
 			Some(a) => a,
 		};
-		let mut file_name: JStr = source_file_attr.get().get_file_name().clone();
+		// Java `fileName.endsWith(".java")` (ClassNode.java:269) NPEs when fileName is null.
+		let mut file_name: JStr = source_file_attr
+			.get()
+			.get_file_name()
+			.expect("NPE: ClassNode.java:269: fileName.endsWith")
+			.clone();
 		if file_name.ends_with(&JStr::from(".java")) {
 			file_name = file_name.substring(0, (file_name.len_utf16() as i32).wrapping_sub(5));
 		}
@@ -1738,3 +1743,15 @@ impl ILineAttributeNode for ClassNode {
 // ClassNode extends NotificationAttrNode extends LineAttrNode extends AttrNode: inherits
 // AttrNode's IAttributeNode.
 forward_attribute_node!(ClassNode, notification_attr_node, line_attr_node, attr_node);
+
+/// Java upcast `ClassNode` -> `AttrNode` (e.g. `RenameReasonAttr.forNode(cls)`), reachable
+/// from plugin crates (the base-class fields are `pub(crate)`).
+impl ClassNode {
+	pub fn attr_node(&self) -> &crate::core::dex::attributes::attr_node::AttrNode {
+		&self.notification_attr_node.line_attr_node.attr_node
+	}
+
+	pub fn attr_node_mut(&mut self) -> &mut crate::core::dex::attributes::attr_node::AttrNode {
+		&mut self.notification_attr_node.line_attr_node.attr_node
+	}
+}

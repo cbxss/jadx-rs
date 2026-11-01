@@ -30,7 +30,7 @@ use crate::java::jstr::{JStr, JStrBuilder};
 /// Java `public abstract class NotificationAttrNode extends LineAttrNode implements ICodeNode`.
 pub struct NotificationAttrNode {
 	/// Java `extends LineAttrNode` (embedded base; `IAttributeNode` is forwarded through it).
-	pub(crate) line_attr_node: LineAttrNode,
+	pub line_attr_node: LineAttrNode,
 }
 
 impl Default for NotificationAttrNode {

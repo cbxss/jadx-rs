@@ -27,6 +27,11 @@ pub trait ITry {
 	/// identity-equality interface value (PORTING.md question 9), so the getter returns a clone of
 	/// the handle. `DexCodeReader` gives the same `ICatch` object to every `TryData` with the same
 	/// handler offset, and the clone keeps that aliasing.
+	///
+	/// Non-null by design. `JavaTryData.getCatch()` can return null before `setCatch`, but
+	/// `JavaCodeReader` always calls `setCatch` first, and no Java caller checks for null
+	/// (`AttachTryCatchVisitor.process` and jadx-gui `Smali` both dereference the result). Switch
+	/// to `Option` only if a caller that handles null turns up.
 	fn get_catch(&self) -> Shared<dyn ICatch>;
 
 	/// Java `int getStartOffset()`: first code offset covered by this try block.

@@ -18,8 +18,8 @@ use crate::api::plugins::input::insns::custom::i_array_payload::IArrayPayload;
 /// casts (`(ISwitchPayload) payload`, `(IMethodRef) payload`, `(ICallSite) payload`) by checking
 /// the concrete implementor. A null cast yields `None` (the caller maps the `Option`).
 ///
-/// Implementors in Rust scope: `CallSite`, `DexMethodRef`, `DexArrayPayload`, `SwitchPayload`.
-/// Out of scope: `JavaMethodRef` (jadx-java-input) and `CachedMethodRef` (jadx-gui).
+/// Implementors in Rust scope: `CallSite`, `DexMethodRef`, `DexArrayPayload`, `SwitchPayload`,
+/// `JavaMethodRef` (jadx-java-input). Out of scope: `CachedMethodRef` (jadx-gui).
 ///
 /// `Send + Sync` because `Shared<dyn ICustomPayload>` is held on its own (insn data, decoders,
 /// visitors), matching the `Send + Sync` bounds on `IMethodProto` and `IMethodRef`.

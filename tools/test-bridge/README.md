@@ -28,10 +28,14 @@ then `score.py`.
 - `DexFileLoader` (jadx-dex-input): saves every DEX it loads into the dir named by system property
   `jadx.rs.bridge.dexdir` (same hook as `tools/test-inputs/dump-inputs.patch`). So jadx-rs gets
   exactly the DEX Java jadx decompiles, whether it came from javac+dx/d8, smali or raung.
+- `JavaClassReader` (jadx-java-input): the same for Java-class input (`useJavaInput()`, the
+  `java*`/`ecj-j8` profiles, raung tests): every class file Java jadx loads (plain `.class`, jar
+  entry, raung output) is saved as `<dexdir>/java/NNNNN/<Name>.class`, and jadx-rs gets those files
+  (after the DEX files, in load order) and loads them with its own java-input plugin.
 - `IntegrationTest.loadFiles()`: opens a `JadxRsBridge.Session`, sets the property around
   `d.load()`, and installs `BridgeCodeCache` as `args.codeCache`.
 - `BridgeCodeCache.add()`: the first time Java jadx caches a class's code, the session runs
-  `jadx-rs --test-args <args.txt> --log-level error -d <out> <dex...>` once (timeout 60 s), and
+  `jadx-rs --test-args <args.txt> --log-level error -d <out> <dex/class files...>` once (timeout 60 s), and
   the cache stores the jadx-rs `.java` for that class (`getAliasFullPath() + ".java"`, `.json` for
   `outputFormat=JSON`, minus the line separator `SaveCode` appends) instead of Java's code. Every
   consumer goes through the cache (`ClassNode.getCode()`, JadxAssertions,
@@ -88,13 +92,13 @@ A test is `n/a` when its result doesn't reflect jadx-rs output:
 | reason | meaning |
 |---|---|
 | `not-integration` | never went through `IntegrationTest` (unit tests of Java internals, export tests) |
-| `java-input` | Java-class input plugin (e.g. `java-8`/`java-11` profiles); jadx-rs is DEX-only |
-| `no-dex` / `no-code` | nothing captured / no class code was ever produced through the cache |
+| `no-input` / `no-code` | nothing captured (no DEX, no class file) / no class code was ever produced through the cache |
 | `reload-args` | `JadxArgs` (other than code data) changed between two generations of a class: not replayed |
 | `code-metadata` | the test read `ICodeInfo` metadata of jadx-rs code that has no metadata file |
 | `ir-only` | compilation disabled, the test never read code text, and no standard check ran on jadx-rs code, i.e. it only inspects Java IR; also (score.py `JAVA_IR_ONLY`) bridged tests whose only assertions are on Java IR state (`TestUsageApacheHttpClient`) |
 
-Notes (not n/a by themselves): `rs-exit-N`, `rs-timeout`, `rs-panic`, `rs-missing-output`,
+Notes (not n/a by themselves): `java-in` (Java-class input, scored like DEX tests; score.py prints
+their counts), `rs-exit-N`, `rs-timeout`, `rs-panic`, `rs-missing-output`,
 `rs-meta-unresolved` (a metadata node not found in Java IR), `rs-meta-unknown` (annotation type the
 dump doesn't know).
 

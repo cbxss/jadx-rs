@@ -833,3 +833,20 @@ jadx.cli.JadxCLIArgs	processArgs	[String[] args]	process_args_string_arr
 jadx.cli.JadxCLIArgs	processArgs	[String[] args, T argsObj, @Nullable JadxConfigAdapter<T> configAdapter]	process_args_string_arr_t_jadx_config_adapter
 jadx.cli.config.JadxConfigAdapter	<init>	[Class<T> configCls, String defaultConfigName]	new_class_string
 jadx.cli.config.JadxConfigAdapter	<init>	[Class<T> configCls, String defaultConfigName, Consumer<GsonBuilder> applyGsonOptions]	new_class_string_consumer
+jadx.plugins.input.java.JavaInputLoader	<init>	[ZipReader zipReader, Path tempPath]	new_zip_reader_path
+jadx.plugins.input.java.JavaInputLoader	<init>	[]	new
+jadx.plugins.input.java.JavaInputPlugin	loadClassFiles	[List<Path> inputFiles]	load_class_files_list
+jadx.plugins.input.java.JavaInputPlugin	loadClassFiles	[List<Path> inputFiles, @Nullable Closeable closeable]	load_class_files_list_closeable
+jadx.plugins.input.java.JavaLoadResult	<init>	[List<JavaClassReader> readers]	new_list
+jadx.plugins.input.java.JavaLoadResult	<init>	[List<JavaClassReader> readers, @Nullable Closeable closeable]	new_list_closeable
+jadx.plugins.input.java.data.DataReader	<init>	[byte[] data]	new_byte_arr
+jadx.plugins.input.java.data.DataReader	<init>	[byte[] data, int offset]	new_byte_arr_int
+jadx.plugins.input.java.data.code.CodeDecodeState	push	[int arg]	push_int
+jadx.plugins.input.java.data.code.CodeDecodeState	push	[int arg, StackValueType type]	push_int_stack_value_type
+jadx.plugins.input.java.data.code.CodeDecodeState	push	[String type]	push_string
+jadx.plugins.input.java.data.code.JavaInsnsRegister	register	[JavaInsnInfo[] arr, int opcode, String name, int payloadSize, int regsCount, Opcode apiOpcode, IJavaInsnDecoder decoder]	register_java_insn_info_arr_int_string_int_int_opcode_i_java_insn_decoder
+jadx.plugins.input.java.data.code.JavaInsnsRegister	register	[JavaInsnInfo[] arr, int opcode, String name, int payloadSize, int regsCount, Opcode apiOpcode, InsnIndexType indexType, IJavaInsnDecoder decoder]	register_java_insn_info_arr_int_string_int_int_opcode_insn_index_type_i_java_insn_decoder
+jadx.plugins.input.java.data.code.StackState	<init>	[int maxStack]	new_int
+jadx.plugins.input.java.data.code.StackState	<init>	[int pos, StackValueType[] stack]	new_int_stack_value_type_arr
+jadx.plugins.input.java.utils.JavaClassParseException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.plugins.input.java.utils.JavaClassParseException	<init>	[String message]	new_string

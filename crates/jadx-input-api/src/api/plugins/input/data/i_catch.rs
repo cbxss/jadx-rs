@@ -21,7 +21,9 @@ use jadx_java::java::JStr;
 /// the handle to be `Shared<dyn ICatch>` instead.
 pub trait ICatch {
 	/// Java `String[] getTypes()`: exception type names, one per handler (`JStr` = Java `String`).
-	fn get_types(&self) -> &[JStr];
+	/// Entries are nullable (`None` = Java `null`, a second catch-all entry from
+	/// JavaCodeReader.convertSingleCatches).
+	fn get_types(&self) -> &[Option<JStr>];
 
 	/// Java `int[] getHandlers()`: handler code offsets, parallel to `get_types()`.
 	fn get_handlers(&self) -> &[i32];

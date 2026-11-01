@@ -11,34 +11,36 @@ use crate::api::plugins::input::data::attributes::pinned_attribute::PinnedAttrib
 
 /// Java `public class SourceFileAttr extends PinnedAttribute`.
 ///
-/// Class with one `private final String fileName` (OWNERSHIP.tsv: non-null, so `JStr`, not
-/// `Option`). The superclass `PinnedAttribute` has no fields, so it adds nothing to the struct.
+/// Class with one `private final String fileName`. It is a real, observed null
+/// (overrides.tsv row: `JavaSourceFileAttr.reader()` passes `ConstPoolReader.getUtf8(0)`, which
+/// returns null; `toString()` renders it as `"SOURCE:null"` and core consumers receive it), so it
+/// is `Option<JStr>` end to end (PORTING.md rule 3c). The superclass `PinnedAttribute` has no
+/// fields, so it adds nothing to the struct.
 /// Stored as `AttrRef<SourceFileAttr>` (TYPES.tsv: equality `identity`, no `equals`/`hashCode`
 /// override, so no `PartialEq` is derived).
 pub struct SourceFileAttr {
-	file_name: JStr,
+	file_name: Option<JStr>,
 }
 
 jadx_java::java_object!(SourceFileAttr, "jadx.api.plugins.input.data.attributes.types.SourceFileAttr");
 
 impl SourceFileAttr {
 	/// Java `public SourceFileAttr(String fileName)`. Single constructor, so the name is `new`.
-	pub fn new(file_name: JStr) -> SourceFileAttr {
+	pub fn new(file_name: Option<JStr>) -> SourceFileAttr {
 		SourceFileAttr { file_name }
 	}
 
-	/// Java `public String getFileName()`.
-	pub fn get_file_name(&self) -> &JStr {
-		&self.file_name
+	/// Java `public String getFileName()`. Returns the stored value unchanged, which may be null.
+	pub fn get_file_name(&self) -> Option<&JStr> {
+		self.file_name.as_ref()
 	}
 
-	/// Java `public String toString()`: `"SOURCE:" + fileName`.
-	///
-	/// `fileName` is non-null in the table, so no `"null"` branch is needed.
+	/// Java `public String toString()`: `"SOURCE:" + fileName` (a null `fileName` renders as
+	/// `"null"`).
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("SOURCE:");
-		sb.append(&self.file_name);
+		sb.append_nullable(self.file_name.as_ref());
 		sb.build()
 	}
 }

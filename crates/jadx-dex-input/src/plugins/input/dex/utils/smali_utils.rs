@@ -156,7 +156,7 @@ fn format_insn(out: &mut String, insn: &mut dyn InsnData) {
 				push_proto(out, m.get_arg_types(), &m.get_return_type());
 			}
 			if matches!(opcode, Opcode::INVOKE_POLYMORPHIC | Opcode::INVOKE_POLYMORPHIC_RANGE) {
-				let proto = insn.get_index_as_proto(insn.get_target());
+				let proto = insn.get_index_as_proto(insn.get_target()).expect("NPE: insn.getIndexAsProto() returned null");
 				out.push_str(", ");
 				push_proto(out, proto.get_arg_types(), &proto.get_return_type());
 			}

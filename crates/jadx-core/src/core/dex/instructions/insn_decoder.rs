@@ -686,7 +686,7 @@ impl InsnDecoder {
 			throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()));
 		};
 		let call_mth = method_info::from_ref(cx.root, &mut *mth_ref.get());
-		let proto: Box<dyn IMethodProto> = insn.get_index_as_proto(insn.get_target());
+		let proto: Box<dyn IMethodProto> = insn.get_index_as_proto(insn.get_target()).expect("NPE: insn.getIndexAsProto() returned null");
 
 		// expand call args
 		let args = utils::collection_map(proto.get_arg_types(), |t| arg_type::parse_string(t));

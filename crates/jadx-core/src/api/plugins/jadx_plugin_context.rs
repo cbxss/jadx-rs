@@ -5,6 +5,7 @@ use jadx_zip::zip::zip_reader::ZipReader;
 
 use crate::api::jadx_args::JadxArgs;
 use crate::api::jadx_decompiler::JadxDecompiler;
+use crate::api::plugins::custom_resources_loader::CustomResourcesLoader;
 use crate::api::plugins::data::i_jadx_files::IJadxFiles;
 use crate::api::plugins::data::i_jadx_plugins::IJadxPlugins;
 use crate::api::plugins::events::i_jadx_events::IJadxEvents;
@@ -22,8 +23,8 @@ use crate::java::JStr;
 /// `java`, empty Rust column. Plugins receive it as `&mut dyn JadxPluginContext`
 /// (`JadxPlugin::init`), so the trait stays object-safe: no generic methods, no `Self` by value.
 ///
-/// Receivers: the registration methods (`addPass`, `addCodeInput`, `registerOptions`,
-/// `registerInputsHashSupplier`) change the context and take `&mut self`; the getters take `&self`.
+/// Receivers: the registration methods (`addPass`, `add_custom_resources_loader`, `addCodeInput`,
+/// `registerOptions`, `registerInputsHashSupplier`) change the context and take `&mut self`; the getters take `&self`.
 ///
 /// Handles (PORTING.md rule 9 and resolved question 1):
 /// - `JadxPass`, `JadxCodeInput`, `JadxPluginOptions`, `IResourcesLoader`, `JadxGuiContext`,
@@ -48,6 +49,15 @@ pub trait JadxPluginContext {
 
     /// Java `void addPass(JadxPass pass)`.
     fn add_pass(&mut self, pass: Shared<dyn JadxPass>);
+
+    /// Not a Java member. DEVIATION: Java plugins call
+    /// `context.getDecompiler().addCustomResourcesLoader(loader)`, but during `load()` (plugin
+    /// `init`) the decompiler is borrowed by its caller, so `get_decompiler()` cannot be locked
+    /// there. This method is that call, reached through the context: the implementation runs the
+    /// body of Java `JadxDecompiler.addCustomResourcesLoader(CustomResourcesLoader loader)` on the
+    /// decompiler's shared loader list (skip if already present by identity, else append).
+    /// Used from plugin `init` by `ApksInputPlugin`, `ApkmInputPlugin`, `XapkInputPlugin`.
+    fn add_custom_resources_loader(&mut self, loader: Shared<dyn CustomResourcesLoader>);
 
     /// Java `void addCodeInput(JadxCodeInput codeInput)`.
     fn add_code_input(&mut self, code_input: Shared<dyn JadxCodeInput>);

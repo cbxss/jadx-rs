@@ -447,6 +447,10 @@ impl Gson {
 		// Deserialization names: `@SerializedName` value or the translated name.
 		let bound: Vec<(JStr, &'static str)> =
 			self.bound_fields(&fields).into_iter().map(|(n, f)| (n, f.name)).collect();
+		// Nested reflective fields bind with this same `Gson` (Java: the field's adapter comes from
+		// `gson.getAdapter(fieldType)`), so `set_field` → `assign` → the `Reflect` blanket
+		// `FromJValue` reads the active instance.
+		let _active = ActiveGson::enter(self.clone());
 		for (name, v) in entries {
 			match bound.iter().find(|(n, _)| *n == name) {
 				Some((_, java_name)) => instance.set_field(java_name, v),
@@ -454,6 +458,34 @@ impl Gson {
 			}
 		}
 		Some(instance)
+	}
+}
+
+thread_local! {
+	/// The `Gson` instances currently binding objects on this thread (innermost last).
+	static ACTIVE_GSON: std::cell::RefCell<Vec<Gson>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Scope guard: pushes the binding `Gson`, pops it on drop (also when a Java exception unwinds).
+struct ActiveGson;
+
+impl ActiveGson {
+	fn enter(gson: Gson) -> ActiveGson {
+		ACTIVE_GSON.with(|s| s.borrow_mut().push(gson));
+		ActiveGson
+	}
+
+	/// The innermost binding `Gson`, or `new Gson()` when called outside any `bind_object`.
+	fn current() -> Gson {
+		ACTIVE_GSON.with(|s| s.borrow().last().cloned()).unwrap_or_default()
+	}
+}
+
+impl Drop for ActiveGson {
+	fn drop(&mut self) {
+		ACTIVE_GSON.with(|s| {
+			s.borrow_mut().pop();
+		});
 	}
 }
 
@@ -525,6 +557,16 @@ impl<T: FromJValue> FromJValue for Option<T> {
 
 	fn assign(slot: &mut Self, v: JValue) {
 		*slot = T::from_jvalue_nullable(v);
+	}
+}
+
+/// A nested reflective field (`ReflectiveTypeAdapterFactory.Adapter.read` obtained through
+/// `gson.getAdapter(fieldType)`): binds with the `Gson` currently binding the enclosing object, so
+/// its naming policy, `@SerializedName` handling and exclusion strategies apply. E.g.
+/// `gson::assign(&mut self.split_apks, v)` for `Option<Vec<Option<SplitApk>>>`.
+impl<T: Reflect + Default> FromJValue for T {
+	fn from_jvalue_nullable(v: JValue) -> Option<Self> {
+		ActiveGson::current().bind_object::<T>(v)
 	}
 }
 

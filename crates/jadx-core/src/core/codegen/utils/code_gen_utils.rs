@@ -321,11 +321,16 @@ pub fn add_source_file_info(root: &RootNode, code: &mut dyn ICodeWriter, node: C
 	}
 	let source_file_attr = root.arenas.classes[node].get::<SourceFileAttr>(&jadx_attr_type::SOURCE_FILE);
 	if let Some(source_file_attr) = source_file_attr {
-		let file_name = source_file_attr.get().get_file_name().clone();
+		let source_file_attr_guard = source_file_attr.get();
+		let file_name = source_file_attr_guard.get_file_name();
 		let top_cls_name = ClassInfo::get_short_name(
 			root,
 			ClassNode::get_class_info(root, ClassNode::get_top_parent_class(root, node)),
 		);
+		// Java `topClsName.contains(fileName)` NPEs on a null fileName (CodeGenUtils.java:164-165).
+		let file_name: JStr = file_name
+			.expect("NPE: CodeGenUtils.addSourceFileInfo: topClsName.contains(fileName)")
+			.clone();
 		if top_cls_name.contains(&file_name) {
 			// ignore similar name
 			return;

@@ -343,7 +343,7 @@ impl IClassData for DexClassData {
 		let source_file = self.get_source_file();
 		if let Some(source_file) = source_file {
 			if !source_file.is_empty() {
-				list.add(AttrRef::new(SourceFileAttr::new(source_file)).upcast(|a| a as _));
+				list.add(AttrRef::new(SourceFileAttr::new(Some(source_file))).upcast(|a| a as _));
 			}
 		}
 		let cls_type = self.get_type();
