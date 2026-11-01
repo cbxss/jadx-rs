@@ -37,13 +37,15 @@ fn io_exception(e: std::io::Error) -> JavaThrowable {
 /// -> `FileSystemException(path, null, reason)` whose message is `"<path>: <reason>"`.
 fn path_exception(e: std::io::Error, path: &Path) -> JavaThrowable {
 	let file = path.display().to_string();
-	match e.kind() {
-		std::io::ErrorKind::NotFound => JavaThrowable::new(&NO_SUCH_FILE_EXCEPTION, file),
-		std::io::ErrorKind::PermissionDenied => JavaThrowable::new(&ACCESS_DENIED_EXCEPTION, file),
-		_ if e.raw_os_error().is_some() => {
-			JavaThrowable::new(&FILE_SYSTEM_EXCEPTION, format!("{}: {}", file, error_string(&e)))
-		}
-		_ => JavaThrowable::new(&IO_EXCEPTION, error_string(&e)),
+	// Match the raw errno (ENOENT = 2, EACCES = 13), not ErrorKind: std folds EPERM into
+	// PermissionDenied, but the JDK maps EPERM to a plain FileSystemException.
+	const ENOENT: i32 = 2;
+	const EACCES: i32 = 13;
+	match e.raw_os_error() {
+		Some(ENOENT) => JavaThrowable::new(&NO_SUCH_FILE_EXCEPTION, file),
+		Some(EACCES) => JavaThrowable::new(&ACCESS_DENIED_EXCEPTION, file),
+		Some(_) => JavaThrowable::new(&FILE_SYSTEM_EXCEPTION, format!("{}: {}", file, error_string(&e))),
+		None => JavaThrowable::new(&IO_EXCEPTION, error_string(&e)),
 	}
 }
 

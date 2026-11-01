@@ -34,6 +34,11 @@ pub trait IJadxAttribute: JavaObject + std::any::Any {
 	/// `toString()` (PORTING.md rule 17a: default `object_to_string(self)`). Implementors whose Java
 	/// class overrides `toString()` override this method with that text. Core callers must use
 	/// `Attr::to_attr_string_cx` (`ir/context.rs`) instead of this cx-free method.
+	///
+	/// Requirement: an implementor that keeps this default (Java class without a `toString()`
+	/// override) must track its identity (`java_object!(..., identity = ...)` with an
+	/// `ObjectIdentity` field), because `object_to_string` reads `java_identity_hash()`, whose
+	/// untracked default panics instead of yielding Java's `ClassName@hex`.
 	fn to_attr_string(&self) -> JStr {
 		// JAVA: return this.toString();
 		object_to_string(self)

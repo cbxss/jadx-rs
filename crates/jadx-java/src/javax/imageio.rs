@@ -23,7 +23,8 @@
 
 use crate::java::awt::image::{gray16_to_srgb8, gray8_to_srgb8, BufferedImage, Data};
 use crate::java::exceptions::{
-	JResult, JavaThrowable, ThrowableClass, EOF_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, OUT_OF_MEMORY_ERROR,
+	JResult, JavaThrowable, ThrowableClass, EOF_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, INDEX_OUT_OF_BOUNDS_EXCEPTION,
+	IO_EXCEPTION, OUT_OF_MEMORY_ERROR,
 };
 use crate::java::io::{InputStream, OutputStream};
 use crate::java::jstr::JStr;
@@ -83,8 +84,10 @@ impl Cache<'_> {
 
 	/// `read(byte[], 0, len)`: up to `len` bytes, `None` at end of stream.
 	fn read_some(&mut self, len: usize) -> JResult<Option<Vec<u8>>> {
+		// JAVA: ImageInputStreamImpl.seek(pos < flushedPos) throws an (unchecked)
+		// IndexOutOfBoundsException, e.g. seek(imageStartPosition == -1) when no IDAT preceded IEND.
 		if self.pos < 0 {
-			return Err(JavaThrowable::new(&IO_EXCEPTION, "pos < flushedPos!"));
+			return Err(JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, "pos < flushedPos!"));
 		}
 		self.load(self.pos + len as i64)?;
 		let start = self.pos as usize;
@@ -682,6 +685,13 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 		(COLOR_PALETTE, _) => {
 			let pal = meta.palette.as_ref().expect("PLTE checked in metadata");
 			let mut pal: Vec<u32> = pal.clone();
+			// JAVA: the PLTE arrays are extended to 1 << bitDepth entries with the last (rounded)
+			// entry; tRNS alpha is then padded with 255 (or truncated) to that length.
+			let plength = 1usize << bd;
+			if pal.len() < plength {
+				let last = *pal.last().expect("palette has at least 2 entries");
+				pal.resize(plength, last);
+			}
 			let has_alpha = meta.trns_alpha.is_some();
 			if let Some(a) = &meta.trns_alpha {
 				// Alpha from tRNS may have fewer entries than PLTE: padded with 255.
@@ -689,8 +699,7 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 					*p = (*p & 0x00ff_ffff) | (al as u32) << 24;
 				}
 			}
-			let last = pal.len() - 1;
-			let v = px(&|p| pal[(p[0] as usize).min(last)] as i32, 1)?;
+			let v = px(&|p| pal[p[0] as usize] as i32, 1)?;
 			let ty = if bd == 8 { BufferedImage::TYPE_BYTE_INDEXED } else { BufferedImage::TYPE_BYTE_BINARY };
 			BufferedImage::from_data(w, ht, ty, Data::Argb { px: v, alpha: has_alpha })
 		}
@@ -732,9 +741,11 @@ fn read_image(s: &mut Cache, h: &Header, meta: &Meta) -> JResult<BufferedImage> 
 // ---------------------------------------------------------------------------------------------
 
 /// `ImageIO.write(RenderedImage im, String formatName, OutputStream output)`: `true` after
-/// writing a PNG for `"png"` (any case); `false` (nothing written) for other formats.
+/// writing a PNG for `"png"` or `"PNG"`; `false` (nothing written) for other formats.
 pub fn write(im: &BufferedImage, format_name: &JStr, output: &mut dyn OutputStream) -> JResult<bool> {
-	if !format_name.to_string().eq_ignore_ascii_case("png") {
+	// JAVA: the PNG writer SPI's format names are exactly {"png", "PNG"} (ContainsFilter uses equals).
+	let name = format_name.to_string();
+	if name != "png" && name != "PNG" {
 		return Ok(false);
 	}
 	write_png(im, output)

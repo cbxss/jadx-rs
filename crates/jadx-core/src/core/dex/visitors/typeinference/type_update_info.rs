@@ -42,7 +42,7 @@ pub struct TypeUpdateInfo {
 impl TypeUpdateInfo {
 	/// Java `public TypeUpdateInfo(MethodNode mth, TypeUpdateFlags flags, JadxArgs args)`.
 	/// `mth.getInsnsCount()` reads root data, so this takes `root`.
-	pub fn new(root: &RootNode, mth: MethodId, flags: TypeUpdateFlags, args: &JadxArgs) -> TypeUpdateInfo {
+	pub(crate) fn new(root: &RootNode, mth: MethodId, flags: TypeUpdateFlags, args: &JadxArgs) -> TypeUpdateInfo {
 		let updates_limit_count =
 			MethodNode::get_insns_count(root, mth).wrapping_mul(args.get_type_updates_limit_count());
 		TypeUpdateInfo {
@@ -179,7 +179,7 @@ impl TypeUpdateInfo {
 	}
 
 	/// Java `public TypeUpdateFlags getFlags()`.
-	pub fn get_flags(&self) -> TypeUpdateFlags {
+	pub(crate) fn get_flags(&self) -> TypeUpdateFlags {
 		self.flags
 	}
 

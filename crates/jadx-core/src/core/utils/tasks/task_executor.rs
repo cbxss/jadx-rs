@@ -262,7 +262,18 @@ impl<'a> ITaskExecutor<'a> for TaskExecutor<'a> {
 		// JAVA: executor.execute(this::runStages);
 		// DIVERGENCE: `runStages` needs `&mut self` and non-`Send` tasks, so it cannot be handed
 		// to the executor thread; it runs on the calling thread (see module doc).
-		self.run_stages();
+		// In Java a throwable escaping `runStages` only ends the `task-s` worker and goes to its
+		// uncaught handler (`Utils.simpleThreadFactory` -> `SimpleUncaughtExceptionHandler`); it never
+		// reaches the caller of `execute()`. Mirror that by logging instead of rethrowing.
+		if let Err(e) = java_try(|| {
+			self.run_stages();
+			Ok(())
+		}) {
+			// JAVA: SimpleUncaughtExceptionHandler.uncaughtException(taskSThread, e) -- the
+			// OutOfMemoryError branch interrupts the (dying) worker thread; there is no worker
+			// thread here, so only the log is kept.
+			tracing::error!("Uncaught thread exception, thread: jadx-task-s\n{}", utils::get_full_stack_trace(&e));
+		}
 	}
 
 	/// Java `public int getProgress()`.

@@ -155,7 +155,11 @@ macro_rules! jthrow {
 /// borrowed`) are port bugs, never Java exceptions (PORTING.md 18g): they are re-raised with
 /// `resume_unwind` so no Java catch block (including `catch (Throwable)`) can swallow them.
 pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
-	match panic::catch_unwind(AssertUnwindSafe(body)) {
+	let result = {
+		let _depth = JavaTryDepth::enter();
+		panic::catch_unwind(AssertUnwindSafe(body))
+	};
+	match result {
 		Ok(r) => r,
 		Err(payload) => {
 			if is_guard_conflict_panic(&*payload) {
@@ -164,6 +168,33 @@ pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
 			Err(from_panic(payload))
 		}
 	}
+}
+
+thread_local! {
+	/// Not Java: number of active `java_try` frames on this thread. A panic raised while this is
+	/// non-zero is caught by `java_try` (and turned into a Java exception), so its default panic
+	/// report is suppressed, as Java prints nothing for a caught exception.
+	static JAVA_TRY_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Not Java: RAII counter for `JAVA_TRY_DEPTH` (decremented on normal exit and on unwind).
+struct JavaTryDepth;
+
+impl JavaTryDepth {
+	fn enter() -> JavaTryDepth {
+		JAVA_TRY_DEPTH.with(|d| d.set(d.get() + 1));
+		JavaTryDepth
+	}
+}
+
+impl Drop for JavaTryDepth {
+	fn drop(&mut self) {
+		JAVA_TRY_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+	}
+}
+
+fn inside_java_try() -> bool {
+	JAVA_TRY_DEPTH.try_with(|d| d.get() > 0).unwrap_or(false)
 }
 
 /// Not Java: whether a panic payload is a borrow-guard conflict (PORTING.md 18g).
@@ -278,13 +309,20 @@ fn index_panic(msg: &str) -> Option<JavaThrowable> {
 	None
 }
 
-/// Install once at startup: silences the default panic print for Java throws caught by `java_try`.
+/// Install once at startup: silences the default panic print for Java throws, and for any panic
+/// raised inside `java_try` (which catches it as a Java exception). Guard-conflict panics (port
+/// bugs, re-raised by `java_try` via `resume_unwind`, which skips the hook) are still reported.
 pub fn install_panic_hook() {
 	let default = panic::take_hook();
 	panic::set_hook(Box::new(move |info| {
-		if info.payload().downcast_ref::<JavaThrowable>().is_none() {
-			default(info);
+		let payload = info.payload();
+		if payload.downcast_ref::<JavaThrowable>().is_some() {
+			return;
 		}
+		if inside_java_try() && !is_guard_conflict_panic(payload) {
+			return;
+		}
+		default(info);
 	}));
 }
 

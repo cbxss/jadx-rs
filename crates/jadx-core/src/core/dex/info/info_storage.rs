@@ -54,7 +54,7 @@ impl InfoStorage {
 		self.methods.insert(id, mth);
 	}
 
-	pub fn put_method(&mut self, new_mth: MethodInfoId, key: MethodInfoKey) -> MethodInfoId {
+	pub(crate) fn put_method(&mut self, new_mth: MethodInfoId, key: MethodInfoKey) -> MethodInfoId {
 		// JAVA: synchronized(uniqueMethods)
 		let prev = self.unique_methods.get(&key).copied();
 		if let Some(prev) = prev {
@@ -64,7 +64,7 @@ impl InfoStorage {
 		new_mth
 	}
 
-	pub fn get_field(&mut self, field: FieldInfoId, key: FieldInfoKey) -> FieldInfoId {
+	pub(crate) fn get_field(&mut self, field: FieldInfoId, key: FieldInfoKey) -> FieldInfoId {
 		// JAVA: synchronized(fields)
 		let f = self.fields.get(&key).copied();
 		if let Some(f) = f {

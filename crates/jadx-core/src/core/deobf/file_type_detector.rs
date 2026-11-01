@@ -4,7 +4,7 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::core::utils::file_signature::{self, FileSignature};
 use crate::core::utils::string_utils;
-use crate::java::exceptions::JResult;
+use crate::java::exceptions::{java_try, JResult, EXCEPTION};
 use crate::java::io::ByteArrayInputStream;
 use crate::java::jstr::{JStr, JStrBuilder};
 use crate::java::list::JList;
@@ -104,16 +104,20 @@ pub fn detect_file_extension(data: &[i8]) -> Option<JStr> {
 	}
 
 	// JAVA: try { ... } catch (Exception ignored) { }
-	if let Ok(ext) = detect_by_xml_root(data) {
-		return Some(ext);
+	match java_try(|| detect_by_xml_root(data)) {
+		Ok(ext) => return Some(ext),
+		Err(e) if e.is_instance_of(&EXCEPTION) => {}
+		Err(e) => {
+			let _: JResult<()> = e.rethrow();
+		}
 	}
 
 	let _ = DOCTYPE_PATTERN;
 	None
 }
 
-/// Body of the Java `try` block in `detectFileExtension`; any `Exception` is reported as `Err`
-/// and ignored by the caller.
+/// Body of the Java `try` block in `detectFileExtension`; the caller runs it under `java_try`
+/// and ignores any `Exception` (checked or unchecked).
 fn detect_by_xml_root(data: &[i8]) -> JResult<JStr> {
 	let mut factory = DocumentBuilderFactory::new_instance();
 	factory.set_namespace_aware(true);

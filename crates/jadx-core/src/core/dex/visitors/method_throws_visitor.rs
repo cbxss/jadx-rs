@@ -36,6 +36,7 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 /// Java `private enum ExceptionType { THROWS_REQUIRED, RUNTIME, UNKNOWN_TYPE, NO_EXCEPTION }`.
 /// Equality is Java enum identity (variant equality); `hashCode` is identity-based
 /// (TYPES.tsv `enum(identity-hash)`), so no `JavaHash`.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ExceptionType {
 	THROWS_REQUIRED,

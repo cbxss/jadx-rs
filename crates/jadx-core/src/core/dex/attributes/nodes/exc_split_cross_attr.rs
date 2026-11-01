@@ -64,7 +64,7 @@ impl IJadxAttribute for ExcSplitCrossAttr {
 	// attributes never override the cx-free `to_attr_string`; the text lives in `impl Attr` below.
 }
 
-/// Java `Object.getClass()` for `ExcSplitCrossAttr` (required by the core `Attr` view).
+// Java `Object.getClass()` for `ExcSplitCrossAttr` (required by the core `Attr` view).
 crate::java_object!(ExcSplitCrossAttr, "jadx.core.dex.attributes.nodes.ExcSplitCrossAttr");
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.

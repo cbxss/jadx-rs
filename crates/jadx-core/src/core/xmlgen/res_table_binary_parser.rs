@@ -33,7 +33,7 @@ use crate::core::xmlgen::xml_gen_utils;
 use crate::ir::Shared;
 use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION};
 use crate::java::fmt::long_to_hex_string;
-use crate::java::io::{ByteArrayInputStream, InputStream};
+use crate::java::io::{BufferedInputStream, ByteArrayInputStream, InputStream};
 use crate::java::util::HashSet;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaBoxed, JavaThrowable};
 use crate::jthrow;
@@ -835,14 +835,19 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 		// JAVA: is = new ParserStream(new BufferedInputStream(inputStream, 32768));
 		// `input_stream` is borrowed only for this call (trait signature), but `is` is a field
 		// of type `ParserStream<'a>` that outlives it. The stream is drained into memory first
-		// (same bytes, same parse), which makes the 32768-byte buffering wrapper unnecessary.
+		// (same bytes, same parse).
 		// DESIGN DECISION (coordinator): option (b), eager read into a ByteArrayInputStream.
 		// Callers hold the parser as `Shared<dyn IResTableParser>` (`'static`), so `is` cannot
 		// borrow `input_stream`; threading a lifetime through IResTableParser/providers (a) or a
 		// scoped decoder (c) would change the shared API for no observable difference: Java
 		// reads the whole stream within decode() too and never touches `is` after it returns.
 		let data: Vec<i8> = input_stream.read_all_bytes()?;
-		self.base.is = Some(ParserStream::new(Box::new(ByteArrayInputStream::new(data))));
+		// Still wrapped in BufferedInputStream(…, 32768) so mark/reset (parseTypeChunk's
+		// mark((int) chunkSize) + reset()) follow BufferedInputStream's mark-limit semantics.
+		self.base.is = Some(ParserStream::new(Box::new(BufferedInputStream::new_int(
+			Box::new(ByteArrayInputStream::new(data)),
+			32768,
+		))));
 		self.res_storage = Some(ResourceStorage::new(root.get_args().get_security().clone()));
 		self.decode_table_chunk(root)?;
 		self.res_storage_mut().finish();

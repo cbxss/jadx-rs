@@ -32,6 +32,7 @@ pub trait ICodeAnnotation: Any {
 /// Java `enum ICodeAnnotation.AnnType` (nested in the interface, so it lives in the same file).
 /// Equality is Java enum identity (`==`), i.e. variant equality.
 /// Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AnnType {
 	CLASS,

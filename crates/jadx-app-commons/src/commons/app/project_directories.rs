@@ -3,6 +3,14 @@
 //! Only the fields jadx reads (`configDir`, `cacheDir`) are reproduced, for the Linux/BSD (XDG),
 //! macOS and Windows branches.
 
+use jadx_java::java::exceptions::{JavaThrowable, ThrowableClass, UNSUPPORTED_OPERATION_EXCEPTION, throw};
+
+/// `dev.dirs.UnsupportedOperatingSystemException`.
+pub static UNSUPPORTED_OPERATING_SYSTEM_EXCEPTION: ThrowableClass = ThrowableClass {
+	name: "dev.dirs.UnsupportedOperatingSystemException",
+	parent: Some(&UNSUPPORTED_OPERATION_EXCEPTION),
+};
+
 /// `ProjectDirectories` (fields jadx reads).
 #[derive(Clone, Debug)]
 pub struct ProjectDirectories {
@@ -14,8 +22,19 @@ pub struct ProjectDirectories {
 impl ProjectDirectories {
 	/// `ProjectDirectories.from(qualifier, organization, application, windowsSupplier)`.
 	pub fn from(qualifier: &str, organization: &str, application: &str) -> ProjectDirectories {
-		if cfg!(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd")) {
-			// case LIN: case BSD:
+		// JAVA: `Constants.operatingSystem` is derived from `os.name`; "linux", "bsd" (incl. DragonFlyBSD),
+		// "sunos" (Solaris/illumos), "aix" and "os/400" all take the XDG branch.
+		if cfg!(any(
+			target_os = "linux",
+			target_os = "freebsd",
+			target_os = "openbsd",
+			target_os = "netbsd",
+			target_os = "dragonfly",
+			target_os = "solaris",
+			target_os = "illumos",
+			target_os = "aix"
+		)) {
+			// case LIN: case BSD: case SOLARIS: case IBMI: case AIX:
 			let path = trim_lowercase_replace_whitespace(application, "", true);
 			let home_dir = user_home();
 			let cache_dir =
@@ -42,7 +61,11 @@ impl ProjectDirectories {
 			ProjectDirectories { project_path: path, cache_dir, config_dir }
 		} else {
 			// default: throw new UnsupportedOperatingSystemException(..)
-			panic!("UnsupportedOperatingSystemException: Project directories are not supported on {}", std::env::consts::OS)
+			// JAVA: the message appends `os.name`; the Rust target OS name stands in for it.
+			throw(JavaThrowable::new(
+				&UNSUPPORTED_OPERATING_SYSTEM_EXCEPTION,
+				format!("Project directories are not supported on {}", std::env::consts::OS),
+			))
 		}
 	}
 }
@@ -54,7 +77,7 @@ fn mac_os_application_path(qualifier: &str, organization: &str, application: &st
 	let is_organization_empty = organization.is_empty();
 	let is_application_empty = application.is_empty();
 	if !is_qualifier_empty {
-		buf.push_str(&trim_lowercase_replace_whitespace(qualifier, "-", true));
+		buf.push_str(&trim_lowercase_replace_whitespace(qualifier, "-", false));
 		if !is_organization_empty || !is_application_empty {
 			buf.push('.');
 		}
@@ -73,7 +96,19 @@ fn mac_os_application_path(qualifier: &str, organization: &str, application: &st
 
 /// `Util.windowsApplicationPath(qualifier, organization, application)`.
 fn windows_application_path(_qualifier: &str, organization: &str, application: &str) -> String {
-	if organization.is_empty() { application.to_string() } else { format!("{organization}\\{application}") }
+	let mut buf = String::new();
+	let is_organization_empty = organization.is_empty();
+	let is_application_empty = application.is_empty();
+	if !is_organization_empty {
+		buf.push_str(organization);
+		if !is_application_empty {
+			buf.push('\\');
+		}
+	}
+	if !is_application_empty {
+		buf.push_str(application);
+	}
+	buf
 }
 
 /// `System.getProperty("user.home")`.
@@ -92,23 +127,60 @@ fn default_if_null_or_empty_extended(
 	relative_path: &str,
 ) -> String {
 	match value {
-		Some(v) if !v.is_empty() => format!("{v}/{relative_path}"),
-		_ => format!("{home_dir}{default_relative_path}{relative_path}"),
+		Some(v) if !v.is_empty() => ensure_single_slash(&v, relative_path),
+		// JAVA: fromPath passes `homeDir + defaultRelativePath` as one argument.
+		_ => ensure_single_slash(&format!("{home_dir}{default_relative_path}"), relative_path),
+	}
+}
+
+/// `Linux.ensureSingleSlash(path1, path2)`.
+fn ensure_single_slash(path1: &str, path2: &str) -> String {
+	let path1_ends_with_slash = path1.ends_with('/');
+	let path2_starts_with_slash = path2.starts_with('/');
+	if path1_ends_with_slash && path2_starts_with_slash {
+		format!("{}{path2}", &path1[..path1.len() - 1])
+	} else if !path1_ends_with_slash && !path2_starts_with_slash {
+		format!("{path1}/{path2}")
+	} else {
+		format!("{path1}{path2}")
 	}
 }
 
 /// `Util.trimLowercaseReplaceWhitespace(original, replacement, lowerCase)`.
 fn trim_lowercase_replace_whitespace(original: &str, replacement: &str, lower_case: bool) -> String {
-	let mut buf = String::new();
-	let mut first = true;
-	for part in original.trim().split_whitespace() {
-		if !first {
-			buf.push_str(replacement);
+	let mut buf = String::with_capacity(original.len());
+	let mut previous_char_valid = false;
+	let code_points: Vec<char> = original.chars().collect();
+	let code_point_count = code_points.len();
+	let replace = !replacement.is_empty();
+	for (i, &code_point) in code_points.iter().enumerate() {
+		if code_point == ' ' {
+			if previous_char_valid && replace && code_point_exists_and_not_space(&code_points, code_point_count, i + 1) {
+				buf.push('-');
+				previous_char_valid = false;
+			}
+		} else {
+			buf.push(if lower_case { to_lower_case_code_point(code_point) } else { code_point });
+			previous_char_valid = true;
 		}
-		first = false;
-		buf.push_str(part);
 	}
-	if lower_case { buf.to_lowercase() } else { buf }
+	buf
+}
+
+/// `Character.toLowerCase(int)`: 1:1 code point mapping.
+fn to_lower_case_code_point(c: char) -> char {
+	let mut lower = c.to_lowercase();
+	match (lower.next(), lower.next()) {
+		(Some(l), None) => l,
+		// JAVA: Character.toLowerCase(0x130) == 'i'; other multi-char expansions keep the first char.
+		(Some(l), Some(_)) => l,
+		_ => c,
+	}
+}
+
+/// `Util.codePointExistsAndNotSpace(s, codePointCount, index)`.
+fn code_point_exists_and_not_space(code_points: &[char], code_point_count: usize, index: usize) -> bool {
+	index < code_point_count && code_points[index] != ' '
 }
 
 #[cfg(test)]
@@ -124,5 +196,7 @@ mod tests {
 		);
 		assert_eq!(default_if_null_or_empty_extended(Some("/x".into()), "/home/u", "/.cache/", "jadx"), "/x/jadx");
 		assert_eq!(trim_lowercase_replace_whitespace(" My App ", "", true), "myapp");
+		assert_eq!(trim_lowercase_replace_whitespace("My  Big App", "-", false), "My-Big-App");
+		assert_eq!(default_if_null_or_empty_extended(Some("/x/".into()), "/home/u", "/.cache/", "jadx"), "/x/jadx");
 	}
 }

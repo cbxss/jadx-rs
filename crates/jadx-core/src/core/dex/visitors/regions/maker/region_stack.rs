@@ -42,7 +42,14 @@ impl State {
 
 	/// Java `private State(State c, IRegion region)`.
 	fn new_state_i_region(c: &State, region: RegionId) -> State {
-		State { exits: c.exits.clone(), region: Some(region) }
+		// `new HashSet<>(c.exits)` (JDK 25): HashMap.newHashMap(max(size, 12)), i.e. initial
+		// capacity ceil(max(n, 12) / 0.75), then addAll in the source's iteration order.
+		let n = c.exits.len();
+		let mut exits = HashSet::with_capacity(((std::cmp::max(n, 12) as f64) / 0.75f64).ceil() as usize);
+		for exit in c.exits.iter() {
+			exits.add(*exit);
+		}
+		State { exits, region: Some(region) }
 	}
 
 	/// Java `public State copyWith(IRegion region)`.

@@ -221,6 +221,10 @@ pub struct JadxCLIArgs {
 	/// + "\nor single 'none' - to disable all renames" + "\nor single 'all' - to enable all (default)",
 	/// listConverter = RenameConverter.class)`
 	pub rename_flags: EnumSet<RenameEnum>,
+	// JAVA: Gson reads the declared `Set<RenameEnum>` into a `LinkedHashSet` (not an `EnumSet`), so a
+	// config can leave a null element in it (unknown/null enum entry) or null in the field itself
+	// (JSON null); the NPE only happens later at the use sites. This records that state.
+	rename_flags_null: RenameFlagsNull,
 
 	/// `@Parameter(names = { "--integer-format" }, description = "how integers are displayed:"
 	/// + "\n 'auto' - automatically select (default)" + "\n 'decimal' - use decimal"
@@ -354,6 +358,7 @@ impl JadxCLIArgs {
 			use_headers_for_detect_resource_extensions: false,
 			// EnumSet.allOf(RenameEnum.class)
 			rename_flags: rename_enum_all_of(),
+			rename_flags_null: RenameFlagsNull::No,
 			integer_format: Some(IntegerFormat::AUTO),
 			type_updates_limit_count: 10,
 			fs_case_sensitive: false,
@@ -518,6 +523,11 @@ impl JadxCLIArgs {
 	/// Java `private EnumSet<RenameEnum> buildEnumSetForRenameFlags()`.
 	fn build_enum_set_for_rename_flags(&self) -> EnumSet<RenameEnum> {
 		let mut set: EnumSet<RenameEnum> = EnumSet::none_of();
+		match self.rename_flags_null {
+			RenameFlagsNull::No => {}
+			RenameFlagsNull::Field => panic!("NPE: JadxCLIArgs.java:526: EnumSet.addAll(null)"),
+			RenameFlagsNull::Element => panic!("NPE: JadxCLIArgs.java:526: EnumSet.add(null)"),
+		}
 		set.add_all(&self.rename_flags);
 		set
 	}
@@ -771,6 +781,7 @@ impl JadxCLIArgs {
 
 	/// @deprecated Use [`Self::get_use_source_name_as_class_name_alias`] instead.
 	#[deprecated(note = "Use get_use_source_name_as_class_name_alias() instead.")]
+	#[allow(deprecated)] // JAVA: deprecated method delegating to deprecated toBoolean()
 	pub fn is_deobfuscation_use_source_name_as_alias(&self) -> bool {
 		self.get_use_source_name_as_class_name_alias().to_boolean()
 	}
@@ -876,14 +887,17 @@ impl JadxCLIArgs {
 	}
 
 	pub fn is_rename_case_sensitive(&self) -> bool {
+		self.check_rename_flags_not_null();
 		self.rename_flags.contains(RenameEnum::CASE)
 	}
 
 	pub fn is_rename_valid(&self) -> bool {
+		self.check_rename_flags_not_null();
 		self.rename_flags.contains(RenameEnum::VALID)
 	}
 
 	pub fn is_rename_printable(&self) -> bool {
+		self.check_rename_flags_not_null();
 		self.rename_flags.contains(RenameEnum::PRINTABLE)
 	}
 
@@ -943,12 +957,22 @@ impl JadxCLIArgs {
 		self.output_format = output_format;
 	}
 
+	// JAVA: returns null / a set with a null element after such a config load (see
+	// `rename_flags_null`); no Rust caller.
 	pub fn get_rename_flags(&self) -> &EnumSet<RenameEnum> {
 		&self.rename_flags
 	}
 
 	pub fn set_rename_flags(&mut self, rename_flags: EnumSet<RenameEnum>) {
 		self.rename_flags = rename_flags;
+		self.rename_flags_null = RenameFlagsNull::No;
+	}
+
+	/// `renameFlags.contains(..)` on a null field NPEs (a null element is fine).
+	fn check_rename_flags_not_null(&self) {
+		if self.rename_flags_null == RenameFlagsNull::Field {
+			panic!("NPE: JadxCLIArgs.renameFlags is null");
+		}
 	}
 
 	pub fn get_config(&self) -> &JStr {
@@ -1511,6 +1535,16 @@ fn jvalue_int(v: JValue) -> i32 {
 		JValue::Int(i) => i,
 		other => unreachable!("int field set to {:?}", other),
 	}
+}
+
+/// Null state of `JadxCLIArgs.renameFlags` after a Gson config load (see the field).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RenameFlagsNull {
+	No,
+	/// the field itself is null
+	Field,
+	/// the `LinkedHashSet` contains a null element
+	Element,
 }
 
 /// `EnumSet.allOf(RenameEnum.class)`.
@@ -2163,7 +2197,17 @@ impl JCommanderObject for JadxCLIArgs {
 			"sourceNameRepeatLimit" => JValue::Int(self.source_name_repeat_limit),
 			"useKotlinMethodsForVarNames" => opt_enum_jvalue(self.use_kotlin_methods_for_var_names),
 			"useHeadersForDetectResourceExtensions" => JValue::Bool(self.use_headers_for_detect_resource_extensions),
-			"renameFlags" => JValue::List(self.rename_flags.iter().map(enum_jvalue).collect()),
+			"renameFlags" => match self.rename_flags_null {
+				RenameFlagsNull::Field => JValue::Null,
+				// JAVA: `LinkedHashSet` keeps insertion order (null at its read position); the
+				// EnumSet order is used here with the null element last.
+				RenameFlagsNull::Element => {
+					let mut items: Vec<JValue> = self.rename_flags.iter().map(enum_jvalue).collect();
+					items.push(JValue::Null);
+					JValue::List(items)
+				}
+				RenameFlagsNull::No => JValue::List(self.rename_flags.iter().map(enum_jvalue).collect()),
+			},
 			"integerFormat" => opt_enum_jvalue(self.integer_format),
 			"typeUpdatesLimitCount" => JValue::Int(self.type_updates_limit_count),
 			"fsCaseSensitive" => JValue::Bool(self.fs_case_sensitive),
@@ -2233,16 +2277,19 @@ impl JCommanderObject for JadxCLIArgs {
 			"sourceNameRepeatLimit" => self.source_name_repeat_limit = jvalue_int(v),
 			"useKotlinMethodsForVarNames" => self.use_kotlin_methods_for_var_names = jvalue_opt_enum(v),
 			"useHeadersForDetectResourceExtensions" => self.use_headers_for_detect_resource_extensions = jvalue_bool(v),
-			"renameFlags" => self.rename_flags = match v {
-				JValue::List(items) => {
-					let mut set = EnumSet::none_of();
-					for i in items {
-						set.add(jvalue_enum::<RenameEnum>(i));
+			"renameFlags" => {
+				self.rename_flags = match v {
+					JValue::List(items) => {
+						let mut set = EnumSet::none_of();
+						for i in items {
+							set.add(jvalue_enum::<RenameEnum>(i));
+						}
+						set
 					}
-					set
-				}
-				other => unreachable!("Set field set to {:?}", other),
-			},
+					other => unreachable!("Set field set to {:?}", other),
+				};
+				self.rename_flags_null = RenameFlagsNull::No;
+			}
 			"integerFormat" => self.integer_format = jvalue_opt_enum(v),
 			"typeUpdatesLimitCount" => self.type_updates_limit_count = jvalue_int(v),
 			"fsCaseSensitive" => self.fs_case_sensitive = jvalue_bool(v),
@@ -2412,15 +2459,27 @@ impl Reflect for JadxCLIArgs {
 			}
 			"renameFlags" => match <Vec<Option<JValue>> as gson::FromJValue>::from_jvalue_nullable(v) {
 				// JAVA: a JSON null stores null into the field (later uses NPE)
-				None => panic!("NPE: JSON null read into JadxCLIArgs.renameFlags"),
+				None => {
+					self.rename_flags = EnumSet::none_of();
+					self.rename_flags_null = RenameFlagsNull::Field;
+				}
 				Some(items) => {
-					// CollectionTypeAdapterFactory: EnumSet.noneOf(RenameEnum.class), add(..) each
+					// CollectionTypeAdapterFactory: the declared type is `Set`, so
+					// ConstructorConstructor builds a `LinkedHashSet` (accepts null) and add(..)s each;
+					// an unknown/null entry becomes a null element (NPE later in
+					// buildEnumSetForRenameFlags).
 					let mut set = EnumSet::none_of();
+					let mut has_null = false;
 					for i in items {
-						let e = i.and_then(|i| gson_read_enum::<RenameEnum>(i, enum_name_to_string));
-						set.add(e.expect("NPE: EnumSet.add(null)"));
+						match i.and_then(|i| gson_read_enum::<RenameEnum>(i, enum_name_to_string)) {
+							Some(e) => {
+								set.add(e);
+							}
+							None => has_null = true,
+						}
 					}
 					self.rename_flags = set;
+					self.rename_flags_null = if has_null { RenameFlagsNull::Element } else { RenameFlagsNull::No };
 				}
 			},
 			"integerFormat" => self.integer_format = gson_read_enum(v, enum_name_to_string),

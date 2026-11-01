@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use jadx_java::java::exceptions::{RUNTIME_EXCEPTION, java_try, throw};
-use jadx_java::java::{JResult, JavaThrowable};
+use jadx_java::java::nio::file::{JPath, path_of};
+use jadx_java::java::{JResult, JStr, JavaThrowable};
 
 use super::jadx_common_env;
 use super::project_directories::ProjectDirectories;
@@ -48,12 +49,11 @@ impl DirsLoader {
 
 	fn load_env_dir(env_var: &str, dir_func: impl FnOnce() -> String) -> JResult<PathBuf> {
 		let env_dir = jadx_common_env::get(env_var, None);
-		let dir_str: String = match env_dir {
-			Some(env_dir) => env_dir.to_string_lossy(),
-			None => dir_func(),
+		let dir_str: JStr = match env_dir {
+			Some(env_dir) => env_dir,
+			None => JStr::from(dir_func()),
 		};
-		// Path.of(dirStr).toAbsolutePath()
-		let path = std::path::absolute(Path::new(&dir_str)).map_err(io_exception)?;
+		let path = path_of(&dir_str).to_absolute_path();
 		std::fs::create_dir_all(&path).map_err(io_exception)?;
 		Ok(path)
 	}

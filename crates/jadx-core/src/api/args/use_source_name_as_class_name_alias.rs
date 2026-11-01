@@ -9,6 +9,7 @@ use crate::jthrow;
 
 /// Java `enum UseSourceNameAsClassNameAlias`. Equality is Java enum identity (`==`), i.e. variant
 /// equality. Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UseSourceNameAsClassNameAlias {
 	ALWAYS,

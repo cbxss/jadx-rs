@@ -27,11 +27,42 @@ pub fn sort_by<T>(v: &mut Vec<T>, mut cmp: impl FnMut(&T, &T) -> Ordering) {
 		return;
 	}
 	let mut idx: Vec<usize> = (0..n).collect();
-	{
+	let result = {
 		let items: &Vec<T> = v;
-		let mut c = |a: usize, b: usize| cmp(&items[a], &items[b]);
-		sort_indices(&mut idx, &mut c);
+		let idx_ref = &mut idx;
+		std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+			let mut c = |a: usize, b: usize| cmp(&items[a], &items[b]);
+			sort_indices(idx_ref, &mut c);
+		}))
+	};
+	match result {
+		Ok(()) => apply_permutation(v, idx),
+		Err(payload) => {
+			// Java sorts `elementData` in place, so a throw (from the comparator or the "violates
+			// its general contract" check) leaves the list partly sorted: `idx` holds exactly what
+			// Java's array holds at that point. Mid-merge it can hold duplicate references (the
+			// run being merged still lives in `tmp`); that state cannot be built without
+			// `T: Clone`, so then the list keeps its original order.
+			if is_permutation(&idx) {
+				apply_permutation(v, idx);
+			}
+			std::panic::resume_unwind(payload);
+		}
 	}
+}
+
+fn is_permutation(idx: &[usize]) -> bool {
+	let mut seen = vec![false; idx.len()];
+	for &i in idx {
+		if i >= seen.len() || seen[i] {
+			return false;
+		}
+		seen[i] = true;
+	}
+	true
+}
+
+fn apply_permutation<T>(v: &mut Vec<T>, idx: Vec<usize>) {
 	let mut slots: Vec<Option<T>> = std::mem::take(v).into_iter().map(Some).collect();
 	v.extend(idx.into_iter().map(|i| slots[i].take().expect("permutation index used twice")));
 }

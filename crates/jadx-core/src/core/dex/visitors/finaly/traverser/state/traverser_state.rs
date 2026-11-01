@@ -75,7 +75,7 @@ impl ComparisonState {
 
 /// Subclass data of `TraverserState`; variants are the subclass simple names, each holding the
 /// subclass's own fields (struct defined in the subclass file).
-pub enum TraverserStateKind {
+pub(crate) enum TraverserStateKind {
 	AwaitingInsnCompareTraverserState(AwaitingInsnCompareTraverserState),
 	IdentifiedScopeWithTerminatorTraverserState(IdentifiedScopeWithTerminatorTraverserState),
 	NewBlockTraverserState(NewBlockTraverserState),

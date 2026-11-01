@@ -277,9 +277,6 @@ impl OverrideMethodVisitor {
 	/// Java `private MethodOverrideAttr applyOverrideAttr(MethodNode mth, List<IMethodDetails>
 	/// overrideList, Set<IMethodDetails> baseMethods, boolean update)`.
 	///
-	/// Java `private MethodOverrideAttr applyOverrideAttr(MethodNode mth, List<IMethodDetails>
-	/// overrideList, Set<IMethodDetails> baseMethods, boolean update)`.
-	///
 	/// `SortedSet<MethodNode>` is `Shared<Vec<MethodId>>` kept sorted by `MethodNode.compareTo`
 	/// (`method_override_attr::sorted_set_add_all`); one handle per Java `new TreeSet`, shared by
 	/// every attr built from it, `!=` is `ptr_eq`. Java shares the `baseMethods` set object between

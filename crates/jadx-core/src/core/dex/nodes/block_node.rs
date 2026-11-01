@@ -72,7 +72,7 @@ pub struct BlockNode {
 	instructions: JList<InsnId>,
 
 	/// Java `private List<BlockNode> predecessors = new ArrayList<>(1);`
-	predecessors: JList<BlockId>,
+	pub(crate) predecessors: JList<BlockId>,
 	/// Java `private List<BlockNode> successors = new ArrayList<>(1);`
 	successors: JList<BlockId>,
 	/// Java `private List<BlockNode> cleanSuccessors;`

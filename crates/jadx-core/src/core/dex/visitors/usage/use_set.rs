@@ -2,6 +2,8 @@
 
 use std::any::Any;
 
+use crate::core::dex::nodes::class_node::ClassNodeKey;
+use crate::core::dex::nodes::method_node::MethodNodeKey;
 use crate::java::JavaHash;
 use crate::java::util::{HashMap, HashSet};
 
@@ -23,10 +25,22 @@ impl<K: JavaHash + Eq + 'static, V: JavaHash + Eq + 'static> UseSet<K, V> {
 		// K and V are the same key type in 4 of 7 instantiations (clsDeps, clsUsage, mthUsage,
 		// mthUses: ClassNodeKey/ClassNodeKey, MethodNodeKey/MethodNodeKey), so the self-exclusion
 		// is live there; with distinct types (clsUseInMth, fieldUsage, unresolvedMthUsage) the
-		// references can never be the same object. Same type is detected via `Any`, and the keys'
-		// `==` (ClassNode/MethodNode equals: same info or equal type/shortId) stands in for
-		// reference identity: within one RootNode each ClassInfo/MethodInfo maps to one node.
-		let same_object = (&obj as &dyn Any).downcast_ref::<V>().is_some_and(|o| *o == use_);
+		// references can never be the same object. Reference identity is the arena id of the node
+		// (not the keys' `==`, which is ClassNode/MethodNode equals and can match distinct nodes).
+		let obj_any = &obj as &dyn Any;
+		let use_any = &use_ as &dyn Any;
+		let same_object = if let (Some(a), Some(b)) =
+			(obj_any.downcast_ref::<ClassNodeKey>(), use_any.downcast_ref::<ClassNodeKey>())
+		{
+			a.id == b.id
+		} else if let (Some(a), Some(b)) =
+			(obj_any.downcast_ref::<MethodNodeKey>(), use_any.downcast_ref::<MethodNodeKey>())
+		{
+			a.id == b.id
+		} else {
+			// other key types: fall back to equality when K and V are the same type
+			obj_any.downcast_ref::<V>().is_some_and(|o| *o == use_)
+		};
 		if same_object {
 			// self excluded
 			return;

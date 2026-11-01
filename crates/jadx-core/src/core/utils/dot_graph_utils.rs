@@ -90,6 +90,7 @@ impl DotGraphUtils {
 	}
 
 	/// Java `public DotGraphUtils(boolean useRegions, boolean rawInsn, Optional<IRegion> highlightRegion)`.
+	#[allow(deprecated)] // Java calls the @Deprecated `new SimpleCodeWriter()`
 	pub fn new_boolean_boolean_optional(
 		use_regions: bool,
 		raw_insn: bool,
@@ -575,6 +576,7 @@ impl DotGraphUtils {
 	}
 
 	/// Java `private String insertInsns(MethodNode mth, IBlock block)`.
+	#[allow(deprecated)] // Java calls the @Deprecated `new SimpleCodeWriter()`
 	fn insert_insns(&self, cx: &mut Ctx<'_>, mth: MethodId, block: BlockRef) -> JStr {
 		if self.raw_insn {
 			let mut sb = JStrBuilder::new();

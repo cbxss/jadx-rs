@@ -26,7 +26,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, Once};
 
-use super::exceptions::{ThrowableClass, ERROR, RUNTIME_EXCEPTION};
+use super::exceptions::{ThrowableClass, ERROR};
 use super::jstr::JStr;
 use super::{JResult, JavaThrowable};
 
@@ -921,7 +921,7 @@ pub mod files {
 	use std::sync::atomic::{AtomicU64, Ordering};
 	use std::time::{SystemTime, UNIX_EPOCH};
 
-	use super::super::exceptions::{throw, ThrowableClass, ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION};
+	use super::super::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION};
 	use super::super::jstr::JStr;
 	use super::super::{JResult, JavaThrowable};
 	use super::path::{
@@ -1371,6 +1371,9 @@ pub mod files {
 
 		fn write_byte_arr_int_int(&mut self, b: &[i8], off: i32, len: i32) -> JResult<()> {
 			crate::java::io::check_from_index_size(off, len, b.len() as i32);
+			if len == 0 {
+				return Ok(());
+			}
 			self.write_all(&u8s(&b[off as usize..(off + len) as usize]))
 		}
 

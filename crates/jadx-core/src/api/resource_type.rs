@@ -10,6 +10,7 @@ use crate::java::util::{HashMap, JavaEnum};
 /// Java `public enum ResourceType`. Constructor arguments (`contentType`, `exts`) are kept in the
 /// accessors `get_content_type` / `get_exts`. Equality is Java enum identity (`==`), i.e. variant
 /// equality. Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash`.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ResourceType {
 	CODE,

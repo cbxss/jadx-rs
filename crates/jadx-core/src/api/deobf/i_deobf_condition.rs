@@ -7,6 +7,7 @@ use crate::java::util::JavaEnum;
 /// Java `public enum Action` nested in `IDeobfCondition`.
 ///
 /// Referenced by sibling ports as `crate::api::deobf::i_deobf_condition::Action`.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
 	NO_ACTION,

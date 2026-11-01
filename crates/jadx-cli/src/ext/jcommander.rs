@@ -25,6 +25,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use jadx_java::java::exceptions::{throw, RUNTIME_EXCEPTION};
+use jadx_java::java::lang::Character;
 use jadx_java::java::reflect::JValue;
 use jadx_java::java::{JStr, JStrBuilder, JavaThrowable, ThrowableClass};
 use jadx_java::shared::Shared;
@@ -702,9 +703,12 @@ impl JCommander {
 	/// `readFile(String fileName)`.
 	fn read_file(file_name: &JStr) -> Vec<JStr> {
 		let mut result: Vec<JStr> = Vec::new();
-		match std::fs::read(file_name.to_string_lossy()) {
-			Ok(bytes) => {
-				let text = String::from_utf8_lossy(&bytes);
+		// Files.newBufferedReader(Paths.get(fileName), UTF-8): NIO open errors
+		// (NoSuchFileException, AccessDeniedException), strict UTF-8 decoding.
+		let path = std::path::PathBuf::from(file_name.to_string_lossy());
+		match jadx_java::java::file::files::read_string(&path) {
+			Ok(text) => {
+				let text = text.to_string_lossy();
 				// BufferedReader.readLine: \n, \r or \r\n terminators
 				for line in text.split('\n').flat_map(|l| l.split('\r')) {
 					let line = JStr::from(line);
@@ -718,12 +722,11 @@ impl JCommander {
 				}
 			}
 			Err(e) => {
-				// JAVA: "Could not read file " + fileName + ": " + e (IOException.toString()); the
-				// shared core has no io::Error -> JDK exception mapping, so Rust's message is used.
+				// "Could not read file " + fileName + ": " + e (IOException.toString())
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Could not read file ");
 				msg.append(file_name);
-				msg.append_str(": java.io.IOException: ");
+				msg.append_str(": ");
 				msg.append_str(&e.to_string());
 				throw_parameter_exception(msg.build());
 			}
@@ -1147,7 +1150,7 @@ impl DefaultUsageFormatter<'_> {
 
 /// `IntegerConverter.convert`.
 pub fn integer_converter(option_name: &JStr, value: &JStr) -> JValue {
-	match parse_java_int(&value.to_string_lossy()) {
+	match parse_java_int(value) {
 		Some(v) => JValue::Int(v),
 		None => throw_parameter_exception(get_error_string(option_name, value, "an integer")),
 	}
@@ -1208,19 +1211,39 @@ fn get_error_string(option_name: &JStr, value: &JStr, to: &str) -> JStr {
 	sb.build()
 }
 
-/// `Integer.parseInt(String)` (radix 10: optional sign, ASCII digits, no whitespace, `int` range).
-fn parse_java_int(s: &str) -> Option<i32> {
-	let (neg, digits) = match s.as_bytes().first() {
-		Some(b'-') => (true, &s[1..]),
-		Some(b'+') => (false, &s[1..]),
-		_ => (false, s),
-	};
-	if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+/// `Integer.parseInt(String)` (radix 10): optional sign, `Character.digit(c, 10)` digits (any
+/// Unicode `Nd` script), no whitespace, `int` range; `None` where Java throws NumberFormatException.
+fn parse_java_int(s: &JStr) -> Option<i32> {
+	let u = s.as_utf16();
+	let len = u.len();
+	if len == 0 {
 		return None;
 	}
-	let v: i64 = digits.parse::<i64>().ok()?;
-	let v = if neg { -v } else { v };
-	i32::try_from(v).ok()
+	let first = u[0];
+	let negative = first == b'-' as u16;
+	let mut i = 0;
+	if first == b'-' as u16 || first == b'+' as u16 {
+		if len == 1 {
+			return None;
+		}
+		i = 1;
+	}
+	let limit: i64 = if negative { i32::MIN as i64 } else { -(i32::MAX as i64) };
+	let multmin = limit / 10;
+	let mut result: i64 = 0;
+	while i < len {
+		let digit = Character::digit(u[i] as i32, 10);
+		i += 1;
+		if digit < 0 || result < multmin {
+			return None;
+		}
+		result *= 10;
+		if result < limit + digit as i64 {
+			return None;
+		}
+		result -= digit as i64;
+	}
+	Some((if negative { result } else { -result }) as i32)
 }
 
 /// `line.split("\\s")`: split on single whitespace chars, trailing empty strings removed.

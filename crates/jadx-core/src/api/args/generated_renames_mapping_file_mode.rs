@@ -5,6 +5,7 @@ use crate::java::util::JavaEnum;
 
 /// Java `enum GeneratedRenamesMappingFileMode`. Equality is Java enum identity (`==`), i.e. variant
 /// equality. Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash` impl.
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GeneratedRenamesMappingFileMode {
 	/// Load if found, don't save (default)

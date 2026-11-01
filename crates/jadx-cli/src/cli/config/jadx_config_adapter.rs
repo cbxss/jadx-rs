@@ -11,7 +11,9 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 use jadx_app_commons::commons::app::jadx_common_files;
-use jadx_java::java::exceptions::{java_try, throw, EXCEPTION, IO_EXCEPTION};
+use jadx_java::java::exceptions::{java_try, throw, EXCEPTION, MALFORMED_INPUT_EXCEPTION};
+use jadx_java::java::file::files;
+use jadx_java::java::file::path::path_of;
 use jadx_java::java::ext::gson::{ExclusionStrategy, Gson, GsonBuilder};
 use jadx_java::java::reflect::{Annotation, JField, Reflect};
 use jadx_java::java::{JStr, JavaThrowable};
@@ -84,7 +86,7 @@ impl<T: IJadxConfig + Reflect + Default> JadxConfigAdapter<T> {
 	pub fn load(&self) -> Option<T> {
 		// Files.isRegularFile(null) -> NPE
 		let config_path: &Path = self.config_path.as_deref().expect("NPE: configPath");
-		if !config_path.is_file() {
+		if !files::is_regular_file(config_path) {
 			// file not found
 			return None;
 		}
@@ -92,9 +94,14 @@ impl<T: IJadxConfig + Reflect + Default> JadxConfigAdapter<T> {
 			// try (JsonReader reader = gson.newJsonReader(Files.newBufferedReader(configPath)))
 			// JAVA: newBufferedReader decodes UTF-8 lazily (MalformedInputException while reading);
 			// here the whole file is decoded up front.
-			let bytes = std::fs::read(config_path).map_err(io_exception)?;
+			let bytes: Vec<u8> = files::read_all_bytes(config_path)?.into_iter().map(|b| b as u8).collect();
+			let total = bytes.len();
 			let text = String::from_utf8(bytes).map_err(|e| {
-				JavaThrowable::new(&IO_EXCEPTION, format!("Input length = {}", e.utf8_error().error_len().unwrap_or(1)))
+				// CharsetDecoder: an invalid sequence is malformedForLength(n); a sequence truncated at
+				// end of input is malformedForLength(remaining bytes).
+				let utf8_error = e.utf8_error();
+				let len = utf8_error.error_len().unwrap_or(total - utf8_error.valid_up_to());
+				JavaThrowable::new(&MALFORMED_INPUT_EXCEPTION, format!("Input length = {}", len))
 			})?;
 			let mut reader = self.gson.new_json_reader(JStr::from(text));
 			// return gson.fromJson(reader, configCls);
@@ -118,8 +125,7 @@ impl<T: IJadxConfig + Reflect + Default> JadxConfigAdapter<T> {
 			// don't use stream writer here because serialization errors will corrupt config
 			let config_path: &Path = self.config_path.as_deref().expect("NPE: configPath");
 			// Files.writeString(configPath, jsonStr) (UTF-8)
-			// JAVA: an unmappable lone surrogate makes writeString throw; lossy conversion here.
-			std::fs::write(config_path, json_str.to_string_lossy()).map_err(io_exception)?;
+			files::write_string(config_path, &json_str)?;
 			Ok(())
 		}) {
 			Ok(()) => {}
@@ -159,19 +165,11 @@ impl<T: IJadxConfig + Reflect + Default> JadxConfigAdapter<T> {
 				))));
 			}
 			// Path.of(configRef)
-			return PathBuf::from(config_ref.to_string_lossy());
+			return path_of(&config_ref);
 		}
 		// treat as a short name
 		jadx_common_files::get_config_dir().join(config_ref.concat(&JStr::from(".json")).to_string_lossy())
 	}
-}
-
-/// IOException from `Files.*`.
-// JAVA: the JDK throws IOException subclasses (NoSuchFileException, AccessDeniedException, ..)
-// usually with the path as message; the shared core has no io::Error -> IOException mapping yet
-// (guide gap), so this maps every io::Error to a plain IOException with Rust's message.
-fn io_exception(e: std::io::Error) -> JavaThrowable {
-	JavaThrowable::new(&IO_EXCEPTION, e.to_string())
 }
 
 /// `"" + path` (`Path.toString()`).

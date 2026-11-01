@@ -41,27 +41,20 @@ use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception;
+use crate::core::utils::gson_utils;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, ClassInfoId, FieldId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
-use crate::java::ext::gson::{FieldNamingPolicy, Gson, GsonBuilder, Strictness};
+use crate::java::ext::gson::{FieldNamingPolicy, Gson};
 use crate::java::fmt::long_to_hex_string;
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// Java `private static final Gson GSON = GsonUtils.defaultGsonBuilder()
 ///     .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_DASHES).disableHtmlEscaping().create();`
-///
-/// JAVA: `GsonUtils.defaultGsonBuilder()` is not declared in `gson_utils.rs` yet (requested); its
-/// Java body (`new GsonBuilder().disableJdkUnsafe().disableInnerClassSerialization()
-/// .setStrictness(Strictness.STRICT).setPrettyPrinting()`) is expanded inline here, same order.
 static GSON: LazyLock<Gson> = LazyLock::new(|| {
-	GsonBuilder::new()
-		.disable_jdk_unsafe()
-		.disable_inner_class_serialization()
-		.set_strictness(Strictness::STRICT)
-		.set_pretty_printing()
-		.set_field_naming_policy(FieldNamingPolicy::LOWER_CASE_WITH_DASHES)
+	let mut b = gson_utils::default_gson_builder();
+	b.set_field_naming_policy(FieldNamingPolicy::LOWER_CASE_WITH_DASHES)
 		.disable_html_escaping()
 		.create()
 });
@@ -239,7 +232,7 @@ impl JsonCodeGen {
 				utils::collection_map(&argument_types, |cls_type| self.get_type_alias(cx, class_gen, cls_type));
 			JsonMethod::set_arguments(&mut json_mth, Some(arguments.into_items()));
 
-			let mut mth_gen = MethodGen::new(cx.root, class_gen, mth);
+			let mth_gen = MethodGen::new(cx.root, class_gen, mth);
 			let cw: Shared<dyn ICodeWriter> =
 				Shared::new(AnnotatedCodeWriter::new(&cx.root.get_args())).upcast(|a| a as _);
 			mth_gen.add_definition(cx, &cw);

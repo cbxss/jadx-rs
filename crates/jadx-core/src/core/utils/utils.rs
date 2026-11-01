@@ -324,7 +324,7 @@ pub fn append_stack_trace<W: ICodeWriter + ?Sized>(code: &mut W, throwable: &Jav
 /// `Caused by: <fqcn>: <message>` per cause; JavaThrowable carries no JVM frames, so no
 /// `\tat ...` / `\t... N more` lines are printed. Line separator is `\n`.
 fn print_stack_trace(th: &JavaThrowable, out: &mut dyn FnMut(u16)) {
-	let mut emit = |s: &JStr, out: &mut dyn FnMut(u16)| {
+	let emit = |s: &JStr, out: &mut dyn FnMut(u16)| {
 		for &c in s.as_utf16() {
 			out(c);
 		}

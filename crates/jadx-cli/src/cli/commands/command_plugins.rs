@@ -248,6 +248,7 @@ impl ICommand for CommandPlugins {
     }
 
     // JAVA: @SuppressWarnings("UnnecessaryReturnStatement")
+    #[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
     fn process(&self, jcw: &JCommanderWrapper, sub_commander: &JCommander) {
         if self.print_help {
             jcw.print_usage_j_commander(sub_commander);
@@ -413,6 +414,7 @@ fn print_plugins(installed: &JList<JadxPluginMetadata>) {
 
 impl CommandPlugins {
     /// Java `private void printVersions(String locationId, int limit)`.
+    #[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
     fn print_versions(&self, location_id: &JStr, limit: i32) {
         println!("Loading ...");
         let versions: JList<JadxPluginMetadata> = {
@@ -447,6 +449,7 @@ impl CommandPlugins {
 }
 
 /// Java `private static void printAllPlugins()`.
+#[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
 fn print_all_plugins() {
     let installed: JList<JadxPluginMetadata> =
         todo!("CommandPlugins.java:186: JadxPluginsTools.getInstance().getInstalled(): jadx-plugins-tools not in port scope");
@@ -510,6 +513,7 @@ fn replace_all_linebreaks(s: &JStr, repl: &JStr) -> JStr {
 
 impl CommandPlugins {
     /// Java `private void installPlugin(String locationId)`.
+    #[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
     fn install_plugin(&self, location_id: &JStr) {
         let plugin: JadxPluginMetadata = {
             let _ = location_id;

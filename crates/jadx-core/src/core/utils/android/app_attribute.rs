@@ -7,6 +7,7 @@ use crate::java::util::JavaEnum;
 /// Java `hashCode` is identity-based (TYPES.tsv `enum(identity-hash)`), so no `JavaHash`.
 /// Java `Enum.compareTo` (inherited `Comparable`) is ordinal order; the derived `Ord` orders by
 /// discriminant, which is declaration order, i.e. `ordinal()`.
+#[allow(non_camel_case_types)] // Java constant names (also `name()`), kept verbatim
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum AppAttribute {
 	APPLICATION_LABEL,

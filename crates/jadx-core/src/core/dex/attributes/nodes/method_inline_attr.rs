@@ -16,10 +16,10 @@ use crate::ir::context::{Attr, Ctx};
 use crate::ir::{ArgId, AttrRef, InsnId, InsnTree, MethodId, Shared};
 use crate::java::{JStr, JStrBuilder};
 
-/// Java `private static final MethodInlineAttr INLINE_NOT_NEEDED = new MethodInlineAttr(null, null);`
-///
-/// One shared object (Java `==` identity): `inlineNotNeeded` adds this same handle to every method
-/// that needs no inlining.
+// Java `private static final MethodInlineAttr INLINE_NOT_NEEDED = new MethodInlineAttr(null, null);`
+//
+// One shared object (Java `==` identity): `inlineNotNeeded` adds this same handle to every method
+// that needs no inlining.
 // JAVA: `new MethodInlineAttr(null, null)` leaves argsRegNums null; OWNERSHIP.tsv gives
 // `Box<[i32]>` (non-null), so the sentinel holds an empty box. Java reads argsRegNums only after
 // notNeeded() is false, so the empty box is never observed (see guide_gaps).
@@ -55,6 +55,9 @@ impl MethodInlineAttr {
 	/// Java `public static MethodInlineAttr markForInline(MethodNode mth, InsnNode replaceInsn)`.
 	pub fn mark_for_inline(cx: &mut Ctx<'_>, mth: MethodId, replace_insn: InsnId) -> AttrRef<MethodInlineAttr> {
 		// Java: Objects.requireNonNull(replaceInsn). `InsnId` is non-null by type.
+		// `replace_insn` is an id in `mth`'s body, read through `cx` (copy_from below), so `cx` must
+		// be scoped to `mth` (Java holds the InsnNode reference directly).
+		debug_assert_eq!(cx.mth, Some(mth));
 		let all_arg_regs: Vec<ArgId> = MethodNode::get_all_arg_regs(cx, mth).into_owned();
 		let args_count = all_arg_regs.len();
 		let mut reg_nums: Vec<i32> = vec![0; args_count];
