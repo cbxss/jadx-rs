@@ -1,10 +1,7 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/io/LimitedInputStream.java
 
-// NOTE (guide gap): `jadx_java::java` has no `java.io` module yet, so there is no `InputStream`
-// trait. This file names `jadx_java::java::io::InputStream` as the shape callers hold
-// (`Box<dyn InputStream>`), the same as byte_buffer_backed_input_stream.rs. Its method set (read,
-// read_byte_arr, read_byte_arr_int_int, skip, mark, reset, mark_supported, close, available) must be
-// confirmed when the shim lands. Every `super.xxx(..)` (FilterInputStream) call is todo!() until then.
+// `super.xxx(..)` (FilterInputStream) calls are direct calls on the wrapped `in_`, per the
+// jadx_java::java::io module contract.
 use jadx_java::java::exceptions::{throw, JResult, JavaThrowable, ILLEGAL_STATE_EXCEPTION};
 use jadx_java::java::io::InputStream;
 
@@ -31,7 +28,11 @@ impl LimitedInputStream {
 
 	pub fn read(&mut self) -> JResult<i32> {
 		// JAVA: int data = super.read(); if (data != -1) addAndCheckPos(1); return data;
-		todo!("LimitedInputStream.java:27: needs crate::java::io::InputStream: FilterInputStream.read()")
+		let data = self.in_.read()?;
+		if data != -1 {
+			self.add_and_check_pos(1);
+		}
+		Ok(data)
 	}
 
 	/// FilterInputStream.read(byte[] b): `return read(b, 0, b.length);` (virtual dispatch, so the
@@ -43,40 +44,48 @@ impl LimitedInputStream {
 
 	pub fn read_byte_arr_int_int(&mut self, b: &mut [i8], off: i32, len: i32) -> JResult<i32> {
 		// JAVA: int count = super.read(b, off, len); if (count > 0) addAndCheckPos(count); return count;
-		let _ = (b, off, len);
-		todo!("LimitedInputStream.java:37: needs crate::java::io::InputStream: FilterInputStream.read(byte[], int, int)")
+		let count = self.in_.read_byte_arr_int_int(b, off, len)?;
+		if count > 0 {
+			self.add_and_check_pos(count as i64);
+		}
+		Ok(count)
 	}
 
 	pub fn skip(&mut self, n: i64) -> JResult<i64> {
 		// JAVA: long skipped = super.skip(n); if (skipped > 0) addAndCheckPos(skipped); return skipped;
-		let _ = n;
-		todo!("LimitedInputStream.java:46: needs crate::java::io::InputStream: FilterInputStream.skip(long)")
+		let skipped = self.in_.skip(n)?;
+		if skipped > 0 {
+			self.add_and_check_pos(skipped);
+		}
+		Ok(skipped)
 	}
 
 	/// FilterInputStream.close() (not overridden in Java): `in.close()`.
 	pub fn close(&mut self) -> JResult<()> {
-		todo!("LimitedInputStream.java:7: needs crate::java::io::InputStream: FilterInputStream.close()")
+		self.in_.close()
 	}
 
 	/// FilterInputStream.available() (not overridden in Java): `in.available()`.
 	pub fn available(&mut self) -> JResult<i32> {
-		todo!("LimitedInputStream.java:7: needs crate::java::io::InputStream: FilterInputStream.available()")
+		self.in_.available()
 	}
 
 	/// FilterInputStream.markSupported() (not overridden in Java): `in.markSupported()`.
 	pub fn mark_supported(&self) -> bool {
-		todo!("LimitedInputStream.java:7: needs crate::java::io::InputStream: FilterInputStream.markSupported()")
+		self.in_.mark_supported()
 	}
 
 	pub fn mark(&mut self, read_limit: i32) {
 		// JAVA: super.mark(readLimit); markPos = currentPos;
-		let _ = read_limit;
-		todo!("LimitedInputStream.java:55: needs crate::java::io::InputStream: FilterInputStream.mark(int)")
+		self.in_.mark(read_limit);
+		self.mark_pos = self.current_pos;
 	}
 
 	pub fn reset(&mut self) -> JResult<()> {
 		// JAVA: super.reset(); currentPos = markPos;
-		todo!("LimitedInputStream.java:61: needs crate::java::io::InputStream: FilterInputStream.reset()")
+		self.in_.reset()?;
+		self.current_pos = self.mark_pos;
+		Ok(())
 	}
 }
 
@@ -118,5 +127,9 @@ impl InputStream for LimitedInputStream {
 
 	fn reset(&mut self) -> JResult<()> {
 		LimitedInputStream::reset(self)
+	}
+
+	fn class_name(&self) -> &'static str {
+		"jadx.zip.io.LimitedInputStream"
 	}
 }

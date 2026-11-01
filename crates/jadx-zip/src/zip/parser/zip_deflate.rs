@@ -1,18 +1,12 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/parser/ZipDeflate.java
 
-// NOTE (guide gap): `jadx_java::java` has no `nio` (`java.nio.ByteBuffer`), no `io` (`InputStream`)
-// and no `util::zip` (`java.util.zip.Inflater`, `InflaterInputStream`) modules yet. This file names
-// them with the paths the other jadx-zip files assume (`jadx_java::java::nio::ByteBuffer`,
-// `jadx_java::java::io::InputStream`). Every call into those types is a `todo!()` until the shims
-// land; the surrounding Java control flow is kept as written.
-// NOTE (guide gap): `java.util.zip.DataFormatException` (checked, extends `Exception`) is not in
-// `jadx_java::java::exceptions`, so its `ThrowableClass` is defined here, like `FallbackException`.
-// It should move to the shared core when `java.util.zip` lands.
 // NOTE: `ZipDeflate` is a `final` utility class with only static members and no instances, so no
 // struct is ported; its two static methods are free functions.
-// NOTE (guide gap): `Inflater.setInput(ByteBuffer)` and `Inflater(boolean)` are JDK overloads that
-// `OVERLOADS.tsv` does not list; they use the plain names `set_input` / `new`.
-use jadx_java::java::exceptions::{JResult, JavaThrowable, ThrowableClass, EXCEPTION};
+// NOTE (shim gap): the `Inflater` shim has no `setInput(ByteBuffer)` overload; it is expressed as
+// copying the buffer's remaining bytes (`get(byte[])`, which advances the position as Java's
+// overload does once consumed) into `setInput(byte[])`. `entryBuf` is a local slice, so the
+// position side effect is not observable.
+use jadx_java::java::exceptions::{JResult, JavaThrowable};
 use jadx_java::java::io::InputStream;
 use jadx_java::java::nio::ByteBuffer;
 use jadx_java::java::util::zip::{Inflater, InflaterInputStream};
@@ -22,12 +16,8 @@ use crate::zip::i_zip_entry::IZipEntry;
 use crate::zip::parser::jadx_zip_entry::JadxZipEntry;
 use crate::zip::parser::jadx_zip_parser::buffer_to_stream;
 
-/// `java.util.zip.DataFormatException extends Exception` (checked: returned as `Err(..)` from
-/// methods declaring `throws DataFormatException`).
-pub static DATA_FORMAT_EXCEPTION: ThrowableClass = ThrowableClass {
-	name: "java.util.zip.DataFormatException",
-	parent: Some(&EXCEPTION),
-};
+/// `java.util.zip.DataFormatException` (re-exported from the shared shim so catch sites match).
+pub use jadx_java::java::util::zip::DATA_FORMAT_EXCEPTION;
 
 // JAVA: private static final int BUFFER_SIZE = 4096;
 const BUFFER_SIZE: i32 = 4096;
@@ -38,11 +28,11 @@ pub(crate) fn decompress_entry_to_bytes(
 	entry: &JadxZipEntry,
 ) -> JResult<Box<[i8]>> {
 	// JAVA: buf.position(entry.getDataStart());
-	todo!("ZipDeflate.java:14: needs jadx_java::java::nio::ByteBuffer: position(int)");
+	buf.position_int(entry.get_data_start());
 	// JAVA: ByteBuffer entryBuf = buf.slice();
+	let mut entry_buf: ByteBuffer = buf.slice();
 	// JAVA: entryBuf.limit((int) entry.getCompressedSize());
-	#[allow(unreachable_code)]
-	let entry_buf: ByteBuffer = todo!("ZipDeflate.java:16: needs jadx_java::java::nio::ByteBuffer: slice(), limit(int)");
+	entry_buf.limit_int(entry.get_compressed_size() as i32);
 	if entry.get_uncompressed_size() > i32::MAX as i64 {
 		// JAVA: throw new DataFormatException("Entry too large: " + entry.getUncompressedSize());
 		return Err(JavaThrowable::new(
@@ -56,9 +46,11 @@ pub(crate) fn decompress_entry_to_bytes(
 	let mut out: Vec<i8> =
 		vec![0; usize::try_from(out_len).expect("NegativeArraySizeException")];
 	// JAVA: Inflater inflater = new Inflater(true);
-	let mut inflater: Inflater = todo!("ZipDeflate.java:26: needs jadx_java::java::util::zip::Inflater: new(boolean nowrap)");
+	let mut inflater: Inflater = Inflater::new(true);
 	// JAVA: inflater.setInput(entryBuf);
-	inflater.set_input(&entry_buf);
+	let mut entry_bytes: Vec<i8> = vec![0; entry_buf.remaining() as usize];
+	entry_buf.get_byte_arr(&mut entry_bytes);
+	inflater.set_input(&entry_bytes);
 	// JAVA: int written = inflater.inflate(out);
 	// inflate() declares DataFormatException, so it returns JResult<i32>.
 	let written: i32 = inflater.inflate(&mut out)?;
@@ -93,7 +85,7 @@ pub(crate) fn decompress_entry_to_stream(
 		entry.get_compressed_size() as i32,
 	);
 	// JAVA: Inflater inflater = new Inflater(true);
-	let inflater: Inflater = todo!("ZipDeflate.java:50: needs jadx_java::java::util::zip::Inflater: new(boolean nowrap)");
+	let inflater: Inflater = Inflater::new(true);
 	// JAVA: return new InflaterInputStream(stream, inflater, BUFFER_SIZE);
-	todo!("ZipDeflate.java:52: needs jadx_java::java::util::zip::InflaterInputStream: new(InputStream, Inflater, int)")
+	Box::new(InflaterInputStream::new(stream, inflater, BUFFER_SIZE))
 }

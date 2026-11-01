@@ -1,18 +1,15 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/fallback/FallbackZipParser.java
 
-// NOTE (guide gap): `java.util.zip.ZipFile` / `ZipEntry` have no Rust type yet: they are not in
-// TYPES.tsv and `jadx_java::java` has no `util::zip` module. The fields use
-// `jadx_java::java::util::zip::{ZipEntry, ZipFile}` as the shape (same as fallback_zip_entry.rs);
-// every call on them is a `todo!` below.
-// NOTE (guide gap): `jadx_java::java` has no `io` module yet (`java.io.File`, `InputStream`,
-// `BufferedInputStream`, `Closeable`). Same shapes as `i_zip_entry.rs` / `i_zip_parser.rs`: `File` as
-// an owned value, `InputStream` as `Box<dyn InputStream>`, `Closeable` with
-// `fn close(&mut self) -> JResult<()>`.
+// `java.util.zip.ZipFile` / `ZipEntry` are the `jadx_java::java::util::zip` shims; `java.io`
+// types (`File`, `InputStream`, `BufferedInputStream`, `Closeable`) are `jadx_java::java::io`.
+// `InputStream` is `Box<dyn InputStream>`, `Closeable` is `fn close(&mut self) -> JResult<()>`.
 //
 // `LOG` (slf4j) is `tracing`, per PORTING.md (`LOG.warn` -> `tracing::warn!`).
 use jadx_java::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, RUNTIME_EXCEPTION};
-use jadx_java::java::io::{Closeable, File, InputStream};
+use jadx_java::java::io::{BufferedInputStream, Closeable, File, InputStream};
 use jadx_java::java::util::zip::ZipFile;
+use jadx_java::java::fmt::int_to_hex_string;
+use jadx_java::java::hash::identity_hash_stand_in;
 use jadx_java::java::JStr;
 use jadx_java::shared::Shared;
 
@@ -46,21 +43,17 @@ impl FallbackZipParser {
 		match java_try(|| {
 			// JAVA: this.file = file;
 			// JAVA: this.zipFile = new ZipFile(file);
-			let zip_file: ZipFile =
-				todo!("FallbackZipParser.java:35: needs java.util.zip.ZipFile(File) (no Rust type for ZipFile yet)");
-			#[allow(unreachable_code)]
-			{
-				// JAVA: this.zipSecurity = options.getZipSecurity();
-				let zip_security = options.get_zip_security();
-				// JAVA: this.useLimitedDataStream = zipSecurity.useLimitedDataStream();
-				let use_limited_data_stream = zip_security.get().use_limited_data_stream();
-				Ok(FallbackZipParser {
-					file: Some(file.clone()),
-					zip_file: Some(zip_file),
-					zip_security: Some(zip_security),
-					use_limited_data_stream,
-				})
-			}
+			let zip_file: ZipFile = ZipFile::new(file.to_path())?;
+			// JAVA: this.zipSecurity = options.getZipSecurity();
+			let zip_security = options.get_zip_security();
+			// JAVA: this.useLimitedDataStream = zipSecurity.useLimitedDataStream();
+			let use_limited_data_stream = zip_security.get().use_limited_data_stream();
+			Ok(FallbackZipParser {
+				file: Some(file.clone()),
+				zip_file: Some(zip_file),
+				zip_security: Some(zip_security),
+				use_limited_data_stream,
+			})
 		}) {
 			Ok(v) => Ok(v),
 			// JAVA: catch (Exception e)
@@ -91,14 +84,10 @@ impl FallbackZipParser {
 			let mut is = self.get_entry_stream(entry)?;
 			// try-with-resources: body, then close; a close failure after a body failure is
 			// suppressed (Java's addSuppressed; not observable here).
-			let body: JResult<Box<[i8]>> = java_try(|| {
-				let _ = &mut is;
-				todo!("FallbackZipParser.java:77: needs crate::java::io::InputStream: readAllBytes()")
-			});
-			let close_result: JResult<()> = java_try(|| {
-				let _ = &mut is;
-				todo!("FallbackZipParser.java:76: needs crate::java::io::InputStream: close() (try-with-resources)")
-			});
+			// JAVA: return is.readAllBytes();
+			let body: JResult<Box<[i8]>> = java_try(|| is.read_all_bytes().map(|v| v.into_boxed_slice()));
+			// JAVA: is.close() (try-with-resources)
+			let close_result: JResult<()> = java_try(|| is.close());
 			match body {
 				Ok(bytes) => {
 					close_result?;
@@ -141,22 +130,16 @@ impl FallbackZipParser {
 	/// Java `private InputStream getEntryStream(FallbackZipEntry entry) throws IOException`.
 	fn get_entry_stream(&self, entry: &FallbackZipEntry) -> JResult<Box<dyn InputStream>> {
 		// JAVA: InputStream entryStream = zipFile.getInputStream(entry.getZipEntry());
-		let _zip_file = self.zip_file.as_ref().expect("NPE: zipFile");
-		let _ = entry.get_zip_entry();
-		let entry_stream: Box<dyn InputStream> =
-			todo!("FallbackZipParser.java:91: needs java.util.zip.ZipFile.getInputStream(ZipEntry) (no Rust type for ZipFile yet)");
-		#[allow(unreachable_code)]
-		{
-			let stream: Box<dyn InputStream>;
-			if self.use_limited_data_stream {
-				stream = Box::new(LimitedInputStream::new(entry_stream, entry.get_uncompressed_size()));
-			} else {
-				stream = entry_stream;
-			}
-			// JAVA: return new BufferedInputStream(stream);
-			let _ = stream;
-			todo!("FallbackZipParser.java:98: needs crate::java::io::BufferedInputStream(InputStream)")
+		let zip_file = self.zip_file.as_ref().expect("NPE: zipFile");
+		let entry_stream: Box<dyn InputStream> = zip_file.get_input_stream(entry.get_zip_entry())?;
+		let stream: Box<dyn InputStream>;
+		if self.use_limited_data_stream {
+			stream = Box::new(LimitedInputStream::new(entry_stream, entry.get_uncompressed_size()));
+		} else {
+			stream = entry_stream;
 		}
+		// JAVA: return new BufferedInputStream(stream);
+		Ok(Box::new(BufferedInputStream::new(stream)))
 	}
 
 	/// Java `public File getZipFile()`: returns the `file` field.
@@ -164,12 +147,6 @@ impl FallbackZipParser {
 	// OWNERSHIP.tsv types it `Option<File>`, so the never-taken null path is an NPE stand-in.
 	pub fn get_zip_file(&self) -> File {
 		self.file.clone().expect("NPE: file")
-	}
-
-	/// Java `Object.toString()` (not overridden): `jadx.zip.fallback.FallbackZipParser@<hex identity
-	/// hash>`. Reached by `ZipContent`'s `Found duplicate entry` warning.
-	pub fn to_jstring(&self) -> JStr {
-		todo!("FallbackZipParser.java:23: Object.toString() identity hash: no stand-in for a non-arena object (DIVERGENCES.md identity hash)")
 	}
 }
 
@@ -193,15 +170,11 @@ impl IZipParser for FallbackZipParser {
 			#[allow(unreachable_code)]
 			{
 				// JAVA: Enumeration<? extends ZipEntry> entries = zipFile.entries();
-				let _zip_file = this_ref.zip_file.as_ref().expect("NPE: zipFile");
-				loop {
-					// JAVA: while (entries.hasMoreElements())
-					let has_more: bool =
-						todo!("FallbackZipParser.java:50: needs java.util.zip.ZipFile.entries() / Enumeration.hasMoreElements()");
-					if !has_more {
-						break;
-					}
-					let next = todo!("FallbackZipParser.java:51: needs Enumeration<ZipEntry>.nextElement()");
+				let zip_file = this_ref.zip_file.as_ref().expect("NPE: zipFile");
+				let mut entries = zip_file.entries();
+				// JAVA: while (entries.hasMoreElements())
+				while entries.has_more_elements() {
+					let next = entries.next_element();
 					let zip_entry = FallbackZipEntry::new(this_parser.clone(), next);
 					if this_ref.is_valid_entry(&zip_entry) {
 						list.push(Shared::new(zip_entry).upcast(|a| a as _));
@@ -234,9 +207,21 @@ impl Closeable for FallbackZipParser {
 	fn close(&mut self) -> JResult<()> {
 		if let Some(zip_file) = self.zip_file.as_mut() {
 			// JAVA: zipFile.close();
-			let _ = zip_file;
-			todo!("FallbackZipParser.java:107: needs java.util.zip.ZipFile.close() (no Rust type for ZipFile yet)")
+			zip_file.close()?;
 		}
 		Ok(())
+	}
+
+	/// Java `Object.toString()` (not overridden): `jadx.zip.fallback.FallbackZipParser@<hex identity
+	/// hash>`. Reached by `ZipContent`'s `Found duplicate entry` warning through the
+	/// `dyn IZipParser` (`Closeable::to_jstring`). JAVA-NONDET: the identity hash differs per JVM
+	/// run; same address-based stand-in as the `Closeable` default, with this class's name
+	/// (DIVERGENCES.md "identity hash").
+	fn to_jstring(&self) -> JStr {
+		let addr = self as *const Self as *const () as usize;
+		JStr::from(format!(
+			"jadx.zip.fallback.FallbackZipParser@{}",
+			int_to_hex_string(identity_hash_stand_in(addr))
+		))
 	}
 }

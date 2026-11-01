@@ -11,19 +11,20 @@ use crate::api::plugins::input::data::impl_::input_utils::format_offset;
 ///
 /// Value class (TYPES.tsv: scope `value`, equality `identity`); no `equals`/`hashCode` override,
 /// so no `PartialEq` is derived. Fields per OWNERSHIP.tsv: `int[] handlers` -> `Box<[i32]>`,
-/// `String[] types` -> `Box<[Option<JStr>]>` (a `None` entry is Java `null`, produced by
-/// JavaCodeReader.convertSingleCatches when a second catch-all entry stays in the list), `int
-/// allHandler` -> `i32`, all `final`.
+/// `String[] types` -> `Box<[JStr]>`, `int allHandler` -> `i32`, all `final`.
+/// Java could hold a `null` entry in `types` (JavaCodeReader.convertSingleCatches leaves a second
+/// catch-all entry in the list); OWNERSHIP.tsv and `ICatch::get_types` use non-null `JStr`, so the
+/// producer must map that case (divergence to record in DIVERGENCES.md).
 pub struct CatchData {
 	handlers: Box<[i32]>,
-	types: Box<[Option<JStr>]>,
+	types: Box<[JStr]>,
 	all_handler: i32,
 }
 
 impl CatchData {
 	/// Java `public CatchData(int[] handlers, String[] types, int allHandler)`.
 	/// Java stores the arrays by reference; the Rust port takes ownership of them.
-	pub fn new(handlers: Box<[i32]>, types: Box<[Option<JStr>]>, all_handler: i32) -> CatchData {
+	pub fn new(handlers: Box<[i32]>, types: Box<[JStr]>, all_handler: i32) -> CatchData {
 		CatchData {
 			handlers,
 			types,
@@ -38,11 +39,7 @@ impl CatchData {
 		let size = self.types.len();
 		for i in 0..size {
 			sb.append_char(' ' as u16);
-			match &self.types[i] {
-				Some(t) => sb.append(t),
-				// Java StringBuilder.append((String) null) appends "null"
-				None => sb.append_str("null"),
-			};
+			sb.append(&self.types[i]);
 			sb.append_str("->")
 				.append(&format_offset(self.handlers[i]));
 		}
@@ -55,7 +52,7 @@ impl CatchData {
 
 impl ICatch for CatchData {
 	/// Java `public String[] getTypes()`.
-	fn get_types(&self) -> &[Option<JStr>] {
+	fn get_types(&self) -> &[JStr] {
 		&self.types
 	}
 

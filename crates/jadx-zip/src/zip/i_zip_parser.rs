@@ -1,10 +1,5 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/IZipParser.java
 
-// NOTE (guide gap): `jadx_java::java` has no `io` module yet (`java.io.Closeable`). This file uses
-// `jadx_java::java::io::Closeable` with the shape the rest of the port assumes:
-// `fn close(&mut self) -> JResult<()>` plus `to_jstring`, as in jadx-core's `file_utils::close`.
-// todo!("needs crate::java::io::Closeable: java.io.Closeable not in jadx-java yet"): the supertrait
-// below cannot carry a `todo!`, so this import is the unresolved point; phase 4 reports it.
 use jadx_java::java::exceptions::JResult;
 use jadx_java::java::io::Closeable;
 use jadx_java::shared::Shared;

@@ -10,7 +10,7 @@ use crate::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
 use crate::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 use crate::api::plugins::input::data::attributes::jadx_attr_type;
 use crate::api::plugins::input::data::attributes::pinned_attribute::PinnedAttribute;
-use crate::api::plugins::input::data::attributes::types::annotations_attr::{self, AnnotationsAttr};
+use crate::api::plugins::input::data::attributes::types::annotations_attr::AnnotationsAttr;
 
 /// Java `public static @Nullable AnnotationMethodParamsAttr pack(List<List<IAnnotation>> annotationRefList)`.
 ///
@@ -27,7 +27,7 @@ pub fn pack(annotation_ref_list: &[Vec<Shared<dyn IAnnotation>>]) -> Option<Attr
 		// JAVA: `AnnotationsAttr.pack` returns @Nullable (empty list, or only SYSTEM-visibility
 		// annotations), and `ArrayList.add(null)` stores it: the null element is produced by real
 		// Java code, so the element type is `Option` (PORTING.md rule 3).
-		list.push(annotations_attr::pack(ann_list));
+		list.push(AnnotationsAttr::pack(ann_list));
 	}
 	Some(Shared::new(AnnotationMethodParamsAttr::new(list)))
 }

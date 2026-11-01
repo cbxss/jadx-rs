@@ -1,12 +1,12 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/security/JadxZipSecurity.java
 
-// NOTE (guide gap): `jadx_java::java` has no `io` module (`java.io.File`) and no `nio::file`
-// module (`java.nio.file.Path` / `Paths`). `File` is imported only because the trait signature in
-// `i_jadx_zip_security.rs` uses it; every body that needs File/Path semantics (component-wise
-// `Path.startsWith`, `Paths.get` throwing `InvalidPathException`, `File.equals`,
-// `getCanonicalFile`, `getParentFile`) is a `todo!("needs crate::java::...")`.
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
+use jadx_java::java::exceptions::{java_try, throw, EXCEPTION, IO_EXCEPTION};
 use jadx_java::java::io::File;
-use jadx_java::java::JStr;
+use jadx_java::java::nio::file::{paths_get, JPath};
+use jadx_java::java::{JResult, JStr};
 
 use crate::zip::i_zip_entry::IZipEntry;
 use crate::zip::security::i_jadx_zip_security::IJadxZipSecurity;
@@ -14,8 +14,8 @@ use crate::zip::security::i_jadx_zip_security::IJadxZipSecurity;
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(JadxZipSecurity.class);
 // -> `tracing::error!` with the same text.
 
-// JAVA: private static final Path CWD = Paths.get(".").toAbsolutePath().normalize();
-// -> needs crate::java::nio::file::{Path, Paths}; see `is_valid_entry_name`.
+/// Java `private static final Path CWD = Paths.get(".").toAbsolutePath().normalize();`
+static CWD: LazyLock<PathBuf> = LazyLock::new(|| paths_get(&JStr::from(".")).to_absolute_path().normalize());
 
 /// Java `public class JadxZipSecurity implements IJadxZipSecurity`.
 ///
@@ -78,27 +78,56 @@ impl IJadxZipSecurity for JadxZipSecurity {
 		}
 		// Path traversal check as presented on
 		// https://www.heise.de/en/background/Secure-Coding-Best-practices-for-using-Java-NIO-against-path-traversal-9996787.html
-		// JAVA: try { Path entryPathPart = Paths.get(entryName).normalize();
-		//   if (entryPathPart.startsWith(CWD) || entryPathPart.isAbsolute()) { LOG.error(
-		//     "Path traversal attack detected (absolute path) in entry: {}", entryName); return false; }
-		//   Path entryPath = CWD.resolve(entryPathPart).normalize();
-		//   if (entryPath.startsWith(CWD)) { return true; }
-		// } catch (Exception e) { LOG.error("Invalid file name or path traversal attack detected: {} - error: {}",
-		//   entryName, e.getMessage()); return false; }
-		// LOG.error("Invalid file name or path traversal attack detected: {}", entryName); return false;
-		todo!(
-			"JadxZipSecurity.java:64: needs crate::java::nio::file::{{Path, Paths}}: Paths.get (throws \
-			 InvalidPathException), toAbsolutePath, normalize, component-wise startsWith, isAbsolute, \
-			 resolve"
-		)
+		// JAVA: try { ... } catch (Exception e) { ... }
+		let result: JResult<Option<bool>> = java_try(|| {
+			let entry_path_part: PathBuf = paths_get(entry_name).normalize();
+			if entry_path_part.java_starts_with(&CWD) || entry_path_part.is_absolute() {
+				// reject entry name if it is already a full path to CWD, otherwise next check will always pass
+				// reject absolute path as well
+				tracing::error!("Path traversal attack detected (absolute path) in entry: {}", entry_name);
+				return Ok(Some(false));
+			}
+			let entry_path: PathBuf = CWD.resolve_path(&entry_path_part).normalize();
+			if entry_path.java_starts_with(&CWD) {
+				return Ok(Some(true));
+			}
+			Ok(None)
+		});
+		match result {
+			Ok(Some(r)) => return r,
+			Ok(None) => {}
+			Err(e) => {
+				if !e.is_instance_of(&EXCEPTION) {
+					// JAVA: non-Exception throwables (Error) propagate
+					throw(e);
+				}
+				// check failed
+				tracing::error!(
+					"Invalid file name or path traversal attack detected: {} - error: {}",
+					entry_name,
+					e.get_message().map_or_else(|| JStr::from("null"), |m| m.clone())
+				);
+				return false;
+			}
+		}
+		tracing::error!("Invalid file name or path traversal attack detected: {}", entry_name);
+		false
 	}
 
 	/// Java `public boolean isInSubDirectory(File baseDir, File file)`.
 	fn is_in_sub_directory(&self, base_dir: &File, file: &File) -> bool {
 		// JAVA: try { return isInSubDirectoryInternal(baseDir.getCanonicalFile(), file.getCanonicalFile()); }
 		// catch (IOException e) { return false; }
-		let _ = (base_dir, file);
-		todo!("JadxZipSecurity.java:87: needs crate::java::io::File: getCanonicalFile() throws IOException")
+		let canonical = (|| -> JResult<(File, File)> {
+			Ok((base_dir.get_canonical_file()?, file.get_canonical_file()?))
+		})();
+		match canonical {
+			Ok((canonical_base_dir, canonical_file)) => {
+				JadxZipSecurity::is_in_sub_directory_internal(&canonical_base_dir, &canonical_file)
+			}
+			Err(e) if e.is_instance_of(&IO_EXCEPTION) => false,
+			Err(e) => throw(e),
+		}
 	}
 }
 
@@ -124,10 +153,16 @@ impl JadxZipSecurity {
 
 	/// Java `private static boolean isInSubDirectoryInternal(File baseDir, File file)`.
 	fn is_in_sub_directory_internal(base_dir: &File, file: &File) -> bool {
-		// JAVA: File current = file; while (true) { if (current == null) return false;
-		//   if (current.equals(baseDir)) return true; current = current.getParentFile(); }
-		let _ = (base_dir, file);
-		todo!("JadxZipSecurity.java:111: needs crate::java::io::File: File.equals (abstract pathname), getParentFile")
+		let mut current: Option<File> = Some(file.clone());
+		loop {
+			let Some(cur) = current else {
+				return false;
+			};
+			if cur == *base_dir {
+				return true;
+			}
+			current = cur.get_parent_file();
+		}
 	}
 
 	/// Java `public void setMaxEntriesCount(int maxEntriesCount)`.

@@ -1,6 +1,6 @@
 // Ported from jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/payloads/DexArrayPayload.java
 
-use jadx_input_api::api::plugins::input::insns::custom::i_array_payload::IArrayPayload;
+use jadx_input_api::api::plugins::input::insns::custom::i_array_payload::{ArrayPayload, IArrayPayload};
 use jadx_input_api::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 use jadx_java::shared::Shared;
 
@@ -17,8 +17,6 @@ pub struct DexArrayPayload {
 	/// OWNERSHIP.tsv: `ArrayPayload` (enum I8/I16/I32/I64 boxed slice by elemSize), held as a
 	/// `Shared` handle: Java `FillArrayData.isSame` compares `data == other.data` by identity and
 	/// `copy()` passes the same array on, so every holder must see the same object.
-	/// GAP (guide_gaps): `ArrayPayload` has no TYPES.tsv row and no module path yet; a type position
-	/// cannot hold `todo!`, so the name stays here until the enum has a home.
 	data: Shared<ArrayPayload>,
 }
 

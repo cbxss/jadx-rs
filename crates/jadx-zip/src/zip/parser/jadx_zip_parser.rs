@@ -8,8 +8,8 @@
 //   the JDK `ByteBuffer` methods are named by the OVERLOADS.tsv convention (no-arg overload keeps the
 //   plain name, others get the parameter suffix): `position()` / `position_int(i32)`,
 //   `limit()` / `limit_int(i32)`, `get()` / `get_byte_arr(&mut [i8])`, `get_int()`, `get_short()`,
-//   `slice()`, `order(ByteOrder)`, `ByteBuffer::wrap(Box<[i8]>)`. `RandomAccessFile` and
-//   `FileChannel` calls are `todo!`.
+//   `slice()`, `order(ByteOrder)`, `ByteBuffer::wrap(Box<[i8]>)`. `RandomAccessFile.getChannel()`
+//   has no shim yet and is `todo!`.
 //
 // `LOG` (slf4j) is `tracing`, per PORTING.md.
 use jadx_java::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, IO_EXCEPTION, RUNTIME_EXCEPTION};
@@ -166,36 +166,41 @@ impl JadxZipParser {
 			return Ok(());
 		}
 		// JAVA: RandomAccessFile raFile = new RandomAccessFile(zipFile, "r");
-		let ra_file: RandomAccessFile =
-			todo!("JadxZipParser.java:136: needs java.io.RandomAccessFile(File, \"r\") in jadx_java::java::io");
-		#[allow(unreachable_code)]
-		{
-			// JAVA: long size = raFile.length();
-			let size: i64 = todo!("JadxZipParser.java:137: needs RandomAccessFile.length()");
-			if size >= i32::MAX as i64 {
-				return Err(JavaThrowable::new(&IO_EXCEPTION, "Zip file is too big"));
-			}
-			let file_len = size as i32;
-			if file_len < 100 * 1024 * 1024 {
-				// load files smaller than 100MB directly into memory
-				let bytes: Box<[i8]> = vec![0i8; file_len as usize].into_boxed_slice();
-				// JAVA: raFile.readFully(bytes);
-				let _ = (&ra_file, &bytes);
-				todo!("JadxZipParser.java:144: needs RandomAccessFile.readFully(byte[])");
-				// JAVA: byteBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-				self.byte_buffer = Some(ByteBuffer::wrap(bytes).order(jadx_java::java::nio::ByteOrder::LITTLE_ENDIAN));
-				// JAVA: raFile.close();
-				todo!("JadxZipParser.java:146: needs RandomAccessFile.close()");
-			} else {
-				// for big files - use a memory mapped file
-				// JAVA: file = raFile; fileChannel = raFile.getChannel();
-				// JAVA: byteBuffer = fileChannel.map(FileChannel.MapMode.READ_ONLY, 0, fileChannel.size());
-				// JAVA: byteBuffer.order(ByteOrder.LITTLE_ENDIAN);
-				self.file = Some(ra_file);
-				todo!("JadxZipParser.java:150: needs RandomAccessFile.getChannel() / FileChannel.map(READ_ONLY, 0, size)");
-			}
-			Ok(())
+		// (the JDK opens `file.getPath()`)
+		let mut ra_file: RandomAccessFile =
+			RandomAccessFile::new(std::path::PathBuf::from(self.zip_file.get_path().to_string()), "r")?;
+		// JAVA: long size = raFile.length();
+		let size: i64 = ra_file.length()?;
+		if size >= i32::MAX as i64 {
+			return Err(JavaThrowable::new(&IO_EXCEPTION, "Zip file is too big"));
 		}
+		let file_len = size as i32;
+		if file_len < 100 * 1024 * 1024 {
+			// load files smaller than 100MB directly into memory
+			let mut bytes: Box<[i8]> = vec![0i8; file_len as usize].into_boxed_slice();
+			// JAVA: raFile.readFully(bytes);
+			ra_file.read_fully_byte_arr(&mut bytes)?;
+			// JAVA: byteBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+			self.byte_buffer = Some(ByteBuffer::wrap(bytes).order(jadx_java::java::nio::ByteOrder::LITTLE_ENDIAN));
+			// JAVA: raFile.close();
+			ra_file.close()?;
+		} else {
+			// for big files - use a memory mapped file
+			// JAVA: file = raFile; fileChannel = raFile.getChannel();
+			// JAVA: byteBuffer = fileChannel.map(FileChannel.MapMode.READ_ONLY, 0, fileChannel.size());
+			// JAVA: byteBuffer.order(ByteOrder.LITTLE_ENDIAN);
+			self.file = Some(ra_file);
+			let file_channel: FileChannel =
+				todo!("JadxZipParser.java:150: needs RandomAccessFile.getChannel() in jadx_java::java::io");
+			#[allow(unreachable_code)]
+			{
+				let fc_size = file_channel.size()?;
+				let buf = file_channel.map(jadx_java::java::nio::channels::MapMode::READ_ONLY, 0, fc_size)?;
+				self.file_channel = Some(file_channel);
+				self.byte_buffer = Some(buf.order(jadx_java::java::nio::ByteOrder::LITTLE_ENDIAN));
+			}
+		}
+		Ok(())
 	}
 
 	/// Java `private List<IZipEntry> searchLocalFileHeaders(int maxEntriesCount)`.
@@ -637,15 +642,11 @@ impl Closeable for JadxZipParser {
 		// JAVA: try { .. } finally { reset fields }
 		let r = java_try(|| {
 			if let Some(fc) = self.file_channel.as_mut() {
-				let _ = fc;
-				todo!("JadxZipParser.java:428: needs FileChannel.close()");
+				fc.close()?;
 			}
-			#[allow(unreachable_code)]
 			if let Some(f) = self.file.as_mut() {
-				let _ = f;
-				todo!("JadxZipParser.java:431: needs RandomAccessFile.close()");
+				f.close()?;
 			}
-			#[allow(unreachable_code)]
 			if let Some(fzc) = self.fallback_zip_content.as_mut() {
 				fzc.close()?;
 			}
@@ -661,6 +662,11 @@ impl Closeable for JadxZipParser {
 			Err(e) => e.rethrow(),
 		}
 	}
+
+	/// Java `toString()` override, reachable through `dyn IZipParser` / `Closeable`.
+	fn to_jstring(&self) -> JStr {
+		JadxZipParser::to_jstring(self)
+	}
 }
 
 impl JadxZipParser {
@@ -670,10 +676,7 @@ impl JadxZipParser {
 	}
 
 	/// Java `public String toString()`: `"JadxZipParser{" + zipFile + '}'`.
-	// NOTE (guide gap): `IZipParser` (i_zip_parser.rs) declares no `to_jstring`, although its doc
-	// says it does, so a `Shared<dyn IZipParser>` holder (ZipContent's duplicate-entry warning)
-	// cannot reach this override. Once the trait gains `fn to_jstring(&self) -> JStr`, the
-	// `impl IZipParser for JadxZipParser` above should forward to this method.
+	// Forwarded from `impl Closeable for JadxZipParser` so `dyn IZipParser` holders reach it.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("JadxZipParser{");

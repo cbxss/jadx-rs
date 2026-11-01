@@ -4,7 +4,7 @@
 // `Closeable`, `FileNotFoundException`). Same shapes as the other jadx-zip files: `File` as an owned
 // value (`exists()`, `get_absolute_path()`, `get_name()`, `get_path()`), `InputStream` as
 // `Box<dyn InputStream>` with `Closeable::close(&mut self) -> JResult<()>`.
-use jadx_java::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION, IO_EXCEPTION, RUNTIME_EXCEPTION};
+use jadx_java::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION, FILE_NOT_FOUND_EXCEPTION, IO_EXCEPTION, RUNTIME_EXCEPTION};
 use jadx_java::java::io::{Closeable, File, InputStream};
 use jadx_java::java::util::HashSet;
 use jadx_java::java::JStr;
@@ -55,8 +55,7 @@ impl ZipReader {
 	pub fn open(&self, zip_file: &File) -> JResult<ZipContent> {
 		if !zip_file.exists() {
 			// JAVA: throw new FileNotFoundException(zipFile.getAbsolutePath());
-			let _ = zip_file.get_absolute_path();
-			todo!("ZipReader.java:45: needs crate::java::exceptions::FILE_NOT_FOUND_EXCEPTION (java.io.FileNotFoundException)")
+			return Err(JavaThrowable::new(&FILE_NOT_FOUND_EXCEPTION, zip_file.get_absolute_path()));
 		}
 		match java_try(|| {
 			// JAVA: JadxZipParser jadxParser = new JadxZipParser(zipFile, options);

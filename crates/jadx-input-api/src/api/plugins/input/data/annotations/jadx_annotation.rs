@@ -79,6 +79,12 @@ impl IAnnotation for JadxAnnotation {
 	fn get_values(&self) -> &HashMap<JStr, EncodedValue> {
 		&self.values
 	}
+
+	/// Java `Object.toString()` dispatched through an `IAnnotation` reference; delegates to the
+	/// inherent `to_jstring` (inherent methods win path resolution, so this does not recurse).
+	fn to_jstring(&self) -> JStr {
+		JadxAnnotation::to_jstring(self)
+	}
 }
 
 impl fmt::Display for JadxAnnotation {

@@ -1,11 +1,7 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/io/ByteBufferBackedInputStream.java
 
-// NOTE (guide gap): `jadx_java::java` has no `java.nio` and no `java.io` support yet. This file
-// follows the jadx-zip convention (same as limited_input_stream.rs): `InputStream` is
-// `jadx_java::java::io::InputStream` and `JResult` is `jadx_java::java::exceptions::JResult`.
-// `java.nio.ByteBuffer` is absent from the shared core and from TYPES.tsv, so
-// `jadx_java::java::nio::ByteBuffer` is a path this port assumes. Every ByteBuffer call is todo!()
-// until that type exists.
+// `InputStream` is `jadx_java::java::io::InputStream`, `JResult` is
+// `jadx_java::java::exceptions::JResult`, `ByteBuffer` is `jadx_java::java::nio::ByteBuffer`.
 use jadx_java::java::exceptions::JResult;
 use jadx_java::java::io::InputStream;
 use jadx_java::java::nio::ByteBuffer;
@@ -28,13 +24,21 @@ impl ByteBufferBackedInputStream {
 
 	pub fn read(&mut self) -> JResult<i32> {
 		// JAVA: if (!buf.hasRemaining()) return -1; return buf.get() & 0xFF;
-		todo!("ByteBufferBackedInputStream.java:17: needs jadx_java::java::nio::ByteBuffer: hasRemaining() / get()")
+		if !self.buf.has_remaining() {
+			return Ok(-1);
+		}
+		Ok((self.buf.get() as i32) & 0xFF)
 	}
 
 	pub fn read_byte_arr_int_int(&mut self, bytes: &mut [i8], off: i32, len: i32) -> JResult<i32> {
 		// JAVA: if (!buf.hasRemaining()) return -1;
 		//       int readLen = Math.min(len, buf.remaining()); buf.get(bytes, off, readLen); return readLen;
-		todo!("ByteBufferBackedInputStream.java:25: needs jadx_java::java::nio::ByteBuffer: hasRemaining() / remaining() / get(byte[], int, int)")
+		if !self.buf.has_remaining() {
+			return Ok(-1);
+		}
+		let read_len = std::cmp::min(len, self.buf.remaining());
+		self.buf.get_byte_arr_int_int(bytes, off, read_len);
+		Ok(read_len)
 	}
 
 	pub fn mark_supported(&self) -> bool {
@@ -45,13 +49,13 @@ impl ByteBufferBackedInputStream {
 	// JAVA: synchronized(this)
 	pub fn mark(&mut self, unused: i32) {
 		let _ = unused;
-		todo!("ByteBufferBackedInputStream.java:41: needs jadx_java::java::nio::ByteBuffer: position()")
+		self.marked_position = self.buf.position();
 	}
 
 	// JAVA: public synchronized void reset()
 	// JAVA: synchronized(this)
 	pub fn reset(&mut self) {
-		todo!("ByteBufferBackedInputStream.java:46: needs jadx_java::java::nio::ByteBuffer: position(int)")
+		self.buf.position_int(self.marked_position);
 	}
 }
 

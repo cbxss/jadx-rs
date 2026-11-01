@@ -1,14 +1,14 @@
 // Ported from jadx-commons/jadx-zip/src/main/java/jadx/zip/ZipContent.java
 
-// NOTE (guide gap): `jadx_java::java` has no `io` module yet, so `java.io.Closeable` is not
-// available. `ZipContent implements Closeable` is not ported as a trait impl and no `Closeable`
-// shape is assumed here: `close()` and the parser's `toString()` (needed by `LOG.warn`) are
-// `todo!` until `crate::java::io::Closeable` exists in the shared core.
+// `ZipContent implements Closeable` is ported as `impl Closeable for ZipContent` (forwarding to the
+// inherent `close()` / `to_jstring()`, so callers need not import the trait). The parser's
+// `toString()` (needed by `LOG.warn`) is `Closeable::to_jstring` on the `dyn IZipParser`.
 //
 // `LOG` (slf4j) is `tracing`, per PORTING.md (`log.warn` -> `tracing::warn!`).
 use jadx_java::java::exceptions::JResult;
 use jadx_java::java::fmt::int_to_hex_string;
 use jadx_java::java::hash::identity_hash_stand_in;
+use jadx_java::java::io::Closeable;
 use jadx_java::java::util::HashMap;
 use jadx_java::java::JStr;
 use jadx_java::shared::Shared;
@@ -53,10 +53,10 @@ impl ZipContent {
 		self.entries_map.get(file_name).cloned()
 	}
 
-	/// Java `public void close() throws IOException { zipParser.close(); }` (`Closeable`, see the
-	/// NOTE above).
+	/// Java `@Override public void close() throws IOException { zipParser.close(); }` (`Closeable`).
 	pub fn close(&mut self) -> JResult<()> {
-		todo!("ZipContent.java:48: needs crate::java::io::Closeable: zipParser.close() on IZipParser")
+		// JAVA: zipParser.close();
+		self.zip_parser.get().close()
 	}
 
 	/// Java `Object.toString()` (ZipContent does not override it): `getClass().getName() + "@" +
@@ -66,6 +66,17 @@ impl ZipContent {
 		// (DIVERGENCES.md "identity hash").
 		let hash = identity_hash_stand_in(self as *const ZipContent as usize);
 		JStr::from(format!("jadx.zip.ZipContent@{}", int_to_hex_string(hash)).as_str())
+	}
+}
+
+/// Java `implements Closeable`.
+impl Closeable for ZipContent {
+	fn close(&mut self) -> JResult<()> {
+		ZipContent::close(self)
+	}
+
+	fn to_jstring(&self) -> JStr {
+		ZipContent::to_jstring(self)
 	}
 }
 
@@ -80,10 +91,15 @@ fn build_name_map(zip_parser: &Shared<dyn IZipParser>, entries: &[Shared<dyn IZi
 		let prev_entry = map.insert(name.clone(), entry.clone());
 		if prev_entry.is_some() {
 			// JAVA: LOG.warn("Found duplicate entry: {} in {}", name, zipParser);
-			// `{}` on the parser is its `toString()`, which needs the `Closeable` shape (see the NOTE
-			// above). The parser is not locked here: it is only touched on this branch.
+			// `{}` on the parser is its `toString()` (`Closeable::to_jstring` of the implementor):
+			//   tracing::warn!("Found duplicate entry: {} in {}", name, zip_parser.get().to_jstring());
+			// NOTE (design gap): every caller of `ZipContent::new` runs inside `IZipParser::open`,
+			// whose caller holds the parser's guard (`detected_parser.get().open(this)` in
+			// zip_reader.rs, `parser.get().open(..)` in jadx_zip_parser.rs). `zip_parser.get()` here
+			// would re-lock that non-reentrant mutex and deadlock. Needs either a non-locking
+			// accessor on `Shared` or the parser text passed into `new` by the implementor.
 			let _ = zip_parser;
-			todo!("ZipContent.java:32: needs crate::java::io::Closeable: toString() of IZipParser for LOG.warn(\"Found duplicate entry\")")
+			todo!("ZipContent.java:32: parser toString() for LOG.warn(\"Found duplicate entry\") would re-lock the IZipParser guard held by the open() caller (needs Shared::try_get or parser text passed in)")
 		}
 	}
 	map
