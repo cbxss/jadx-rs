@@ -1,1 +1,4 @@
 //! Rust port of jadx-core (skylot/jadx @ 6b3116f0c42c2d34feee7babd26af93e6ed128bf).
+
+pub mod ir;
+pub mod java;

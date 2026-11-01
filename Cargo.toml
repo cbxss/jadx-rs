@@ -5,3 +5,10 @@ members = ["crates/*"]
 [workspace.package]
 edition = "2024"
 license = "Apache-2.0"
+
+# Java exceptions unwind (PORTING.md "Shared core API").
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+panic = "unwind"

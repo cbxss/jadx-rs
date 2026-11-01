@@ -40,9 +40,9 @@ jadx.core.dex.attributes.nodes.FieldReplaceAttr	replaceObj	FieldReplace	pinned-a
 jadx.core.dex.attributes.nodes.EnumClassAttr.EnumField	constrInsn	(MethodId, Epoch, InsnId)	attr-value	class attr points into <clinit> body (cross-body, same unit)
 jadx.core.dex.attributes.nodes.MethodOverrideAttr	overrideList	Vec<MethodDetails>	pinned-attr	enum Mth(MethodId)|Clsp(ClspMethodId)|Simple|Mutable, not AttrId
 jadx.core.dex.attributes.nodes.MethodOverrideAttr	baseMethods	java_util::HashSet<MethodDetails>	pinned-attr	per-implementor Java equals/hashCode
-jadx.core.dex.attributes.AttributeStorage	attributes	IdentityMap<AType, AttrId>	value	IdentityHashMap; iteration (toString/getAttributeStrings) is JAVA-NONDET
+jadx.core.dex.attributes.AttributeStorage	attributes	IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>	value	IdentityHashMap; iteration (toString/getAttributeStrings) is JAVA-NONDET only via getAttributeStrings (DotGraphUtils); toString sorts
 jadx.core.dex.visitors.typeinference.TypeInfo	bounds	IndexSet<TypeBoundKey>	body-value	LinkedHashSet; bounds shared across TypeInfos; CheckCastAssign has no equals -> Arc ptr identity, others Java equals
-jadx.core.dex.instructions.args.CodeVar	ssaVars	Vec<(MethodId, SsaVarId)>	unit	shared across bodies in a unit (lambda/anon inlining)
+jadx.core.dex.instructions.args.CodeVar	ssaVars	JList<BodyRef<SsaVarId>>	unit	shared across bodies in a unit (lambda/anon inlining); contains() uses SSAVar Java equals (regNum+version), ignoring the method
 jadx.core.dex.instructions.args.CodeVar	cachedVarNode	Option<VarNodeRef>	unit	default null; shared mutable
 jadx.api.metadata.annotations.VarNode	(class)	VarNodeRef = Arc<VarNodeData>	detached	setName/setDefPosition mutate after sharing (CodeVar cache, RelatedVarRef, metadata); allowed shared-mutable handle, root IDs only
 jadx.api.metadata.annotations.VarRef.RelatedVarRef	varNode	VarNodeRef	detached	reads defPos lazily -> must alias

@@ -24,21 +24,21 @@ jadx.api.plugins.input.data.annotations.EncodedType	enum	jadx-plugins/jadx-input
 jadx.api.plugins.input.data.annotations.EncodedValue	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/EncodedValue.java	PinnedAttribute	pinned-attr	EncodedValue	java		
 jadx.api.plugins.input.data.annotations.IAnnotation	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/IAnnotation.java		value		identity	JadxAnnotation	
 jadx.api.plugins.input.data.annotations.JadxAnnotation	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/JadxAnnotation.java		value		identity		
-jadx.api.plugins.input.data.attributes.IJadxAttrType	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttrType.java		value	AType	identity	JadxAttrType,AType	
-jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr	AttrId	identity|java	PinnedAttribute,AttrList,ClassTypeVarsAttr,CodeFeaturesAttr,DeclareVariablesAttr,DecompileModeOverrideAttr,EdgeInsnAttr,EnumClassAttr,EnumMapAttr,ExcSplitCrossAttr,ForceReturnAttr,GenericInfoAttr,InlinedAttr,JadxCommentsAttr,LocalVarsDebugInfoAttr,LoopLabelAttr,MethodTypeVarsAttr,PhiListAttr,RegDebugInfoAttr,RegionRefAttr,RenameReasonAttr,SpecialEdgeAttr,TmpEdgeAttr,CatchAttr,ExcHandlerAttr,TryCatchBlockAttr,DebugModAttr,EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,ClspMethod,SimpleMethodDetails,MethodNode,MutableMethodDetails	
-jadx.api.plugins.input.data.attributes.JadxAttrType	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/JadxAttrType.java		value	AType	identity		
-jadx.api.plugins.input.data.attributes.PinnedAttribute	abstract class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/PinnedAttribute.java		pinned-attr	AttrId	identity|java	EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr	
-jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultClassAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationMethodParamsAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationsAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/ExceptionsAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.api.plugins.input.data.attributes.types.InnerClassesAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/InnerClassesAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
+jadx.api.plugins.input.data.attributes.IJadxAttrType	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttrType.java		value	AttrTypeKey	identity	JadxAttrType,AType	
+jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr	AttrRef<IJadxAttribute>	identity|java	PinnedAttribute,AttrList,ClassTypeVarsAttr,CodeFeaturesAttr,DeclareVariablesAttr,DecompileModeOverrideAttr,EdgeInsnAttr,EnumClassAttr,EnumMapAttr,ExcSplitCrossAttr,ForceReturnAttr,GenericInfoAttr,InlinedAttr,JadxCommentsAttr,LocalVarsDebugInfoAttr,LoopLabelAttr,MethodTypeVarsAttr,PhiListAttr,RegDebugInfoAttr,RegionRefAttr,RenameReasonAttr,SpecialEdgeAttr,TmpEdgeAttr,CatchAttr,ExcHandlerAttr,TryCatchBlockAttr,DebugModAttr,EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,ClspMethod,SimpleMethodDetails,MethodNode,MutableMethodDetails	
+jadx.api.plugins.input.data.attributes.JadxAttrType	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/JadxAttrType.java		value	AttrTypeKey	identity		
+jadx.api.plugins.input.data.attributes.PinnedAttribute	abstract class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/PinnedAttribute.java		pinned-attr	AttrRef<PinnedAttribute>	identity|java	EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr	
+jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationDefaultAttr>	identity		
+jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultClassAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationDefaultClassAttr>	identity		
+jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationMethodParamsAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationMethodParamsAttr>	identity		
+jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationsAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationsAttr>	identity		
+jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/ExceptionsAttr.java	PinnedAttribute	pinned-attr	AttrRef<ExceptionsAttr>	identity		
+jadx.api.plugins.input.data.attributes.types.InnerClassesAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/InnerClassesAttr.java	PinnedAttribute	pinned-attr	AttrRef<InnerClassesAttr>	identity		
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/InnerClsInfo.java		value		identity		
-jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/MethodParametersAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
+jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/MethodParametersAttr.java	PinnedAttribute	pinned-attr	AttrRef<MethodParametersAttr>	identity		
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/MethodParametersAttr.java		value		identity		
-jadx.api.plugins.input.data.attributes.types.SignatureAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/SignatureAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.api.plugins.input.data.attributes.types.SourceFileAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/SourceFileAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
+jadx.api.plugins.input.data.attributes.types.SignatureAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/SignatureAttr.java	PinnedAttribute	pinned-attr	AttrRef<SignatureAttr>	identity		
+jadx.api.plugins.input.data.attributes.types.SourceFileAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/SourceFileAttr.java	PinnedAttribute	pinned-attr	AttrRef<SourceFileAttr>	identity		
 jadx.api.plugins.input.data.impl.CallSite	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/CallSite.java		value		identity		
 jadx.api.plugins.input.data.impl.CatchData	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/CatchData.java		value		identity		
 jadx.api.plugins.input.data.impl.DebugInfo	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/DebugInfo.java		value		identity		
@@ -255,7 +255,7 @@ jadx.core.clsp.ClspClass	class	jadx-core/src/main/java/jadx/core/clsp/ClspClass.
 jadx.core.clsp.ClspClassSource	enum	jadx-core/src/main/java/jadx/core/clsp/ClspClassSource.java		value		enum(identity-hash)		
 jadx.core.clsp.ClspGraph	class	jadx-core/src/main/java/jadx/core/clsp/ClspGraph.java		value		identity		
 jadx.core.clsp.ClspMethod	class	jadx-core/src/main/java/jadx/core/clsp/ClspMethod.java		root	ClspMethodId	java		
-jadx.core.clsp.SimpleMethodDetails	class	jadx-core/src/main/java/jadx/core/clsp/SimpleMethodDetails.java		attr	AttrId	identity		
+jadx.core.clsp.SimpleMethodDetails	class	jadx-core/src/main/java/jadx/core/clsp/SimpleMethodDetails.java		attr	AttrRef<SimpleMethodDetails>	identity		
 jadx.core.codegen.AnnotationGen	class	jadx-core/src/main/java/jadx/core/codegen/AnnotationGen.java		value		identity		
 jadx.core.codegen.ClassGen	class	jadx-core/src/main/java/jadx/core/codegen/ClassGen.java		value		identity		
 jadx.core.codegen.CodeGen	class	jadx-core/src/main/java/jadx/core/codegen/CodeGen.java		value		identity		
@@ -298,54 +298,54 @@ jadx.core.deobf.conditions.ExcludePackageWithTLDNames	class	jadx-core/src/main/j
 jadx.core.deobf.conditions.ExcludePackageWithTLDNames.TldHolder	class	jadx-core/src/main/java/jadx/core/deobf/conditions/ExcludePackageWithTLDNames.java		value		identity		
 jadx.core.deobf.conditions.JadxRenameConditions	class	jadx-core/src/main/java/jadx/core/deobf/conditions/JadxRenameConditions.java		value		identity		
 jadx.core.dex.attributes.AFlag	enum	jadx-core/src/main/java/jadx/core/dex/attributes/AFlag.java		value		enum(identity-hash)		
-jadx.core.dex.attributes.AType	class	jadx-core/src/main/java/jadx/core/dex/attributes/AType.java		value	AType	identity		
-jadx.core.dex.attributes.AttrList	class	jadx-core/src/main/java/jadx/core/dex/attributes/AttrList.java		attr	AttrId	identity		
+jadx.core.dex.attributes.AType	class	jadx-core/src/main/java/jadx/core/dex/attributes/AType.java		value	AttrTypeKey	identity		
+jadx.core.dex.attributes.AttrList	class	jadx-core/src/main/java/jadx/core/dex/attributes/AttrList.java		attr	AttrRef<AttrList>	identity		
 jadx.core.dex.attributes.AttrNode	abstract class	jadx-core/src/main/java/jadx/core/dex/attributes/AttrNode.java		value		identity|identity-mixed|java	LineAttrNode,Typed,BlockNode,Edge,InsnContainer,AbstractRegion,IfCondition,NotificationAttrNode,InsnNode,PackageNode,InsnArg,Region,SwitchRegion,SynchronizedRegion,TryCatchRegion,ConditionRegion,ClassNode,FieldNode,MethodNode,ArithNode,BaseInvokeNode,ConstClassNode,ConstStringNode,FillArrayData,FillArrayInsn,FilledNewArrayNode,IndexInsnNode,NewArrayNode,PhiInsn,SwitchData,TargetInsnNode,TernaryInsn,InsnWrapArg,LiteralArg,NamedArg,RegisterArg,IfRegion,LoopRegion,InvokeNode,ConstructorInsn,GotoNode,SwitchInsn,JsrNode,InvokeCustomNode,InvokeCustomRawNode,InvokePolymorphicNode,IfNode	
 jadx.core.dex.attributes.AttributeStorage	class	jadx-core/src/main/java/jadx/core/dex/attributes/AttributeStorage.java		value		identity		
 jadx.core.dex.attributes.EmptyAttrStorage	class	jadx-core/src/main/java/jadx/core/dex/attributes/EmptyAttrStorage.java	AttributeStorage	value		identity		
-jadx.core.dex.attributes.FieldInitInsnAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/FieldInitInsnAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
+jadx.core.dex.attributes.FieldInitInsnAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/FieldInitInsnAttr.java	PinnedAttribute	pinned-attr	AttrRef<FieldInitInsnAttr>	identity		
 jadx.core.dex.attributes.IAttributeNode	interface	jadx-core/src/main/java/jadx/core/dex/attributes/IAttributeNode.java		value		identity|identity-mixed|java	AttrNode,LineAttrNode,Typed,BlockNode,Edge,InsnContainer,AbstractRegion,IfCondition,NotificationAttrNode,ClassNode,FieldNode,MethodNode,InsnNode,PackageNode,InsnArg,Region,SwitchRegion,SynchronizedRegion,TryCatchRegion,ConditionRegion,ArithNode,BaseInvokeNode,ConstClassNode,ConstStringNode,FillArrayData,FillArrayInsn,FilledNewArrayNode,IndexInsnNode,NewArrayNode,PhiInsn,SwitchData,TargetInsnNode,TernaryInsn,InsnWrapArg,LiteralArg,NamedArg,RegisterArg,IfRegion,LoopRegion,InvokeNode,ConstructorInsn,GotoNode,SwitchInsn,JsrNode,InvokeCustomNode,InvokeCustomRawNode,InvokePolymorphicNode,IfNode	
 jadx.core.dex.attributes.ILineAttributeNode	interface	jadx-core/src/main/java/jadx/core/dex/attributes/ILineAttributeNode.java		value		identity|java	LineAttrNode,NotificationAttrNode,InsnNode,PackageNode,ClassNode,FieldNode,MethodNode,ArithNode,BaseInvokeNode,ConstClassNode,ConstStringNode,FillArrayData,FillArrayInsn,FilledNewArrayNode,IndexInsnNode,NewArrayNode,PhiInsn,SwitchData,TargetInsnNode,TernaryInsn,InvokeNode,ConstructorInsn,GotoNode,SwitchInsn,JsrNode,InvokeCustomNode,InvokeCustomRawNode,InvokePolymorphicNode,IfNode	
-jadx.core.dex.attributes.nodes.AnonymousClassAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/AnonymousClassAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.AnonymousClassAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/AnonymousClassAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnonymousClassAttr>	identity		
 jadx.core.dex.attributes.nodes.AnonymousClassAttr.InlineType	enum	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/AnonymousClassAttr.java		value		enum(identity-hash)		
-jadx.core.dex.attributes.nodes.ClassTypeVarsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ClassTypeVarsAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.CodeFeaturesAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/CodeFeaturesAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.ClassTypeVarsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ClassTypeVarsAttr.java		attr	AttrRef<ClassTypeVarsAttr>	identity		
+jadx.core.dex.attributes.nodes.CodeFeaturesAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/CodeFeaturesAttr.java		attr	AttrRef<CodeFeaturesAttr>	identity		
 jadx.core.dex.attributes.nodes.CodeFeaturesAttr.CodeFeature	enum	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/CodeFeaturesAttr.java		value		enum(identity-hash)		
-jadx.core.dex.attributes.nodes.DeclareVariablesAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/DeclareVariablesAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.DecompileModeOverrideAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/DecompileModeOverrideAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.DeclareVariablesAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/DeclareVariablesAttr.java		attr	AttrRef<DeclareVariablesAttr>	identity		
+jadx.core.dex.attributes.nodes.DecompileModeOverrideAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/DecompileModeOverrideAttr.java		attr	AttrRef<DecompileModeOverrideAttr>	identity		
 jadx.core.dex.attributes.nodes.EdgeInsnAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EdgeInsnAttr.java		attr-value	EdgeInsnAttr	java		
-jadx.core.dex.attributes.nodes.EnumClassAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumClassAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.EnumClassAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumClassAttr.java		attr	AttrRef<EnumClassAttr>	identity		
 jadx.core.dex.attributes.nodes.EnumClassAttr.EnumField	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumClassAttr.java		value		identity		
-jadx.core.dex.attributes.nodes.EnumMapAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumMapAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.EnumMapAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumMapAttr.java		attr	AttrRef<EnumMapAttr>	identity		
 jadx.core.dex.attributes.nodes.EnumMapAttr.KeyValueMap	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumMapAttr.java		value		identity		
-jadx.core.dex.attributes.nodes.ExcSplitCrossAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ExcSplitCrossAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.FieldReplaceAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/FieldReplaceAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.ExcSplitCrossAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ExcSplitCrossAttr.java		attr	AttrRef<ExcSplitCrossAttr>	identity		
+jadx.core.dex.attributes.nodes.FieldReplaceAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/FieldReplaceAttr.java	PinnedAttribute	pinned-attr	AttrRef<FieldReplaceAttr>	identity		
 jadx.core.dex.attributes.nodes.FieldReplaceAttr.ReplaceWith	enum	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/FieldReplaceAttr.java		value		enum(identity-hash)		
-jadx.core.dex.attributes.nodes.ForceReturnAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ForceReturnAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.GenericInfoAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/GenericInfoAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.InlinedAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/InlinedAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.JadxCommentsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JadxCommentsAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.ForceReturnAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ForceReturnAttr.java		attr	AttrRef<ForceReturnAttr>	identity		
+jadx.core.dex.attributes.nodes.GenericInfoAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/GenericInfoAttr.java		attr	AttrRef<GenericInfoAttr>	identity		
+jadx.core.dex.attributes.nodes.InlinedAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/InlinedAttr.java		attr	AttrRef<InlinedAttr>	identity		
+jadx.core.dex.attributes.nodes.JadxCommentsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JadxCommentsAttr.java		attr	AttrRef<JadxCommentsAttr>	identity		
 jadx.core.dex.attributes.nodes.JadxError	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JadxError.java		value		java		
 jadx.core.dex.attributes.nodes.JumpInfo	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JumpInfo.java		value		java		
 jadx.core.dex.attributes.nodes.LineAttrNode	abstract class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LineAttrNode.java	AttrNode	value		identity|java	NotificationAttrNode,InsnNode,PackageNode,ClassNode,FieldNode,MethodNode,ArithNode,BaseInvokeNode,ConstClassNode,ConstStringNode,FillArrayData,FillArrayInsn,FilledNewArrayNode,IndexInsnNode,NewArrayNode,PhiInsn,SwitchData,TargetInsnNode,TernaryInsn,InvokeNode,ConstructorInsn,GotoNode,SwitchInsn,JsrNode,InvokeCustomNode,InvokeCustomRawNode,InvokePolymorphicNode,IfNode	
-jadx.core.dex.attributes.nodes.LocalVarsDebugInfoAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LocalVarsDebugInfoAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.LocalVarsDebugInfoAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LocalVarsDebugInfoAttr.java		attr	AttrRef<LocalVarsDebugInfoAttr>	identity		
 jadx.core.dex.attributes.nodes.LoopInfo	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LoopInfo.java		body	LoopId	identity		
-jadx.core.dex.attributes.nodes.LoopLabelAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LoopLabelAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.MethodBridgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodBridgeAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.MethodInlineAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodInlineAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.MethodOverrideAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodOverrideAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.MethodReplaceAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodReplaceAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.MethodThrowsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodThrowsAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.MethodTypeVarsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodTypeVarsAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.LoopLabelAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LoopLabelAttr.java		attr	AttrRef<LoopLabelAttr>	identity		
+jadx.core.dex.attributes.nodes.MethodBridgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodBridgeAttr.java	PinnedAttribute	pinned-attr	AttrRef<MethodBridgeAttr>	identity		
+jadx.core.dex.attributes.nodes.MethodInlineAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodInlineAttr.java	PinnedAttribute	pinned-attr	AttrRef<MethodInlineAttr>	identity		
+jadx.core.dex.attributes.nodes.MethodOverrideAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodOverrideAttr.java	PinnedAttribute	pinned-attr	AttrRef<MethodOverrideAttr>	identity		
+jadx.core.dex.attributes.nodes.MethodReplaceAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodReplaceAttr.java	PinnedAttribute	pinned-attr	AttrRef<MethodReplaceAttr>	identity		
+jadx.core.dex.attributes.nodes.MethodThrowsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodThrowsAttr.java	PinnedAttribute	pinned-attr	AttrRef<MethodThrowsAttr>	identity		
+jadx.core.dex.attributes.nodes.MethodTypeVarsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodTypeVarsAttr.java		attr	AttrRef<MethodTypeVarsAttr>	identity		
 jadx.core.dex.attributes.nodes.NotificationAttrNode	abstract class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/NotificationAttrNode.java	LineAttrNode > AttrNode	value		identity|java	ClassNode,FieldNode,MethodNode	
-jadx.core.dex.attributes.nodes.PhiListAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/PhiListAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.PhiListAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/PhiListAttr.java		attr	AttrRef<PhiListAttr>	identity		
 jadx.core.dex.attributes.nodes.RegDebugInfoAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RegDebugInfoAttr.java		attr-value	RegDebugInfoAttr	java		
-jadx.core.dex.attributes.nodes.RegionRefAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RegionRefAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.RenameReasonAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RenameReasonAttr.java		attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SkipMethodArgsAttr.java	PinnedAttribute	pinned-attr	AttrId	identity		
-jadx.core.dex.attributes.nodes.SpecialEdgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.RegionRefAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RegionRefAttr.java		attr	AttrRef<RegionRefAttr>	identity		
+jadx.core.dex.attributes.nodes.RenameReasonAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RenameReasonAttr.java		attr	AttrRef<RenameReasonAttr>	identity		
+jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SkipMethodArgsAttr.java	PinnedAttribute	pinned-attr	AttrRef<SkipMethodArgsAttr>	identity		
+jadx.core.dex.attributes.nodes.SpecialEdgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		attr	AttrRef<SpecialEdgeAttr>	identity		
 jadx.core.dex.attributes.nodes.SpecialEdgeAttr.SpecialEdgeType	enum	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		value		enum(identity-hash)		
-jadx.core.dex.attributes.nodes.TmpEdgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/TmpEdgeAttr.java		attr	AttrId	identity		
+jadx.core.dex.attributes.nodes.TmpEdgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/TmpEdgeAttr.java		attr	AttrRef<TmpEdgeAttr>	identity		
 jadx.core.dex.info.AccessInfo	class	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value		identity		
 jadx.core.dex.info.AccessInfo.AFType	enum	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value		enum(identity-hash)		
 jadx.core.dex.info.ClassAliasInfo	class	jadx-core/src/main/java/jadx/core/dex/info/ClassAliasInfo.java		value		identity		
@@ -456,7 +456,7 @@ jadx.core.dex.regions.loops.ForLoop	class	jadx-core/src/main/java/jadx/core/dex/
 jadx.core.dex.regions.loops.LoopRegion	class	jadx-core/src/main/java/jadx/core/dex/regions/loops/LoopRegion.java	ConditionRegion > AbstractRegion > AttrNode	body	RegionId	identity		
 jadx.core.dex.regions.loops.LoopType	abstract class	jadx-core/src/main/java/jadx/core/dex/regions/loops/LoopType.java		value		identity	ForEachLoop,ForLoop	
 jadx.core.dex.trycatch.CatchAttr	class	jadx-core/src/main/java/jadx/core/dex/trycatch/CatchAttr.java		attr-value	CatchAttr	java		
-jadx.core.dex.trycatch.ExcHandlerAttr	class	jadx-core/src/main/java/jadx/core/dex/trycatch/ExcHandlerAttr.java		attr	AttrId	identity		
+jadx.core.dex.trycatch.ExcHandlerAttr	class	jadx-core/src/main/java/jadx/core/dex/trycatch/ExcHandlerAttr.java		attr	AttrRef<ExcHandlerAttr>	identity		
 jadx.core.dex.trycatch.ExceptionHandler	class	jadx-core/src/main/java/jadx/core/dex/trycatch/ExceptionHandler.java		body	HandlerId	java		
 jadx.core.dex.trycatch.TryCatchBlockAttr	class	jadx-core/src/main/java/jadx/core/dex/trycatch/TryCatchBlockAttr.java		body	TryBlockId	java		
 jadx.core.dex.trycatch.TryEdge	class	jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdge.java		value		java		
@@ -513,7 +513,7 @@ jadx.core.dex.visitors.SimplifyVisitor	class	jadx-core/src/main/java/jadx/core/d
 jadx.core.dex.visitors.blocks.BlockExceptionHandler	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockExceptionHandler.java		value		identity		
 jadx.core.dex.visitors.blocks.BlockFinisher	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockFinisher.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.blocks.BlockProcessor	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockProcessor.java	AbstractVisitor	value		identity		
-jadx.core.dex.visitors.blocks.BlockProcessor.DebugModAttr	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockProcessor.java		attr	AttrId	identity		
+jadx.core.dex.visitors.blocks.BlockProcessor.DebugModAttr	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockProcessor.java		attr	AttrRef<DebugModAttr>	identity		
 jadx.core.dex.visitors.blocks.BlockSplitter	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockSplitter.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.blocks.DominatorTree	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/DominatorTree.java		value		identity		
 jadx.core.dex.visitors.blocks.FixMultiEntryLoops	class	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/FixMultiEntryLoops.java		value		identity		
@@ -575,7 +575,7 @@ jadx.core.dex.visitors.fixaccessmodifiers.VisibilityUtils	class	jadx-core/src/ma
 jadx.core.dex.visitors.fixaccessmodifiers.VisibilityUtils.OnBadVisibilityCallback	interface	jadx-core/src/main/java/jadx/core/dex/visitors/fixaccessmodifiers/VisibilityUtils.java		value		identity		
 jadx.core.dex.visitors.gradle.NonFinalResIdsVisitor	class	jadx-core/src/main/java/jadx/core/dex/visitors/gradle/NonFinalResIdsVisitor.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.kotlin.ProcessKotlinInternals	class	jadx-core/src/main/java/jadx/core/dex/visitors/kotlin/ProcessKotlinInternals.java	AbstractVisitor	value		identity		
-jadx.core.dex.visitors.methods.MutableMethodDetails	class	jadx-core/src/main/java/jadx/core/dex/visitors/methods/MutableMethodDetails.java		attr	AttrId	identity		
+jadx.core.dex.visitors.methods.MutableMethodDetails	class	jadx-core/src/main/java/jadx/core/dex/visitors/methods/MutableMethodDetails.java		attr	AttrRef<MutableMethodDetails>	identity		
 jadx.core.dex.visitors.prepare.AddAndroidConstants	class	jadx-core/src/main/java/jadx/core/dex/visitors/prepare/AddAndroidConstants.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.prepare.CollectConstValues	class	jadx-core/src/main/java/jadx/core/dex/visitors/prepare/CollectConstValues.java	AbstractVisitor	value		identity		
 jadx.core.dex.visitors.regions.AbstractRegionVisitor	abstract class	jadx-core/src/main/java/jadx/core/dex/visitors/regions/AbstractRegionVisitor.java		value		identity	RemoveRegionVisitor,RegionCounterVisitor,ProcessIfRegionVisitor,PostProcessRegions,ProcessTryCatchRegions,IterativeSwitchRegionVisitor,BaseSwitchRegionVisitor,TernaryMod,ExtractCommonBreak,RemoveUnreachableBreak	

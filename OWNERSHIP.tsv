@@ -6,7 +6,7 @@ jadx.api.plugins.input.data.annotations.JadxAnnotation	type	String		final		borro
 jadx.api.plugins.input.data.annotations.JadxAnnotation	values	Map<String,EncodedValue>		final		borrowed?	value		java_util::HashMap<JStr, EncodedValue>	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	value	EncodedValue		final		borrowed?	pinned-attr	PinnedAttribute	EncodedValue	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	values	Map<String,EncodedValue>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, EncodedValue>	pinned-attr		
-jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	paramList	List<AnnotationsAttr>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<AttrId>	pinned-attr		
+jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	paramList	List<AnnotationsAttr>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<AttrRef<AnnotationsAttr>>	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	map	Map<String,IAnnotation>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, IAnnotation>	value		
 jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	List<String>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<JStr>			
 jadx.api.plugins.input.data.attributes.types.InnerClassesAttr	map	Map<String,InnerClsInfo>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, InnerClsInfo>	value		
@@ -509,11 +509,11 @@ jadx.core.deobf.conditions.DeobfLengthCondition	minLength	int					value		i32
 jadx.core.deobf.conditions.DeobfLengthCondition	maxLength	int					value		i32			
 jadx.core.deobf.conditions.DeobfWhitelist	packages	Set<String>	HashSet	final		owned	value	AbstractDeobfCondition	java_util::HashSet<JStr>			
 jadx.core.deobf.conditions.DeobfWhitelist	classes	Set<String>	HashSet	final		owned	value	AbstractDeobfCondition	java_util::HashSet<JStr>			
-jadx.core.dex.attributes.AttrList	type	IJadxAttrType<AttrList<T>>		final		borrowed?	attr		AType	attr,value		
+jadx.core.dex.attributes.AttrList	type	IJadxAttrType<AttrList<T>>		final		borrowed?	attr		AttrTypeKey	attr,value		
 jadx.core.dex.attributes.AttrList	list	List<T>	ArrayList	final		borrowed?	attr		Vec<T>			
 jadx.core.dex.attributes.AttrNode	storage	AttributeStorage					value		AttributeStorage	value		
 jadx.core.dex.attributes.AttributeStorage	flags	Set<AFlag>	EnumSet	final			value		EnumSet<AFlag>	value		
-jadx.core.dex.attributes.AttributeStorage	attributes	Map<IJadxAttrType<?>,IJadxAttribute>	IdentityHashMap			owned	value		IdentityMap<AType, AttrId>	attr,value		IdentityHashMap; iteration (toString/getAttributeStrings) is JAVA-NONDET
+jadx.core.dex.attributes.AttributeStorage	attributes	Map<IJadxAttrType<?>,IJadxAttribute>	IdentityHashMap			owned	value		IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>	attr,value		IdentityHashMap; iteration (toString/getAttributeStrings) is JAVA-NONDET only via getAttributeStrings (DotGraphUtils); toString sorts
 jadx.core.dex.attributes.FieldInitInsnAttr	mth	MethodNode		final			pinned-attr	PinnedAttribute	MethodId	root		
 jadx.core.dex.attributes.FieldInitInsnAttr	insn	InsnNode		final			detached	PinnedAttribute	InsnTree	body		pinned, survives ClassNode.unload; read from other classes' codegen: self-contained owned copy
 jadx.core.dex.attributes.nodes.AnonymousClassAttr	outerCls	ClassNode		final		borrowed?	pinned-attr	PinnedAttribute	ClassId	root		
@@ -670,7 +670,7 @@ jadx.core.dex.instructions.args.ArgType.ArrayArg	arrayElement	ArgType		final		bo
 jadx.core.dex.instructions.args.ArgType.UnknownArg	possibleTypes	PrimitiveType[]		final		borrowed?	argtype	ArgType	Box<[PrimitiveType]>	value		
 jadx.core.dex.instructions.args.CodeVar	name	String			default null (not set in every constructor)	borrowed?	unit		Option<JStr>			
 jadx.core.dex.instructions.args.CodeVar	type	ArgType			default null (not set in every constructor)	borrowed?	unit		Option<ArgType>	argtype		
-jadx.core.dex.instructions.args.CodeVar	ssaVars	List<SSAVar>	(empty)|ArrayList			borrowed?	unit		Vec<(MethodId, SsaVarId)>	body	UNIT_HOLDS_BODY_REF_NEEDS_METHOD_ID	shared across bodies in a unit (lambda/anon inlining)
+jadx.core.dex.instructions.args.CodeVar	ssaVars	List<SSAVar>	(empty)|ArrayList			borrowed?	unit		JList<BodyRef<SsaVarId>>	body	UNIT_HOLDS_BODY_REF_NEEDS_METHOD_ID	shared across bodies in a unit (lambda/anon inlining); contains() uses SSAVar Java equals (regNum+version), ignoring the method
 jadx.core.dex.instructions.args.CodeVar	isFinal	boolean				borrowed?	unit		bool			
 jadx.core.dex.instructions.args.CodeVar	isThis	boolean				borrowed?	unit		bool			
 jadx.core.dex.instructions.args.CodeVar	isDeclared	boolean				borrowed?	unit		bool			

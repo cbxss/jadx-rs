@@ -112,6 +112,66 @@ public class OwnershipGen {
 		Map<String, String[]> overrides = readOverrides(out.resolve("tools/ownership/overrides.tsv"));
 		writeTypes(out.resolve("TYPES.tsv"), overrides);
 		writeFields(out.resolve("OWNERSHIP.tsv"), overrides);
+		writeOverloads(out.resolve("OVERLOADS.tsv"));
+	}
+
+	// ---------- overload naming ----------
+	static String snake(String n) {
+		return n.replaceAll("([a-z0-9])([A-Z])", "$1_$2").replaceAll("([A-Z])([A-Z][a-z])", "$1_$2").toLowerCase();
+	}
+
+	static String paramSuffix(Parameter p) {
+		Type t = p.getType();
+		String arr = "";
+		while (t.isArrayType()) {
+			arr += "_arr";
+			t = t.asArrayType().getComponentType();
+		}
+		String base = t.isClassOrInterfaceType() ? t.asClassOrInterfaceType().getNameAsString() : t.asString();
+		return snake(base) + arr + (p.isVarArgs() ? "_varargs" : "");
+	}
+
+	static String signature(CallableDeclaration<?> m) {
+		return m.getParameters().stream().map(OwnershipGen::paramSuffix).collect(Collectors.joining("_"));
+	}
+
+	/**
+	 * Java overloads -> one fixed Rust name. A method name is overloaded if the class hierarchy
+	 * (all ancestors and descendants) declares it with more than one parameter signature. Then
+	 * the zero-parameter variant keeps the plain name and the others get `_<param types>`.
+	 * Constructors: `new` / `new_<param types>`. Same signature => same name across the hierarchy.
+	 */
+	static void writeOverloads(Path p) throws Exception {
+		try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(p))) {
+			w.println("class\tjava_method\tparams\trust_name");
+			for (Cls c : byFqcn.values()) {
+				Set<Cls> family = new LinkedHashSet<>(ancestors(c));
+				family.addAll(descendants(c));
+				Map<String, Set<String>> sigs = new HashMap<>();
+				for (Cls f : family) {
+					for (MethodDeclaration md : f.td.getMethods()) {
+						sigs.computeIfAbsent(md.getNameAsString(), k -> new TreeSet<>()).add(signature(md));
+					}
+				}
+				for (MethodDeclaration md : c.td.getMethods()) {
+					String n = md.getNameAsString();
+					if (sigs.get(n).size() < 2) {
+						continue;
+					}
+					String sig = signature(md);
+					String rust = snake(n) + (sig.isEmpty() ? "" : "_" + sig);
+					w.println(String.join("\t", c.fqcn, n, md.getParameters().toString(), rust));
+				}
+				List<ConstructorDeclaration> ctors = c.td.getConstructors();
+				if (ctors.size() > 1) {
+					for (ConstructorDeclaration cd : ctors) {
+						String sig = signature(cd);
+						w.println(String.join("\t", c.fqcn, "<init>", cd.getParameters().toString(),
+								sig.isEmpty() ? "new" : "new_" + sig));
+					}
+				}
+			}
+		}
 	}
 
 	static void collect(TypeDeclaration<?> td, CompilationUnit cu, String pkg, Cls enclosing, String mod, String src) {
@@ -286,7 +346,7 @@ public class OwnershipGen {
 			}
 		}
 		if (isA(c, "jadx.api.plugins.input.data.attributes.IJadxAttrType")) {
-			return new String[] { "value", "AType" };
+			return new String[] { "value", "AttrTypeKey" };
 		}
 		if (isA(c, "jadx.api.plugins.input.data.attributes.IJadxAttribute")) {
 			boolean pinned = isA(c, "jadx.api.plugins.input.data.attributes.PinnedAttribute");
@@ -296,7 +356,7 @@ public class OwnershipGen {
 			if (!mutable) {
 				return new String[] { pinned ? "pinned-attr" : "attr-value", c.simple };
 			}
-			return new String[] { pinned ? "pinned-attr" : "attr", "AttrId" };
+			return new String[] { pinned ? "pinned-attr" : "attr", "AttrRef<" + c.simple + ">" };
 		}
 		return new String[] { "value", null };
 	}

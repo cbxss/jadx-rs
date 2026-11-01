@@ -1,0 +1,835 @@
+class	java_method	params	rust_name
+jadx.api.plugins.input.data.attributes.IJadxAttrType	create	[]	create
+jadx.api.plugins.input.data.attributes.IJadxAttrType	create	[String name]	create_string
+jadx.api.plugins.input.data.impl.JadxFieldRef	<init>	[]	new
+jadx.api.plugins.input.data.impl.JadxFieldRef	<init>	[String parentClassType, String name, String type]	new_string_string_string
+jadx.api.plugins.input.data.impl.MergeCodeLoader	<init>	[List<ICodeLoader> codeLoaders]	new_list
+jadx.api.plugins.input.data.impl.MergeCodeLoader	<init>	[List<ICodeLoader> codeLoaders, @Nullable Closeable closeable]	new_list_closeable
+jadx.zip.ZipReader	<init>	[]	new
+jadx.zip.ZipReader	<init>	[Set<ZipReaderFlags> flags]	new_set
+jadx.zip.ZipReader	<init>	[IJadxZipSecurity security]	new_i_jadx_zip_security
+jadx.zip.ZipReader	<init>	[ZipReaderOptions options]	new_zip_reader_options
+jadx.zip.io.ByteBufferBackedInputStream	read	[]	read
+jadx.zip.io.ByteBufferBackedInputStream	read	[byte[] bytes, int off, int len]	read_byte_arr_int_int
+jadx.zip.io.LimitedInputStream	read	[]	read
+jadx.zip.io.LimitedInputStream	read	[byte[] b, int off, int len]	read_byte_arr_int_int
+jadx.plugins.input.dex.DexException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.plugins.input.dex.DexException	<init>	[String message]	new_string
+jadx.plugins.input.dex.DexInputPlugin	loadFiles	[List<Path> input]	load_files_list
+jadx.plugins.input.dex.DexInputPlugin	loadFiles	[List<Path> inputFiles, @Nullable Closeable closeable]	load_files_list_closeable
+jadx.plugins.input.dex.insns.DexInsnInfo	register	[DexInsnInfo[] arr, int opcode, Opcode apiOpcode, DexInsnFormat format]	register_dex_insn_info_arr_int_opcode_dex_insn_format
+jadx.plugins.input.dex.insns.DexInsnInfo	register	[DexInsnInfo[] arr, int opcode, Opcode apiOpcode, DexInsnFormat format, InsnIndexType indexType]	register_dex_insn_info_arr_int_opcode_dex_insn_format_insn_index_type
+jadx.plugins.input.dex.sections.SectionReader	copy	[]	copy
+jadx.plugins.input.dex.sections.SectionReader	copy	[int off]	copy_int
+jadx.plugins.input.dex.sections.SectionReader	<init>	[DexReader dexReader, int off]	new_dex_reader_int
+jadx.plugins.input.dex.sections.SectionReader	<init>	[SectionReader sectionReader, int off]	new_section_reader_int
+jadx.plugins.input.dex.sections.annotations.AnnotationsUtils	getValue	[IAnnotation ann, String name, EncodedType type, T defValue]	get_value_i_annotation_string_encoded_type_t
+jadx.plugins.input.dex.sections.annotations.AnnotationsUtils	getValue	[IAnnotation ann, String name, EncodedType type]	get_value_i_annotation_string_encoded_type
+jadx.plugins.input.dex.sections.annotations.EncodedValueParser	parseNumber	[SectionReader in, int byteCount, boolean isSignExtended]	parse_number_section_reader_int_boolean
+jadx.plugins.input.dex.sections.annotations.EncodedValueParser	parseNumber	[SectionReader in, int byteCount, boolean isSignExtended, int fillOnRight]	parse_number_section_reader_int_boolean_int
+jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	<init>	[SectionReader dex, int regNum, int nameId, int typeId, int signId]	new_section_reader_int_int_int_int
+jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	<init>	[int regNum, String name, String type]	new_int_string_string
+jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	<init>	[int regNum, String name, String type, @Nullable String sign]	new_int_string_string_string
+jadx.plugins.input.dex.smali.InsnFormatterInfo	<init>	[SmaliCodeWriter codeWriter, IMethodData mth]	new_smali_code_writer_i_method_data
+jadx.plugins.input.dex.smali.InsnFormatterInfo	<init>	[SmaliCodeWriter codeWriter, InsnData insn]	new_smali_code_writer_insn_data
+jadx.plugins.input.dex.smali.SmaliCodeWriter	startLine	[String line]	start_line_string
+jadx.plugins.input.dex.smali.SmaliCodeWriter	startLine	[]	start_line
+jadx.plugins.input.dex.smali.SmaliCodeWriter	add	[Object obj]	add_object
+jadx.plugins.input.dex.smali.SmaliCodeWriter	add	[int i]	add_int
+jadx.plugins.input.dex.smali.SmaliCodeWriter	add	[char c]	add_char
+jadx.plugins.input.dex.smali.SmaliCodeWriter	add	[String str]	add_string
+jadx.plugins.input.dex.smali.SmaliInsnFormat	format	[InsnFormatterInfo formatInfo]	format_insn_formatter_info
+jadx.plugins.input.dex.smali.SmaliInsnFormat	format	[InsnData insn]	format_insn_data
+jadx.api.ICodeWriter	startLine	[]	start_line
+jadx.api.ICodeWriter	startLine	[char c]	start_line_char
+jadx.api.ICodeWriter	startLine	[String str]	start_line_string
+jadx.api.ICodeWriter	add	[String str]	add_string
+jadx.api.ICodeWriter	add	[char c]	add_char
+jadx.api.ICodeWriter	add	[ICodeWriter code]	add_i_code_writer
+jadx.api.ICodeWriter	incIndent	[]	inc_indent
+jadx.api.ICodeWriter	decIndent	[]	dec_indent
+jadx.api.ICodeWriter	attachAnnotation	[ICodeAnnotation obj]	attach_annotation_i_code_annotation
+jadx.api.ICodeWriter	attachSourceLine	[int sourceLine]	attach_source_line_int
+jadx.api.JadxDecompiler	save	[]	save
+jadx.api.JadxDecompiler	save	[int intervalInMillis, ProgressListener listener]	save_int_progress_listener
+jadx.api.JadxDecompiler	save	[boolean saveSources, boolean saveResources]	save_boolean_boolean
+jadx.api.JadxDecompiler	getSaveTasks	[]	get_save_tasks
+jadx.api.JadxDecompiler	getSaveTasks	[boolean saveSources, boolean saveResources]	get_save_tasks_boolean_boolean
+jadx.api.JadxDecompiler	<init>	[]	new
+jadx.api.JadxDecompiler	<init>	[JadxArgs args]	new_jadx_args
+jadx.api.JavaClass	<init>	[ClassNode classNode, @NotNull JadxDecompiler decompiler]	new_class_node_jadx_decompiler
+jadx.api.JavaClass	<init>	[ClassNode classNode, @NotNull JavaClass parent]	new_class_node_java_class
+jadx.api.JavaPackage	<init>	[PackageNode pkgNode, List<JavaClass> classes, List<JavaPackage> subPkgs]	new_package_node_list_list
+jadx.api.JavaPackage	<init>	[PackageNode pkgNode, List<JavaClass> classes, List<JavaClass> clsListNoDup, List<JavaPackage> subPkgs]	new_package_node_list_list_list
+jadx.api.ResourceFile	createResourceFile	[JadxDecompiler decompiler, File file, ResourceType type]	create_resource_file_jadx_decompiler_file_resource_type
+jadx.api.ResourceFile	createResourceFile	[JadxDecompiler decompiler, String name, ResourceType type]	create_resource_file_jadx_decompiler_string_resource_type
+jadx.api.ResourcesLoader	loadContent	[JadxDecompiler jadxRef, ResourceFile rf]	load_content_jadx_decompiler_resource_file
+jadx.api.ResourcesLoader	loadContent	[ResourceFile resFile, InputStream inputStream]	load_content_resource_file_input_stream
+jadx.api.ResourcesLoader	loadToCodeWriter	[InputStream is]	load_to_code_writer_input_stream
+jadx.api.ResourcesLoader	loadToCodeWriter	[InputStream is, Charset charset]	load_to_code_writer_input_stream_charset
+jadx.api.data.IRenameNode	rename	[String newName]	rename_string
+jadx.api.data.impl.JadxCodeComment	<init>	[IJavaNodeRef nodeRef, String comment]	new_i_java_node_ref_string
+jadx.api.data.impl.JadxCodeComment	<init>	[IJavaNodeRef nodeRef, String comment, CommentStyle style]	new_i_java_node_ref_string_comment_style
+jadx.api.data.impl.JadxCodeComment	<init>	[IJavaNodeRef nodeRef, @Nullable IJavaCodeRef codeRef, String comment]	new_i_java_node_ref_i_java_code_ref_string
+jadx.api.data.impl.JadxCodeComment	<init>	[IJavaNodeRef nodeRef, @Nullable IJavaCodeRef codeRef, String comment, CommentStyle style]	new_i_java_node_ref_i_java_code_ref_string_comment_style
+jadx.api.data.impl.JadxCodeComment	<init>	[]	new
+jadx.api.data.impl.JadxCodeRef	forVar	[int regNum, int ssaVersion]	for_var_int_int
+jadx.api.data.impl.JadxCodeRef	forVar	[JavaVariable javaVariable]	for_var_java_variable
+jadx.api.data.impl.JadxCodeRef	forVar	[VarNode varNode]	for_var_var_node
+jadx.api.data.impl.JadxCodeRef	<init>	[CodeRefType attachType, int index]	new_code_ref_type_int
+jadx.api.data.impl.JadxCodeRef	<init>	[]	new
+jadx.api.data.impl.JadxCodeRename	<init>	[IJavaNodeRef nodeRef, String newName]	new_i_java_node_ref_string
+jadx.api.data.impl.JadxCodeRename	<init>	[IJavaNodeRef nodeRef, @Nullable IJavaCodeRef codeRef, String newName]	new_i_java_node_ref_i_java_code_ref_string
+jadx.api.data.impl.JadxCodeRename	<init>	[]	new
+jadx.api.data.impl.JadxNodeRef	forCls	[JavaClass cls]	for_cls_java_class
+jadx.api.data.impl.JadxNodeRef	forCls	[String clsFullName]	for_cls_string
+jadx.api.data.impl.JadxNodeRef	<init>	[RefType refType, String declClass, @Nullable String shortId]	new_ref_type_string_string
+jadx.api.data.impl.JadxNodeRef	<init>	[]	new
+jadx.api.deobf.IDeobfCondition	check	[PackageNode pkg]	check_package_node
+jadx.api.deobf.IDeobfCondition	check	[ClassNode cls]	check_class_node
+jadx.api.deobf.IDeobfCondition	check	[FieldNode fld]	check_field_node
+jadx.api.deobf.IDeobfCondition	check	[MethodNode mth]	check_method_node
+jadx.api.deobf.IRenameCondition	shouldRename	[PackageNode pkg]	should_rename_package_node
+jadx.api.deobf.IRenameCondition	shouldRename	[ClassNode cls]	should_rename_class_node
+jadx.api.deobf.IRenameCondition	shouldRename	[FieldNode fld]	should_rename_field_node
+jadx.api.deobf.IRenameCondition	shouldRename	[MethodNode mth]	should_rename_method_node
+jadx.api.deobf.impl.AlwaysRename	shouldRename	[PackageNode pkg]	should_rename_package_node
+jadx.api.deobf.impl.AlwaysRename	shouldRename	[ClassNode cls]	should_rename_class_node
+jadx.api.deobf.impl.AlwaysRename	shouldRename	[FieldNode fld]	should_rename_field_node
+jadx.api.deobf.impl.AlwaysRename	shouldRename	[MethodNode mth]	should_rename_method_node
+jadx.api.deobf.impl.AnyRenameCondition	shouldRename	[PackageNode pkg]	should_rename_package_node
+jadx.api.deobf.impl.AnyRenameCondition	shouldRename	[ClassNode cls]	should_rename_class_node
+jadx.api.deobf.impl.AnyRenameCondition	shouldRename	[FieldNode fld]	should_rename_field_node
+jadx.api.deobf.impl.AnyRenameCondition	shouldRename	[MethodNode mth]	should_rename_method_node
+jadx.api.deobf.impl.CombineDeobfConditions	combine	[List<IDeobfCondition> conditions]	combine_list
+jadx.api.deobf.impl.CombineDeobfConditions	combine	[IDeobfCondition... conditions]	combine_i_deobf_condition_varargs
+jadx.api.deobf.impl.CombineDeobfConditions	shouldRename	[PackageNode pkg]	should_rename_package_node
+jadx.api.deobf.impl.CombineDeobfConditions	shouldRename	[ClassNode cls]	should_rename_class_node
+jadx.api.deobf.impl.CombineDeobfConditions	shouldRename	[FieldNode fld]	should_rename_field_node
+jadx.api.deobf.impl.CombineDeobfConditions	shouldRename	[MethodNode mth]	should_rename_method_node
+jadx.api.impl.AnnotatedCodeWriter	add	[String str]	add_string
+jadx.api.impl.AnnotatedCodeWriter	add	[char c]	add_char
+jadx.api.impl.AnnotatedCodeWriter	add	[ICodeWriter cw]	add_i_code_writer
+jadx.api.impl.AnnotatedCodeWriter	attachAnnotation	[ICodeAnnotation obj]	attach_annotation_i_code_annotation
+jadx.api.impl.AnnotatedCodeWriter	attachAnnotation	[ICodeAnnotation obj, int pos]	attach_annotation_i_code_annotation_int
+jadx.api.impl.AnnotatedCodeWriter	attachSourceLine	[int sourceLine]	attach_source_line_int
+jadx.api.impl.AnnotatedCodeWriter	attachSourceLine	[int decompiledLine, int sourceLine]	attach_source_line_int_int
+jadx.api.impl.SimpleCodeWriter	startLine	[]	start_line
+jadx.api.impl.SimpleCodeWriter	startLine	[char c]	start_line_char
+jadx.api.impl.SimpleCodeWriter	startLine	[String str]	start_line_string
+jadx.api.impl.SimpleCodeWriter	add	[String str]	add_string
+jadx.api.impl.SimpleCodeWriter	add	[char c]	add_char
+jadx.api.impl.SimpleCodeWriter	add	[ICodeWriter cw]	add_i_code_writer
+jadx.api.impl.SimpleCodeWriter	incIndent	[]	inc_indent
+jadx.api.impl.SimpleCodeWriter	decIndent	[]	dec_indent
+jadx.api.impl.SimpleCodeWriter	incIndent	[int c]	inc_indent_int
+jadx.api.impl.SimpleCodeWriter	decIndent	[int c]	dec_indent_int
+jadx.api.impl.SimpleCodeWriter	attachAnnotation	[ICodeAnnotation obj]	attach_annotation_i_code_annotation
+jadx.api.impl.SimpleCodeWriter	attachSourceLine	[int sourceLine]	attach_source_line_int
+jadx.api.impl.SimpleCodeWriter	<init>	[JadxArgs args]	new_jadx_args
+jadx.api.impl.SimpleCodeWriter	<init>	[]	new
+jadx.api.impl.passes.DecompilePassWrapper	visit	[ClassNode cls]	visit_class_node
+jadx.api.impl.passes.DecompilePassWrapper	visit	[MethodNode mth]	visit_method_node
+jadx.api.metadata.ICodeMetadata	searchUp	[int position, ICodeAnnotation.AnnType annType]	search_up_int_ann_type
+jadx.api.metadata.ICodeMetadata	searchUp	[int position, int limitPos, ICodeAnnotation.AnnType annType]	search_up_int_int_ann_type
+jadx.api.metadata.ICodeMetadata	searchUp	[int startPos, BiFunction<Integer, ICodeAnnotation, T> visitor]	search_up_int_bi_function
+jadx.api.metadata.annotations.InsnCodeOffset	attach	[ICodeWriter code, InsnNode insn]	attach_i_code_writer_insn_node
+jadx.api.metadata.annotations.InsnCodeOffset	attach	[ICodeWriter code, int offset]	attach_i_code_writer_int
+jadx.api.metadata.annotations.VarNode	get	[MethodNode mth, RegisterArg reg]	get_method_node_register_arg
+jadx.api.metadata.annotations.VarNode	get	[MethodNode mth, CodeVar codeVar]	get_method_node_code_var
+jadx.api.metadata.annotations.VarNode	get	[MethodNode mth, SSAVar ssaVar]	get_method_node_ssa_var
+jadx.api.metadata.annotations.VarNode	<init>	[MethodNode mth, SSAVar ssaVar]	new_method_node_ssa_var
+jadx.api.metadata.annotations.VarNode	<init>	[MethodNode mth, int reg, int ssa, ArgType type, String name]	new_method_node_int_int_arg_type_string
+jadx.api.metadata.impl.CodeMetadataStorage	searchUp	[int position, AnnType annType]	search_up_int_ann_type
+jadx.api.metadata.impl.CodeMetadataStorage	searchUp	[int position, int limitPos, AnnType annType]	search_up_int_int_ann_type
+jadx.api.metadata.impl.CodeMetadataStorage	searchUp	[int startPos, BiFunction<Integer, ICodeAnnotation, T> visitor]	search_up_int_bi_function
+jadx.api.plugins.JadxPluginInfo	<init>	[String id, String name, String description]	new_string_string_string
+jadx.api.plugins.JadxPluginInfo	<init>	[String pluginId, String name, String description, String provides]	new_string_string_string_string
+jadx.api.plugins.JadxPluginInfo	<init>	[String pluginId, String name, String description, String homepage, String provides]	new_string_string_string_string_string
+jadx.api.plugins.events.JadxEventType	create	[]	create
+jadx.api.plugins.events.JadxEventType	create	[String name]	create_string
+jadx.api.plugins.options.OptionDescription	description	[]	description
+jadx.api.plugins.options.OptionDescription	values	[]	values
+jadx.api.plugins.options.OptionDescription	defaultValue	[]	default_value
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder	option	[String name]	option_string
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder	option	[String name, Class<T> optionType]	option_string_class
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	description	[]	description
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	values	[]	values
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	defaultValue	[]	default_value
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	description	[String desc]	description_string
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	defaultValue	[@Nullable T defValue]	default_value_t
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	values	[List<T> values]	values_list
+jadx.api.plugins.options.impl.JadxOptionDescription	<init>	[String name, String desc, @Nullable String defaultValue, List<String> values]	new_string_string_string_list
+jadx.api.plugins.options.impl.JadxOptionDescription	<init>	[String name, String desc, @Nullable String defaultValue, List<String> values, OptionType type]	new_string_string_string_list_option_type
+jadx.api.plugins.options.impl.OptionBuilder	description	[String desc]	description_string
+jadx.api.plugins.options.impl.OptionBuilder	defaultValue	[T defValue]	default_value_t
+jadx.api.plugins.options.impl.OptionBuilder	values	[List<T> values]	values_list
+jadx.api.plugins.pass.impl.OrderedJadxPassInfo	<init>	[String name, String desc]	new_string_string
+jadx.api.plugins.pass.impl.OrderedJadxPassInfo	<init>	[String name, String desc, List<String> runAfter, List<String> runBefore]	new_string_string_list_list
+jadx.api.plugins.pass.impl.SimpleJadxPassInfo	<init>	[String name]	new_string
+jadx.api.plugins.pass.impl.SimpleJadxPassInfo	<init>	[String name, String desc]	new_string_string
+jadx.api.plugins.pass.types.JadxDecompilePass	visit	[ClassNode cls]	visit_class_node
+jadx.api.plugins.pass.types.JadxDecompilePass	visit	[MethodNode mth]	visit_method_node
+jadx.api.plugins.utils.CommonFileUtils	saveToTempFile	[InputStream in, String suffix]	save_to_temp_file_input_stream_string
+jadx.api.plugins.utils.CommonFileUtils	saveToTempFile	[byte[] dataPrefix, InputStream in, String suffix]	save_to_temp_file_byte_arr_input_stream_string
+jadx.api.plugins.utils.CommonFileUtils	loadBytes	[InputStream input]	load_bytes_input_stream
+jadx.api.plugins.utils.CommonFileUtils	loadBytes	[byte[] dataPrefix, InputStream in]	load_bytes_byte_arr_input_stream
+jadx.api.plugins.utils.Utils	addToList	[Collection<T> list, @Nullable T item]	add_to_list_collection_t
+jadx.api.plugins.utils.Utils	addToList	[Collection<T> list, @Nullable I item, Function<I, T> map]	add_to_list_collection_i_function
+jadx.api.security.impl.JadxSecurity	<init>	[Set<JadxSecurityFlag> flags]	new_set
+jadx.api.security.impl.JadxSecurity	<init>	[Set<JadxSecurityFlag> flags, IJadxZipSecurity zipSecurity]	new_set_i_jadx_zip_security
+jadx.core.clsp.ClsSet	getCls	[ClassNode cls, Map<String, ClspClass> names]	get_cls_class_node_map
+jadx.core.clsp.ClsSet	getCls	[ArgType clsType, Map<String, ClspClass> names]	get_cls_arg_type_map
+jadx.core.clsp.ClsSet	getCls	[String fullName, Map<String, ClspClass> names]	get_cls_string_map
+jadx.core.clsp.ClsSet	save	[Path path]	save_path
+jadx.core.clsp.ClsSet	save	[OutputStream output]	save_output_stream
+jadx.core.clsp.ClsSet	readString	[DataInputStream in]	read_string_data_input_stream
+jadx.core.clsp.ClsSet	readString	[DataInputStream in, int len]	read_string_data_input_stream_int
+jadx.core.codegen.ClassGen	addClassBody	[ICodeWriter clsCode]	add_class_body_i_code_writer
+jadx.core.codegen.ClassGen	addClassBody	[ICodeWriter clsCode, boolean printClassName]	add_class_body_i_code_writer_boolean
+jadx.core.codegen.ClassGen	useClass	[ICodeWriter code, String rawCls]	use_class_i_code_writer_string
+jadx.core.codegen.ClassGen	useClass	[ICodeWriter code, ArgType type]	use_class_i_code_writer_arg_type
+jadx.core.codegen.ClassGen	useClass	[ICodeWriter code, ClassInfo classInfo]	use_class_i_code_writer_class_info
+jadx.core.codegen.ClassGen	useClass	[ICodeWriter code, ClassNode classNode]	use_class_i_code_writer_class_node
+jadx.core.codegen.ClassGen	<init>	[ClassNode cls, JadxArgs jadxArgs]	new_class_node_jadx_args
+jadx.core.codegen.ClassGen	<init>	[ClassNode cls, ClassGen parentClsGen]	new_class_node_class_gen
+jadx.core.codegen.ClassGen	<init>	[ClassNode cls, ClassGen parentClsGen, boolean useImports, boolean fallback, boolean showBadCode, IntegerFormat integerFormat]	new_class_node_class_gen_boolean_boolean_boolean_integer_format
+jadx.core.codegen.ConditionGen	add	[ICodeWriter code, IfCondition condition]	add_i_code_writer_if_condition
+jadx.core.codegen.ConditionGen	wrap	[ICodeWriter code, IfCondition condition]	wrap_i_code_writer_if_condition
+jadx.core.codegen.ConditionGen	add	[ICodeWriter code, CondStack stack, IfCondition condition]	add_i_code_writer_cond_stack_if_condition
+jadx.core.codegen.ConditionGen	wrap	[ICodeWriter code, CondStack stack, IfCondition cond]	wrap_i_code_writer_cond_stack_if_condition
+jadx.core.codegen.ConditionGen	wrap	[ICodeWriter code, InsnArg firstArg]	wrap_i_code_writer_insn_arg
+jadx.core.codegen.InsnGen	addArg	[ICodeWriter code, InsnArg arg]	add_arg_i_code_writer_insn_arg
+jadx.core.codegen.InsnGen	addArg	[ICodeWriter code, InsnArg arg, boolean wrap]	add_arg_i_code_writer_insn_arg_boolean
+jadx.core.codegen.InsnGen	addArg	[ICodeWriter code, InsnArg arg, Set<Flags> flags]	add_arg_i_code_writer_insn_arg_set
+jadx.core.codegen.InsnGen	declareVar	[ICodeWriter code, RegisterArg arg]	declare_var_i_code_writer_register_arg
+jadx.core.codegen.InsnGen	declareVar	[ICodeWriter code, CodeVar codeVar]	declare_var_i_code_writer_code_var
+jadx.core.codegen.InsnGen	makeStaticFieldAccess	[ICodeWriter code, FieldInfo field, ClassGen clsGen]	make_static_field_access_i_code_writer_field_info_class_gen
+jadx.core.codegen.InsnGen	makeStaticFieldAccess	[ICodeWriter code, FieldInfo field, @Nullable FieldNode fieldNode, ClassGen clsGen]	make_static_field_access_i_code_writer_field_info_field_node_class_gen
+jadx.core.codegen.InsnGen	useClass	[ICodeWriter code, ArgType type]	use_class_i_code_writer_arg_type
+jadx.core.codegen.InsnGen	useClass	[ICodeWriter code, ClassInfo cls]	use_class_i_code_writer_class_info
+jadx.core.codegen.InsnGen	makeInsn	[InsnNode insn, ICodeWriter code]	make_insn_insn_node_i_code_writer
+jadx.core.codegen.InsnGen	makeInsn	[InsnNode insn, ICodeWriter code, Flags flag]	make_insn_insn_node_i_code_writer_flags
+jadx.core.codegen.MethodGen	getLabelName	[BlockNode block]	get_label_name_block_node
+jadx.core.codegen.MethodGen	getLabelName	[IfNode insn]	get_label_name_if_node
+jadx.core.codegen.MethodGen	getLabelName	[int offset]	get_label_name_int
+jadx.core.codegen.NameGen	getFallbackName	[CodeVar var]	get_fallback_name_code_var
+jadx.core.codegen.NameGen	getFallbackName	[RegisterArg arg]	get_fallback_name_register_arg
+jadx.core.codegen.TypeGen	literalToString	[LiteralArg arg, IDexNode dexNode, boolean fallback]	literal_to_string_literal_arg_i_dex_node_boolean
+jadx.core.codegen.TypeGen	literalToString	[long lit, ArgType type, IDexNode dexNode, boolean fallback]	literal_to_string_long_arg_type_i_dex_node_boolean
+jadx.core.codegen.TypeGen	literalToString	[long lit, ArgType type, StringUtils stringUtils, boolean fallback, boolean cast]	literal_to_string_long_arg_type_string_utils_boolean_boolean
+jadx.core.codegen.utils.CodeComment	<init>	[String comment, CommentStyle style]	new_string_comment_style
+jadx.core.codegen.utils.CodeComment	<init>	[ICodeComment comment]	new_i_code_comment
+jadx.core.codegen.utils.CodeGenUtils	addCodeComments	[ICodeWriter code, NotificationAttrNode parent, @Nullable IAttributeNode node]	add_code_comments_i_code_writer_notification_attr_node_i_attribute_node
+jadx.core.codegen.utils.CodeGenUtils	addCodeComments	[ICodeWriter code, @Nullable IAttributeNode node]	add_code_comments_i_code_writer_i_attribute_node
+jadx.core.codegen.utils.CodeGenUtils	addCommentWithStyle	[ICodeWriter code, CommentStyle style, String commentStr]	add_comment_with_style_i_code_writer_comment_style_string
+jadx.core.codegen.utils.CodeGenUtils	addCommentWithStyle	[ICodeWriter code, CommentStyle style, BiConsumer<ICodeWriter, String> commentFunc]	add_comment_with_style_i_code_writer_comment_style_bi_consumer
+jadx.core.deobf.conditions.AbstractDeobfCondition	check	[PackageNode pkg]	check_package_node
+jadx.core.deobf.conditions.AbstractDeobfCondition	check	[ClassNode cls]	check_class_node
+jadx.core.deobf.conditions.AbstractDeobfCondition	check	[FieldNode fld]	check_field_node
+jadx.core.deobf.conditions.AbstractDeobfCondition	check	[MethodNode mth]	check_method_node
+jadx.core.deobf.conditions.AvoidClsAndPkgNamesCollision	check	[ClassNode cls]	check_class_node
+jadx.core.deobf.conditions.BaseDeobfCondition	check	[PackageNode pkg]	check_package_node
+jadx.core.deobf.conditions.BaseDeobfCondition	check	[ClassNode cls]	check_class_node
+jadx.core.deobf.conditions.BaseDeobfCondition	check	[MethodNode mth]	check_method_node
+jadx.core.deobf.conditions.BaseDeobfCondition	check	[FieldNode fld]	check_field_node
+jadx.core.deobf.conditions.DeobfLengthCondition	check	[PackageNode pkg]	check_package_node
+jadx.core.deobf.conditions.DeobfLengthCondition	check	[ClassNode cls]	check_class_node
+jadx.core.deobf.conditions.DeobfLengthCondition	check	[FieldNode fld]	check_field_node
+jadx.core.deobf.conditions.DeobfLengthCondition	check	[MethodNode mth]	check_method_node
+jadx.core.deobf.conditions.DeobfWhitelist	check	[PackageNode pkg]	check_package_node
+jadx.core.deobf.conditions.DeobfWhitelist	check	[ClassNode cls]	check_class_node
+jadx.core.deobf.conditions.ExcludeAndroidRClass	check	[ClassNode cls]	check_class_node
+jadx.core.deobf.conditions.ExcludePackageWithTLDNames	check	[PackageNode pkg]	check_package_node
+jadx.core.dex.attributes.AttrList	<init>	[IJadxAttrType<AttrList<T>> type, List<T> attrList]	new_i_jadx_attr_type_list
+jadx.core.dex.attributes.AttrList	<init>	[IJadxAttrType<AttrList<T>> type]	new_i_jadx_attr_type
+jadx.core.dex.attributes.AttrNode	add	[AFlag flag]	add_a_flag
+jadx.core.dex.attributes.AttrNode	addAttr	[IJadxAttribute attr]	add_attr_i_jadx_attribute
+jadx.core.dex.attributes.AttrNode	addAttr	[IJadxAttrType<AttrList<T>> type, T obj]	add_attr_i_jadx_attr_type_t
+jadx.core.dex.attributes.AttrNode	addAttr	[IJadxAttrType<AttrList<T>> type, List<T> list]	add_attr_i_jadx_attr_type_list
+jadx.core.dex.attributes.AttrNode	copyAttributesFrom	[AttrNode attrNode]	copy_attributes_from_attr_node
+jadx.core.dex.attributes.AttrNode	contains	[AFlag flag]	contains_a_flag
+jadx.core.dex.attributes.AttrNode	contains	[IJadxAttrType<T> type]	contains_i_jadx_attr_type
+jadx.core.dex.attributes.AttrNode	remove	[AFlag flag]	remove_a_flag
+jadx.core.dex.attributes.AttrNode	remove	[IJadxAttrType<T> type]	remove_i_jadx_attr_type
+jadx.core.dex.attributes.AttributeStorage	add	[AFlag flag]	add_a_flag
+jadx.core.dex.attributes.AttributeStorage	add	[IJadxAttribute attr]	add_i_jadx_attribute
+jadx.core.dex.attributes.AttributeStorage	add	[List<IJadxAttribute> list]	add_list
+jadx.core.dex.attributes.AttributeStorage	add	[IJadxAttrType<AttrList<T>> type, T obj]	add_i_jadx_attr_type_t
+jadx.core.dex.attributes.AttributeStorage	contains	[AFlag flag]	contains_a_flag
+jadx.core.dex.attributes.AttributeStorage	contains	[IJadxAttrType<T> type]	contains_i_jadx_attr_type
+jadx.core.dex.attributes.AttributeStorage	remove	[AFlag flag]	remove_a_flag
+jadx.core.dex.attributes.AttributeStorage	remove	[IJadxAttrType<T> type]	remove_i_jadx_attr_type
+jadx.core.dex.attributes.AttributeStorage	remove	[IJadxAttribute attr]	remove_i_jadx_attribute
+jadx.core.dex.attributes.EmptyAttrStorage	contains	[AFlag flag]	contains_a_flag
+jadx.core.dex.attributes.EmptyAttrStorage	contains	[IJadxAttrType<T> type]	contains_i_jadx_attr_type
+jadx.core.dex.attributes.EmptyAttrStorage	remove	[AFlag flag]	remove_a_flag
+jadx.core.dex.attributes.EmptyAttrStorage	remove	[IJadxAttrType<T> type]	remove_i_jadx_attr_type
+jadx.core.dex.attributes.EmptyAttrStorage	remove	[IJadxAttribute attr]	remove_i_jadx_attribute
+jadx.core.dex.attributes.IAttributeNode	add	[AFlag flag]	add_a_flag
+jadx.core.dex.attributes.IAttributeNode	addAttr	[IJadxAttribute attr]	add_attr_i_jadx_attribute
+jadx.core.dex.attributes.IAttributeNode	addAttr	[IJadxAttrType<AttrList<T>> type, T obj]	add_attr_i_jadx_attr_type_t
+jadx.core.dex.attributes.IAttributeNode	copyAttributesFrom	[AttrNode attrNode]	copy_attributes_from_attr_node
+jadx.core.dex.attributes.IAttributeNode	contains	[AFlag flag]	contains_a_flag
+jadx.core.dex.attributes.IAttributeNode	contains	[IJadxAttrType<T> type]	contains_i_jadx_attr_type
+jadx.core.dex.attributes.IAttributeNode	remove	[AFlag flag]	remove_a_flag
+jadx.core.dex.attributes.IAttributeNode	remove	[IJadxAttrType<T> type]	remove_i_jadx_attr_type
+jadx.core.dex.attributes.nodes.EdgeInsnAttr	addEdgeInsn	[Edge edge, InsnNode insn]	add_edge_insn_edge_insn_node
+jadx.core.dex.attributes.nodes.EdgeInsnAttr	addEdgeInsn	[BlockNode start, BlockNode end, InsnNode insn]	add_edge_insn_block_node_block_node_insn_node
+jadx.core.dex.attributes.nodes.FieldReplaceAttr	<init>	[ClassInfo cls]	new_class_info
+jadx.core.dex.attributes.nodes.FieldReplaceAttr	<init>	[InsnArg reg]	new_insn_arg
+jadx.core.dex.attributes.nodes.JadxCommentsAttr	add	[IAttributeNode node, CommentsLevel level, String comment]	add_i_attribute_node_comments_level_string
+jadx.core.dex.attributes.nodes.JadxCommentsAttr	add	[CommentsLevel level, String comment]	add_comments_level_string
+jadx.core.dex.attributes.nodes.NotificationAttrNode	addCodeComment	[String comment]	add_code_comment_string
+jadx.core.dex.attributes.nodes.NotificationAttrNode	addCodeComment	[String comment, CommentStyle style]	add_code_comment_string_comment_style
+jadx.core.dex.attributes.nodes.NotificationAttrNode	addWarnComment	[String warn]	add_warn_comment_string
+jadx.core.dex.attributes.nodes.NotificationAttrNode	addWarnComment	[String warn, Throwable exc]	add_warn_comment_string_throwable
+jadx.core.dex.attributes.nodes.RenameReasonAttr	<init>	[]	new
+jadx.core.dex.attributes.nodes.RenameReasonAttr	<init>	[String description]	new_string
+jadx.core.dex.attributes.nodes.RenameReasonAttr	<init>	[AttrNode node]	new_attr_node
+jadx.core.dex.attributes.nodes.RenameReasonAttr	<init>	[AttrNode node, boolean notValid, boolean notPrintable]	new_attr_node_boolean_boolean
+jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	skipArg	[MethodNode mth, RegisterArg arg]	skip_arg_method_node_register_arg
+jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	skipArg	[MethodNode mth, int argNum]	skip_arg_method_node_int
+jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	isSkip	[@Nullable MethodNode mth, int argNum]	is_skip_method_node_int
+jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	isSkip	[int argNum]	is_skip_int
+jadx.core.dex.info.MethodInfo	makeSignature	[boolean includeRetType]	make_signature_boolean
+jadx.core.dex.info.MethodInfo	makeSignature	[boolean useAlias, boolean includeRetType]	make_signature_boolean_boolean
+jadx.core.dex.instructions.ArithNode	copy	[]	copy
+jadx.core.dex.instructions.ConstClassNode	copy	[]	copy
+jadx.core.dex.instructions.ConstStringNode	copy	[]	copy
+jadx.core.dex.instructions.FillArrayData	getElementType	[int elementWidthUnit]	get_element_type_int
+jadx.core.dex.instructions.FillArrayData	getElementType	[]	get_element_type
+jadx.core.dex.instructions.FillArrayData	copy	[]	copy
+jadx.core.dex.instructions.FillArrayData	<init>	[IArrayPayload payload]	new_i_array_payload
+jadx.core.dex.instructions.FillArrayData	<init>	[Object data, int size, int elemSize]	new_object_int_int
+jadx.core.dex.instructions.FillArrayInsn	copy	[]	copy
+jadx.core.dex.instructions.FilledNewArrayNode	copy	[]	copy
+jadx.core.dex.instructions.GotoNode	copy	[]	copy
+jadx.core.dex.instructions.GotoNode	<init>	[int target]	new_int
+jadx.core.dex.instructions.GotoNode	<init>	[InsnType type, int target, int argsCount]	new_insn_type_int_int
+jadx.core.dex.instructions.IfNode	copy	[]	copy
+jadx.core.dex.instructions.IfNode	<init>	[InsnData insn, IfOp op]	new_insn_data_if_op
+jadx.core.dex.instructions.IfNode	<init>	[IfOp op, int targetOffset, InsnArg arg1, InsnArg arg2]	new_if_op_int_insn_arg_insn_arg
+jadx.core.dex.instructions.IfNode	<init>	[IfOp op, int targetOffset]	new_if_op_int
+jadx.core.dex.instructions.IndexInsnNode	copy	[]	copy
+jadx.core.dex.instructions.InsnDecoder	arrayGet	[InsnData insn, ArgType argType]	array_get_insn_data_arg_type
+jadx.core.dex.instructions.InsnDecoder	arrayGet	[InsnData insn, ArgType arrElemType, ArgType resType]	array_get_insn_data_arg_type_arg_type
+jadx.core.dex.instructions.InsnDecoder	arrayPut	[InsnData insn, ArgType argType]	array_put_insn_data_arg_type
+jadx.core.dex.instructions.InsnDecoder	arrayPut	[InsnData insn, ArgType arrElemType, ArgType argType]	array_put_insn_data_arg_type_arg_type
+jadx.core.dex.instructions.InsnDecoder	insn	[InsnType type, RegisterArg res]	insn_insn_type_register_arg
+jadx.core.dex.instructions.InsnDecoder	insn	[InsnType type, RegisterArg res, InsnArg arg]	insn_insn_type_register_arg_insn_arg
+jadx.core.dex.instructions.InvokeCustomNode	copy	[]	copy
+jadx.core.dex.instructions.InvokeCustomNode	<init>	[MethodInfo lambdaInfo, InsnData insn, boolean instanceCall, boolean isRange]	new_method_info_insn_data_boolean_boolean
+jadx.core.dex.instructions.InvokeCustomNode	<init>	[MethodInfo mth, InvokeType invokeType, int argsCount]	new_method_info_invoke_type_int
+jadx.core.dex.instructions.InvokeCustomRawNode	copy	[]	copy
+jadx.core.dex.instructions.InvokeCustomRawNode	<init>	[InvokeNode resolve, MethodInfo mthInfo, InsnData insn, boolean isRange]	new_invoke_node_method_info_insn_data_boolean
+jadx.core.dex.instructions.InvokeCustomRawNode	<init>	[InvokeNode resolve, MethodInfo mthInfo, InvokeType invokeType, int argsCount]	new_invoke_node_method_info_invoke_type_int
+jadx.core.dex.instructions.InvokeNode	copy	[]	copy
+jadx.core.dex.instructions.InvokeNode	<init>	[MethodInfo mthInfo, InsnData insn, InvokeType invokeType, boolean isRange]	new_method_info_insn_data_invoke_type_boolean
+jadx.core.dex.instructions.InvokeNode	<init>	[MethodInfo mth, InsnData insn, InvokeType type, boolean instanceCall, boolean isRange]	new_method_info_insn_data_invoke_type_boolean_boolean
+jadx.core.dex.instructions.InvokeNode	<init>	[MethodInfo mth, InvokeType invokeType, int argsCount]	new_method_info_invoke_type_int
+jadx.core.dex.instructions.InvokePolymorphicNode	copy	[]	copy
+jadx.core.dex.instructions.InvokePolymorphicNode	<init>	[MethodInfo callMth, InsnData insn, IMethodProto proto, MethodInfo baseRef, boolean isRange]	new_method_info_insn_data_i_method_proto_method_info_boolean
+jadx.core.dex.instructions.InvokePolymorphicNode	<init>	[MethodInfo callMth, int argsCount, IMethodProto proto, MethodInfo baseRef]	new_method_info_int_i_method_proto_method_info
+jadx.core.dex.instructions.NewArrayNode	copy	[]	copy
+jadx.core.dex.instructions.PhiInsn	bindArg	[BlockNode pred]	bind_arg_block_node
+jadx.core.dex.instructions.PhiInsn	bindArg	[RegisterArg arg, BlockNode pred]	bind_arg_register_arg_block_node
+jadx.core.dex.instructions.PhiInsn	getArgByBlock	[BlockNode block]	get_arg_by_block_block_node
+jadx.core.dex.instructions.PhiInsn	removeArg	[InsnArg arg]	remove_arg_insn_arg
+jadx.core.dex.instructions.PhiInsn	removeArg	[int index]	remove_arg_int
+jadx.core.dex.instructions.PhiInsn	getArgByBlock	[IBlock block]	get_arg_by_block_i_block
+jadx.core.dex.instructions.PhiInsn	copy	[]	copy
+jadx.core.dex.instructions.PhiInsn	<init>	[int regNum, int predecessors]	new_int_int
+jadx.core.dex.instructions.PhiInsn	<init>	[int argsCount]	new_int
+jadx.core.dex.instructions.SwitchInsn	copy	[]	copy
+jadx.core.dex.instructions.args.ArgType	genericType	[String type]	generic_type_string
+jadx.core.dex.instructions.args.ArgType	genericType	[String type, ArgType extendType]	generic_type_string_arg_type
+jadx.core.dex.instructions.args.ArgType	genericType	[String type, List<ArgType> extendTypes]	generic_type_string_list
+jadx.core.dex.instructions.args.ArgType	wildcard	[]	wildcard
+jadx.core.dex.instructions.args.ArgType	wildcard	[ArgType obj, WildcardBound bound]	wildcard_arg_type_wildcard_bound
+jadx.core.dex.instructions.args.ArgType	generic	[ArgType obj, List<ArgType> generics]	generic_arg_type_list
+jadx.core.dex.instructions.args.ArgType	generic	[ArgType obj, ArgType... generics]	generic_arg_type_arg_type_varargs
+jadx.core.dex.instructions.args.ArgType	generic	[String obj, List<ArgType> generics]	generic_string_list
+jadx.core.dex.instructions.args.ArgType	generic	[String obj, ArgType generic]	generic_string_arg_type
+jadx.core.dex.instructions.args.ArgType	generic	[String obj, ArgType... generics]	generic_string_arg_type_varargs
+jadx.core.dex.instructions.args.ArgType	array	[@NotNull ArgType vtype]	array_arg_type
+jadx.core.dex.instructions.args.ArgType	array	[@NotNull ArgType type, int dimension]	array_arg_type_int
+jadx.core.dex.instructions.args.ArgType	parse	[String type]	parse_string
+jadx.core.dex.instructions.args.ArgType	parse	[char f]	parse_char
+jadx.core.dex.instructions.args.ArgType	tryToResolveClassAlias	[RootNode root, ArgType type]	try_to_resolve_class_alias_root_node_arg_type
+jadx.core.dex.instructions.args.ArgType	tryToResolveClassAlias	[RootNode root, List<ArgType> types]	try_to_resolve_class_alias_root_node_list
+jadx.core.dex.instructions.args.ArgType.GenericType	<init>	[String obj]	new_string
+jadx.core.dex.instructions.args.ArgType.GenericType	<init>	[String obj, ArgType extendType]	new_string_arg_type
+jadx.core.dex.instructions.args.ArgType.GenericType	<init>	[String obj, List<ArgType> extendTypes]	new_string_list
+jadx.core.dex.instructions.args.InsnArg	reg	[int regNum, ArgType type]	reg_int_arg_type
+jadx.core.dex.instructions.args.InsnArg	reg	[InsnData insn, int argNum, ArgType type]	reg_insn_data_int_arg_type
+jadx.core.dex.instructions.args.InsnArg	typeImmutableReg	[InsnData insn, int argNum, ArgType type]	type_immutable_reg_insn_data_int_arg_type
+jadx.core.dex.instructions.args.InsnArg	typeImmutableReg	[int regNum, ArgType type]	type_immutable_reg_int_arg_type
+jadx.core.dex.instructions.args.InsnArg	reg	[int regNum, ArgType type, boolean typeImmutable]	reg_int_arg_type_boolean
+jadx.core.dex.instructions.args.InsnArg	lit	[long literal, ArgType type]	lit_long_arg_type
+jadx.core.dex.instructions.args.InsnArg	lit	[InsnData insn, ArgType type]	lit_insn_data_arg_type
+jadx.core.dex.instructions.args.InsnArg	wrapInstruction	[MethodNode mth, InsnNode insn]	wrap_instruction_method_node_insn_node
+jadx.core.dex.instructions.args.InsnArg	wrapInstruction	[MethodNode mth, InsnNode insn, boolean unbind]	wrap_instruction_method_node_insn_node_boolean
+jadx.core.dex.instructions.args.InsnArg	isSameVar	[RegisterArg arg]	is_same_var_register_arg
+jadx.core.dex.instructions.args.InsnArg	isSameVar	[SSAVar ssaVar]	is_same_var_ssa_var
+jadx.core.dex.instructions.args.InsnArg	duplicate	[]	duplicate
+jadx.core.dex.instructions.args.RegisterArg	duplicate	[]	duplicate
+jadx.core.dex.instructions.args.RegisterArg	duplicate	[ArgType initType]	duplicate_arg_type
+jadx.core.dex.instructions.args.RegisterArg	duplicate	[int regNum, @Nullable SSAVar sVar]	duplicate_int_ssa_var
+jadx.core.dex.instructions.args.RegisterArg	duplicate	[int regNum, ArgType initType, @Nullable SSAVar sVar]	duplicate_int_arg_type_ssa_var
+jadx.core.dex.instructions.java.JsrNode	copy	[]	copy
+jadx.core.dex.instructions.java.JsrNode	<init>	[int target]	new_int
+jadx.core.dex.instructions.java.JsrNode	<init>	[InsnType type, int target, int argsCount]	new_insn_type_int_int
+jadx.core.dex.instructions.mods.ConstructorInsn	getCallType	[MethodNode mth, ClassInfo classType, InsnArg instanceArg]	get_call_type_method_node_class_info_insn_arg
+jadx.core.dex.instructions.mods.ConstructorInsn	getCallType	[]	get_call_type
+jadx.core.dex.instructions.mods.ConstructorInsn	copy	[]	copy
+jadx.core.dex.instructions.mods.ConstructorInsn	<init>	[MethodNode mth, InvokeNode invoke]	new_method_node_invoke_node
+jadx.core.dex.instructions.mods.ConstructorInsn	<init>	[MethodNode mth, InvokeNode invoke, MethodInfo callMth]	new_method_node_invoke_node_method_info
+jadx.core.dex.instructions.mods.ConstructorInsn	<init>	[MethodInfo callMth, CallType callType]	new_method_info_call_type
+jadx.core.dex.instructions.mods.TernaryInsn	visitInsns	[Consumer<InsnNode> visitor]	visit_insns_consumer
+jadx.core.dex.instructions.mods.TernaryInsn	copy	[]	copy
+jadx.core.dex.instructions.mods.TernaryInsn	<init>	[IfCondition condition, RegisterArg result, InsnArg th, InsnArg els]	new_if_condition_register_arg_insn_arg_insn_arg
+jadx.core.dex.instructions.mods.TernaryInsn	<init>	[]	new
+jadx.core.dex.nodes.ClassNode	load	[IClassData cls, boolean reloading]	load_i_class_data_boolean
+jadx.core.dex.nodes.ClassNode	getAccessFlags	[IClassData cls]	get_access_flags_i_class_data
+jadx.core.dex.nodes.ClassNode	addSyntheticClass	[RootNode root, String name, int accessFlags]	add_synthetic_class_root_node_string_int
+jadx.core.dex.nodes.ClassNode	addSyntheticClass	[RootNode root, ClassInfo clsInfo, int accessFlags]	add_synthetic_class_root_node_class_info_int
+jadx.core.dex.nodes.ClassNode	decompile	[]	decompile
+jadx.core.dex.nodes.ClassNode	decompile	[boolean searchInCache]	decompile_boolean
+jadx.core.dex.nodes.ClassNode	load	[]	load
+jadx.core.dex.nodes.ClassNode	getConstField	[Object obj]	get_const_field_object
+jadx.core.dex.nodes.ClassNode	getConstField	[Object obj, boolean searchGlobal]	get_const_field_object_boolean
+jadx.core.dex.nodes.ClassNode	getAccessFlags	[]	get_access_flags
+jadx.core.dex.nodes.ClassNode	getDisassembledCode	[]	get_disassembled_code
+jadx.core.dex.nodes.ClassNode	getDisassembledCode	[SimpleCodeWriter code]	get_disassembled_code_simple_code_writer
+jadx.core.dex.nodes.ClassNode	<init>	[RootNode root, IClassData cls]	new_root_node_i_class_data
+jadx.core.dex.nodes.ClassNode	<init>	[RootNode root, ClassInfo clsInfo, int accessFlags]	new_root_node_class_info_int
+jadx.core.dex.nodes.Edge	<init>	[BlockNode source, BlockNode target]	new_block_node_block_node
+jadx.core.dex.nodes.Edge	<init>	[BlockNode source, BlockNode target, boolean isSynthetic]	new_block_node_block_node_boolean
+jadx.core.dex.nodes.ICodeNode	getAccessFlags	[]	get_access_flags
+jadx.core.dex.nodes.ILoadable	load	[]	load
+jadx.core.dex.nodes.InsnContainer	<init>	[InsnNode insn]	new_insn_node
+jadx.core.dex.nodes.InsnContainer	<init>	[List<InsnNode> insns]	new_list
+jadx.core.dex.nodes.InsnNode	removeArg	[InsnArg arg]	remove_arg_insn_arg
+jadx.core.dex.nodes.InsnNode	removeArg	[int index]	remove_arg_int
+jadx.core.dex.nodes.InsnNode	addReg	[InsnData insn, int i, ArgType type]	add_reg_insn_data_int_arg_type
+jadx.core.dex.nodes.InsnNode	addReg	[int regNum, ArgType type]	add_reg_int_arg_type
+jadx.core.dex.nodes.InsnNode	addLit	[long literal, ArgType type]	add_lit_long_arg_type
+jadx.core.dex.nodes.InsnNode	addLit	[InsnData insn, ArgType type]	add_lit_insn_data_arg_type
+jadx.core.dex.nodes.InsnNode	visitInsns	[Consumer<InsnNode> visitor]	visit_insns_consumer
+jadx.core.dex.nodes.InsnNode	visitInsns	[Function<InsnNode, R> visitor]	visit_insns_function
+jadx.core.dex.nodes.InsnNode	visitArgs	[Consumer<InsnArg> visitor]	visit_args_consumer
+jadx.core.dex.nodes.InsnNode	visitArgs	[Function<InsnArg, R> visitor]	visit_args_function
+jadx.core.dex.nodes.InsnNode	copyAttributesFrom	[InsnNode attrNode]	copy_attributes_from_insn_node
+jadx.core.dex.nodes.InsnNode	copy	[]	copy
+jadx.core.dex.nodes.InsnNode	copy	[RegisterArg newReturnArg]	copy_register_arg
+jadx.core.dex.nodes.InsnNode	<init>	[InsnType type, int argsCount]	new_insn_type_int
+jadx.core.dex.nodes.InsnNode	<init>	[InsnType type, List<InsnArg> args]	new_insn_type_list
+jadx.core.dex.nodes.MethodNode	makeSyntheticRegArg	[ArgType type]	make_synthetic_reg_arg_arg_type
+jadx.core.dex.nodes.MethodNode	makeSyntheticRegArg	[ArgType type, String name]	make_synthetic_reg_arg_arg_type_string
+jadx.core.dex.nodes.MethodNode	makeNewSVar	[@NotNull RegisterArg assignArg]	make_new_s_var_register_arg
+jadx.core.dex.nodes.MethodNode	makeNewSVar	[int regNum, int version, @NotNull RegisterArg assignArg]	make_new_s_var_int_int_register_arg
+jadx.core.dex.nodes.PackageNode	getParentPkg	[RootNode root, PackageInfo pgkInfo]	get_parent_pkg_root_node_package_info
+jadx.core.dex.nodes.PackageNode	rename	[String newName]	rename_string
+jadx.core.dex.nodes.PackageNode	rename	[String newName, boolean runUpdates]	rename_string_boolean
+jadx.core.dex.nodes.PackageNode	updatePackages	[]	update_packages
+jadx.core.dex.nodes.PackageNode	updatePackages	[PackageNode updatedPkg]	update_packages_package_node
+jadx.core.dex.nodes.PackageNode	getParentPkg	[]	get_parent_pkg
+jadx.core.dex.nodes.RootNode	getClasses	[]	get_classes
+jadx.core.dex.nodes.RootNode	getClasses	[boolean includeInner]	get_classes_boolean
+jadx.core.dex.nodes.RootNode	resolvePackage	[String fullPkg]	resolve_package_string
+jadx.core.dex.nodes.RootNode	resolvePackage	[@Nullable PackageInfo pkgInfo]	resolve_package_package_info
+jadx.core.dex.nodes.RootNode	resolveClass	[ClassInfo clsInfo]	resolve_class_class_info
+jadx.core.dex.nodes.RootNode	resolveClass	[ArgType clsType]	resolve_class_arg_type
+jadx.core.dex.nodes.RootNode	resolveClass	[String fullName]	resolve_class_string
+jadx.core.dex.nodes.RootNode	<init>	[JadxDecompiler decompiler]	new_jadx_decompiler
+jadx.core.dex.nodes.RootNode	<init>	[JadxArgs args]	new_jadx_args
+jadx.core.dex.nodes.RootNode	<init>	[@Nullable JadxDecompiler decompiler, JadxArgs args]	new_jadx_decompiler_jadx_args
+jadx.core.dex.nodes.parser.SignatureParser	getSignature	[IAttributeNode node]	get_signature_i_attribute_node
+jadx.core.dex.nodes.parser.SignatureParser	getSignature	[]	get_signature
+jadx.core.dex.nodes.utils.MethodUtils	getMethodDetails	[BaseInvokeNode invokeNode]	get_method_details_base_invoke_node
+jadx.core.dex.nodes.utils.MethodUtils	getMethodDetails	[MethodInfo callMth]	get_method_details_method_info
+jadx.core.dex.nodes.utils.TypeUtils	expandTypeVariables	[ClassNode cls, ArgType type]	expand_type_variables_class_node_arg_type
+jadx.core.dex.nodes.utils.TypeUtils	expandTypeVariables	[MethodNode mth, ArgType type]	expand_type_variables_method_node_arg_type
+jadx.core.dex.nodes.utils.TypeUtils	replaceClassGenerics	[ArgType instanceType, ArgType typeWithGeneric]	replace_class_generics_arg_type_arg_type
+jadx.core.dex.nodes.utils.TypeUtils	replaceClassGenerics	[ArgType instanceType, ArgType genericSourceType, ArgType typeWithGeneric]	replace_class_generics_arg_type_arg_type_arg_type
+jadx.core.dex.regions.Region	add	[IContainer region]	add_i_container
+jadx.core.dex.regions.conditions.ConditionRegion	updateCondition	[IfInfo info]	update_condition_if_info
+jadx.core.dex.regions.conditions.ConditionRegion	updateCondition	[IfCondition condition, List<BlockNode> conditionBlocks]	update_condition_if_condition_list
+jadx.core.dex.regions.conditions.ConditionRegion	updateCondition	[BlockNode block]	update_condition_block_node
+jadx.core.dex.regions.conditions.IfCondition	<init>	[Compare compare]	new_compare
+jadx.core.dex.regions.conditions.IfCondition	<init>	[Mode mode, List<IfCondition> args]	new_mode_list
+jadx.core.dex.regions.conditions.IfCondition	<init>	[IfCondition c]	new_if_condition
+jadx.core.dex.regions.conditions.IfInfo	<init>	[MethodNode mth, IfCondition condition, BlockNode thenBlock, BlockNode elseBlock]	new_method_node_if_condition_block_node_block_node
+jadx.core.dex.regions.conditions.IfInfo	<init>	[IfInfo info, BlockNode thenBlock, BlockNode elseBlock]	new_if_info_block_node_block_node
+jadx.core.dex.regions.conditions.IfInfo	<init>	[MethodNode mth, IfCondition condition, BlockNode thenBlock, BlockNode elseBlock, BlockSet mergedBlocks, Set<BlockNode> skipBlocks, List<InsnNode> forceInlineInsns]	new_method_node_if_condition_block_node_block_node_block_set_set_list
+jadx.core.dex.trycatch.TryCatchBlockAttr	getFallthroughTryEdges	[]	get_fallthrough_try_edges
+jadx.core.dex.trycatch.TryCatchBlockAttr	getFallthroughTryEdges	[List<TryEdge> edges, List<BlockNode> exploredBlocks, List<TryCatchBlockAttr> exploredTrys]	get_fallthrough_try_edges_list_list_list
+jadx.core.dex.trycatch.TryEdge	<init>	[BlockNode source, BlockNode target, TryEdgeType type]	new_block_node_block_node_try_edge_type
+jadx.core.dex.trycatch.TryEdge	<init>	[BlockNode source, BlockNode target, @NotNull ExceptionHandler handler]	new_block_node_block_node_exception_handler
+jadx.core.dex.trycatch.TryEdge	<init>	[BlockNode source, BlockNode target, TryEdgeType type, Optional<ExceptionHandler> handler]	new_block_node_block_node_try_edge_type_optional
+jadx.core.dex.visitors.AbstractVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.AbstractVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.AdjustForIfMergeVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.AnonymousClassVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.ApplyVariableNames	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.AttachCommentsVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.AttachMethodDetails	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.AttachTryCatchVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.CheckCode	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.ClassModifier	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.ConstInlineVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.ConstructorVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.DeboxingVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.DepthTraversal	visit	[IDexTreeVisitor visitor, ClassNode cls]	visit_i_dex_tree_visitor_class_node
+jadx.core.dex.visitors.DepthTraversal	visit	[IDexTreeVisitor visitor, MethodNode mth]	visit_i_dex_tree_visitor_method_node
+jadx.core.dex.visitors.DotGraphVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.DotGraphVisitor	<init>	[boolean useRegions, boolean rawInsn]	new_boolean_boolean
+jadx.core.dex.visitors.DotGraphVisitor	<init>	[boolean useRegions, boolean rawInsn, Optional<IRegion> highlightRegion]	new_boolean_boolean_optional
+jadx.core.dex.visitors.EnumVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.ExtractFieldInit	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.FallbackModeVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.FixSwitchOverEnum	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.FixSwitchOverEnum	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.GenericTypesVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.IDexTreeVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.IDexTreeVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.InitCodeVariables	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.InitCodeVariables	initCodeVar	[MethodNode mth, RegisterArg regArg]	init_code_var_method_node_register_arg
+jadx.core.dex.visitors.InitCodeVariables	initCodeVar	[SSAVar ssaVar]	init_code_var_ssa_var
+jadx.core.dex.visitors.InlineMethods	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.MarkMethodsForInline	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.MethodInvokeVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.MethodThrowsVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.MethodThrowsVisitor	searchOverriddenMethod	[ClassNode cls, MethodInfo mth, String signature]	search_overridden_method_class_node_method_info_string
+jadx.core.dex.visitors.MethodThrowsVisitor	searchOverriddenMethod	[ClspClass clsDetails, String signature]	search_overridden_method_clsp_class_string
+jadx.core.dex.visitors.MethodVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.ModVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.ModVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.MoveInlineVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.OverrideMethodVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.OverrideMethodVisitor	collectSuperTypes	[ClassNode cls]	collect_super_types_class_node
+jadx.core.dex.visitors.OverrideMethodVisitor	collectSuperTypes	[ClassNode cls, Set<ArgType> superTypes, Set<String> endTypes]	collect_super_types_class_node_set_set
+jadx.core.dex.visitors.PrepareForCodeGen	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.PrepareForCodeGen	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.PrepareForCodeGen	removeParenthesis	[BlockNode block]	remove_parenthesis_block_node
+jadx.core.dex.visitors.PrepareForCodeGen	removeParenthesis	[InsnNode insn]	remove_parenthesis_insn_node
+jadx.core.dex.visitors.PrepareForCodeGen	removeParenthesis	[IfCondition cond]	remove_parenthesis_if_condition
+jadx.core.dex.visitors.PrepareForCodeGen	collectFieldsUsageInAnnotations	[ClassNode cls]	collect_fields_usage_in_annotations_class_node
+jadx.core.dex.visitors.PrepareForCodeGen	collectFieldsUsageInAnnotations	[MethodNode mth, AttrNode attrNode]	collect_fields_usage_in_annotations_method_node_attr_node
+jadx.core.dex.visitors.ProcessAnonymous	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.ProcessInstructionsVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.ProcessMethodsForInline	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.ReplaceNewArray	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.SaveCode	save	[File dir, ClassNode cls, ICodeInfo code]	save_file_class_node_i_code_info
+jadx.core.dex.visitors.SaveCode	save	[ICodeInfo codeInfo, File file]	save_i_code_info_file
+jadx.core.dex.visitors.SaveCode	save	[String code, File file]	save_string_file
+jadx.core.dex.visitors.ShadowFieldVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.SignatureProcessor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.SignatureProcessor	validateInnerType	[List<ArgType> types]	validate_inner_type_list
+jadx.core.dex.visitors.SignatureProcessor	validateInnerType	[ArgType type]	validate_inner_type_arg_type
+jadx.core.dex.visitors.SimplifyVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.blocks.BlockFinisher	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.blocks.BlockProcessor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.blocks.BlockSplitter	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor	applyDebugInfo	[MethodNode mth]	apply_debug_info_method_node
+jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor	applyDebugInfo	[MethodNode mth, SSAVar ssaVar, RegisterArg arg]	apply_debug_info_method_node_ssa_var_register_arg
+jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor	applyDebugInfo	[MethodNode mth, SSAVar ssaVar, ArgType type, String varName]	apply_debug_info_method_node_ssa_var_arg_type_string
+jadx.core.dex.visitors.debuginfo.DebugInfoAttachVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.debuginfo.DebugInfoAttachVisitor	attachDebugInfo	[MethodNode mth, List<ILocalVar> localVars, InsnNode[] insnArr]	attach_debug_info_method_node_list_insn_node_arr
+jadx.core.dex.visitors.debuginfo.DebugInfoAttachVisitor	attachDebugInfo	[InsnArg arg, RegDebugInfoAttr debugInfoAttr, int regNum]	attach_debug_info_insn_arg_reg_debug_info_attr_int
+jadx.core.dex.visitors.finaly.CentralityState	addAllowableOutputs	[Collection<RegisterArg> allowableOutputs]	add_allowable_outputs_collection
+jadx.core.dex.visitors.finaly.CentralityState	addAllowableOutputs	[InsnNode allowableOutputInsn]	add_allowable_outputs_insn_node
+jadx.core.dex.visitors.finaly.MarkFinallyVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.finaly.MarkFinallyVisitor	copyCodeVars	[InsnNode fromInsn, InsnNode toInsn]	copy_code_vars_insn_node_insn_node
+jadx.core.dex.visitors.finaly.MarkFinallyVisitor	copyCodeVars	[InsnArg fromArg, InsnArg toArg]	copy_code_vars_insn_arg_insn_arg
+jadx.core.dex.visitors.finaly.traverser.TraverserController	<init>	[]	new
+jadx.core.dex.visitors.finaly.traverser.TraverserController	<init>	[@Nullable Function<TraverserState, Boolean> stateAbortCondition]	new_function
+jadx.core.dex.visitors.finaly.traverser.handlers.AbstractBlockPathTraverserHandler	<init>	[TraverserState initialState]	new_traverser_state
+jadx.core.dex.visitors.finaly.traverser.handlers.AbstractBlockPathTraverserHandler	<init>	[AtomicReference<? extends TraverserState> initialStateRef]	new_atomic_reference
+jadx.core.dex.visitors.finaly.traverser.handlers.BaseBlockTraverserHandler	<init>	[TraverserState initialState]	new_traverser_state
+jadx.core.dex.visitors.finaly.traverser.handlers.BaseBlockTraverserHandler	<init>	[AtomicReference<TraverserState> initialStateRef]	new_atomic_reference
+jadx.core.dex.visitors.finaly.traverser.handlers.PredecessorBlockPathTraverserHandler	<init>	[T initialState]	new_t
+jadx.core.dex.visitors.finaly.traverser.handlers.PredecessorBlockPathTraverserHandler	<init>	[AtomicReference<T> initialStateRef]	new_atomic_reference
+jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState	<init>	[MethodNode mth, SameInstructionsStrategy sameInstructionsStrategy, BlockNode finallyBlockTerminus, BlockNode candidateBlockTerminus, List<BlockNode> finallyBlocks, List<BlockNode> candidateBlocks]	new_method_node_same_instructions_strategy_block_node_block_node_list_list
+jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState	<init>	[Set<Pair<InsnNode>> matchedInsns, BlockCompletionMonitorMap finallyCompletionMonitor, BlockCompletionMonitorMap candidateCompletionMonitor, TraverserGlobalCommonState commonGlobalState, GlobalTraverserSourceState finallyGlobalState, GlobalTraverserSourceState candidateGlobalState]	new_set_block_completion_monitor_map_block_completion_monitor_map_traverser_global_common_state_global_traverser_source_state_global_traverser_source_state
+jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	toString	[]	to_string
+jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	toString	[String indent]	to_string_string
+jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	<init>	[BlockNode block]	new_block_node
+jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	<init>	[BlockNode block, int bottomOffset, int topOffset, int bottomImplicitCount]	new_block_node_int_int_int
+jadx.core.dex.visitors.finaly.traverser.state.TraverserState	toString	[]	to_string
+jadx.core.dex.visitors.finaly.traverser.state.TraverserState	toString	[int indentAmount]	to_string_int
+jadx.core.dex.visitors.fixaccessmodifiers.FixAccessModifiers	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.fixaccessmodifiers.FixAccessModifiers	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.gradle.NonFinalResIdsVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.gradle.NonFinalResIdsVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.kotlin.ProcessKotlinInternals	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.prepare.CollectConstValues	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.regions.CheckRegions	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.CleanRegions	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.DebugRegionCounter	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.DepthRegionTraversal	traverse	[MethodNode mth, IRegionVisitor visitor]	traverse_method_node_i_region_visitor
+jadx.core.dex.visitors.regions.DepthRegionTraversal	traverse	[MethodNode mth, IContainer container, IRegionVisitor visitor]	traverse_method_node_i_container_i_region_visitor
+jadx.core.dex.visitors.regions.DepthRegionTraversal	traversePartial	[MethodNode mth, IRegionPartialVisitor<R> visitor]	traverse_partial_method_node_i_region_partial_visitor
+jadx.core.dex.visitors.regions.DepthRegionTraversal	traversePartial	[MethodNode mth, IContainer container, IRegionPartialVisitor<R> visitor]	traverse_partial_method_node_i_container_i_region_partial_visitor
+jadx.core.dex.visitors.regions.IfRegionVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.LoopRegionVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.RegionMakerVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.ReturnVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.SwitchBreakVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.SwitchOverStringVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.maker.RegionStack.State	<init>	[]	new
+jadx.core.dex.visitors.regions.maker.RegionStack.State	<init>	[State c, IRegion region]	new_state_i_region
+jadx.core.dex.visitors.regions.variables.ProcessVariables	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.regions.variables.ProcessVariables	checkDeclareAtAssign	[List<VarUsage> list, VarUsage mergedUsage]	check_declare_at_assign_list_var_usage
+jadx.core.dex.visitors.regions.variables.ProcessVariables	checkDeclareAtAssign	[SSAVar var]	check_declare_at_assign_ssa_var
+jadx.core.dex.visitors.rename.CodeRenameVisitor	visit	[ClassNode cls]	visit_class_node
+jadx.core.dex.visitors.shrink.ArgsInfo	getArgs	[InsnNode insn]	get_args_insn_node
+jadx.core.dex.visitors.shrink.ArgsInfo	getArgs	[]	get_args
+jadx.core.dex.visitors.shrink.CodeShrinkVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.ssa.LiveVarAnalysis	isLive	[int blockId, int regNum]	is_live_int_int
+jadx.core.dex.visitors.ssa.LiveVarAnalysis	isLive	[BlockNode block, int regNum]	is_live_block_node_int
+jadx.core.dex.visitors.ssa.SSATransform	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.typeinference.FinishTypeInference	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.typeinference.FixTypesVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.typeinference.ITypeBound	getType	[]	get_type
+jadx.core.dex.visitors.typeinference.ITypeBoundDynamic	getType	[TypeUpdateInfo updateInfo]	get_type_type_update_info
+jadx.core.dex.visitors.typeinference.TypeBoundCheckCastAssign	getType	[TypeUpdateInfo updateInfo]	get_type_type_update_info
+jadx.core.dex.visitors.typeinference.TypeBoundCheckCastAssign	getType	[]	get_type
+jadx.core.dex.visitors.typeinference.TypeBoundConst	<init>	[BoundEnum bound, ArgType type]	new_bound_enum_arg_type
+jadx.core.dex.visitors.typeinference.TypeBoundConst	<init>	[BoundEnum bound, ArgType type, RegisterArg arg]	new_bound_enum_arg_type_register_arg
+jadx.core.dex.visitors.typeinference.TypeBoundFieldGetAssign	getType	[TypeUpdateInfo updateInfo]	get_type_type_update_info
+jadx.core.dex.visitors.typeinference.TypeBoundFieldGetAssign	getType	[]	get_type
+jadx.core.dex.visitors.typeinference.TypeBoundInvokeAssign	getType	[TypeUpdateInfo updateInfo]	get_type_type_update_info
+jadx.core.dex.visitors.typeinference.TypeBoundInvokeAssign	getType	[]	get_type
+jadx.core.dex.visitors.typeinference.TypeBoundInvokeUse	getType	[TypeUpdateInfo updateInfo]	get_type_type_update_info
+jadx.core.dex.visitors.typeinference.TypeBoundInvokeUse	getType	[]	get_type
+jadx.core.dex.visitors.typeinference.TypeCompare	compareTypes	[ClassNode first, ClassNode second]	compare_types_class_node_class_node
+jadx.core.dex.visitors.typeinference.TypeCompare	compareTypes	[ClassInfo first, ClassInfo second]	compare_types_class_info_class_info
+jadx.core.dex.visitors.typeinference.TypeCompare	compareTypes	[ArgType first, ArgType second]	compare_types_arg_type_arg_type
+jadx.core.dex.visitors.typeinference.TypeInferenceVisitor	visit	[MethodNode mth]	visit_method_node
+jadx.core.dex.visitors.typeinference.TypeUpdate	apply	[MethodNode mth, SSAVar ssaVar, ArgType candidateType]	apply_method_node_ssa_var_arg_type
+jadx.core.dex.visitors.typeinference.TypeUpdate	apply	[MethodNode mth, SSAVar ssaVar, ArgType candidateType, TypeUpdateFlags flags]	apply_method_node_ssa_var_arg_type_type_update_flags
+jadx.core.dex.visitors.typeinference.TypeUpdate	inBounds	[Set<ITypeBound> bounds, ArgType candidateType]	in_bounds_set_arg_type
+jadx.core.dex.visitors.typeinference.TypeUpdate	inBounds	[TypeUpdateInfo updateInfo, SSAVar ssaVar, Set<ITypeBound> bounds, ArgType candidateType]	in_bounds_type_update_info_ssa_var_set_arg_type
+jadx.core.dex.visitors.usage.UsageInfo	clsUse	[ClassNode cls, ArgType useType]	cls_use_class_node_arg_type
+jadx.core.dex.visitors.usage.UsageInfo	clsUse	[MethodNode mth, ArgType useType]	cls_use_method_node_arg_type
+jadx.core.dex.visitors.usage.UsageInfo	clsUse	[ICodeNode node, ArgType useType]	cls_use_i_code_node_arg_type
+jadx.core.dex.visitors.usage.UsageInfo	clsUse	[MethodNode mth, ClassNode useCls]	cls_use_method_node_class_node
+jadx.core.dex.visitors.usage.UsageInfo	clsUse	[ClassNode cls, ClassNode depCls]	cls_use_class_node_class_node
+jadx.core.dex.visitors.usage.UsageInfo	fieldUse	[MethodNode mth, FieldNode useFld]	field_use_method_node_field_node
+jadx.core.dex.visitors.usage.UsageInfo	fieldUse	[ICodeNode node, FieldInfo useFld]	field_use_i_code_node_field_info
+jadx.core.export.TemplateFile	process	[OutputStream out]	process_output_stream
+jadx.core.export.TemplateFile	process	[ParserState parser, char ch]	process_parser_state_char
+jadx.core.plugins.JadxPluginManager	unload	[String pluginId]	unload_string
+jadx.core.plugins.JadxPluginManager	unload	[SortedSet<PluginContext> pluginContexts]	unload_sorted_set
+jadx.core.plugins.versions.VerifyRequiredVersion	<init>	[]	new
+jadx.core.plugins.versions.VerifyRequiredVersion	<init>	[String jadxVersion]	new_string
+jadx.core.utils.BlockUtils	isExitBlock	[MethodNode mth, BlockNode block]	is_exit_block_method_node_block_node
+jadx.core.utils.BlockUtils	isExitBlock	[BlockNode block]	is_exit_block_block_node
+jadx.core.utils.BlockUtils	getBlockByInsn	[MethodNode mth, @Nullable InsnNode insn]	get_block_by_insn_method_node_insn_node
+jadx.core.utils.BlockUtils	getBlockByInsn	[MethodNode mth, @Nullable InsnNode insn, List<BlockNode> blocks]	get_block_by_insn_method_node_insn_node_list
+jadx.core.utils.BlockUtils	collectAllSuccessorsUntil	[MethodNode mth, BlockNode startBlock, boolean clean, Predicate<BlockNode> stopCondition]	collect_all_successors_until_method_node_block_node_boolean_predicate
+jadx.core.utils.BlockUtils	collectAllSuccessorsUntil	[MethodNode mth, List<BlockNode> blocks, BlockNode currentBlock, boolean clean, Predicate<BlockNode> stopCondition]	collect_all_successors_until_method_node_list_block_node_boolean_predicate
+jadx.core.utils.BlockUtils	getBottomCommonPredecessor	[MethodNode mth, List<BlockNode> blocks, Set<BlockNode> containedBlocks]	get_bottom_common_predecessor_method_node_list_set
+jadx.core.utils.BlockUtils	getBottomCommonPredecessor	[MethodNode mth, List<BlockNode> blocks, Set<BlockNode> containedBlocks, boolean addTopBlock]	get_bottom_common_predecessor_method_node_list_set_boolean
+jadx.core.utils.BlockUtils	getTopCommonSuccessor	[MethodNode mth, List<BlockNode> blocks, boolean cleanOnly]	get_top_common_successor_method_node_list_boolean
+jadx.core.utils.BlockUtils	getTopCommonSuccessor	[MethodNode mth, List<BlockNode> blocks, boolean cleanOnly, boolean addTopBlock]	get_top_common_successor_method_node_list_boolean_boolean
+jadx.core.utils.BlockUtils	visitDFS	[MethodNode mth, Consumer<BlockNode> visitor]	visit_dfs_method_node_consumer
+jadx.core.utils.BlockUtils	visitDFS	[MethodNode mth, BlockNode startBlock, Function<BlockNode, List<BlockNode>> nextFunc, Consumer<BlockNode> visitor]	visit_dfs_method_node_block_node_function_consumer
+jadx.core.utils.BlockUtils	traverseSuccessorsUntil	[BlockNode from, BlockNode until, BitSet visited, boolean clean]	traverse_successors_until_block_node_block_node_bit_set_boolean
+jadx.core.utils.BlockUtils	traverseSuccessorsUntil	[BlockNode from, BlockNode until, BitSet visited, boolean clean, Predicate<BlockNode> pred]	traverse_successors_until_block_node_block_node_bit_set_boolean_predicate
+jadx.core.utils.BlockUtils	isPathExists	[BlockNode start, BlockNode end]	is_path_exists_block_node_block_node
+jadx.core.utils.BlockUtils	isPathExists	[BlockNode start, BlockNode end, Predicate<BlockNode> pred]	is_path_exists_block_node_block_node_predicate
+jadx.core.utils.BlockUtils	getBottomBlock	[List<BlockNode> blocks]	get_bottom_block_list
+jadx.core.utils.BlockUtils	getBottomBlock	[List<BlockNode> blocks, boolean clean]	get_bottom_block_list_boolean
+jadx.core.utils.BlockUtils	getPathCross	[MethodNode mth, Collection<BlockNode> blocks]	get_path_cross_method_node_collection
+jadx.core.utils.BlockUtils	getPathCross	[MethodNode mth, BlockNode b1, BlockNode b2]	get_path_cross_method_node_block_node_block_node
+jadx.core.utils.BlockUtils	followEmptyPath	[BlockNode start]	follow_empty_path_block_node
+jadx.core.utils.BlockUtils	followEmptyPath	[BlockNode start, Boolean reverse]	follow_empty_path_block_node_boolean
+jadx.core.utils.BlockUtils	followEmptyPath	[BlockNode start, Boolean reverse, boolean cleanOnly]	follow_empty_path_block_node_boolean_boolean
+jadx.core.utils.BlockUtils	followEmptyUpPathWithinSet	[BlockNode start, Collection<BlockNode> traversableBlocks]	follow_empty_up_path_within_set_block_node_collection
+jadx.core.utils.BlockUtils	followEmptyUpPathWithinSet	[List<BlockNode> results, BlockNode start, Collection<BlockNode> traversableBlocks, Collection<BlockNode> traversedBlocks]	follow_empty_up_path_within_set_list_block_node_collection_collection
+jadx.core.utils.BlockUtils	visitBlocksOnEmptyPath	[BlockNode start, Consumer<BlockNode> visitor]	visit_blocks_on_empty_path_block_node_consumer
+jadx.core.utils.BlockUtils	visitBlocksOnEmptyPath	[BlockNode start, Consumer<BlockNode> visitor, boolean reverse]	visit_blocks_on_empty_path_block_node_consumer_boolean
+jadx.core.utils.BlockUtils	getNextBlockOnEmptyPath	[BlockNode block]	get_next_block_on_empty_path_block_node
+jadx.core.utils.BlockUtils	getNextBlockOnEmptyPath	[BlockNode block, Boolean reverse]	get_next_block_on_empty_path_block_node_boolean
+jadx.core.utils.BlockUtils	getNextBlockOnEmptyPath	[BlockNode block, Boolean reverse, boolean cleanOnly]	get_next_block_on_empty_path_block_node_boolean_boolean
+jadx.core.utils.BlockUtils	replaceInsn	[MethodNode mth, BlockNode block, int i, InsnNode insn]	replace_insn_method_node_block_node_int_insn_node
+jadx.core.utils.BlockUtils	replaceInsn	[MethodNode mth, BlockNode block, InsnNode oldInsn, InsnNode newInsn]	replace_insn_method_node_block_node_insn_node_insn_node
+jadx.core.utils.BlockUtils	replaceInsn	[MethodNode mth, InsnNode oldInsn, InsnNode newInsn]	replace_insn_method_node_insn_node_insn_node
+jadx.core.utils.DebugChecksPass	visit	[MethodNode mth]	visit_method_node
+jadx.core.utils.DebugUtils	dump	[MethodNode mth]	dump_method_node
+jadx.core.utils.DebugUtils	dumpRaw	[MethodNode mth, String desc, Predicate<MethodNode> dumpCondition]	dump_raw_method_node_string_predicate
+jadx.core.utils.DebugUtils	dumpRaw	[MethodNode mth, String desc]	dump_raw_method_node_string
+jadx.core.utils.DebugUtils	dumpRawVisitor	[String desc]	dump_raw_visitor_string
+jadx.core.utils.DebugUtils	dumpRawVisitor	[String desc, Predicate<MethodNode> filter]	dump_raw_visitor_string_predicate
+jadx.core.utils.DebugUtils	dump	[MethodNode mth, String desc]	dump_method_node_string
+jadx.core.utils.DebugUtils	printRegions	[MethodNode mth]	print_regions_method_node
+jadx.core.utils.DebugUtils	printRegions	[MethodNode mth, boolean printInsns]	print_regions_method_node_boolean
+jadx.core.utils.DebugUtils	printRegion	[MethodNode mth, IRegion region, boolean printInsns]	print_region_method_node_i_region_boolean
+jadx.core.utils.DebugUtils	printRegion	[MethodNode mth, IRegion region, ICodeWriter cw, String indent, boolean printInsns]	print_region_method_node_i_region_i_code_writer_string_boolean
+jadx.core.utils.DotGraphUtils	getFullFile	[MethodNode mth]	get_full_file_method_node
+jadx.core.utils.DotGraphUtils	getFullFile	[MethodNode mth, File outDir]	get_full_file_method_node_file
+jadx.core.utils.DotGraphUtils	dumpToFile	[MethodNode mth]	dump_to_file_method_node
+jadx.core.utils.DotGraphUtils	dumpToFile	[MethodNode mth, File dir]	dump_to_file_method_node_file
+jadx.core.utils.DotGraphUtils	processBlock	[MethodNode mth, BlockNode block]	process_block_method_node_block_node
+jadx.core.utils.DotGraphUtils	processBlock	[MethodNode mth, BlockNode block, boolean error, boolean pseudoInRegion]	process_block_method_node_block_node_boolean_boolean
+jadx.core.utils.DotGraphUtils	processIBlock	[MethodNode mth, IBlock block]	process_i_block_method_node_i_block
+jadx.core.utils.DotGraphUtils	processIBlock	[MethodNode mth, IBlock block, boolean error]	process_i_block_method_node_i_block_boolean
+jadx.core.utils.DotGraphUtils	escape	[Object obj]	escape_object
+jadx.core.utils.DotGraphUtils	escape	[String string]	escape_string
+jadx.core.utils.DotGraphUtils	escape	[String string, String newline]	escape_string_string
+jadx.core.utils.DotGraphUtils	classFormatName	[ClassNode cls, boolean longName]	class_format_name_class_node_boolean
+jadx.core.utils.DotGraphUtils	classFormatName	[ClassInfo cls, boolean longName]	class_format_name_class_info_boolean
+jadx.core.utils.DotGraphUtils	methodFormatName	[JavaMethod javaMethod, boolean longName]	method_format_name_java_method_boolean
+jadx.core.utils.DotGraphUtils	methodFormatName	[MethodNode methodNode, boolean longName]	method_format_name_method_node_boolean
+jadx.core.utils.DotGraphUtils	<init>	[boolean useRegions, boolean rawInsn]	new_boolean_boolean
+jadx.core.utils.DotGraphUtils	<init>	[boolean useRegions, boolean rawInsn, Optional<IRegion> highlightRegion]	new_boolean_boolean_optional
+jadx.core.utils.EmptyBitSet	set	[int bitIndex]	set_int
+jadx.core.utils.EmptyBitSet	set	[int bitIndex, boolean value]	set_int_boolean
+jadx.core.utils.EmptyBitSet	set	[int fromIndex, int toIndex]	set_int_int
+jadx.core.utils.EmptyBitSet	set	[int fromIndex, int toIndex, boolean value]	set_int_int_boolean
+jadx.core.utils.EmptyBitSet	get	[int bitIndex]	get_int
+jadx.core.utils.EmptyBitSet	get	[int fromIndex, int toIndex]	get_int_int
+jadx.core.utils.ImmutableList	toArray	[]	to_array
+jadx.core.utils.ImmutableList	toArray	[@NotNull T[] a]	to_array_t_arr
+jadx.core.utils.ImmutableList	add	[E e]	add_e
+jadx.core.utils.ImmutableList	remove	[Object o]	remove_object
+jadx.core.utils.ImmutableList	addAll	[@NotNull Collection<? extends E> c]	add_all_collection
+jadx.core.utils.ImmutableList	addAll	[int index, @NotNull Collection<? extends E> c]	add_all_int_collection
+jadx.core.utils.ImmutableList	add	[int index, E element]	add_int_e
+jadx.core.utils.ImmutableList	remove	[int index]	remove_int
+jadx.core.utils.ImmutableList	listIterator	[]	list_iterator
+jadx.core.utils.ImmutableList	listIterator	[int index]	list_iterator_int
+jadx.core.utils.ImmutableList	<init>	[Collection<E> col]	new_collection
+jadx.core.utils.ImmutableList	<init>	[E[] arr]	new_e_arr
+jadx.core.utils.InsnList	remove	[List<InsnNode> list, InsnNode insn]	remove_list_insn_node
+jadx.core.utils.InsnList	remove	[BlockNode block, InsnNode insn]	remove_block_node_insn_node
+jadx.core.utils.InsnList	getIndex	[List<InsnNode> list, InsnNode insn]	get_index_list_insn_node
+jadx.core.utils.InsnList	getIndex	[List<InsnNode> list, InsnNode insn, int startOffset]	get_index_list_insn_node_int
+jadx.core.utils.InsnList	contains	[List<InsnNode> list, InsnNode insn]	contains_list_insn_node
+jadx.core.utils.InsnList	contains	[List<InsnNode> list, InsnNode insn, int startOffset]	contains_list_insn_node_int
+jadx.core.utils.InsnList	getIndex	[InsnNode insn]	get_index_insn_node
+jadx.core.utils.InsnList	contains	[InsnNode insn]	contains_insn_node
+jadx.core.utils.InsnList	remove	[InsnNode insn]	remove_insn_node
+jadx.core.utils.InsnRemover	remove	[MethodNode mth, @Nullable InsnNode insn]	remove_method_node_insn_node
+jadx.core.utils.InsnRemover	remove	[MethodNode mth, BlockNode block, InsnNode insn]	remove_method_node_block_node_insn_node
+jadx.core.utils.InsnRemover	removeAllAndUnbind	[MethodNode mth, BlockNode block, List<InsnNode> insns]	remove_all_and_unbind_method_node_block_node_list
+jadx.core.utils.InsnRemover	removeAllAndUnbind	[MethodNode mth, IContainer container, List<InsnNode> insns]	remove_all_and_unbind_method_node_i_container_list
+jadx.core.utils.InsnRemover	removeAllAndUnbind	[MethodNode mth, List<InsnNode> insns]	remove_all_and_unbind_method_node_list
+jadx.core.utils.InsnRemover	remove	[MethodNode mth, BlockNode block, int index]	remove_method_node_block_node_int
+jadx.core.utils.InsnRemover	<init>	[MethodNode mth]	new_method_node
+jadx.core.utils.InsnRemover	<init>	[MethodNode mth, BlockNode block]	new_method_node_block_node
+jadx.core.utils.InsnUtils	containsVar	[List<T> list, RegisterArg arg]	contains_var_list_register_arg
+jadx.core.utils.InsnUtils	containsVar	[InsnNode insn, RegisterArg arg]	contains_var_insn_node_register_arg
+jadx.core.utils.InsnUtils	containsVar	[InsnArg insnArg, RegisterArg arg]	contains_var_insn_arg_register_arg
+jadx.core.utils.ListUtils	mutableListOf	[T obj]	mutable_list_of_t
+jadx.core.utils.ListUtils	mutableListOf	[T obj1, T obj2]	mutable_list_of_t_t
+jadx.core.utils.ListUtils	mutableListOf	[T... objs]	mutable_list_of_t_varargs
+jadx.core.utils.RegionUtils	getFirstBlockNode	[IContainer container]	get_first_block_node_i_container
+jadx.core.utils.RegionUtils	getFirstBlockNode	[List<IContainer> containers]	get_first_block_node_list
+jadx.core.utils.RegionUtils	getFirstSourceLine	[IContainer container]	get_first_source_line_i_container
+jadx.core.utils.RegionUtils	getFirstSourceLine	[List<IContainer> containers]	get_first_source_line_list
+jadx.core.utils.RegionUtils	hasExitBlock	[IContainer container]	has_exit_block_i_container
+jadx.core.utils.RegionUtils	hasExitBlock	[IContainer rootContainer, IContainer container]	has_exit_block_i_container_i_container
+jadx.core.utils.StringUtils	unescapeChar	[char c, boolean explicitCast]	unescape_char_char_boolean
+jadx.core.utils.StringUtils	unescapeChar	[char ch]	unescape_char_char
+jadx.core.utils.Utils	listToString	[Iterable<?> objects]	list_to_string_iterable
+jadx.core.utils.Utils	listToString	[Iterable<?> objects, String joiner]	list_to_string_iterable_string
+jadx.core.utils.Utils	listToString	[Iterable<T> objects, Function<T, String> toStr]	list_to_string_iterable_function
+jadx.core.utils.Utils	listToString	[Iterable<T> objects, String joiner, Function<T, String> toStr]	list_to_string_iterable_string_function
+jadx.core.utils.Utils	listToString	[StringBuilder sb, Iterable<T> objects, String joiner]	list_to_string_string_builder_iterable_string
+jadx.core.utils.Utils	listToString	[StringBuilder sb, Iterable<T> objects, String joiner, Function<T, String> toStr]	list_to_string_string_builder_iterable_string_function
+jadx.core.utils.Utils	currentStackTrace	[]	current_stack_trace
+jadx.core.utils.Utils	currentStackTrace	[int skipFrames]	current_stack_trace_int
+jadx.core.utils.Utils	getStackTrace	[Throwable throwable]	get_stack_trace_throwable
+jadx.core.utils.Utils	getStackTrace	[Throwable throwable, boolean filter]	get_stack_trace_throwable_boolean
+jadx.core.utils.Utils	getOne	[@Nullable List<T> list]	get_one_list
+jadx.core.utils.Utils	getOne	[@Nullable Collection<T> collection]	get_one_collection
+jadx.core.utils.Utils	first	[List<T> list]	first_list
+jadx.core.utils.Utils	first	[Iterable<T> list]	first_iterable
+jadx.core.utils.Utils	last	[List<T> list]	last_list
+jadx.core.utils.Utils	last	[Iterable<T> list]	last_iterable
+jadx.core.utils.Utils	isEmpty	[Collection<T> col]	is_empty_collection
+jadx.core.utils.Utils	notEmpty	[Collection<T> col]	not_empty_collection
+jadx.core.utils.Utils	isEmpty	[Map<K, V> map]	is_empty_map
+jadx.core.utils.Utils	isEmpty	[T[] arr]	is_empty_t_arr
+jadx.core.utils.Utils	notEmpty	[T[] arr]	not_empty_t_arr
+jadx.core.utils.android.AndroidManifestParser	<init>	[ResourceFile androidManifestRes, EnumSet<AppAttribute> parseAttrs, IJadxSecurity security]	new_resource_file_enum_set_i_jadx_security
+jadx.core.utils.android.AndroidManifestParser	<init>	[ResourceFile androidManifestRes, @Nullable ResContainer appStrings, EnumSet<AppAttribute> parseAttrs, IJadxSecurity security]	new_resource_file_res_container_enum_set_i_jadx_security
+jadx.core.utils.android.DataInputDelegate	readFully	[byte[] b, int off, int len]	read_fully_byte_arr_int_int
+jadx.core.utils.android.DataInputDelegate	readFully	[byte[] b]	read_fully_byte_arr
+jadx.core.utils.android.ExtDataInput	<init>	[InputStream in]	new_input_stream
+jadx.core.utils.android.ExtDataInput	<init>	[DataInput delegate]	new_data_input
+jadx.core.utils.android.TextResMapFile	read	[InputStream is]	read_input_stream
+jadx.core.utils.android.TextResMapFile	read	[Path resMapFile]	read_path
+jadx.core.utils.blocks.BlockSet	addAll	[Collection<BlockNode> blocks]	add_all_collection
+jadx.core.utils.blocks.BlockSet	addAll	[BlockSet otherBlockSet]	add_all_block_set
+jadx.core.utils.blocks.BlockSet	remove	[BlockNode block]	remove_block_node
+jadx.core.utils.blocks.BlockSet	remove	[Collection<BlockNode> blocks]	remove_collection
+jadx.core.utils.blocks.BlockSet	remove	[]	remove
+jadx.core.utils.exceptions.CodegenException	<init>	[String message]	new_string
+jadx.core.utils.exceptions.CodegenException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.core.utils.exceptions.CodegenException	<init>	[ClassNode mth, String msg]	new_class_node_string
+jadx.core.utils.exceptions.CodegenException	<init>	[ClassNode mth, String msg, Throwable th]	new_class_node_string_throwable
+jadx.core.utils.exceptions.CodegenException	<init>	[MethodNode mth, String msg]	new_method_node_string
+jadx.core.utils.exceptions.CodegenException	<init>	[MethodNode mth, String msg, Throwable th]	new_method_node_string_throwable
+jadx.core.utils.exceptions.DecodeException	<init>	[String message]	new_string
+jadx.core.utils.exceptions.DecodeException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.core.utils.exceptions.DecodeException	<init>	[MethodNode mth, String msg]	new_method_node_string
+jadx.core.utils.exceptions.DecodeException	<init>	[MethodNode mth, String msg, Throwable th]	new_method_node_string_throwable
+jadx.core.utils.exceptions.JadxArgsValidateException	<init>	[String message]	new_string
+jadx.core.utils.exceptions.JadxArgsValidateException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.core.utils.exceptions.JadxException	<init>	[String message]	new_string
+jadx.core.utils.exceptions.JadxException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.core.utils.exceptions.JadxException	<init>	[ClassNode cls, String msg, Throwable th]	new_class_node_string_throwable
+jadx.core.utils.exceptions.JadxException	<init>	[MethodNode mth, String msg, Throwable th]	new_method_node_string_throwable
+jadx.core.utils.exceptions.JadxRuntimeException	<init>	[]	new
+jadx.core.utils.exceptions.JadxRuntimeException	<init>	[String message]	new_string
+jadx.core.utils.exceptions.JadxRuntimeException	<init>	[String message, Throwable cause]	new_string_throwable
+jadx.core.utils.files.FileUtils	listFiles	[Path dir]	list_files_path
+jadx.core.utils.files.FileUtils	listFiles	[Path dir, Predicate<? super Path> filter]	list_files_path_predicate
+jadx.core.utils.files.FileUtils	makeDirsForFile	[Path path]	make_dirs_for_file_path
+jadx.core.utils.files.FileUtils	makeDirsForFile	[File file]	make_dirs_for_file_file
+jadx.core.utils.files.FileUtils	makeDirs	[@Nullable File dir]	make_dirs_file
+jadx.core.utils.files.FileUtils	makeDirs	[@Nullable Path dir]	make_dirs_path
+jadx.core.utils.files.FileUtils	deleteDir	[File dir]	delete_dir_file
+jadx.core.utils.files.FileUtils	deleteDir	[Path dir]	delete_dir_path
+jadx.core.utils.files.FileUtils	deleteDir	[Path dir, boolean keepRootDir]	delete_dir_path_boolean
+jadx.core.utils.files.FileUtils	writeFile	[Path file, String data]	write_file_path_string
+jadx.core.utils.files.FileUtils	writeFile	[Path file, byte[] data]	write_file_path_byte_arr
+jadx.core.utils.files.FileUtils	writeFile	[Path file, InputStream is]	write_file_path_input_stream
+jadx.core.utils.files.FileUtils	toPaths	[List<File> files]	to_paths_list
+jadx.core.utils.files.FileUtils	toPaths	[File[] files]	to_paths_file_arr
+jadx.core.utils.files.FileUtils	toPathWithTrim	[File file]	to_path_with_trim_file
+jadx.core.utils.files.FileUtils	toPathWithTrim	[String file]	to_path_with_trim_string
+jadx.core.utils.files.FileUtils	md5Sum	[String str]	md5_sum_string
+jadx.core.utils.files.FileUtils	md5Sum	[byte[] data]	md5_sum_byte_arr
+jadx.core.utils.log.LogUtils	escape	[String input]	escape_string
+jadx.core.utils.log.LogUtils	escape	[byte[] input]	escape_byte_arr
+jadx.core.xmlgen.BinaryXMLStrings	<init>	[]	new
+jadx.core.xmlgen.BinaryXMLStrings	<init>	[int stringCount, long stringsStart, byte[] buffer, boolean isUtf8]	new_int_long_byte_arr_boolean
+jadx.core.xmlgen.ParserStream	readFully	[byte[] b]	read_fully_byte_arr
+jadx.core.xmlgen.ParserStream	readFully	[byte[] b, int off, int len]	read_fully_byte_arr_int_int
+jadx.core.xmlgen.ParserStream	read	[]	read
+jadx.core.xmlgen.ParserStream	read	[@NotNull byte[] b, int off, int len]	read_byte_arr_int_int
+jadx.core.xmlgen.ResTableBinaryParser	readScriptOrVariantChar	[int length]	read_script_or_variant_char_int
+jadx.core.xmlgen.ResTableBinaryParser	readScriptOrVariantChar	[int length, ParserStream ps]	read_script_or_variant_char_int_parser_stream
+jadx.core.xmlgen.ResTableBinaryParser	<init>	[RootNode root]	new_root_node
+jadx.core.xmlgen.ResTableBinaryParser	<init>	[RootNode root, boolean useRawResNames]	new_root_node_boolean
+jadx.core.xmlgen.ResourceStorage	addRename	[ResourceEntry entry]	add_rename_resource_entry
+jadx.core.xmlgen.ResourceStorage	addRename	[int id, String keyName]	add_rename_int_string
+jadx.core.xmlgen.entry.ProtoValue	<init>	[String value]	new_string
+jadx.core.xmlgen.entry.ProtoValue	<init>	[]	new
+jadx.core.xmlgen.entry.ValuesParser	decodeValue	[RawValue value]	decode_value_raw_value
+jadx.core.xmlgen.entry.ValuesParser	decodeValue	[int dataType, int data]	decode_value_int_int
+jadx.cli.JCommanderWrapper	printUsage	[]	print_usage
+jadx.cli.JCommanderWrapper	printUsage	[JCommander subCommander]	print_usage_j_commander
+jadx.cli.JadxCLI	execute	[String[] args]	execute_string_arr
+jadx.cli.JadxCLI	execute	[String[] args, @Nullable Consumer<JadxArgs> argsMod]	execute_string_arr_consumer
+jadx.cli.JadxCLIArgs	processArgs	[String[] args]	process_args_string_arr
+jadx.cli.JadxCLIArgs	processArgs	[String[] args, T argsObj, @Nullable JadxConfigAdapter<T> configAdapter]	process_args_string_arr_t_jadx_config_adapter
+jadx.cli.config.JadxConfigAdapter	<init>	[Class<T> configCls, String defaultConfigName]	new_class_string
+jadx.cli.config.JadxConfigAdapter	<init>	[Class<T> configCls, String defaultConfigName, Consumer<GsonBuilder> applyGsonOptions]	new_class_string_consumer
