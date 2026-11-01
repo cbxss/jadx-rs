@@ -147,14 +147,9 @@ impl ITypeBound for TypeBoundInvokeAssign {
 		)
 	}
 
-	/// Java `public ArgType getType()` (line 39) with context. The body (`get_type_cx` inherent
-	/// method above) needs `&mut Ctx`: `MethodUtils.getMethodDetails` and
-	/// `TypeUtils.replaceClassGenerics` write root caches, and this trait method only gets `&Ctx`.
-	fn get_type_cx(&self, _cx: &Ctx<'_>) -> Option<ArgType> {
-		todo!(
-			"needs &mut Ctx in ITypeBound::get_type_cx: MethodUtils.getMethodDetails / \
-			 TypeUtils.replaceClassGenerics take &mut (use TypeBoundInvokeAssign::get_type_cx inherent)"
-		)
+	/// Java `public ArgType getType()`.
+	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
+		Some(TypeBoundInvokeAssign::get_type_cx(self, cx))
 	}
 
 	/// Java `bound instanceof ITypeBoundDynamic`: this class implements it.

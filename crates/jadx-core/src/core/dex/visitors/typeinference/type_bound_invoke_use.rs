@@ -125,13 +125,9 @@ impl ITypeBound for TypeBoundInvokeUse {
 		)
 	}
 
-	/// Java `public ArgType getType()` with cx. The body (`get_type_cx(&mut Ctx)`, inherent) calls
-	/// `TypeUtils.replaceClassGenerics`, which takes `&mut RootNode`; this trait method gets `&Ctx`.
-	fn get_type_cx(&self, _cx: &Ctx<'_>) -> Option<ArgType> {
-		todo!(
-			"needs &mut Ctx in ITypeBound::get_type_cx: TypeUtils.replaceClassGenerics takes &mut RootNode \
-			 (use inherent TypeBoundInvokeUse::get_type_cx(&mut Ctx))"
-		)
+	/// Java `public ArgType getType()`.
+	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
+		Some(TypeBoundInvokeUse::get_type_cx(self, cx))
 	}
 
 	/// Java `public RegisterArg getArg()` (line 49).

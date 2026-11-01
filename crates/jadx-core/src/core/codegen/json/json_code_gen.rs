@@ -238,7 +238,7 @@ impl JsonCodeGen {
 			let mut mth_gen = MethodGen::new(cx.root, class_gen, mth);
 			let cw: Shared<dyn ICodeWriter> =
 				Shared::new(AnnotatedCodeWriter::new(cx.root.get_args())).upcast(|a| a as _);
-			mth_gen.add_definition(cx, &mut *cw.get());
+			mth_gen.add_definition(cx, &cw);
 			let declaration = cw.get_ref().get_code_str();
 			json_mth.set_declaration(Some(declaration));
 			json_mth.set_access_flags(MethodNode::get_access_flags(cx.root, mth).raw_value());
@@ -262,7 +262,7 @@ impl JsonCodeGen {
 		}
 
 		let cw: Shared<dyn ICodeWriter> = MethodNode::root(cx.root, mth).make_code_writer();
-		match java_try(|| mth_gen.add_instructions(cx, &mut *cw.get())) {
+		match java_try(|| mth_gen.add_instructions(cx, &cw)) {
 			Ok(()) => {}
 			// JAVA: catch (Exception e) — Errors are not caught and propagate unchanged
 			Err(e) if e.is_instance_of(&EXCEPTION) => throw(jadx_runtime_exception::new_string_throwable(

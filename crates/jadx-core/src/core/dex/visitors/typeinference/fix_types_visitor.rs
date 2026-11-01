@@ -90,7 +90,7 @@ crate::java_object!(FixTypesVisitor, "jadx.core.dex.visitors.typeinference.FixTy
 
 /// Java `bound.getType()` on an element of `TypeInfo.bounds` (`ITypeBound` dynamic dispatch; the
 /// dynamic bounds read IR, so it takes `cx`). `None` is Java's null type.
-fn bound_get_type(cx: &Ctx<'_>, bound: &TypeBoundKey) -> Option<ArgType> {
+fn bound_get_type(cx: &mut Ctx<'_>, bound: &TypeBoundKey) -> Option<ArgType> {
 	bound.bound().get_ref().get_type_cx(cx)
 }
 
@@ -209,8 +209,8 @@ impl FixTypesVisitor {
 		// JAVA: TypeInfo typeInfo = ssaVar.getTypeInfo(); Set<ITypeBound> bounds = typeInfo.getBounds();
 		// — the live set is re-read from the var at each use.
 		let best_type_opt: Option<ArgType> = {
-			let cxr: &Ctx<'_> = cx;
-			self.select_best_type_from_bounds(cxr, SSAVar::get_type_info(cxr, ssa_var).get_bounds())
+			let bounds = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
+			self.select_best_type_from_bounds(cx, &bounds)
 		};
 		let Some(candidate_type) = best_type_opt else {
 			if consts::DEBUG_TYPE_INFERENCE {
@@ -242,7 +242,7 @@ impl FixTypesVisitor {
 	/// The stream is lazy: each bound's `getType` runs between comparisons. No `TypeCompare` guard
 	/// is held while `getType` runs (dynamic bounds such as `TypeBoundCheckCastAssign` read the
 	/// same `TypeCompare`); the shared guard is taken only for each comparison.
-	fn select_best_type_from_bounds(&self, cx: &Ctx<'_>, bounds: &LinkedHashSet<TypeBoundKey>) -> Option<ArgType> {
+	fn select_best_type_from_bounds(&self, cx: &mut Ctx<'_>, bounds: &LinkedHashSet<TypeBoundKey>) -> Option<ArgType> {
 		let type_compare = self.type_update().get_type_compare();
 		let mut best: Option<ArgType> = None;
 		for bound in bounds.iter() {
@@ -283,7 +283,7 @@ impl FixTypesVisitor {
 		false
 	}
 
-	fn make_possible_types_list(&self, cx: &Ctx<'_>, type_: &ArgType, var: Option<SsaVarId>) -> Vec<ArgType> {
+	fn make_possible_types_list(&self, cx: &mut Ctx<'_>, type_: &ArgType, var: Option<SsaVarId>) -> Vec<ArgType> {
 		if type_.is_array() {
 			let mut list: Vec<ArgType> = Vec::new();
 			let elem = type_.get_array_element().expect("NPE: ArgType.getArrayElement()");
@@ -293,7 +293,8 @@ impl FixTypesVisitor {
 			return list;
 		}
 		if let Some(var) = var {
-			for bound in SSAVar::get_type_info(cx, var).get_bounds().iter() {
+			let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
+			for bound in bounds.iter() {
 				let bound_type = bound_get_type(cx, bound).expect("NPE: ITypeBound.getType()");
 				if bound_type.is_object() || bound_type.is_array() {
 					// don't add primitive types
@@ -362,7 +363,8 @@ impl FixTypesVisitor {
 
 	fn try_raw_type(&self, cx: &mut Ctx<'_>, mth: MethodId, var: SsaVarId) -> bool {
 		let mut obj_types: LinkedHashSet<ArgType> = LinkedHashSet::new();
-		for bound in SSAVar::get_type_info(cx, var).get_bounds().iter() {
+		let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
+		for bound in bounds.iter() {
 			let bound_type = bound_get_type(cx, bound).expect("NPE: ITypeBound.getType()");
 			if bound_type.is_type_known() && bound_type.is_object() {
 				obj_types.insert(bound_type);
@@ -596,6 +598,7 @@ impl FixTypesVisitor {
 		// JAVA: ListUtils.anyMatch(bounds, t -> t.getType().isGenericType()) — short-circuits.
 		let any_generic = SSAVar::get_type_info(cx, var)
 			.get_bounds()
+			.clone()
 			.iter()
 			.any(|b| bound_get_type(cx, b).expect("NPE: ITypeBound.getType()").is_generic_type());
 		if !any_generic {
@@ -609,8 +612,8 @@ impl FixTypesVisitor {
 			return 0;
 		}
 		let best_type: ArgType = {
-			let cxr: &Ctx<'_> = cx;
-			self.select_best_type_from_bounds(cxr, SSAVar::get_type_info(cxr, var).get_bounds())
+			let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
+			self.select_best_type_from_bounds(cx, &bounds)
 				.unwrap_or_else(|| arg_type::UNKNOWN.clone())
 		};
 		if !best_type.is_generic_type() {
@@ -663,9 +666,9 @@ impl FixTypesVisitor {
 		let bounds_count = SSAVar::get_type_info(cx, var).get_bounds().len();
 		for idx in 0..bounds_count {
 			let bound_type: ArgType = {
-				let cxr: &Ctx<'_> = cx;
-				let bound = SSAVar::get_type_info(cxr, var).get_bounds().iter().nth(idx).expect("bounds unchanged");
-				bound_get_type(cxr, bound).expect("NPE: ITypeBound.getType()")
+				let bound =
+					SSAVar::get_type_info(cx, var).get_bounds().iter().nth(idx).expect("bounds unchanged").clone();
+				bound_get_type(cx, &bound).expect("NPE: ITypeBound.getType()")
 			};
 			// JAVA: `&&` chain; the last operand (containsUnknownTypeVar) is evaluated only when the
 			// earlier ones hold.
@@ -967,7 +970,8 @@ impl FixTypesVisitor {
 
 	fn try_wider_objects(&self, cx: &mut Ctx<'_>, mth: MethodId, var: SsaVarId) -> bool {
 		let mut obj_types: LinkedHashSet<ArgType> = LinkedHashSet::new();
-		for bound in SSAVar::get_type_info(cx, var).get_bounds().iter() {
+		let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
+		for bound in bounds.iter() {
 			let bound_type = bound_get_type(cx, bound).expect("NPE: ITypeBound.getType()");
 			if bound_type.is_type_known() && bound_type.is_object() {
 				obj_types.insert(bound_type);
@@ -1021,9 +1025,9 @@ impl FixTypesVisitor {
 		}
 		let mut assigned = false;
 		{
-			let cxr: &Ctx<'_> = cx;
-			for bound in SSAVar::get_type_info(cxr, var).get_bounds().iter() {
-				let bound_type: Option<ArgType> = bound_get_type(cxr, bound);
+			let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
+			for bound in bounds.iter() {
+				let bound_type: Option<ArgType> = bound_get_type(cx, bound);
 				match bound_get_bound(bound) {
 					BoundEnum::ASSIGN => {
 						if !bound_type.expect("NPE: ITypeBound.getType()").contains(PrimitiveType::BOOLEAN) {

@@ -244,7 +244,7 @@ impl TypeSearch {
 		true
 	}
 
-	fn fill_type_candidates(&mut self, cx: &Ctx<'_>, ssa_var: SsaVarId) {
+	fn fill_type_candidates(&mut self, cx: &mut Ctx<'_>, ssa_var: SsaVarId) {
 		// JAVA: TypeSearchVarInfo varInfo = state.getVarInfo(ssaVar); (throws if missing)
 		let _ = self.state.get_var_info(cx, ssa_var);
 		let immutable_type: Option<ArgType> = SSAVar::get_immutable_type(cx, ssa_var);
@@ -260,7 +260,9 @@ impl TypeSearch {
 
 		let mut assigns: LinkedHashSet<ArgType> = LinkedHashSet::new();
 		let mut uses: LinkedHashSet<ArgType> = LinkedHashSet::new();
-		let bounds: &LinkedHashSet<TypeBoundKey> = SSAVar::get_type_info(cx, ssa_var).get_bounds();
+		// Snapshot of the live set (same bound objects); getType() below needs `&mut Ctx`.
+		let bounds_snapshot: LinkedHashSet<TypeBoundKey> = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
+		let bounds: &LinkedHashSet<TypeBoundKey> = &bounds_snapshot;
 		for key in bounds.iter() {
 			let bound_handle: Shared<dyn ITypeBound> = type_bound_of(key);
 			let bound = bound_handle.get();
@@ -319,12 +321,13 @@ impl TypeSearch {
 
 	fn add_usage_type_candidates(
 		&self,
-		cx: &Ctx<'_>,
+		cx: &mut Ctx<'_>,
 		ssa_var: SsaVarId,
 		bounds: &LinkedHashSet<TypeBoundKey>,
 		candidate_types: &mut LinkedHashSet<ArgType>,
 	) {
-		for &use_arg in SSAVar::get_use_list(cx, ssa_var).iter() {
+		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).iter().copied().collect();
+		for &use_arg in use_list.iter() {
 			let parent_insn: Option<InsnId> = InsnArg::get_parent_insn(cx, use_arg);
 			if let Some(parent_insn) = parent_insn {
 				let insn_type: InsnType = InsnNode::get_type(cx, parent_insn);
@@ -341,7 +344,7 @@ impl TypeSearch {
 
 	fn add_candidate_types<'a>(
 		&self,
-		cx: &Ctx<'_>,
+		cx: &mut Ctx<'_>,
 		bounds: &LinkedHashSet<TypeBoundKey>,
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_types: impl IntoIterator<Item = &'a ArgType>,
@@ -355,13 +358,17 @@ impl TypeSearch {
 
 	fn add_candidate_type(
 		&self,
-		cx: &Ctx<'_>,
+		cx: &mut Ctx<'_>,
 		bounds: &LinkedHashSet<TypeBoundKey>,
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_type: ArgType,
 	) -> bool {
 		if candidate_type.is_type_known()
-			&& cx.root.get_type_update().in_bounds_set_arg_type(cx, bounds, &candidate_type)
+			&& {
+				// `TypeUpdate` clones share the same Java object.
+				let type_update = cx.root.get_type_update().clone();
+				type_update.in_bounds_set_arg_type(cx, bounds, &candidate_type)
+			}
 		{
 			collected_types.insert(candidate_type);
 			if collected_types.len() as i32 > CANDIDATES_COUNT_LIMIT {

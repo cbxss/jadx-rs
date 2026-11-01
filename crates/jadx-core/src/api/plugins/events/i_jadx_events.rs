@@ -12,7 +12,7 @@ use crate::ir::Shared;
 ///
 /// Erasure: Java `<E extends IJadxEvent>` on `addListener` / `removeListener` is erased here, the
 /// same way `JadxEventsManager` erases it (`JadxEventType` is `Shared<JadxEventType>` with no type
-/// parameter, and `Consumer<E>` is the erased `Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>`). So
+/// parameter, and `Consumer<E>` is the erased `Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>` (runs on the events thread)). So
 /// the trait has no generic methods and stays object-safe.
 ///
 /// `&mut self` on the members that change listener state (Java: `JadxEventsImpl` delegates to
@@ -29,7 +29,7 @@ pub trait IJadxEvents {
 	fn add_listener(
 		&mut self,
 		event_type: Shared<JadxEventType>,
-		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
+		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>,
 	);
 
 	/// Java `<E extends IJadxEvent> void removeListener(JadxEventType<E> eventType, Consumer<E> listener)`:
@@ -38,7 +38,7 @@ pub trait IJadxEvents {
 	fn remove_listener(
 		&mut self,
 		event_type: Shared<JadxEventType>,
-		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
+		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>,
 	);
 
 	/// Java `void reset()`: clear all listeners.

@@ -537,7 +537,7 @@ impl TypeUpdate {
 	/// Takes `cx`: `ITypeBound.getType()` reads body IR (`insn.getArg(0).getType()`, ...).
 	pub(crate) fn in_bounds_set_arg_type(
 		&self,
-		cx: &Ctx<'_>,
+		cx: &mut Ctx<'_>,
 		bounds: &LinkedHashSet<TypeBoundKey>,
 		candidate_type: &ArgType,
 	) -> bool {

@@ -52,7 +52,7 @@ impl IJadxEvents for JadxEventsImpl {
 	fn add_listener(
 		&mut self,
 		event_type: Shared<JadxEventType>,
-		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
+		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>,
 	) {
 		self.manager.add_listener(event_type.clone(), listener);
 		if *consts::DEBUG_EVENTS {
@@ -70,7 +70,7 @@ impl IJadxEvents for JadxEventsImpl {
 	fn remove_listener(
 		&mut self,
 		event_type: Shared<JadxEventType>,
-		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>)>>,
+		listener: Shared<Box<dyn Fn(Shared<dyn IJadxEvent>) + Send + Sync>>,
 	) {
 		// Java `manager.removeListener(..)` returns a boolean that `JadxEventsImpl` discards.
 		self.manager.remove_listener(&event_type, &listener);

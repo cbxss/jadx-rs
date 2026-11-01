@@ -18,7 +18,7 @@
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
-use crate::core::dex::nodes::block_node::{BlockKey, BlockNode};
+use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::trycatch::try_catch_block_attr::{self, TryCatchBlockAttr};
 use crate::core::dex::trycatch::try_edge::{TryEdge, TryEdgeKey};
@@ -63,14 +63,14 @@ pub fn any_block_has_non_implicit_try(cx: &Ctx<'_>, blocks: &[BlockId]) -> bool 
 /// Map<BlockNode, List<TryEdge>> scopeTerminusGroups)`.
 ///
 /// `scopeTerminusGroups` comes from `getHandlerFallthroughGroups` -> `TryEdgeScopeGroupMap.getScopeEnds`,
-/// whose key may be Java null (PORTING rule 14c) and is a `BlockKey` (`BlockNode.equals` reads `cid`).
+/// whose key may be Java null (PORTING rule 14c); keyed by `BlockId` like its producers (OWNERSHIP.tsv).
 pub fn get_all_in_scope(
 	cx: &Ctx<'_>,
 	mth: MethodId,
 	try_catch: TryBlockId,
 	scope_groups: &TryEdgeScopeGroupMap,
 	finally_handler: HandlerId,
-	scope_terminus_groups: &java_util::HashMap<Option<BlockKey>, Vec<TryEdge>>,
+	scope_terminus_groups: &java_util::HashMap<Option<BlockId>, Vec<TryEdge>>,
 ) -> TryCatchEdgeBlockMap {
 	// Java `Map<TryEdge, BlockNode> edgeBlocks = tryCatch.getEdgeBlockMap();` — that method's body
 	// (`for edge : getTryEdges() -> put(edge, edge.getTarget())`) built with a cx-resolved key, since
@@ -81,9 +81,9 @@ pub fn get_all_in_scope(
 		edge_blocks.insert(key, edge.get_target());
 	}
 	let mut result = TryCatchEdgeBlockMap::new();
-	let terminus_keys: Vec<Option<BlockKey>> = scope_terminus_groups.keys().copied().collect();
+	let terminus_keys: Vec<Option<BlockId>> = scope_terminus_groups.keys().copied().collect();
 	for scope_terminus_key in terminus_keys {
-		let scope_terminus: Option<BlockId> = scope_terminus_key.map(|k| k.block);
+		let scope_terminus: Option<BlockId> = scope_terminus_key;
 		let source_edges: &Vec<TryEdge> = scope_terminus_groups.get(&scope_terminus_key).expect("NPE: sourceEdges");
 		for &source_edge in source_edges.iter() {
 			// Java `edgeBlocks.get(sourceEdge)`: null would NPE inside collectAllSuccessorsUntil.

@@ -17,7 +17,8 @@ use super::jadx_event_type::JadxEventType;
 /// which calls the implementor's inherited `Object.toString()` on a `dyn` value (PORTING.md:
 /// `toString` of a `dyn` value goes through `JavaToString`). Each implementor renders its Java
 /// `toString()` text there.
-pub trait IJadxEvent: JavaToString {
+/// `Send + Sync`: events are handed to the events thread pool (Java `ExecutorService`).
+pub trait IJadxEvent: JavaToString + Send + Sync {
 	/// Java `JadxEventType<? extends IJadxEvent> getType()`.
 	/// `JadxEventType` is a value class compared with `==` (identity), so it is a `Shared` handle
 	/// (PORTING.md: value types compared with `==` -> `Shared<T>`). Implementors return a clone of

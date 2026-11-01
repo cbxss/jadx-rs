@@ -45,14 +45,9 @@ impl JavaObject for PreparePassWrapper {
 impl IPassWrapperVisitor for PreparePassWrapper {
 	/// Java `public JadxPass getPass() { return preparePass; }`.
 	///
-	/// The trait returns `&dyn JadxPass`, but `prepare_pass` is a `Shared` handle whose object
-	/// sits behind a `Mutex` guard, so a plain reference to it cannot outlive the guard.
-	fn get_pass(&self) -> &dyn JadxPass {
-		todo!(
-			"PreparePassWrapper.java:22: getPass() must return the Shared handle (preparePass is \
-			 Shared<dyn JadxPreparePass>); IPassWrapperVisitor::get_pass(&self) -> &dyn JadxPass cannot \
-			 borrow through the Mutex guard"
-		)
+	/// Returns the same `Shared` handle (upcast to `dyn JadxPass`), so identity is kept.
+	fn get_pass(&self) -> Shared<dyn JadxPass> {
+		self.prepare_pass.clone().upcast(|a| a as _)
 	}
 }
 

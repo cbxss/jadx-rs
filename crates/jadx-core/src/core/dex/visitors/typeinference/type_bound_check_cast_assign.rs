@@ -110,7 +110,7 @@ impl ITypeBound for TypeBoundCheckCastAssign {
 	}
 
 	/// Java `public ArgType getType()` with `cx` (see `get_type_cx` above).
-	fn get_type_cx(&self, cx: &Ctx<'_>) -> Option<ArgType> {
+	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
 		Some(TypeBoundCheckCastAssign::get_type_cx(self, cx))
 	}
 

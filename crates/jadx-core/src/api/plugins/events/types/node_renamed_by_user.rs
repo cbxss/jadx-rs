@@ -24,8 +24,9 @@ pub struct NodeRenamedByUser {
 	new_name: JStr,
 	/// Java `private @Nullable Object renameNode` — "Optional JRenameNode instance".
 	/// `Option` because Java defaults it to null. The concrete type is the jadx-gui
-	/// `JRenameNode` (out of jadx-core scope); held as an erased `Shared` handle.
-	rename_node: Option<Shared<dyn Any>>,
+	/// `JRenameNode` (out of jadx-core scope); held as an erased `Shared` handle (`Send + Sync`:
+	/// the event is sent to the events thread pool).
+	rename_node: Option<Shared<dyn Any + Send + Sync>>,
 	/// Java `private boolean resetName = false` — "Request reset name to original".
 	reset_name: bool,
 }
@@ -58,12 +59,12 @@ impl NodeRenamedByUser {
 	}
 
 	/// Java `public Object getRenameNode()`. `None` is Java's null.
-	pub fn get_rename_node(&self) -> Option<&Shared<dyn Any>> {
+	pub fn get_rename_node(&self) -> Option<&Shared<dyn Any + Send + Sync>> {
 		self.rename_node.as_ref()
 	}
 
 	/// Java `public void setRenameNode(Object renameNode)`. `None` is Java's null.
-	pub fn set_rename_node(&mut self, rename_node: Option<Shared<dyn Any>>) {
+	pub fn set_rename_node(&mut self, rename_node: Option<Shared<dyn Any + Send + Sync>>) {
 		self.rename_node = rename_node;
 	}
 

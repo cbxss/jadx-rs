@@ -197,11 +197,8 @@ impl EncodedVal {
 				sb.append_str("]");
 				sb.build()
 			}
-			// JAVA: toString() of the IAnnotation implementor (JadxAnnotation.toString). The Java
-			// interface declares no toString, and the Rust IAnnotation trait has no to_jstring.
-			EncodedVal::Annotation(_) => todo!(
-				"EncodedValue.java:62: toString of IAnnotation value needs a to_jstring on the IAnnotation trait (JadxAnnotation.toString)"
-			),
+			// JAVA: toString() of the IAnnotation implementor (JadxAnnotation.toString).
+			EncodedVal::Annotation(v) => v.get().to_jstring(),
 		}
 	}
 }

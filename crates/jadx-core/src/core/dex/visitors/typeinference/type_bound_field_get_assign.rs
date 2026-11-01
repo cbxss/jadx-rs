@@ -134,15 +134,9 @@ impl ITypeBound for TypeBoundFieldGetAssign {
 		)
 	}
 
-	/// Java `public ArgType getType()` (line 38) with `cx`. The body (`get_type_cx` inherent above)
-	/// calls `TypeUtils.replaceClassGenerics`, which takes `&mut RootNode` (resolves classes and
-	/// caches `ClassTypeVarsAttr`), and this trait method only receives `&Ctx`. Callers holding a
-	/// `&mut Ctx` use `TypeBoundFieldGetAssign::get_type_cx`.
-	fn get_type_cx(&self, _cx: &Ctx<'_>) -> Option<ArgType> {
-		todo!(
-			"needs &mut Ctx in ITypeBound::get_type_cx: TypeBoundFieldGetAssign.getType() calls \
-			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use inherent get_type_cx(&mut Ctx))"
-		)
+	/// Java `public ArgType getType()`.
+	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
+		Some(TypeBoundFieldGetAssign::get_type_cx(self, cx))
 	}
 
 	/// Java `bound instanceof ITypeBoundDynamic`: true.

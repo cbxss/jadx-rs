@@ -106,12 +106,8 @@ impl NoBlockTraverserState {
 	/// because `TraverserActivePathState` finds states by `==`.
 	pub(crate) fn get_next_handler(this: &Shared<TraverserState>) -> Option<AbstractBlockTraverserHandler> {
 		// JAVA: return new PredecessorBlockPathTraverserHandler<>(this);
-		// predecessor_block_path_traverser_handler::new_t takes the state by value, which cannot be
-		// taken out of the shared handle without losing Java `this` identity.
-		let _ = this;
-		let handler: crate::core::dex::visitors::finaly::traverser::handlers::abstract_block_path_traverser_handler::AbstractBlockPathTraverserHandler =
-			todo!("needs predecessor_block_path_traverser_handler::new_t(initial_state: Shared<TraverserState>) (NoBlockTraverserState.java:43: new PredecessorBlockPathTraverserHandler<>(this))");
-		let _ = predecessor_block_path_traverser_handler::new_t;
+		// The handler aliases this same shared state (stateRef and sourceBlockState).
+		let handler = predecessor_block_path_traverser_handler::new_t(this.clone());
 		// AbstractBlockPathTraverserHandler extends AbstractBlockTraverserHandler: upcast via the kind.
 		Some(AbstractBlockTraverserHandler::new_kind(
 			AbstractBlockTraverserHandlerKind::AbstractBlockPathTraverserHandler(handler.kind),

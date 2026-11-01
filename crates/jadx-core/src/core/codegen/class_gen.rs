@@ -639,8 +639,7 @@ impl<'a> ClassGen<'a> {
 		let cx = &mut mcx;
 		if MethodNode::is_no_code(cx.root, mth) {
 			let mut mth_gen = MethodGen::new(cx.root, self, mth);
-			// `MethodGen` takes `&mut dyn ICodeWriter`: the handle stays locked for the call.
-			mth_gen.add_definition(cx, &mut *code.get());
+			mth_gen.add_definition(cx, code);
 			code.get().add_char(b';' as u16);
 		} else {
 			let mut bad_code = cx.root.arenas.methods[mth].contains_a_flag(AFlag::INCONSISTENT_CODE);
@@ -655,14 +654,13 @@ impl<'a> ClassGen<'a> {
 			} else {
 				MethodGen::new(cx.root, self, mth)
 			};
-			// `MethodGen` takes `&mut dyn ICodeWriter`: the handle stays locked for each call.
-			let has_definition = mth_gen.add_definition(cx, &mut *code.get());
+			let has_definition = mth_gen.add_definition(cx, code);
 			if has_definition {
 				code.get().add_char(b' ' as u16);
 			}
 			code.get().add_char(b'{' as u16);
 			code.get().inc_indent();
-			mth_gen.add_instructions(cx, &mut *code.get())?;
+			mth_gen.add_instructions(cx, code)?;
 			let mut w = code.get();
 			w.dec_indent();
 			w.start_line_char(b'}' as u16);

@@ -1555,7 +1555,7 @@ impl<'a> InsnGen<'a> {
 		}
 		code.get().add_string(&JStr::from(" -> {"));
 		code.get().inc_indent();
-		call_mth_gen.add_instructions(&mut cx.for_mth(call_mth), &mut *code.get())?;
+		call_mth_gen.add_instructions(&mut cx.for_mth(call_mth), code)?;
 
 		code.get().dec_indent();
 		code.get().start_line_char('}' as u16);

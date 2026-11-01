@@ -96,7 +96,7 @@ fn bound_key(bound: Shared<dyn ITypeBound>) -> TypeBoundKey {
 
 /// Java `bound.getType()` on an element of `TypeInfo.bounds` (`ITypeBound` dynamic dispatch; the
 /// dynamic bounds read IR, so it takes `cx`). `None` is Java's null type.
-fn bound_key_get_type(cx: &Ctx<'_>, bound: &TypeBoundKey) -> Option<ArgType> {
+fn bound_key_get_type(cx: &mut Ctx<'_>, bound: &TypeBoundKey) -> Option<ArgType> {
 	bound.bound().get_ref().get_type_cx(cx)
 }
 
@@ -253,8 +253,8 @@ impl TypeInferenceVisitor {
 		// JAVA: TypeInfo typeInfo = ssaVar.getTypeInfo(); Set<ITypeBound> bounds = typeInfo.getBounds();
 		// — the live set is re-read from the variable at each use.
 		let best_type_opt: Option<ArgType> = {
-			let cxr: &Ctx<'_> = cx;
-			self.select_best_type_from_bounds(cxr, SSAVar::get_type_info(cxr, ssa_var).get_bounds())
+			let bounds = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
+			self.select_best_type_from_bounds(cx, &bounds)
 		};
 		let Some(candidate_type) = best_type_opt else {
 			if consts::DEBUG_TYPE_INFERENCE {
@@ -276,7 +276,7 @@ impl TypeInferenceVisitor {
 		}
 	}
 
-	fn select_best_type_from_bounds(&self, cx: &Ctx<'_>, bounds: &LinkedHashSet<TypeBoundKey>) -> Option<ArgType> {
+	fn select_best_type_from_bounds(&self, cx: &mut Ctx<'_>, bounds: &LinkedHashSet<TypeBoundKey>) -> Option<ArgType> {
 		// JAVA: bounds.stream().map(ITypeBound::getType).filter(Objects::nonNull)
 		//           .max(typeUpdate.getTypeCompare().getComparator());
 		// `Stream.max` reduces with `BinaryOperator.maxBy`: `compare(a, b) >= 0 ? a : b`.
