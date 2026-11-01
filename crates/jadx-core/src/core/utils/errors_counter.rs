@@ -11,7 +11,7 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::package_node::PackageNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_overflow_exception::{self, JADX_OVERFLOW_EXCEPTION};
-use crate::core::utils::utils::get_stack_trace_throwable;
+use crate::core::utils::utils::get_full_stack_trace;
 use crate::ir::{ClassId, FieldId, MethodId, PackageId};
 use crate::java::exceptions::{JavaThrowable, STACK_OVERFLOW_ERROR};
 use crate::java::util::LinkedHashSet;
@@ -125,6 +125,7 @@ pub struct ErrorsCounter {
 /// Java `public static <N extends IDexNode & IAttributeNode> String error(N node, String warnMsg,
 /// Throwable th)`. `node.root()` is the `root` the caller holds (IDexNode.root contract).
 pub fn error(root: &mut RootNode, node: impl Into<ErrorNodeRef>, warn_msg: JStr, th: Option<JavaThrowable>) -> JStr {
+	jadx_java::jframe!("jadx.core.utils.ErrorsCounter", "error", "ErrorsCounter.java", 31; "root", "getErrorsCounter", "addError");
 	ErrorsCounter::add_error(root, node.into(), warn_msg, th)
 }
 
@@ -190,7 +191,10 @@ impl ErrorsCounter {
 			Some(th) if th.is_instance_of(&JADX_OVERFLOW_EXCEPTION) => {
 				// don't print full stack trace
 				let details: Option<JStr> = th.get_message().cloned();
-				e = Some(jadx_overflow_exception::new(details.clone()));
+				e = {
+					jadx_java::jframe!("jadx.core.utils.ErrorsCounter", "addError", "ErrorsCounter.java", 59; throws);
+					Some(jadx_overflow_exception::new(details.clone()))
+				};
 				match &details {
 					Some(d) if !d.is_empty() => {
 						tracing::error!("{}, details: {}", msg, d);
@@ -201,8 +205,10 @@ impl ErrorsCounter {
 				}
 			}
 			Some(th) => {
-				// slf4j `LOG.error(msg, e)`: message, then the stack trace
-				tracing::error!("{}\n{}", msg, get_stack_trace_throwable(th));
+				// slf4j `LOG.error(msg, e)`: message, then the stack trace. The logger prints the full
+				// trace; it does not run jadx's Utils.filter, which mutates the exception's frames
+				// (the code comment printed later filters them once, as in Java).
+				tracing::error!("{}\n{}", msg, get_full_stack_trace(th));
 			}
 		}
 		node.add_jadx_error_attr(root, JadxError::new(error, e));

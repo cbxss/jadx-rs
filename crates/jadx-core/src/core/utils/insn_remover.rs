@@ -110,7 +110,10 @@ pub fn unbind_insn(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 	// Java `mth` (when non-null) owns `insn`: read its body, not whatever `cx.mth` is.
 	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	unbind_all_args(cx, mth, insn);
-	unbind_result(cx, mth, insn);
+	{
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "unbindInsn", "InsnRemover.java", 93; "unbindResult");
+		unbind_result(cx, mth, insn);
+	}
 	cx.body_mut().insns[insn].add_a_flag(AFlag::DONT_GENERATE);
 }
 
@@ -119,9 +122,15 @@ pub fn unbind_insns(cx: &mut Ctx<'_>, mth: Option<MethodId>, insns: &[InsnId]) {
 	let cx: &mut Ctx<'_> = &mut cx_for_opt_mth(cx, mth);
 	// remove all usage first so on result unbind we can remove unused ssa vars
 	for &insn in insns {
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "unbindInsns", "InsnRemover.java", 99; "forEach");
+		jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$unbindInsns$0");
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "lambda$unbindInsns$0", "InsnRemover.java", 99; "unbindAllArgs");
 		unbind_all_args(cx, mth, insn);
 	}
 	for &insn in insns {
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "unbindInsns", "InsnRemover.java", 100; "forEach");
+		jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$unbindInsns$1");
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "lambda$unbindInsns$1", "InsnRemover.java", 101; "unbindResult");
 		unbind_result(cx, mth, insn);
 		cx.body_mut().insns[insn].add_a_flag(AFlag::DONT_GENERATE);
 	}
@@ -158,6 +167,7 @@ pub fn unbind_result(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {
 		let ssa_var = RegisterArg::get_s_var(cx, r);
 		if let Some(ssa_var) = ssa_var {
 			if SSAVar::get_assign_insn(cx, ssa_var) == Some(insn) /* can be already reassigned */ {
+				jadx_java::jframe!("jadx.core.utils.InsnRemover", "unbindResult", "InsnRemover.java", 129; "removeSsaVar");
 				remove_ssa_var(cx, mth, ssa_var);
 			}
 		}
@@ -236,6 +246,8 @@ fn remove_ssa_var(cx: &mut Ctx<'_>, mth: MethodId, ssa_var: SsaVarId) {
 			}
 		}
 	}
+	// JAVA: the multi-line `throw new ...` statement is attributed to its last line (164).
+	jadx_java::jframe!("jadx.core.utils.InsnRemover", "removeSsaVar", "InsnRemover.java", 164; "collect", "joining", throws);
 	throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()));
 }
 
@@ -296,6 +308,7 @@ pub fn remove_method_node_insn_node(cx: &mut Ctx<'_>, mth: MethodId, insn: Optio
 	}
 	let block = block_utils::get_block_by_insn_method_node_insn_node(cx, mth, Some(insn));
 	if let Some(block) = block {
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "remove", "InsnRemover.java", 215; "remove");
 		remove_method_node_block_node_insn_node(cx, mth, block, insn);
 	} else {
 		cx.body_mut().insns[insn].add_a_flag(AFlag::DONT_GENERATE);
@@ -316,7 +329,10 @@ pub fn remove_method_node_block_node_insn_node(cx: &mut Ctx<'_>, mth: MethodId, 
 		msg.append_str(", please report this as an issue");
 		MethodNode::add_warn_comment_string(&mut *cx.root, mth, msg.build());
 	}
-	unbind_insn(cx, Some(mth), insn);
+	{
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "remove", "InsnRemover.java", 226; "unbindInsn");
+		unbind_insn(cx, Some(mth), insn);
+	}
 	remove_without_unbind(cx, mth, block, insn);
 }
 
@@ -346,7 +362,10 @@ pub fn remove_without_unbind(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, in
 /// Java `removeAllAndUnbind(MethodNode mth, BlockNode block, List<InsnNode> insns)`.
 pub fn remove_all_and_unbind_method_node_block_node_list(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, insns: &[InsnId]) {
 	let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
-	unbind_insns(cx, Some(mth), insns);
+	{
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "removeAllAndUnbind", "InsnRemover.java", 247; "unbindInsns");
+		unbind_insns(cx, Some(mth), insns);
+	}
 	remove_all(cx, BlockRef::BlockNode(block), insns);
 }
 
@@ -358,14 +377,20 @@ pub fn remove_all_and_unbind_method_node_i_container_list(
 	insns: &[InsnId],
 ) {
 	let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
-	unbind_insns(cx, Some(mth), insns);
+	{
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "removeAllAndUnbind", "InsnRemover.java", 252; "unbindInsns");
+		unbind_insns(cx, Some(mth), insns);
+	}
 	region_utils::visit_blocks(cx, mth, container, |cx: &mut Ctx<'_>, b: BlockRef| remove_all(cx, b, insns));
 }
 
 /// Java `removeAllAndUnbind(MethodNode mth, List<InsnNode> insns)`.
 pub fn remove_all_and_unbind_method_node_list(cx: &mut Ctx<'_>, mth: MethodId, insns: &[InsnId]) {
 	let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
-	unbind_insns(cx, Some(mth), insns);
+	{
+		jadx_java::jframe!("jadx.core.utils.InsnRemover", "removeAllAndUnbind", "InsnRemover.java", 257; "unbindInsns");
+		unbind_insns(cx, Some(mth), insns);
+	}
 	let blocks: Vec<BlockId> = MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
 	for block in blocks {
 		remove_all(cx, BlockRef::BlockNode(block), insns);

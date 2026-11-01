@@ -97,7 +97,10 @@ pub fn process(jadx: &mut JadxDecompiler, cli_args: &JadxCLIArgs) -> bool {
 	}
 	let cls_for_process: ClassId = cls_for_process.expect("NPE: clsForProcess");
 	let code_info: Shared<dyn ICodeInfo>;
-	match java_try(|| Ok(jadx.get_root_mut().with_class_unit(cls_for_process, |cx| ClassNode::decompile(cx, cls_for_process)))) {
+	match java_try(|| {
+		jadx_java::jframe!("jadx.cli.SingleClassMode", "process", "SingleClassMode.java", 61; "decompile");
+		Ok(jadx.get_root_mut().with_class_unit(cls_for_process, |cx| ClassNode::decompile(cx, cls_for_process)))
+	}) {
 		Ok(v) => code_info = v,
 		Err(e) if e.is_instance_of(&EXCEPTION) => {
 			throw(jadx_runtime_exception::new_string_throwable(

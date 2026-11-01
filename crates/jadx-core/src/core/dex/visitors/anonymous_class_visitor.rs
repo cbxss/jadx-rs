@@ -3,7 +3,7 @@
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
-use crate::core::dex::attributes::nodes::field_replace_attr::FieldReplaceAttr;
+use crate::core::dex::attributes::nodes::field_replace_attr::{self, FieldReplaceAttr};
 use crate::core::dex::attributes::nodes::skip_method_args_attr::SkipMethodArgsAttr;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::info::method_info::MethodInfo;
@@ -134,9 +134,11 @@ fn process_anonymous_constructor(cx: &mut Ctx<'_>, mth: MethodId) {
 				None => continue,
 				Some(f) => f,
 			};
-			let epoch = cx.body_of(mth).epoch;
+			// Java keeps the InsnArg object alive in the attribute: pin its body.
+			let epoch = cx.pin_body(mth);
 			let attr: AttrRef<FieldReplaceAttr> =
 				AttrRef::new(FieldReplaceAttr::new_insn_arg(BodyRef { mth, epoch, id: arg }));
+			field_replace_attr::release_replaced(cx, field);
 			cx.root.arenas.fields[field].add_attr_i_jadx_attribute(attr.upcast(|a| a as _));
 			cx.root.arenas.fields[field].add_a_flag(AFlag::DONT_GENERATE);
 			if InsnArg::is_register(cx, arg) {

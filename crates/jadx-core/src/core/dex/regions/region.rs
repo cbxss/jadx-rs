@@ -98,6 +98,7 @@ impl Region {
 			}
 			let c = Region::data(cx, this).blocks[cursor];
 			cursor += 1;
+			jadx_java::jframe!("jadx.core.dex.regions.Region", "generate", "Region.java", 35; "makeRegion");
 			region_gen.make_region(cx, code, c)?;
 		}
 		Ok(())

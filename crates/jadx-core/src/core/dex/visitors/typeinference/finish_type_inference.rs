@@ -53,6 +53,8 @@ impl FinishTypeInference {
 		// the sVars list, so iterating a snapshot is equivalent to Java's forEach.
 		let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
 		for var in s_vars {
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FinishTypeInference", "visit", "FinishTypeInference.java", 22; "getSVars", "forEach");
+			jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$visit$0");
 			let type_known = SSAVar::get_type_info(cx, var).get_type().is_type_known();
 			if !type_known {
 				let mut msg = JStrBuilder::new();
@@ -60,7 +62,10 @@ impl FinishTypeInference {
 				msg.append(&SSAVar::get_detailed_var_info(cx, var, mth));
 				MethodNode::add_warn_comment_string(&mut *cx.root, mth, msg.build());
 			}
-			let code_var = SSAVar::get_code_var(cx, var);
+			let code_var = {
+				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FinishTypeInference", "lambda$visit$0", "FinishTypeInference.java", 27; "getCodeVar", "getType");
+				SSAVar::get_code_var(cx, var)
+			};
 			if CodeVar::get_type(cx, code_var).is_none() {
 				CodeVar::set_type(cx, code_var, Some(arg_type::UNKNOWN.clone()));
 			}

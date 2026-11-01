@@ -162,6 +162,7 @@ impl TryCatchRegion {
 		region_gen: &mut RegionGen,
 		code: &Shared<dyn ICodeWriter>,
 	) -> JResult<()> {
+		jadx_java::jframe!("jadx.core.dex.regions.TryCatchRegion", "generate", "TryCatchRegion.java", 85; "makeTryCatch");
 		region_gen.make_try_catch(cx, this, code)
 	}
 

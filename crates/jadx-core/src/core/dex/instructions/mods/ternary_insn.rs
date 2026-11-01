@@ -135,6 +135,13 @@ impl TernaryInsn {
 		InsnNode::copy_common_params(cx, this, copy)
 	}
 
+	/// Java `copy.condition = condition` from outside `copy()`: points `this` at the `IfCondition`
+	/// object `condition` (shared, as Java's `copy()` leaves it). Used by `InlineMethods` to mirror
+	/// a `replaceArg` on an inlined copy's condition back into the stored `MethodInlineAttr` insn.
+	pub fn share_condition(cx: &mut Ctx<'_>, this: InsnId, condition: CondId) {
+		Self::data_mut(cx, this).condition = Some(condition);
+	}
+
 	/// Java `@Override public void rebindArgs()`.
 	pub fn rebind_args(cx: &mut Ctx<'_>, this: InsnId) {
 		InsnNode::rebind_args_base(cx, this);
@@ -197,7 +204,7 @@ impl TernaryInsn {
 	}
 }
 
-/// Detached copy of the TernaryInsn payload: condition is copied into the tree through m.cond (Java copy() shares the IfCondition reference; it is not mutated, so an owned copy reads the same).
+/// Detached copy of the TernaryInsn payload: condition is copied into the tree through m.cond (Java copy() shares the IfCondition reference; replaceArg can mutate it through any holder, see InlineMethods::write_back_shared_conditions for the one place that matters).
 impl crate::ir::insn_tree::DetachedCopy for TernaryInsn {
 	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
 		TernaryInsn { condition: self.condition.map(|c| m.cond(c)) }

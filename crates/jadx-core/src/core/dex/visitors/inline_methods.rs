@@ -9,6 +9,7 @@ use crate::core::dex::instructions::args::register_arg::RegisterArg;
 use crate::core::dex::instructions::base_invoke_node::BaseInvokeNode;
 use crate::core::dex::instructions::index_insn_node::{IndexInsnNode, InsnIndex};
 use crate::core::dex::instructions::insn_type::InsnType;
+use crate::core::dex::instructions::mods::ternary_insn::TernaryInsn;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
@@ -138,7 +139,9 @@ impl InlineMethods {
 			let tree: &InsnTree = mia_guard.get_insn().expect("NPE: mia.getInsn()");
 			InsnTree::copy_into(tree, cx)
 		};
-		if self.replace_regs(cx, mth, call_mth, mia, insn, inl_copy) {
+		let replaced = self.replace_regs(cx, mth, call_mth, mia, insn, inl_copy);
+		Self::write_back_shared_conditions(cx, mia, inl_copy);
+		if replaced {
 			// Java: IMethodDetails methodDetailsAttr = inlCopy.get(AType.METHOD_DETAILS);
 			let method_details_attr: Option<MethodDetails> = cx.body().insns[inl_copy]
 			.get::<crate::core::dex::nodes::i_method_details::MethodDetailsAttr>(&crate::core::dex::attributes::a_type::METHOD_DETAILS)
@@ -164,6 +167,53 @@ impl InlineMethods {
 		// undo changes to insn
 		insn_remover::unbind_insn(cx, Some(mth), inl_copy);
 		InsnNode::rebind_args(cx, insn);
+	}
+
+	/// No Java counterpart: Java's `TernaryInsn.copy()` (and so `InsnWrapArg.duplicate()` of a wrapped
+	/// ternary) shares the `IfCondition` object, so `replaceRegs` replacing a register inside
+	/// `inlCopy`'s condition also rewrites the condition of `mia.getInsn()` itself. Later inlines of
+	/// the same method then see the already replaced args (e.g. the literal of the first call site's
+	/// default-args mask, `(512 & 32) != 0` at every call site). The stored insn here is an owned
+	/// `InsnTree`, so rebuild it with each ternary condition taken from `inl_copy`.
+	// JAVA: (DIVERGENCES.md, InlineMethods row) later mutations of the shared condition (in the caller's passes, or of earlier inlined
+	// copies by a later replaceRegs) are not mirrored.
+	fn write_back_shared_conditions(cx: &mut Ctx<'_>, mia: &AttrRef<MethodInlineAttr>, inl_copy: InsnId) {
+		let fresh: InsnId = {
+			let mia_guard = mia.get();
+			let Some(tree) = mia_guard.get_insn() else {
+				return;
+			};
+			tree.copy_into(cx)
+		};
+		if !Self::share_ternary_conditions(cx, fresh, inl_copy) {
+			return;
+		}
+		let new_tree = InsnTree::copy_from(cx, fresh);
+		mia.get().replace_insn_tree(new_tree);
+	}
+
+	/// Walks `fresh` (pristine copy of the stored insn) and `inl_copy` in parallel through wrapped
+	/// insns and points every `TernaryInsn` of `fresh` at the condition of its counterpart.
+	/// Returns whether any ternary was found.
+	fn share_ternary_conditions(cx: &mut Ctx<'_>, fresh: InsnId, inl_copy: InsnId) -> bool {
+		let mut found = false;
+		if InsnNode::get_type(cx, fresh) == InsnType::TERNARY && InsnNode::get_type(cx, inl_copy) == InsnType::TERNARY {
+			let cond = TernaryInsn::get_condition(cx, inl_copy);
+			TernaryInsn::share_condition(cx, fresh, cond);
+			found = true;
+		}
+		let count = InsnNode::get_args_count(cx, fresh);
+		if count != InsnNode::get_args_count(cx, inl_copy) {
+			return found;
+		}
+		for i in 0..count {
+			let f_arg = InsnNode::get_arg(cx, fresh, i);
+			let c_arg = InsnNode::get_arg(cx, inl_copy, i);
+			if let (Some(f_insn), Some(c_insn)) = (InsnArg::unwrap(cx, f_arg), InsnArg::unwrap(cx, c_arg)) {
+				found |= Self::share_ternary_conditions(cx, f_insn, c_insn);
+			}
+		}
+		found
 	}
 
 	/// Java `private boolean replaceRegs(MethodNode mth, MethodNode callMth, MethodInlineAttr mia,

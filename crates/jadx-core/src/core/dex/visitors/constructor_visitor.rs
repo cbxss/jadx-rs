@@ -98,6 +98,7 @@ impl IDexTreeVisitor for ConstructorVisitor {
 			return Ok(());
 		}
 		if replace_invoke(cx, mth) {
+			jadx_java::jframe!("jadx.core.dex.visitors.ConstructorVisitor", "visit", "ConstructorVisitor.java", 43; "moveInline");
 			move_inline_visitor::move_inline(cx, mth);
 		}
 		Ok(())

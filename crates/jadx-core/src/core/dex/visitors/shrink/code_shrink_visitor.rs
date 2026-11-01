@@ -71,6 +71,7 @@ impl IDexTreeVisitor for CodeShrinkVisitor {
 
 	/// Java `@Override public void visit(MethodNode mth)`.
 	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+		jadx_java::jframe!("jadx.core.dex.visitors.shrink.CodeShrinkVisitor", "visit", "CodeShrinkVisitor.java", 39; "shrinkMethod");
 		shrink_method(cx, mth);
 		Ok(())
 	}
@@ -90,7 +91,10 @@ pub fn shrink_method(cx: &mut Ctx<'_>, mth: MethodId) {
 		.expect("NPE: MethodNode.getBasicBlocks() is null")
 		.to_vec();
 	for block in blocks {
-		shrink_block(cx, mth, block);
+		{
+			jadx_java::jframe!("jadx.core.dex.visitors.shrink.CodeShrinkVisitor", "shrinkMethod", "CodeShrinkVisitor.java", 48; "shrinkBlock");
+			shrink_block(cx, mth, block);
+		}
 		simplify_move_insns(cx, mth, block);
 	}
 }
@@ -125,6 +129,7 @@ fn shrink_block(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) {
 	}
 	if !wrap_list.is_empty() {
 		for wrap_info in wrap_list.iter() {
+			jadx_java::jframe!("jadx.core.dex.visitors.shrink.CodeShrinkVisitor", "shrinkBlock", "CodeShrinkVisitor.java", 73; "inline", "getArg", "getInsn");
 			inline(cx, mth, wrap_info.get_arg(), wrap_info.get_insn(), block);
 		}
 	}
@@ -221,6 +226,7 @@ fn check_inline(
 				if assign_inline {
 					assign_inline_fn(cx, mth, arg, assign_insn, assign_block);
 				} else {
+					jadx_java::jframe!("jadx.core.dex.visitors.shrink.CodeShrinkVisitor", "checkInline", "CodeShrinkVisitor.java", 143; "inline");
 					inline(cx, mth, arg, assign_insn, assign_block);
 				}
 			}
@@ -328,7 +334,10 @@ fn inline(cx: &mut Ctx<'_>, mth: MethodId, arg: ArgId, insn: InsnId, block: Bloc
 		return assign_inline_fn(cx, mth, arg, insn, block);
 	}
 	// just move instruction into arg, don't unbind/copy/duplicate
-	let wrapped_arg = InsnArg::wrap_instruction_method_node_insn_node_boolean(cx, arg, mth, insn, false);
+	let wrapped_arg = {
+		jadx_java::jframe!("jadx.core.dex.visitors.shrink.CodeShrinkVisitor", "inline", "CodeShrinkVisitor.java", 212; "wrapInstruction");
+		InsnArg::wrap_instruction_method_node_insn_node_boolean(cx, arg, mth, insn, false)
+	};
 	let replaced = wrapped_arg.is_some();
 	if replaced {
 		let parent_insn = InsnArg::get_parent_insn(cx, arg);

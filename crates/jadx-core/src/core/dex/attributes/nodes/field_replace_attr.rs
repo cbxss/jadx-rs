@@ -8,7 +8,8 @@ use crate::core::dex::attributes::a_type;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::ir::context::{Attr, Ctx};
-use crate::ir::{ArgId, BodyRef, ClassInfoId};
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
+use crate::ir::{ArgId, BodyRef, ClassInfoId, FieldId};
 use crate::java::util::JavaEnum;
 use crate::java::{JStr, JStrBuilder};
 
@@ -101,15 +102,14 @@ impl FieldReplaceAttr {
 
 	/// Java `public InsnArg getVarRef()`: `return (InsnArg) replaceObj;`.
 	///
-	/// The body-scope argument is returned as its `BodyRef` after the epoch check (the body it
-	/// points into must not have been unloaded and reloaded since the attribute was created). A
-	/// `CLASS_INSTANCE` attribute holds a `ClassInfo`, so the cast throws ClassCastException.
-	pub fn get_var_ref(&self, cx: &Ctx<'_>) -> BodyRef<ArgId> {
+	/// The body-scope argument is returned as its `BodyRef`. Java keeps using the same `InsnArg`
+	/// object after its method is unloaded and reloaded, so the body is pinned when the attribute
+	/// is created (`Ctx::pin_body`) and the reference is read through `Ctx::body_at` /
+	/// `Ctx::with_body_at`, which reach that version of the body. A `CLASS_INSTANCE` attribute
+	/// holds a `ClassInfo`, so the cast throws ClassCastException.
+	pub fn get_var_ref(&self) -> BodyRef<ArgId> {
 		match self.replace_obj {
-			FieldReplace::Var(reg) => {
-				assert_eq!(cx.body_of(reg.mth).epoch, reg.epoch, "stale FieldReplaceAttr body reference");
-				reg
-			}
+			FieldReplace::Var(reg) => reg,
 			FieldReplace::ClassInstance(_) => panic!("ClassCastException: ClassInfo cannot be cast to InsnArg"),
 		}
 	}
@@ -133,13 +133,25 @@ impl FieldReplaceAttr {
 		let obj: JStr = match self.replace_obj {
 			FieldReplace::ClassInstance(cls) => ClassInfo::to_jstring(&*cx.root, cls),
 			FieldReplace::Var(reg) => {
-				assert_eq!(cx.body_of(reg.mth).epoch, reg.epoch, "stale FieldReplaceAttr body reference");
-				// `InsnArg.toString()` reads the arg's body: a read-only view of it
-				cx.with_body_view(reg.mth, |vcx| InsnArg::to_jstring(vcx, reg.id))
+				// `InsnArg.toString()` reads the arg's body: a read-only view of the referenced version
+				cx.with_body_at_view(reg.mth, reg.epoch, |vcx| InsnArg::to_jstring(vcx, reg.id))
 			}
 		};
 		sb.append(&obj);
 		sb.build()
+	}
+}
+
+/// Not Java. Called right before `field.addAttr(new FieldReplaceAttr(..))`, whose `map.put`
+/// replaces the field's previous `FieldReplaceAttr` (pinned, so it survives `FieldNode.unload`
+/// and is dropped only here). In Java the replaced attribute's `InsnArg` then becomes unreachable;
+/// here the body pin it held (`Ctx::pin_body`) is released so the retired body can be freed.
+pub fn release_replaced(cx: &mut Ctx<'_>, field: FieldId) {
+	let prev = cx.root.arenas.fields[field].get::<FieldReplaceAttr>(&a_type::FIELD_REPLACE);
+	if let Some(prev) = prev {
+		if let FieldReplace::Var(reg) = prev.get_ref().replace_obj {
+			cx.unpin_body(reg.mth, reg.epoch);
+		}
 	}
 }
 

@@ -1,4 +1,4 @@
-# jadx-rs acc067b via tools/test-bridge (Java jadx 6b3116f tests)
+# jadx-rs dbd4a17 via tools/test-bridge (Java jadx 6b3116f tests)
 class	test	status
 jadx.api.JadxArgsValidatorOutDirsTest	checkAllSet()	n/a
 jadx.api.JadxArgsValidatorOutDirsTest	checkNone()	n/a

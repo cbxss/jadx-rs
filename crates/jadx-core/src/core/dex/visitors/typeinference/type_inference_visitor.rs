@@ -155,9 +155,18 @@ impl TypeInferenceVisitor {
 			unreachable!("DEBUG-only (DEBUG_TYPE_INFERENCE = false): TypeInferenceVisitor.java:70");
 		}
 		match java_try(|| {
-			self.assign_immutable_types(cx, mth);
-			self.init_type_bounds(cx, mth);
-			self.run_type_propagation(cx, mth);
+			{
+				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "visit", "TypeInferenceVisitor.java", 73; "assignImmutableTypes");
+				self.assign_immutable_types(cx, mth);
+			}
+			{
+				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "visit", "TypeInferenceVisitor.java", 74; "initTypeBounds");
+				self.init_type_bounds(cx, mth);
+			}
+			{
+				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "visit", "TypeInferenceVisitor.java", 75; "runTypePropagation");
+				self.run_type_propagation(cx, mth);
+			}
 			Ok(())
 		}) {
 			Ok(()) => {}
@@ -170,6 +179,7 @@ impl TypeInferenceVisitor {
 				);
 			}
 			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "visit", "TypeInferenceVisitor.java", 79; "addError");
 				MethodNode::add_error(cx.root, mth, JStr::from("Type inference failed"), e);
 			}
 			// Java: an Error other than the listed ones is not caught: unchecked, propagates.
@@ -205,9 +215,15 @@ impl TypeInferenceVisitor {
 		// JAVA: ssaVars.forEach(..) — type updates do not change the sVars list (snapshot).
 		let ssa_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
 		for &var in &ssa_vars {
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "runTypePropagation", "TypeInferenceVisitor.java", 102; "forEach", "setImmutableType");
+			jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$runTypePropagation$0");
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "lambda$runTypePropagation$0", "TypeInferenceVisitor.java", 102; "forEach", "setImmutableType");
 			self.set_immutable_type(cx, mth, var);
 		}
 		for &var in &ssa_vars {
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "runTypePropagation", "TypeInferenceVisitor.java", 103; "forEach", "setBestType");
+			jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$runTypePropagation$1");
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "lambda$runTypePropagation$1", "TypeInferenceVisitor.java", 103; "forEach", "setBestType");
 			self.set_best_type(cx, mth, var);
 		}
 		true
@@ -217,8 +233,10 @@ impl TypeInferenceVisitor {
 		match java_try(|| {
 			let immutable_type: Option<ArgType> = SSAVar::get_immutable_type(cx, ssa_var);
 			if let Some(immutable_type) = immutable_type {
-				let result: TypeUpdateResult =
-					self.type_update().apply_with_wider_ign_same(cx, mth, ssa_var, &immutable_type);
+				let result: TypeUpdateResult = {
+					jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "setImmutableType", "TypeInferenceVisitor.java", 111; "applyWithWiderIgnSame");
+					self.type_update().apply_with_wider_ign_same(cx, mth, ssa_var, &immutable_type)
+				};
 				if consts::DEBUG_TYPE_INFERENCE && result == TypeUpdateResult::REJECT {
 					// JAVA: LOG.info("Reject initial immutable type {} for {}", immutableType, ssaVar);
 					unreachable!("DEBUG-only (DEBUG_TYPE_INFERENCE = false): TypeInferenceVisitor.java:113");
@@ -240,6 +258,7 @@ impl TypeInferenceVisitor {
 
 	fn set_best_type(&self, cx: &mut Ctx<'_>, mth: MethodId, ssa_var: SsaVarId) {
 		match java_try(|| {
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "setBestType", "TypeInferenceVisitor.java", 125; "calculateFromBounds");
 			self.calculate_from_bounds(cx, mth, ssa_var);
 			Ok(())
 		}) {
@@ -270,8 +289,10 @@ impl TypeInferenceVisitor {
 			}
 			return;
 		};
-		let result: TypeUpdateResult =
-			self.type_update().apply_method_node_ssa_var_arg_type(cx, mth, ssa_var, &candidate_type);
+		let result: TypeUpdateResult = {
+			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor", "calculateFromBounds", "TypeInferenceVisitor.java", 147; "apply");
+			self.type_update().apply_method_node_ssa_var_arg_type(cx, mth, ssa_var, &candidate_type)
+		};
 		if consts::DEBUG_TYPE_INFERENCE && result == TypeUpdateResult::REJECT {
 			// JAVA: if (ssaVar.getTypeInfo().getType().equals(candidateType)) {
 			// JAVA:     LOG.info("Same type rejected: {} -> {}, bounds: {}", ssaVar, candidateType, bounds);

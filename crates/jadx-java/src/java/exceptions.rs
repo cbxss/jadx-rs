@@ -8,8 +8,10 @@
 //! - Ported jadx exception classes (JadxRuntimeException, DecodeException, ...) are
 //!   `pub static X: ThrowableClass` in their own ported file, with `parent` set to the Java superclass.
 
+use std::cell::RefCell;
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::{Arc, Mutex};
 
 use super::jstr::JStr;
 
@@ -86,23 +88,198 @@ jclass!(CHARACTER_CODING_EXCEPTION, "java.nio.charset.CharacterCodingException",
 jclass!(MALFORMED_INPUT_EXCEPTION, "java.nio.charset.MalformedInputException", Some(&CHARACTER_CODING_EXCEPTION));
 jclass!(UNMAPPABLE_CHARACTER_EXCEPTION, "java.nio.charset.UnmappableCharacterException", Some(&CHARACTER_CODING_EXCEPTION));
 
+/// `java.lang.StackTraceElement`: one frame of a Java stack trace.
+#[derive(Debug, Clone, Copy)]
+pub struct StackTraceElement {
+	/// Module name for JDK frames (`java.base`), `None` for application classes.
+	pub module: Option<&'static str>,
+	pub declaring_class: &'static str,
+	pub method_name: &'static str,
+	pub file_name: &'static str,
+	pub line_number: i32,
+	/// Port-only, not part of the Java frame (ignored by `equals`): what the Java statement at
+	/// this line can lead to — the simple names of the methods it calls (the next frame up), and
+	/// [`THROW_SITE`] when an exception can be created or raised at this line itself. Used by
+	/// [`is_complete_chain`] to tell a full Java call chain from one with unported gaps.
+	pub calls: &'static [&'static str],
+}
+
+/// Marker in [`StackTraceElement::calls`]: the line itself creates / raises the exception
+/// (`new XException(..)`, a JVM-raised NPE / IndexOutOfBounds, a JDK method's own throw).
+pub const THROW_SITE: &str = "<throw>";
+
+/// Java `StackTraceElement.equals`: the Java fields only.
+impl PartialEq for StackTraceElement {
+	fn eq(&self, o: &StackTraceElement) -> bool {
+		self.module == o.module
+			&& self.declaring_class == o.declaring_class
+			&& self.method_name == o.method_name
+			&& self.file_name == o.file_name
+			&& self.line_number == o.line_number
+	}
+}
+
+impl Eq for StackTraceElement {}
+
+impl StackTraceElement {
+	/// `getClassName()`.
+	pub fn get_class_name(&self) -> &'static str {
+		self.declaring_class
+	}
+
+	/// Port-only: the statement at this frame's line calls a method named `method_name`.
+	pub fn calls_method(&self, method_name: &str) -> bool {
+		self.calls.contains(&method_name)
+	}
+
+	/// Port-only: an exception can originate at this frame's line.
+	pub fn is_throw_site(&self) -> bool {
+		self.calls.contains(&THROW_SITE)
+	}
+}
+
+/// Port-only (DIVERGENCES.md `Utils.getStackTrace`): `trace[0..=last]` is a complete Java call
+/// chain — the top frame is a throw site and every frame is called by the frame below it. Shadow
+/// frames exist only in the ported methods that push them (`jframe!`); a trace that passes through
+/// a method without frames has a gap, and printing it would give a trace Java never prints.
+pub fn is_complete_chain(trace: &[StackTraceElement], last: usize) -> bool {
+	if trace.is_empty() || last >= trace.len() || !trace[0].is_throw_site() {
+		return false;
+	}
+	(0..last).all(|k| trace[k + 1].calls_method(trace[k].method_name))
+}
+
+/// `StackTraceElement.toString()` (JDK 9+): `[module/]class.method(File.java:line)`; the
+/// application class loader name is dropped, as the JDK does for built-in loaders.
+impl fmt::Display for StackTraceElement {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		if let Some(m) = self.module {
+			write!(f, "{}/", m)?;
+		}
+		write!(f, "{}.{}({}:{})", self.declaring_class, self.method_name, self.file_name, self.line_number)
+	}
+}
+
+// Shadow Java call stack (DIVERGENCES.md `Utils.getStackTrace`): the JVM fills a Throwable's stack
+// trace at construction (`fillInStackTrace`). Rust has no Java frames, so ported code pushes the
+// Java frame (class, method, file, line of the call or throw) around the calls that lead to a
+// throw (`jframe!`); `JavaThrowable::new` snapshots it. Bottom of the stack first.
+thread_local! {
+	static JAVA_STACK: RefCell<Vec<StackTraceElement>> = const { RefCell::new(Vec::new()) };
+	/// Shadow stack at the last non-Java panic on this thread, taken by the panic hook before
+	/// unwinding pops the frames (`from_panic` builds the throwable after the unwind).
+	static PANIC_STACK: RefCell<Vec<StackTraceElement>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Guard for one pushed shadow frame: restores the stack depth on drop (also on unwind).
+pub struct JavaFrameGuard {
+	depth: usize,
+}
+
+impl Drop for JavaFrameGuard {
+	fn drop(&mut self) {
+		let depth = self.depth;
+		let _ = JAVA_STACK.try_with(|s| s.borrow_mut().truncate(depth));
+	}
+}
+
+/// Push a Java frame onto the shadow stack until the returned guard is dropped.
+pub fn java_frame(el: StackTraceElement) -> JavaFrameGuard {
+	JAVA_STACK.with(|s| {
+		let mut s = s.borrow_mut();
+		let depth = s.len();
+		s.push(el);
+		JavaFrameGuard { depth }
+	})
+}
+
+/// The current shadow stack, top frame first (`Throwable.getStackTrace()` order).
+pub fn current_java_stack() -> Vec<StackTraceElement> {
+	JAVA_STACK.with(|s| s.borrow().iter().rev().copied().collect())
+}
+
+/// `jframe!("jadx.core.Cls", "method", "Cls.java", 123; "callee", ...);` — push the Java frame of
+/// the current statement for the rest of the enclosing block. After `;`: the simple names of the
+/// methods the Java statement calls (the possible next frames up) and/or `throws` when an exception
+/// can originate at that line (see [`StackTraceElement::calls`]).
+/// `jframe!(module "java.base", ...)` for JDK frames.
+#[macro_export]
+macro_rules! jframe {
+	(module $module:literal, $cls:literal, $mth:literal, $file:literal, $line:literal; $($callee:tt),+) => {
+		let _jframe_guard = $crate::java::exceptions::java_frame($crate::java::exceptions::StackTraceElement {
+			module: Some($module),
+			declaring_class: $cls,
+			method_name: $mth,
+			file_name: $file,
+			line_number: $line,
+			calls: &[$($crate::jframe_callee!($callee)),+],
+		});
+	};
+	($cls:literal, $mth:literal, $file:literal, $line:literal; $($callee:tt),+) => {
+		let _jframe_guard = $crate::java::exceptions::java_frame($crate::java::exceptions::StackTraceElement {
+			module: None,
+			declaring_class: $cls,
+			method_name: $mth,
+			file_name: $file,
+			line_number: $line,
+			calls: &[$($crate::jframe_callee!($callee)),+],
+		});
+	};
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! jframe_callee {
+	(throws) => {
+		$crate::java::exceptions::THROW_SITE
+	};
+	($callee:literal) => {
+		$callee
+	};
+}
+
 /// A thrown Java exception object.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct JavaThrowable {
 	pub class: &'static ThrowableClass,
 	pub message: Option<JStr>,
 	pub cause: Option<Box<JavaThrowable>>,
+	/// Java stack trace (top frame first), filled at construction from the shadow stack.
+	/// Shared and mutable: a Rust clone stands for another reference to the same Java exception
+	/// object, and `setStackTrace` (Utils.filter) on one is seen by all.
+	stack_trace: Arc<Mutex<Vec<StackTraceElement>>>,
+}
+
+impl Clone for JavaThrowable {
+	fn clone(&self) -> JavaThrowable {
+		JavaThrowable {
+			class: self.class,
+			message: self.message.clone(),
+			cause: self.cause.clone(),
+			stack_trace: Arc::clone(&self.stack_trace),
+		}
+	}
 }
 
 pub type JResult<T> = Result<T, JavaThrowable>;
 
 impl JavaThrowable {
 	pub fn new(class: &'static ThrowableClass, message: impl Into<JStr>) -> JavaThrowable {
-		JavaThrowable { class, message: Some(message.into()), cause: None }
+		JavaThrowable { class, message: Some(message.into()), cause: None, stack_trace: Arc::new(Mutex::new(current_java_stack())) }
 	}
 
 	pub fn without_message(class: &'static ThrowableClass) -> JavaThrowable {
-		JavaThrowable { class, message: None, cause: None }
+		JavaThrowable { class, message: None, cause: None, stack_trace: Arc::new(Mutex::new(current_java_stack())) }
+	}
+
+	/// `getStackTrace()` (a copy, as in Java).
+	pub fn get_stack_trace(&self) -> Vec<StackTraceElement> {
+		self.stack_trace.lock().unwrap_or_else(|e| e.into_inner()).clone()
+	}
+
+	/// `setStackTrace(StackTraceElement[])`.
+	pub fn set_stack_trace(&self, trace: Vec<StackTraceElement>) {
+		*self.stack_trace.lock().unwrap_or_else(|e| e.into_inner()) = trace;
 	}
 
 	pub fn with_cause(mut self, cause: JavaThrowable) -> JavaThrowable {
@@ -162,6 +339,13 @@ fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
 		Ok(t) => return *t,
 		Err(p) => p,
 	};
+	let t = from_rust_panic(payload);
+	// The JVM fills the trace where the exception is raised: the shadow stack at the panic.
+	t.set_stack_trace(PANIC_STACK.with(|s| s.borrow().iter().rev().copied().collect()));
+	t
+}
+
+fn from_rust_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
 	let msg = payload
 		.downcast_ref::<String>()
 		.cloned()
@@ -179,6 +363,7 @@ fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
 		);
 	}
 	if msg.contains("called `Option::unwrap()` on a `None` value") || msg.starts_with("NPE") {
+		// DIVERGENCES.md NPE stand-ins: the JDK helpful-NPE text is not known here.
 		return JavaThrowable::without_message(&NULL_POINTER_EXCEPTION);
 	}
 	// Panics whose message starts with a JDK exception simple name (e.g. the port's
@@ -262,6 +447,10 @@ pub fn install_panic_hook() {
 	let default = panic::take_hook();
 	panic::set_hook(Box::new(move |info| {
 		if info.payload().downcast_ref::<JavaThrowable>().is_none() {
+			let _ = PANIC_STACK.try_with(|p| {
+				let snapshot = JAVA_STACK.try_with(|s| s.borrow().clone()).unwrap_or_default();
+				*p.borrow_mut() = snapshot;
+			});
 			default(info);
 		}
 	}));
@@ -320,6 +509,34 @@ mod tests {
 		assert!(!UNCHECKED_IO_EXCEPTION.is_subclass_of(&IO_EXCEPTION));
 		assert!(INVALID_PATH_EXCEPTION.is_subclass_of(&ILLEGAL_ARGUMENT_EXCEPTION));
 		assert_eq!(NO_SUCH_FILE_EXCEPTION.simple_name(), "NoSuchFileException");
+	}
+
+	#[test]
+	fn shadow_frames_and_chain_check() {
+		fn outer() -> JavaThrowable {
+			crate::jframe!("jadx.A", "outer", "A.java", 10; "inner");
+			inner()
+		}
+		fn inner() -> JavaThrowable {
+			crate::jframe!("jadx.B", "inner", "B.java", 20; throws);
+			JavaThrowable::new(&TEST_RUNTIME, "x")
+		}
+		let e = outer();
+		let trace = e.get_stack_trace();
+		assert_eq!(trace.len(), 2);
+		assert_eq!(trace[0].to_string(), "jadx.B.inner(B.java:20)");
+		assert!(is_complete_chain(&trace, 1));
+		assert!(current_java_stack().is_empty());
+		// clones share the trace (one Java object)
+		let c = e.clone();
+		c.set_stack_trace(Vec::new());
+		assert!(e.get_stack_trace().is_empty());
+		// gap: the top frame is a call site, not a throw site
+		let gap = {
+			crate::jframe!("jadx.A", "outer", "A.java", 10; "inner");
+			JavaThrowable::new(&TEST_RUNTIME, "y")
+		};
+		assert!(!is_complete_chain(&gap.get_stack_trace(), 0));
 	}
 
 	#[test]

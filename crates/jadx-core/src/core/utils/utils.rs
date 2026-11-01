@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::api::i_code_writer::ICodeWriter;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::{Ctx, JavaToString};
-use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, OUT_OF_MEMORY_ERROR};
+use crate::java::exceptions::{java_try, throw, StackTraceElement, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, OUT_OF_MEMORY_ERROR};
 use crate::java::lang::Integer;
 use crate::java::util::concurrent::{Runnable, Thread, ThreadFactory};
 use crate::java::util::{HashMap, HashSet};
@@ -255,10 +255,12 @@ pub fn current_stack_trace() -> JStr {
 /// Java `currentStackTrace(int skipFrames)`.
 pub fn current_stack_trace_int(skip_frames: i32) -> JStr {
 	let e = JavaThrowable::without_message(&crate::java::exceptions::EXCEPTION);
-	// JAVA: `e.setStackTrace(Arrays.copyOfRange(stackTrace, skipFrames, len))` when skipFrames < len.
-	// DIVERGENCE (DIVERGENCES.md `Utils.getStackTrace`): JavaThrowable carries no JVM frames
-	// (len == 0), so `skipFrames < len` is never true and there is nothing to skip.
-	let _ = skip_frames;
+	let stack_trace = e.get_stack_trace();
+	let len = stack_trace.len() as i32;
+	if skip_frames < len {
+		// JAVA: Arrays.copyOfRange(stackTrace, skipFrames, len); a negative skip would throw.
+		e.set_stack_trace(stack_trace[skip_frames.max(0) as usize..].to_vec());
+	}
 	get_stack_trace_throwable(&e)
 }
 
@@ -318,24 +320,52 @@ pub fn append_stack_trace<W: ICodeWriter + ?Sized>(code: &mut W, throwable: &Jav
 	// pw.flush(): nothing buffered.
 }
 
-/// Java `throwable.printStackTrace(pw)`.
-///
-/// DIVERGENCE (DIVERGENCES.md `Utils.getStackTrace`): first line `<fqcn>: <message>` exact, then
-/// `Caused by: <fqcn>: <message>` per cause; JavaThrowable carries no JVM frames, so no
-/// `\tat ...` / `\t... N more` lines are printed. Line separator is `\n`.
+/// Java `throwable.printStackTrace(pw)`: `toString()`, one `\tat <frame>` line per frame, then each
+/// cause as `Caused by: ...` with the frames shared with the enclosing trace folded into
+/// `\t... N more` (`Throwable.printEnclosedStackTrace`). Line separator is `\n`.
+/// Frames come from the shadow Java stack (DIVERGENCES.md `Utils.getStackTrace`). Suppressed
+/// exceptions are never added by the port; the dejaVu cycle check cannot trigger (causes are owned).
 fn print_stack_trace(th: &JavaThrowable, out: &mut dyn FnMut(u16)) {
-	let mut emit = |s: &JStr, out: &mut dyn FnMut(u16)| {
+	fn emit(s: &str, out: &mut dyn FnMut(u16)) {
+		for c in s.encode_utf16() {
+			out(c);
+		}
+	}
+	fn emit_j(s: &JStr, out: &mut dyn FnMut(u16)) {
 		for &c in s.as_utf16() {
 			out(c);
 		}
-	};
-	emit(&throwable_to_string(th), out);
+	}
+	emit_j(&throwable_to_string(th), out);
 	out('\n' as u16);
+	let mut trace = th.get_stack_trace();
+	for el in &trace {
+		emit(&format!("\tat {}", el), out);
+		out('\n' as u16);
+	}
 	let mut cause = th.cause.as_deref();
 	while let Some(c) = cause {
-		emit(&JStr::from("Caused by: "), out);
-		emit(&throwable_to_string(c), out);
+		// Java `printEnclosedStackTrace(s, enclosingTrace, CAUSE_CAPTION, "", dejaVu)`.
+		let c_trace = c.get_stack_trace();
+		let mut m = c_trace.len() as isize - 1;
+		let mut n = trace.len() as isize - 1;
+		while m >= 0 && n >= 0 && c_trace[m as usize] == trace[n as usize] {
+			m -= 1;
+			n -= 1;
+		}
+		let frames_in_common = c_trace.len() as isize - 1 - m;
+		emit("Caused by: ", out);
+		emit_j(&throwable_to_string(c), out);
 		out('\n' as u16);
+		for el in &c_trace[..(m + 1) as usize] {
+			emit(&format!("\tat {}", el), out);
+			out('\n' as u16);
+		}
+		if frames_in_common != 0 {
+			emit(&format!("\t... {} more", frames_in_common), out);
+			out('\n' as u16);
+		}
+		trace = c_trace;
 		cause = c.cause.as_deref();
 	}
 }
@@ -362,12 +392,50 @@ fn filter_recursive(th: &JavaThrowable) {
 }
 
 fn filter(th: &JavaThrowable) {
-	// JAVA: walks `th.getStackTrace()` and cuts it at the first frame whose class equals
-	// STACKTRACE_STOP_CLS_NAME, starts with JADX_API_PACKAGE, or repeats the previous frame;
-	// otherwise cuts the tail at the last `jadx.` (non-`jadx.tests.`) frame.
-	// DIVERGENCE (DIVERGENCES.md `Utils.getStackTrace`): JavaThrowable carries no JVM frames
-	// (length == 0), so both loops run zero times and nothing is cut.
-	let _ = (th, STACKTRACE_STOP_CLS_NAME, JADX_API_PACKAGE);
+	let stack_trace = th.get_stack_trace();
+	let length = stack_trace.len();
+	let mut prev_element = None;
+	for i in 0..length {
+		let stack_trace_element = stack_trace[i];
+		let cls_name = stack_trace_element.get_class_name();
+		if cls_name == STACKTRACE_STOP_CLS_NAME
+			|| cls_name.starts_with(JADX_API_PACKAGE)
+			|| prev_element == Some(stack_trace_element)
+		{
+			set_filtered_trace(th, &stack_trace, i);
+			return;
+		}
+		prev_element = Some(stack_trace_element);
+	}
+	// stop condition not found -> just cut tail to any jadx class
+	for i in (0..length).rev() {
+		let cls_name = stack_trace[i].get_class_name();
+		if cls_name.starts_with("jadx.") {
+			if cls_name.starts_with("jadx.tests.") {
+				continue;
+			}
+			set_filtered_trace(th, &stack_trace, i);
+			return;
+		}
+	}
+	// DIVERGENCE: Java leaves a trace without any jadx frame as is; the port can't verify such a
+	// chain (see below), so it prints no frames.
+	if length != 0 {
+		th.set_stack_trace(Vec::new());
+	}
+}
+
+/// Java `th.setStackTrace(Arrays.copyOfRange(stackTrace, 0, cut))`.
+/// DIVERGENCE (DIVERGENCES.md `Utils.getStackTrace`): the shadow stack holds only the frames that
+/// ported methods push, so the frames are kept only when `stackTrace[0..=cut]` (the printed frames
+/// plus the frame that calls the last of them) is a complete Java call chain from the throw site;
+/// otherwise no frames are printed, rather than a trace with gaps.
+fn set_filtered_trace(th: &JavaThrowable, stack_trace: &[StackTraceElement], cut: usize) {
+	if crate::java::exceptions::is_complete_chain(stack_trace, cut) {
+		th.set_stack_trace(stack_trace[..cut].to_vec());
+	} else {
+		th.set_stack_trace(Vec::new());
+	}
 }
 
 /// Java `collectionMap(Collection<T> list, Function<T, R> mapFunc)`: any collection, iterated in

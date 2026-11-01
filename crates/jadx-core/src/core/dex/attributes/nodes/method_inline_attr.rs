@@ -97,6 +97,13 @@ impl MethodInlineAttr {
 		self.insn.as_ref()
 	}
 
+	/// No Java counterpart: Java's `insn` field is final but the `InsnNode` it references is
+	/// mutable and partly shared with inlined copies (`TernaryInsn.copy()` shares its condition).
+	/// `InlineMethods` replaces the owned tree to reflect such a mutation.
+	pub fn replace_insn_tree(&mut self, tree: InsnTree) {
+		self.insn = Some(tree);
+	}
+
 	/// Java `public int[] getArgsRegNums()`.
 	pub fn get_args_regs_nums(&self) -> &[i32] {
 		&self.args_regs_nums

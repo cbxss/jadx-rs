@@ -38,6 +38,7 @@ pub fn process(cx: &mut Ctx<'_>, mth: MethodId) {
 	// JAVA: private static final IRegionVisitor INSTANCE = new PostProcessRegions();
 	// Stateless; a fresh unit value per traversal is observably the same (see CleanRegions).
 	let mut visitor = PostProcessRegions::new();
+	jadx_java::jframe!("jadx.core.dex.visitors.regions.PostProcessRegions", "process", "PostProcessRegions.java", 21; "traverse");
 	depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut visitor);
 }
 
@@ -61,6 +62,7 @@ impl IRegionVisitor for PostProcessRegions {
 			LoopRegion::merge_pre_condition(cx, region);
 		} else if matches!(cx.body().regions[region].kind, AbstractRegionKind::SwitchRegion(..)) {
 			// Java: SwitchRegionMaker.insertBreaks(mth, (SwitchRegion) region);
+			jadx_java::jframe!("jadx.core.dex.visitors.regions.PostProcessRegions", "leaveRegion", "PostProcessRegions.java", 31; "insertBreaks");
 			switch_region_maker::insert_breaks(cx, mth, region);
 		} else if matches!(cx.body().regions[region].kind, AbstractRegionKind::Region(..)) {
 			// Java: insertEdgeInsn((Region) region);

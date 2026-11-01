@@ -23,6 +23,7 @@ const ITERATIVE_LIMIT_MULTIPLIER: i32 = 5;
 /// Java `public static void traverse(MethodNode mth, IRegionVisitor visitor)`.
 pub fn traverse_method_node_i_region_visitor<V: IRegionVisitor + ?Sized>(cx: &mut Ctx<'_>, mth: MethodId, visitor: &mut V) {
 	let start = MethodNode::get_region(cx, mth).map(Container::AbstractRegion);
+	jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverse", "DepthRegionTraversal.java", 27; "traverseInternal", "getRegion");
 	traverse_internal(cx, mth, visitor, start);
 }
 
@@ -33,6 +34,7 @@ pub fn traverse_method_node_i_container_i_region_visitor<V: IRegionVisitor + ?Si
 	container: Container,
 	visitor: &mut V,
 ) {
+	jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverse", "DepthRegionTraversal.java", 31; "traverseInternal");
 	traverse_internal(cx, mth, visitor, Some(container));
 }
 
@@ -74,10 +76,15 @@ pub fn traverse_iterative<V: IRegionIterativeVisitor + ?Sized>(cx: &mut Ctx<'_>,
 	let limit: i32 = ITERATIVE_LIMIT_MULTIPLIER.wrapping_mul(basic_blocks_size(cx, mth));
 	loop {
 		let start = MethodNode::get_region(cx, mth);
-		repeat = traverse_iterative_step_internal(cx, mth, visitor, start);
+		repeat = {
+			jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseIterative", "DepthRegionTraversal.java", 47; "traverseIterativeStepInternal", "getRegion");
+			traverse_iterative_step_internal(cx, mth, visitor, start)
+		};
 		let cur = k;
 		k = k.wrapping_add(1);
 		if cur > limit {
+			// The trace line of a multi-line `throw new` is that of its last call (`.size()`).
+			jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseIterative", "DepthRegionTraversal.java", 51; "getBasicBlocks", "size", throws);
 			jthrow!(
 				JADX_RUNTIME_EXCEPTION,
 				"Iterative traversal limit reached: limit: {}, visitor: {}, blocks count: {}",
@@ -161,16 +168,22 @@ fn traverse_internal<V: IRegionVisitor + ?Sized>(
 		match current {
 			StackItem::LeaveRegionMark => {
 				let region = list_utils::remove_last(&mut region_leave_stack);
+				jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseInternal", "DepthRegionTraversal.java", 91; "leaveRegion", "requireNonNull");
 				visitor.leave_region(cx, mth, region.expect("NPE: Objects.requireNonNull(region)"));
 			}
 			StackItem::Container(Container::BlockNode(b)) => {
+				jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseInternal", "DepthRegionTraversal.java", 93; "processBlock");
 				visitor.process_block(cx, mth, BlockRef::BlockNode(b));
 			}
 			StackItem::Container(Container::InsnContainer(c)) => {
+				jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseInternal", "DepthRegionTraversal.java", 93; "processBlock");
 				visitor.process_block(cx, mth, BlockRef::InsnContainer(c));
 			}
 			StackItem::Container(Container::AbstractRegion(region)) => {
-				let visit_region = visitor.enter_region(cx, mth, region);
+				let visit_region = {
+					jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseInternal", "DepthRegionTraversal.java", 96; "enterRegion");
+					visitor.enter_region(cx, mth, region)
+				};
 				stack.add(StackItem::LeaveRegionMark);
 				region_leave_stack.add(region);
 				if visit_region {
@@ -243,7 +256,10 @@ fn traverse_iterative_step_internal<V: IRegionIterativeVisitor + ?Sized>(
 		let Some(region) = region else {
 			return false;
 		};
-		if visitor.visit_region(cx, mth, region) {
+		if {
+			jadx_java::jframe!("jadx.core.dex.visitors.regions.DepthRegionTraversal", "traverseIterativeStepInternal", "DepthRegionTraversal.java", 140; "visitRegion");
+			visitor.visit_region(cx, mth, region)
+		} {
 			return true;
 		}
 		let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, region);

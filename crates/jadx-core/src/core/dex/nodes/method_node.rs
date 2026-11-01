@@ -309,8 +309,10 @@ impl MethodNode {
 		// don't unload retType, argTypes, typeParameters
 		// JAVA: thisArg = null; argsList = null; sVars = emptyList(); instructions = null;
 		// blocks = null; blocksMaxCId = 0; enterBlock = null; exitBlock = null; region = null;
-		// exceptionHandlers = emptyList(); loops = emptyList(); — the MethodBody is dropped.
-		cx.unit.bodies.insert(this, None);
+		// exceptionHandlers = emptyList(); loops = emptyList(); — the MethodBody is dropped (kept
+		// only if pinned: objects of it are still referenced from outside, see `RetiredBodies`).
+		let old = cx.unit.bodies.insert(this, None).flatten();
+		cx.unit.retired.retire(this, old);
 		let m = &mut cx.root.arenas.methods[this];
 		m.body_epoch = Epoch(m.body_epoch.0.wrapping_add(1));
 		m.notification_attr_node.line_attr_node.attr_node.unload_attributes();
@@ -344,7 +346,8 @@ impl MethodNode {
 				m.body_epoch = Epoch(m.body_epoch.0.wrapping_add(1));
 			}
 			let epoch = cx.root.arenas.methods[this].body_epoch;
-			cx.unit.bodies.insert(this, Some(Box::new(MethodBody::new(epoch))));
+			let old = cx.unit.bodies.insert(this, Some(Box::new(MethodBody::new(epoch)))).flatten();
+			cx.unit.retired.retire(this, old);
 			if cx.root.arenas.methods[this].no_code {
 				cx.root.arenas.methods[this].regs_count = 0;
 				// TODO: registers not needed without code

@@ -223,6 +223,7 @@ impl InsnArg {
 		if Self::get_type(cx, arg).as_ref().is_some_and(|type_| ArgType::same(type_, &arg_type::UNKNOWN)) {
 			// Restore the argument type if the wrapped instruction is missing a result.
 			let old_type = Self::get_type(cx, old_arg);
+			jadx_java::jframe!("jadx.core.dex.instructions.args.InsnArg", "wrapInstruction", "InsnArg.java", 139; "setType", "getType");
 			Self::set_type(cx, arg, old_type);
 		}
 		InsnNode::set_arg(cx, parent, i, arg);
@@ -486,6 +487,7 @@ impl InsnArg {
 							let mut message = JStrBuilder::new();
 							message.append_str("Can't change type for register without SSA variable: ");
 							message.append(&RegisterArg::to_jstring(cx, this));
+							jadx_java::jframe!("jadx.core.dex.instructions.args.RegisterArg", "setType", "RegisterArg.java", 50; throws);
 							throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
 						}
 					};
@@ -496,6 +498,8 @@ impl InsnArg {
 						message.append(&im_type.to_jstring());
 						message.append_str(" to null for ");
 						message.append(&SSAVar::to_jstring(cx, s_var));
+						jadx_java::jframe!("jadx.core.dex.instructions.args.RegisterArg", "setType", "RegisterArg.java", 52; "setType");
+						jadx_java::jframe!("jadx.core.dex.instructions.args.SSAVar", "setType", "SSAVar.java", 114; throws);
 						throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
 					}
 					// JAVA: updateType(null) -> typeInfo.setType(null) / codeVar.setType(null). Only the

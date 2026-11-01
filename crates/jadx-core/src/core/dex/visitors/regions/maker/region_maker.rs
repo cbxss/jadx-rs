@@ -65,6 +65,7 @@ impl RegionMaker {
 	pub fn make_mth_region(&mut self, cx: &mut Ctx<'_>) -> RegionId {
 		// `Objects.requireNonNull(startBlock)` in `makeRegion` throws NPE for a null enter block.
 		let enter_block: BlockId = MethodNode::get_enter_block(cx, self.mth).expect("NPE: Objects.requireNonNull(startBlock)");
+		jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "makeMthRegion", "RegionMaker.java", 49; "makeRegion", "getEnterBlock");
 		self.make_region(cx, enter_block)
 	}
 
@@ -94,7 +95,10 @@ impl RegionMaker {
 		}
 		let mut next: Option<BlockId> = Some(start_block);
 		while let Some(n) = next {
-			next = self.traverse(cx, region, n);
+			next = {
+				jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "makeRegion", "RegionMaker.java", 69; "traverse");
+				self.traverse(cx, region, n)
+			};
 			self.regions_count = self.regions_count.wrapping_add(1);
 			if self.regions_count > self.regions_limit {
 				let mut msg = JStrBuilder::new();
@@ -126,11 +130,13 @@ impl RegionMaker {
 		let loop_count: i32 = loops.len() as i32;
 		if loop_count != 0 && cx.body().blocks[block].contains_a_flag(AFlag::LOOP_START) {
 			if loop_count == 1 {
+				jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "traverse", "RegionMaker.java", 92; "process", "get");
 				next = LoopRegionMaker::new(self.mth, self).process(cx, r, loops[0]);
 				processed = true;
 			} else {
 				for &loop_ in loops.iter() {
 					if LoopInfo::get_start(cx, loop_) == block {
+						jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "traverse", "RegionMaker.java", 97; "process");
 						next = LoopRegionMaker::new(self.mth, self).process(cx, r, loop_);
 						processed = true;
 						break;
@@ -145,6 +151,7 @@ impl RegionMaker {
 				match InsnNode::get_type(cx, insn) {
 					InsnType::IF => {
 						// JAVA: (IfNode) insn — an IF insn is always an `IfNode`; same `InsnId`.
+						jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "traverse", "RegionMaker.java", 109; "process");
 						next = IfRegionMaker::new(self.mth, self).process(cx, r, block, insn);
 						processed = true;
 					}
@@ -152,12 +159,14 @@ impl RegionMaker {
 					InsnType::SWITCH => {
 						// JAVA: (SwitchInsn) insn — same `InsnId`.
 						let mut switch_maker = SwitchRegionMaker::new(self.mth, self);
+						jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "traverse", "RegionMaker.java", 115; "process");
 						next = switch_maker.process(cx, r, block, insn);
 						processed = true;
 					}
 
 					InsnType::MONITOR_ENTER => {
 						let mut sync_maker = SynchronizedRegionMaker::new(self.mth, self);
+						jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.RegionMaker", "traverse", "RegionMaker.java", 121; "process");
 						next = sync_maker.process(cx, r, block, insn);
 						processed = true;
 					}

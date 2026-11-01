@@ -641,6 +641,7 @@ impl ClassNode {
 
 	/// Java `public ICodeInfo decompile()`.
 	pub fn decompile(cx: &mut Ctx<'_>, this: ClassId) -> Shared<dyn ICodeInfo> {
+		jadx_java::jframe!("jadx.core.dex.nodes.ClassNode", "decompile", "ClassNode.java", 311; "decompile");
 		ClassNode::decompile_boolean(cx, this, true)
 	}
 
@@ -671,6 +672,7 @@ impl ClassNode {
 
 	/// Java `public ICodeInfo getCode()`.
 	pub fn get_code(cx: &mut Ctx<'_>, this: ClassId) -> Shared<dyn ICodeInfo> {
+		jadx_java::jframe!("jadx.core.dex.nodes.ClassNode", "getCode", "ClassNode.java", 343; "decompile");
 		ClassNode::decompile_boolean(cx, this, true)
 	}
 
@@ -736,7 +738,10 @@ impl ClassNode {
 				return code;
 			}
 		}
-		let code_info = ClassNode::generate_class_code(cx, this);
+		let code_info = {
+			jadx_java::jframe!("jadx.core.dex.nodes.ClassNode", "decompile", "ClassNode.java", 393; "generateClassCode");
+			ClassNode::generate_class_code(cx, this)
+		};
 		if !code_info.ptr_eq(&i_code_info::empty()) {
 			code_cache.get().add(&cls_raw_name, code_info.clone());
 		}
@@ -751,7 +756,10 @@ impl ClassNode {
 				unreachable!("DEBUG-only (Consts.DEBUG = false): ClassNode.java:403");
 			}
 			// JAVA: root.getProcessClasses().generateCode(this)
-			let code_info: Shared<dyn ICodeInfo> = ProcessClass::generate_code(cx, this);
+			let code_info: Shared<dyn ICodeInfo> = {
+				jadx_java::jframe!("jadx.core.dex.nodes.ClassNode", "generateClassCode", "ClassNode.java", 405; "getProcessClasses", "generateCode");
+				ProcessClass::generate_code(cx, this)
+			};
 			process_definition_annotations(cx.root, &code_info);
 			Ok(code_info)
 		});
@@ -1254,6 +1262,8 @@ impl ClassNode {
 		let attr: AttrRef<dyn Attr> = Shared::new(InlinedAttr::new(this)).upcast(|a| a as _);
 		root.arenas.classes[cls].add_attr_i_jadx_attribute(attr);
 		root.arenas.classes[this].inlined_classes.add(cls);
+		// Not Java: the unit of `cls` joins the unit of `this` (RootNode::unit_top_class).
+		root.link_units(this, cls);
 	}
 
 	/// Java `public boolean isEnum()`.

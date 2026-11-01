@@ -67,7 +67,11 @@ impl ClassTypeVarsAttr {
 	/// Java `public Map<ArgType, ArgType> getTypeVarsMapFor(ArgType type)`.
 	/// Returns the internal map (live view) when present, otherwise `Collections.emptyMap()`.
 	pub fn get_type_vars_map_for(&self, ty: &ArgType) -> &HashMap<ArgType, ArgType> {
-		match self.super_type_maps.get(&ty.get_object()) {
+		let key = {
+			jadx_java::jframe!("jadx.core.dex.attributes.nodes.ClassTypeVarsAttr", "getTypeVarsMapFor", "ClassTypeVarsAttr.java", 35; "get", "getObject");
+			ty.get_object()
+		};
+		match self.super_type_maps.get(&key) {
 			None => &EMPTY_TYPE_MAP,
 			Some(type_map) => type_map,
 		}

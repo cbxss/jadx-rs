@@ -8,7 +8,7 @@ use crate::core::consts;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
-use crate::core::dex::attributes::nodes::field_replace_attr::FieldReplaceAttr;
+use crate::core::dex::attributes::nodes::field_replace_attr::{self, FieldReplaceAttr};
 use crate::core::dex::attributes::nodes::method_replace_attr::MethodReplaceAttr;
 use crate::core::dex::attributes::nodes::rename_reason_attr::RenameReasonAttr;
 use crate::core::dex::attributes::nodes::skip_method_args_attr::SkipMethodArgsAttr;
@@ -170,6 +170,7 @@ fn remove_synthetic_fields(cx: &mut Ctx<'_>, cls: ClassId) {
 							let attr = AttrRef::new(FieldReplaceAttr::new_class_info(ClassNode::get_class_info(
 								cx.root, fields_cls,
 							)));
+							field_replace_attr::release_replaced(cx, field);
 							cx.root.arenas.fields[field].add_attr_i_jadx_attribute(attr.upcast(|a| a as _));
 						}
 						cx.root.arenas.fields[field].add_a_flag(AFlag::DONT_GENERATE);

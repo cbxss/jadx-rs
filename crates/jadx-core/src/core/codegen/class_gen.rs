@@ -236,7 +236,10 @@ impl<'a> ClassGen<'a> {
 			return Ok(self.make_package_info(cx.root));
 		}
 		let cls_body = cx.root.make_code_writer();
-		self.add_class_code(cx, &cls_body)?;
+		{
+			jadx_java::jframe!("jadx.core.codegen.ClassGen", "makeClass", "ClassGen.java", 104; "addClassCode");
+			self.add_class_code(cx, &cls_body)?;
+		}
 
 		let cls_code = cx.root.make_code_writer();
 		let mut cls_code_w = cls_code.get();
@@ -307,6 +310,7 @@ impl<'a> ClassGen<'a> {
 			unreachable!("DEBUG-only (DEBUG_USAGE = false): ClassGen.java:157");
 		}
 		self.add_class_declaration(cx.root, &mut *code.get());
+		jadx_java::jframe!("jadx.core.codegen.ClassGen", "addClassCode", "ClassGen.java", 160; "addClassBody");
 		self.add_class_body_i_code_writer(cx, code)
 	}
 
@@ -434,6 +438,7 @@ impl<'a> ClassGen<'a> {
 
 	/// Java `public void addClassBody(ICodeWriter clsCode) throws CodegenException`.
 	pub fn add_class_body_i_code_writer(&self, cx: &mut Ctx<'_>, cls_code: &Shared<dyn ICodeWriter>) -> JResult<()> {
+		jadx_java::jframe!("jadx.core.codegen.ClassGen", "addClassBody", "ClassGen.java", 268; "addClassBody");
 		self.add_class_body_i_code_writer_boolean(cx, cls_code, false)
 	}
 
@@ -458,7 +463,10 @@ impl<'a> ClassGen<'a> {
 		self.cls_decl_offset.set(cls_code.get().get_length());
 		cls_code.get().inc_indent();
 		self.add_fields(cx, cls_code)?;
-		self.add_inner_cls_and_methods(cx, cls_code);
+		{
+			jadx_java::jframe!("jadx.core.codegen.ClassGen", "addClassBody", "ClassGen.java", 284; "addInnerClsAndMethods");
+			self.add_inner_cls_and_methods(cx, cls_code);
+		}
 		{
 			let mut w = cls_code.get();
 			w.dec_indent();
@@ -488,10 +496,29 @@ impl<'a> ClassGen<'a> {
 		}
 		// `Comparator.comparingInt(LineAttrNode::getSourceLine)`, stable.
 		nodes.sort_by(|a, b| a.0.cmp(&b.0));
+		// Java frames of `stream().sorted().forEach(lambda)` (JDK 21 stream internals).
+		jadx_java::jframe!("jadx.core.codegen.ClassGen", "addInnerClsAndMethods", "ClassGen.java", 295; "forEach");
+		jadx_java::jframe!(module "java.base", "java.util.stream.ReferencePipeline", "forEach", "ReferencePipeline.java", 632; "evaluate");
+		jadx_java::jframe!(module "java.base", "java.util.stream.AbstractPipeline", "evaluate", "AbstractPipeline.java", 265; "evaluateSequential");
+		jadx_java::jframe!(module "java.base", "java.util.stream.ForEachOps$ForEachOp$OfRef", "evaluateSequential", "ForEachOps.java", 176; "evaluateSequential");
+		jadx_java::jframe!(module "java.base", "java.util.stream.ForEachOps$ForEachOp", "evaluateSequential", "ForEachOps.java", 153; "wrapAndCopyInto");
+		jadx_java::jframe!(module "java.base", "java.util.stream.AbstractPipeline", "wrapAndCopyInto", "AbstractPipeline.java", 560; "copyInto");
+		jadx_java::jframe!(module "java.base", "java.util.stream.AbstractPipeline", "copyInto", "AbstractPipeline.java", 571; "end");
+		jadx_java::jframe!(module "java.base", "java.util.stream.ReferencePipeline$7$1FlatMap", "end", "ReferencePipeline.java", 284; "end");
+		jadx_java::jframe!(module "java.base", "java.util.stream.Sink$ChainedReference", "end", "Sink.java", 261; "end");
+		jadx_java::jframe!(module "java.base", "java.util.stream.SortedOps$RefSortingSink", "end", "SortedOps.java", 395; "forEach");
+		jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "accept");
+		jadx_java::jframe!(module "java.base", "java.util.stream.ForEachOps$ForEachOp$OfRef", "accept", "ForEachOps.java", 186; "lambda$addInnerClsAndMethods$2");
 		for (_, node) in nodes {
 			match node {
-				InnerNode::Class(c) => self.add_inner_class(cx, cls_code, c),
-				InnerNode::Method(m) => self.add_method(cx, cls_code, m),
+				InnerNode::Class(c) => {
+					jadx_java::jframe!("jadx.core.codegen.ClassGen", "lambda$addInnerClsAndMethods$2", "ClassGen.java", 297; "addInnerClass");
+					self.add_inner_class(cx, cls_code, c)
+				}
+				InnerNode::Method(m) => {
+					jadx_java::jframe!("jadx.core.codegen.ClassGen", "lambda$addInnerClsAndMethods$2", "ClassGen.java", 299; "addMethod");
+					self.add_method(cx, cls_code, m)
+				}
 			}
 		}
 	}
@@ -513,7 +540,10 @@ impl<'a> ClassGen<'a> {
 		let result = java_try(|| {
 			let in_cl_gen = ClassGen::new_class_node_class_gen(inner_cls, self.get_parent_gen());
 			code.get().new_line();
-			in_cl_gen.add_class_code(cx, code)?;
+			{
+				jadx_java::jframe!("jadx.core.codegen.ClassGen", "addInnerClass", "ClassGen.java", 320; "addClassCode");
+				in_cl_gen.add_class_code(cx, code)?;
+			}
 			// `imports.addAll(inClGen.getImports())`: copied out first — `getImports()` may be
 			// this very set (when `this` is the top generator).
 			let inner_imports: Vec<ClassInfoId> = in_cl_gen.get_imports().borrow().iter().copied().collect();
@@ -552,7 +582,10 @@ impl<'a> ClassGen<'a> {
 			code.get().new_line();
 		}
 		let saved_indent = code.get().get_indent();
-		match java_try(|| self.add_method_code(cx, code, mth)) {
+		match java_try(|| {
+			jadx_java::jframe!("jadx.core.codegen.ClassGen", "addMethod", "ClassGen.java", 345; "addMethodCode");
+			self.add_method_code(cx, code, mth)
+		}) {
 			Ok(()) => {}
 			// JAVA: catch (Exception e)
 			Err(e) if e.is_instance_of(&EXCEPTION) => {
@@ -639,7 +672,10 @@ impl<'a> ClassGen<'a> {
 		let cx = &mut mcx;
 		if MethodNode::is_no_code(cx.root, mth) {
 			let mut mth_gen = MethodGen::new(cx.root, self, mth);
-			mth_gen.add_definition(cx, code);
+			{
+				jadx_java::jframe!("jadx.core.codegen.ClassGen", "addMethodCode", "ClassGen.java", 402; "addDefinition");
+				mth_gen.add_definition(cx, code);
+			}
 			code.get().add_char(b';' as u16);
 		} else {
 			let mut bad_code = cx.root.arenas.methods[mth].contains_a_flag(AFlag::INCONSISTENT_CODE);
@@ -654,13 +690,19 @@ impl<'a> ClassGen<'a> {
 			} else {
 				MethodGen::new(cx.root, self, mth)
 			};
-			let has_definition = mth_gen.add_definition(cx, code);
+			let has_definition = {
+				jadx_java::jframe!("jadx.core.codegen.ClassGen", "addMethodCode", "ClassGen.java", 415; "addDefinition");
+				mth_gen.add_definition(cx, code)
+			};
 			if has_definition {
 				code.get().add_char(b' ' as u16);
 			}
 			code.get().add_char(b'{' as u16);
 			code.get().inc_indent();
-			mth_gen.add_instructions(cx, code)?;
+			{
+				jadx_java::jframe!("jadx.core.codegen.ClassGen", "addMethodCode", "ClassGen.java", 420; "addInstructions");
+				mth_gen.add_instructions(cx, code)?;
+			}
 			let mut w = code.get();
 			w.dec_indent();
 			w.start_line_char(b'}' as u16);

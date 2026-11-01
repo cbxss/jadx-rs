@@ -136,14 +136,20 @@ impl<'a> IfRegionMaker<'a> {
 				IfRegion::set_then_region(cx, if_region, Some(Container::AbstractRegion(then_region)));
 			}
 			Some(then_block) => {
-				let then_region: RegionId = self.region_maker.make_region(cx, then_block);
+				let then_region: RegionId = {
+					jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.IfRegionMaker", "process", "IfRegionMaker.java", 111; "setThenRegion", "makeRegion");
+					self.region_maker.make_region(cx, then_block)
+				};
 				IfRegion::set_then_region(cx, if_region, Some(Container::AbstractRegion(then_region)));
 			}
 		}
 		let else_block: Option<BlockId> = current_if.get_else_block();
 		match else_block {
 			Some(else_block) if !self.region_maker.get_stack_mut().contains_exit(else_block) => {
-				let else_region: RegionId = self.region_maker.make_region(cx, else_block);
+				let else_region: RegionId = {
+					jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.IfRegionMaker", "process", "IfRegionMaker.java", 117; "setElseRegion", "makeRegion");
+					self.region_maker.make_region(cx, else_block)
+				};
 				IfRegion::set_else_region(cx, if_region, Some(Container::AbstractRegion(else_region)));
 			}
 			_ => {
