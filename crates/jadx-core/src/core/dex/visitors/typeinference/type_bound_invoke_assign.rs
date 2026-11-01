@@ -39,8 +39,8 @@ impl TypeBoundInvokeAssign {
 	}
 
 	/// Java `public ArgType getType()`, with the `cx` the trait method does not receive:
-	/// `getReturnType(getInstanceArg().getType())`. Callers holding a `Ctx` use this; the
-	/// `ITypeBound::get_type` impl below cannot (see its `todo!`).
+	/// `getReturnType(getInstanceArg().getType())`. The `ITypeBound::get_type_cx` impl below forwards
+	/// here.
 	pub fn get_type_cx(&self, cx: &mut Ctx<'_>) -> ArgType {
 		let instance_arg: ArgId = self.get_instance_arg(cx);
 		let instance_type: ArgType = InsnArg::get_type(cx, instance_arg).expect("NPE: InsnArg.getType()");
@@ -129,24 +129,6 @@ impl ITypeBound for TypeBoundInvokeAssign {
 		BoundEnum::ASSIGN
 	}
 
-	/// Java `public ArgType getType()` (line 39). Reads the instance arg through `cx`, and the
-	/// trait method has no `cx` parameter. Use `get_type_cx(cx)`; see guide_gaps in the report.
-	fn get_type(&self) -> ArgType {
-		todo!(
-			"TypeBoundInvokeAssign.java:39: ITypeBound.getType() needs cx to read invokeNode.getArg(0); \
-			 trait method has no cx parameter (use get_type_cx)"
-		)
-	}
-
-	/// Java `public RegisterArg getArg()` (line 76). Reads `invokeNode.getResult()` through `cx`,
-	/// and the trait method has no `cx` parameter. Use `get_arg_cx(cx)`; see guide_gaps.
-	fn get_arg(&self) -> Option<ArgId> {
-		todo!(
-			"TypeBoundInvokeAssign.java:76: ITypeBound.getArg() needs cx to read invokeNode.getResult(); \
-			 trait method has no cx parameter (use get_arg_cx)"
-		)
-	}
-
 	/// Java `public ArgType getType()`.
 	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
 		Some(TypeBoundInvokeAssign::get_type_cx(self, cx))
@@ -169,7 +151,7 @@ impl JavaToString for TypeBoundInvokeAssign {
 	fn java_to_string(&self, _cx: &Ctx<'_>) -> JStr {
 		todo!(
 			"needs &mut Ctx in JavaToString::java_to_string: toString() calls getType(), which needs \
-			 &mut Ctx (use TypeBoundInvokeAssign::to_jstring)"
+			 &mut Ctx (use TypeBoundInvokeAssign::to_jstring). Reached only from Consts.DEBUG_TYPE_INFERENCE logging (TypeUpdate) and the uncalled TypeInfo.toString."
 		)
 	}
 }

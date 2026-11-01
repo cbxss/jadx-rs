@@ -37,6 +37,7 @@ use crate::java::io::{ByteArrayInputStream, InputStream};
 use crate::java::util::HashSet;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaBoxed, JavaThrowable};
 use crate::jthrow;
+use crate::java::lang::System;
 
 // JAVA: `private static final Logger LOG` — replaced by `tracing::*!` with the same text.
 
@@ -830,7 +831,7 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 	// GUIDE GAP: `root` must be `&mut RootNode` (getResName renames `FieldNode`s and adds
 	// `AFlag.DONT_RENAME`); i_res_table_parser.rs declares `&RootNode`.
 	fn decode(&mut self, root: &mut RootNode, input_stream: &mut dyn InputStream) -> JResult<()> {
-		let start: i64 = current_time_millis();
+		let start: i64 = System::current_time_millis();
 		// JAVA: is = new ParserStream(new BufferedInputStream(inputStream, 32768));
 		// `input_stream` is borrowed only for this call (trait signature), but `is` is a field
 		// of type `ParserStream<'a>` that outlives it. The stream is drained into memory first
@@ -850,7 +851,7 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 				"Resource table parsed: size: {}, time: {}ms",
 				self.res_storage_ref().size(),
 				{
-					let now: i64 = current_time_millis();
+					let now: i64 = System::current_time_millis();
 					now.wrapping_sub(start)
 				}
 			);
@@ -887,11 +888,3 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 	}
 }
 
-/// JAVA: `System.currentTimeMillis()`. Shared-core gap (no `java::lang::System`); this private
-/// copy stands in until the core provides one (same as cls_set.rs / root_node.rs).
-fn current_time_millis() -> i64 {
-	std::time::SystemTime::now()
-		.duration_since(std::time::UNIX_EPOCH)
-		.map(|d| d.as_millis() as i64)
-		.unwrap_or(0)
-}

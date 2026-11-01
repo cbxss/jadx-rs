@@ -106,13 +106,8 @@ impl EnumField {
 /// `"" + constrInsn` (`InsnNode.toString()`) for an insn held as a `BodyRef` into the `<clinit>` body.
 fn render_constr_insn(cx: &Ctx<'_>, constr_insn: BodyRef<InsnId>) -> JStr {
 	assert_eq!(cx.body_of(constr_insn.mth).epoch, constr_insn.epoch, "stale EnumField body reference");
-	if cx.mth == Some(constr_insn.mth) {
-		InsnNode::to_jstring(cx, constr_insn.id)
-	} else {
-		todo!(
-			"EnumClassAttr.java:49: toString() renders constrInsn (an insn of the <clinit> body) via InsnNode.toString(), which reads cx.body(); cx's current method differs and a shared &Ctx cannot be re-pointed to another body (Ctx::for_mth needs &mut)"
-		)
-	}
+	// `InsnNode.toString()` reads the `<clinit>` body: a read-only view of it
+	cx.with_body_view(constr_insn.mth, |vcx| InsnNode::to_jstring(vcx, constr_insn.id))
 }
 
 /// `toString()` of an `EnumField` through a generic `T` (list rendering in `EnumClassAttr`).

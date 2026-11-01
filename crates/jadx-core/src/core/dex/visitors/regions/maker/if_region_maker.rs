@@ -122,7 +122,7 @@ impl<'a> IfRegionMaker<'a> {
 
 		let if_region: RegionId = IfRegion::new(cx, current_region);
 		ConditionRegion::update_condition_if_info(cx, if_region, &current_if);
-		i_region::get_sub_blocks_mut(cx, current_region).push(Container::AbstractRegion(if_region));
+		i_region::get_sub_blocks_mut(cx, current_region).add(Container::AbstractRegion(if_region));
 
 		let out_block: Option<BlockId> = current_if.get_out_block();
 		self.region_maker.get_stack_mut().push(if_region);

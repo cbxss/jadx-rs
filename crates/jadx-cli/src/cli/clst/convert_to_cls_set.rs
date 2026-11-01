@@ -1,8 +1,7 @@
 // Ported from jadx-cli/src/main/java/jadx/cli/clst/ConvertToClsSet.java
 
-// GUIDE GAP (reported): `Integer.parseInt(args[0])` has no shared-core helper yet
-// (`crate::java::lang::Integer::parse_int`, same gap as `utils.rs` / `file_signature.rs`). It is a
-// `todo!` here; it runs outside Java's try block, so its NumberFormatException escapes `main`.
+// `Integer.parseInt(args[0])` runs outside Java's try block, so its NumberFormatException
+// (an unwinding throw) escapes `main`.
 //
 // GUIDE GAP (reported): `ClsSet(RootNode root)` stores the root (`OWNERSHIP.tsv` ClsSet.root is
 // `/*&RootNode param*/`). Called as `ClsSet::new(root: &RootNode)`; whether `ClsSet` keeps a borrow
@@ -18,6 +17,7 @@ use jadx_core::api::jadx_args::{JadxArgs, RenameEnum};
 use jadx_core::api::jadx_decompiler::JadxDecompiler;
 use jadx_core::core::clsp::cls_set::ClsSet;
 use jadx_core::core::utils::files::file_utils::to_files;
+use jadx_java::java::lang::Integer;
 use jadx_java::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use jadx_java::java::util::EnumSet;
 use jadx_java::java::{JList, JStr};
@@ -49,9 +49,7 @@ pub fn main(args: &[JStr]) {
 		std::process::exit(1);
 	}
 	// JAVA: int androidApiLevel = Integer.parseInt(args[0]); (outside the try block)
-	let android_api_level: i32 = todo!(
-		"ConvertToClsSet.java:44: needs crate::java::lang::Integer::parse_int(args[0]) (Integer.parseInt, throws NumberFormatException)"
-	);
+	let android_api_level: i32 = Integer::parse_int(&args[0]);
 	// JAVA: List<Path> inputPaths = Stream.of(args).skip(1).map(Paths::get).collect(Collectors.toList());
 	let mut input_paths: JList<PathBuf> = JList::new();
 	for arg in &args[1..] {

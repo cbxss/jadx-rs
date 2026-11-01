@@ -3,6 +3,7 @@
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::ITypeBound;
+use crate::ir::context::Ctx;
 use crate::ir::ids::ArgId;
 use crate::java::hash::{identity_hash_stand_in, objects_hash};
 use crate::java::util::JavaEnum;
@@ -30,6 +31,16 @@ impl TypeBoundConst {
 	pub fn new_bound_enum_arg_type_register_arg(bound: BoundEnum, type_: ArgType, arg: Option<ArgId>) -> TypeBoundConst {
 		TypeBoundConst { bound, type_, arg }
 	}
+
+	/// Java `public ArgType getType()` (needs no context).
+	pub fn get_type(&self) -> ArgType {
+		self.type_.clone()
+	}
+
+	/// Java `public RegisterArg getArg()` (needs no context).
+	pub fn get_arg(&self) -> Option<ArgId> {
+		self.arg
+	}
 }
 
 impl ITypeBound for TypeBoundConst {
@@ -39,13 +50,13 @@ impl ITypeBound for TypeBoundConst {
 	}
 
 	/// Java `public ArgType getType()`.
-	fn get_type(&self) -> ArgType {
-		self.type_.clone()
+	fn get_type_cx(&self, _cx: &mut Ctx<'_>) -> Option<ArgType> {
+		Some(self.get_type())
 	}
 
 	/// Java `public RegisterArg getArg()`.
-	fn get_arg(&self) -> Option<ArgId> {
-		self.arg
+	fn get_arg_cx(&self, _cx: &Ctx<'_>) -> Option<ArgId> {
+		self.get_arg()
 	}
 }
 

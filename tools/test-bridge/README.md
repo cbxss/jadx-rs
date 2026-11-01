@@ -7,6 +7,7 @@ swapped in for the Java decompiler's code, and scores it against `tests/java-bas
 cargo build --offline -p jadx-cli          # CARGO_BUILD_JOBS=2 TMPDIR=$PWD/target/tmp
 tools/test-bridge/run.sh                    # full suite
 tools/test-bridge/run.sh --tests 'jadx.tests.integration.loops.*'   # subset (any gradle args)
+BRIDGE_TMP=target/tmp/b2 RESULTS=target/tmp/b2/results.tsv tools/test-bridge/run.sh ...  # concurrent run
 ```
 
 Outputs: `tests/rust-results.tsv` (same columns as the baseline; status `pass|fail|skip|n/a`),
@@ -31,17 +32,44 @@ then `score.py`.
   `d.load()`, and installs `BridgeCodeCache` as `args.codeCache`.
 - `BridgeCodeCache.add()`: the first time Java jadx caches a class's code, the session runs
   `jadx-rs --test-args <args.txt> --log-level error -d <out> <dex...>` once (timeout 60 s), and
-  the cache stores the jadx-rs `.java` for that class (`getAliasFullPath() + ".java"`) instead of
-  Java's code. Every consumer goes through the cache (`ClassNode.getCode()`, JadxAssertions,
+  the cache stores the jadx-rs `.java` for that class (`getAliasFullPath() + ".java"`, `.json` for
+  `outputFormat=JSON`, minus the line separator `SaveCode` appends) instead of Java's code. Every
+  consumer goes through the cache (`ClassNode.getCode()`, JadxAssertions,
   `TestCompiler.compileNodes`), so code assertions, recompilation and the `check()` auto-run all
   see jadx-rs output. A missing output file becomes a `// JADX-RS BRIDGE:` stub with the jadx-rs
   log, which fails the test.
 - `args.txt` is every `JadxArgs` field as `arg.<field>=<value>` (the meta.txt format, with `\n`/`\t`
-  escapes). jadx-rs applies it via the hidden `--test-args` option
-  (`crates/jadx-cli/src/cli/test_args.rs`, wired in `main.rs` through the existing
-  `execute(args, argsMod)` hook), covering fields with no CLI flag: `runDebugChecks`,
-  `disabledPasses`, `inlineMethods`, `codeNewLineStr`, ... `java-convert.*` plugin options are
+  escapes), plus `bridge.*` / `step=` lines (below). jadx-rs reads it via the hidden `--test-args`
+  option (`crates/jadx-cli/src/cli/test_args.rs`, called from `main.rs`), which replaces
+  `JadxCLI.execute` for the run: same CLI arg processing and save, but set up like Java's
+  `IntegrationTest` (the `JadxArgs` default `AnnotatedCodeWriter`, an in-memory code cache), with
+  all `JadxArgs` fields applied, including those without a CLI flag (`runDebugChecks`,
+  `disabledPasses`, `inlineMethods`, `codeNewLineStr`, ...). `java-convert.*` plugin options are
   dropped (only matter for Java's class->DEX step).
+- Code data (`args.codeData`: user renames and comments) goes as `bridge.cd.comment=` /
+  `bridge.cd.rename=` lines and becomes a `JadxCodeData` in jadx-rs's `JadxArgs`.
+- Mock resource table (`setResMap`): `bridge.res=<id>\t<type.name>` lines; jadx-rs repeats
+  `IntegrationTest.insertResources` (mock `test-res-table` input file, custom resources loader, res
+  table parser provider returning the storage).
+- Code metadata: jadx-rs dumps each generated class's `ICodeInfo` metadata (`bridge.meta=<dir>`:
+  annotations with positions, line mapping, nodes as raw class name + short id) and the bridge
+  rebuilds it on Java IR nodes (`JadxRsBridge.readMeta`): `NodeDeclareRef`s set the def positions
+  of the declared Java nodes, as Java's `processDefinitionAnnotations` does for its own code. So
+  `getCodeMetadata()`, `getDefPosition()`, `getUsePlacesFor()`, `checkCodeAnnotationFor()`,
+  line mapping, and `assertThat(mth).code()` (cut out by def position + `NodeEnd`) all check
+  jadx-rs.
+- Regeneration: when Java generates a class again (`reloadCode`), the bridge replays what changed
+  since the last generation as `step=` actions in a new jadx-rs run (all steps so far, after the
+  save): `codeData` (new code data + `reloadCodeData()`), or alias changes made directly on Java IR
+  (`aliasCls/aliasMth/aliasFld`), then `reload <cls> <n>` (`ClassNode.reloadCode()`), whose code
+  and metadata go to `<out>/steps/<n>.{java,meta}`. `reloadCode(this)` assertions use the cache
+  (Java's `reloadCode()` returns Java's code). If other `JadxArgs` changed in between, the test
+  is n/a (`reload-args`).
+- `keepParentClassOnInput()`: Java decompiles just the top parent, then makes the test class
+  top-level (`notInner()`) and decompiles it; jadx-rs runs the same as steps (`bridge.nosave`,
+  `decompile`, `notInner`, `decompile`, with `DONT_UNLOAD_CLASS` as in `decompileAndCheck`).
+- `disasmCode()`: jadx-rs smali (`bridge.smali=<dir>`, `ClassNode.getDisassembledCode`, one extra
+  run).
 - `runChecks()` uses `JadxRsBridge.checkCode()`: Java's `checkCode` looks at Java IR attributes
   (`INCONSISTENT_CODE`, `JADX_ERROR`, WARN comments), which describe Java's decompilation; the
   bridge checks the jadx-rs text instead (`inconsistent`, `JADX ERROR`, `Code decompiled
@@ -50,8 +78,6 @@ then `score.py`.
   a WARN line that Java's own code for the class also contains is tolerated. Only WARN lines that
   jadx-rs alone emits fail. Classes whose code wasn't substituted (n/a cases) keep Java's
   `checkCode`.
-- `JadxMethodNodeAssertions.code()` / `JadxClassNodeAssertions.disasmCode()` mark the test n/a:
-  method code is cut out of the class text by Java def positions, and disasm is Java smali.
 - An `@AfterEach` writes one line per test to `$JADX_RS_BRIDGE_LOG/bridge-<pid>.tsv`:
   `class, display name, bridged|na, reasons`.
 
@@ -64,18 +90,13 @@ A test is `n/a` when its result doesn't reflect jadx-rs output:
 | `not-integration` | never went through `IntegrationTest` (unit tests of Java internals, export tests) |
 | `java-input` | Java-class input plugin (e.g. `java-8`/`java-11` profiles); jadx-rs is DEX-only |
 | `no-dex` / `no-code` | nothing captured / no class code was ever produced through the cache |
-| `res-map` | mock resource table (`setResMap`) — Java-side object, not passable to jadx-rs |
-| `code-data` | user renames/comments (`JadxCodeData`) — no jadx-rs input for it yet |
-| `keep-parent` | `keepParentClassOnInput()`: Java converts an inner class to top-level in its IR |
-| `json-output` | `outputFormat=JSON` |
-| `reload` | Java regenerated a class after the first run (`reloadCode`, renames) |
-| `code-metadata` | the test read `ICodeInfo` metadata (annotations, line mapping) — jadx-rs gives text only |
-| `code-positions` | (score.py, static) the test source uses `getDefPosition`/`getCodeMetadata`/`getUsePlacesFor`/... — positions point into Java's text, and some of these fail before the runtime hook sees them |
-| `method-code` | `assertThat(mth).code()` |
-| `disasm` | the test asserts on Java's smali disassembly |
-| `ir-only` | compilation disabled and the test never read code text after the standard checks, i.e. it only inspects Java IR |
+| `reload-args` | `JadxArgs` (other than code data) changed between two generations of a class: not replayed |
+| `code-metadata` | the test read `ICodeInfo` metadata of jadx-rs code that has no metadata file |
+| `ir-only` | compilation disabled, the test never read code text, and no standard check ran on jadx-rs code, i.e. it only inspects Java IR; also (score.py `JAVA_IR_ONLY`) bridged tests whose only assertions are on Java IR state (`TestUsageApacheHttpClient`) |
 
-Notes (not n/a by themselves): `rs-exit-N`, `rs-timeout`, `rs-panic`, `rs-missing-output`.
+Notes (not n/a by themselves): `rs-exit-N`, `rs-timeout`, `rs-panic`, `rs-missing-output`,
+`rs-meta-unresolved` (a metadata node not found in Java IR), `rs-meta-unknown` (annotation type the
+dump doesn't know).
 
 Tests that mix code assertions with Java IR inspection (`getMethod(cls, ..)` etc.) are scored as
 bridged: the code part is jadx-rs, the IR part is Java's (which passes in the baseline).

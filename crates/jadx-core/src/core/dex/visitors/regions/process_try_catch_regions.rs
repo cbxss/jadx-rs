@@ -165,7 +165,7 @@ fn wrap_blocks(cx: &mut Ctx<'_>, replace_region: Option<RegionId>, tb: TryBlockI
 	}
 	// Java `subBlocks.removeAll(tryRegion.getSubBlocks())`: `IContainer.equals` is identity.
 	let try_sub_blocks: JList<Container> = Region::get_sub_blocks(cx, try_region);
-	i_region::get_sub_blocks_mut(cx, replace_region).retain(|c| !try_sub_blocks.contains(c));
+	i_region::get_sub_blocks_mut(cx, replace_region).remove_if(|c| try_sub_blocks.contains(c));
 
 	// fix parents for tryRegion sub blocks
 	for &cont in Region::get_sub_blocks(cx, try_region).iter() {

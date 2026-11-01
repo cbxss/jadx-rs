@@ -3,6 +3,7 @@
 // GUIDE GAP (reported): `java.io.File` has no row in TYPES.tsv and no `crate::java::io` module
 // exists in the shared core yet; this file uses `crate::java::io::File` like `out_dirs.rs` and
 // `template_file.rs` do, pending phase 4.
+use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::resource_file::ResourceFile;
 use crate::api::resource_type::ResourceType;
 use crate::core::dex::nodes::root_node::RootNode;
@@ -42,9 +43,10 @@ impl ExportGradle {
 	}
 
 	/// Java `public OutDirs init()`. Returns the generator's own `OutDirs` object (Java returns the
-	/// same reference), so the result borrows `self`.
-	pub fn init(&mut self, root: &RootNode) -> &OutDirs {
-		let export_type = self.get_export_gradle_type(root);
+	/// same reference), so the result borrows `self`. `root` arrives as its owning decompiler,
+	/// borrowed from the caller's guard (rule 13e; see `IExportGradleGenerator::init`).
+	pub fn init(&mut self, decompiler: &mut JadxDecompiler) -> &OutDirs {
+		let export_type = self.get_export_gradle_type(decompiler.get_root());
 		tracing::info!("Export Gradle project using '{}' template", export_type.to_jstring());
 		match export_type {
 			ExportGradleType::ANDROID_APP | ExportGradleType::ANDROID_LIBRARY => {
@@ -71,7 +73,7 @@ impl ExportGradle {
 			}
 		}
 		let generator = self.generator.as_mut().expect("NullPointerException: generator");
-		generator.init(root);
+		generator.init(decompiler);
 		let out_dirs = generator.get_out_dirs();
 		out_dirs.make_dirs();
 		out_dirs

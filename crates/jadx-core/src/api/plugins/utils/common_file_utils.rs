@@ -3,8 +3,6 @@
 // NOTE: `crate::java::io::{InputStream, OutputStream, ByteArrayOutputStream}` and
 // `crate::java::nio::files` (re-export of `java::file::files`) are the JDK shims. Java
 // `java.nio.file.Path` is `std::path::PathBuf`; Java `byte[]` is `[i8]`.
-// `Files.newOutputStream(Path)` has no shim yet (no file-backed `OutputStream` in jadx-java), so
-// `saveToTempFile` keeps a `todo!` for it.
 // JAVA: try-with-resources below drops a close() exception thrown after a body exception (Java
 // attaches it via `addSuppressed`); `JavaThrowable` has no suppressed list -- guide gap.
 
@@ -57,10 +55,7 @@ pub fn save_to_temp_file_byte_arr_input_stream_string(
 	// try (OutputStream out = Files.newOutputStream(tempFile)) { .. } catch (Exception e) { .. }
 	let r = java_try(|| {
 		// JAVA: `Files.newOutputStream(tempFile)`
-		let _ = &temp_file;
-		let mut out: Box<dyn OutputStream> = todo!(
-			"needs java::nio::files::new_output_stream(&Path) -> JResult<Box<dyn OutputStream>> (Files.newOutputStream: create/truncate)"
-		);
+		let mut out: Box<dyn OutputStream> = files::new_output_stream(&temp_file)?;
 		let body = java_try(|| {
 			if let Some(data_prefix) = data_prefix {
 				out.write_byte_arr(data_prefix)?;

@@ -417,8 +417,7 @@ pub fn get_prefix(str: &JStr, delim: &JStr) -> Option<JStr> {
 
 pub fn get_date_text() -> JStr {
 	// JAVA: return new SimpleDateFormat("HH:mm:ss").format(new Date());
-	// PORTING table: -> crate::java::text::format_local_time_hh_mm_ss() (shim not yet present)
-	todo!("needs crate::java::text::format_local_time_hh_mm_ss() (StringUtils.java:408: SimpleDateFormat(\"HH:mm:ss\").format(new Date()))")
+	crate::java::text::format_local_time_hh_mm_ss()
 }
 
 impl StringUtils {

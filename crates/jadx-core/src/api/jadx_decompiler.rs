@@ -60,6 +60,7 @@ use crate::ir::{ClassId, FieldId, MethodId, PackageId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, INTERRUPTED_EXCEPTION};
 use crate::java::fmt::collection_to_string;
 use crate::java::io::{Closeable, File};
+use crate::java::lang::System;
 use crate::java::object::class_to_string;
 use crate::java::util::{HashMap, HashSet};
 use crate::java::{JList, JResult, JStr};
@@ -270,7 +271,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		let input_paths: JList<PathBuf> =
 	utils::collection_map(self.args.get_ref().get_input_files(), |f: &File| f.to_path());
 		let input_files: JList<PathBuf> = file_utils::expand_dirs(&input_paths);
-		let start: i64 = current_time_millis();
+		let start: i64 = System::current_time_millis();
 		let plugin_manager: Shared<JadxPluginManager> = self.plugin_manager.clone();
 		let plugin_manager = plugin_manager.get_ref();
 		for plugin in plugin_manager.get_resolved_plugin_contexts().iter() {
@@ -294,7 +295,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		drop(plugin_manager);
 		self.loaded_inputs.add_all(self.custom_code_loaders.iter().cloned());
 		if tracing::enabled!(tracing::Level::DEBUG) {
-			let now: i64 = current_time_millis();
+			let now: i64 = System::current_time_millis();
 			tracing::debug!("Loaded using {} inputs plugin in {} ms", self.loaded_inputs.len(), now.wrapping_sub(start));
 		}
 	}
@@ -472,8 +473,9 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 			let resources: Vec<ResourceFile> = self.get_resources().to_vec();
 			let mut export = ExportGradle::new(out_dir, resources);
 			{
-				let root = self.root.as_ref().expect("NPE: root");
-				let dirs = export.init(root);
+				// JAVA: the generator reads `root` and loads resource content; it gets the decompiler
+				// borrowed from this guard (rule 13e).
+				let dirs = export.init(self);
 				// JAVA: outDirs is the generator's own object; only its two dirs are read here
 				out_dirs = OutDirs::new(dirs.get_src_out_dir().clone(), dirs.get_res_out_dir().clone());
 			}
@@ -518,7 +520,9 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		let resources: Vec<ResourceFile> = self.get_resources().to_vec();
 		for resource_file in resources.iter() {
 			if resource_file.get_type() == ResourceType::MANIFEST {
-				ResourcesSaver::new(self, out_dir.clone(), resource_file.clone()).run();
+				// JAVA: new ResourcesSaver(this, outDir, resourceFile).run() — runs under this
+				// decompiler's guard, so the content is loaded through `self` (rule 13e).
+				ResourcesSaver::new(self, out_dir.clone(), resource_file.clone()).run_in(self);
 				break;
 			}
 		}
@@ -1214,24 +1218,14 @@ fn filter_classes(args: &JadxArgs, root: &mut RootNode, classes: &[JavaClass]) -
 /// `(ClassNode) ann` / `(MethodNode) ann` / ...: node annotations are stored as `CodeNodeRef`.
 fn node_ref_of(ann: &Shared<dyn ICodeAnnotation>) -> CodeNodeRef {
 	if ann.is::<VarNodeData>() {
-		// JAVA: (VarNode) ann
-		todo!(
-			"JadxDecompiler.java:648: VarNode annotation stored as Shared<VarNodeData> (not CodeNodeRef::Var(VarNodeRef)); identity-preserving conversion to VarNodeRef unspecified"
-		);
+		// JAVA: (VarNode) ann. A `VarNode` is born inside its `VarNodeRef` (`Arc`; the
+		// constructors return the `Arc` and `VarNodeData` is not `Clone`), and codegen attaches it
+		// only as `CodeNodeRef::Var` (definitions), so no `Shared<VarNodeData>` annotation exists.
+		unreachable!("JadxDecompiler.java:648: VarNode annotation outside its VarNodeRef");
 	}
 	let node_ref = ann
 		.downcast::<CodeNodeRef>(|a| a as &dyn std::any::Any)
 		.expect("ClassCastException: annotation is not an ICodeNodeRef");
 	let r = node_ref.get_ref().clone();
 	r
-}
-
-/// Java `System.currentTimeMillis()`.
-///
-/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has it.
-fn current_time_millis() -> i64 {
-	std::time::SystemTime::now()
-		.duration_since(std::time::UNIX_EPOCH)
-		.map(|d| d.as_millis() as i64)
-		.unwrap_or(0)
 }

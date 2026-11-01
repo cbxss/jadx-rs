@@ -1,7 +1,7 @@
 //! Hand-written stand-in for `dev.dirs.ProjectDirectories` (directories-jvm, wrapped by
 //! io.get-coursier.util:directories-jni), PORTING.md "External libraries" `jadx.commons.app.*`.
-//! Only the fields jadx reads (`configDir`, `cacheDir`) and only the Linux/BSD branch
-//! (XDG base directories) are reproduced; other platforms are `todo!`.
+//! Only the fields jadx reads (`configDir`, `cacheDir`) are reproduced, for the Linux/BSD (XDG),
+//! macOS and Windows branches.
 
 /// `ProjectDirectories` (fields jadx reads).
 #[derive(Clone, Debug)]
@@ -13,7 +13,7 @@ pub struct ProjectDirectories {
 
 impl ProjectDirectories {
 	/// `ProjectDirectories.from(qualifier, organization, application, windowsSupplier)`.
-	pub fn from(_qualifier: &str, _organization: &str, application: &str) -> ProjectDirectories {
+	pub fn from(qualifier: &str, organization: &str, application: &str) -> ProjectDirectories {
 		if cfg!(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd")) {
 			// case LIN: case BSD:
 			let path = trim_lowercase_replace_whitespace(application, "", true);
@@ -23,10 +23,57 @@ impl ProjectDirectories {
 			let config_dir =
 				default_if_null_or_empty_extended(std::env::var("XDG_CONFIG_HOME").ok(), &home_dir, "/.config/", &path);
 			ProjectDirectories { project_path: path, cache_dir, config_dir }
+		} else if cfg!(target_os = "macos") {
+			// case MAC:
+			let path = mac_os_application_path(qualifier, organization, application);
+			let home_dir = user_home();
+			let cache_dir = format!("{home_dir}/Library/Caches/{path}");
+			let config_dir = format!("{home_dir}/Library/Application Support/{path}");
+			ProjectDirectories { project_path: path, cache_dir, config_dir }
+		} else if cfg!(target_os = "windows") {
+			// case WIN:
+			let path = windows_application_path(qualifier, organization, application);
+			// JAVA: getWinDirs(FOLDERID_RoamingAppData, FOLDERID_LocalAppData) queries the shell's
+			// known folders; here the environment variables they normally resolve to are read.
+			let app_data_roaming = format!("{}\\{path}", std::env::var("APPDATA").unwrap_or_default());
+			let app_data_local = format!("{}\\{path}", std::env::var("LOCALAPPDATA").unwrap_or_default());
+			let config_dir = format!("{app_data_roaming}\\config");
+			let cache_dir = format!("{app_data_local}\\cache");
+			ProjectDirectories { project_path: path, cache_dir, config_dir }
 		} else {
-			todo!("ProjectDirectories.from: only the Linux/BSD (XDG) branch is ported")
+			// default: throw new UnsupportedOperatingSystemException(..)
+			panic!("UnsupportedOperatingSystemException: Project directories are not supported on {}", std::env::consts::OS)
 		}
 	}
+}
+
+/// `Util.macOSApplicationPath(qualifier, organization, application)`.
+fn mac_os_application_path(qualifier: &str, organization: &str, application: &str) -> String {
+	let mut buf = String::new();
+	let is_qualifier_empty = qualifier.is_empty();
+	let is_organization_empty = organization.is_empty();
+	let is_application_empty = application.is_empty();
+	if !is_qualifier_empty {
+		buf.push_str(&trim_lowercase_replace_whitespace(qualifier, "-", true));
+		if !is_organization_empty || !is_application_empty {
+			buf.push('.');
+		}
+	}
+	if !is_organization_empty {
+		buf.push_str(&trim_lowercase_replace_whitespace(organization, "-", false));
+		if !is_application_empty {
+			buf.push('.');
+		}
+	}
+	if !is_application_empty {
+		buf.push_str(&trim_lowercase_replace_whitespace(application, "-", false));
+	}
+	buf
+}
+
+/// `Util.windowsApplicationPath(qualifier, organization, application)`.
+fn windows_application_path(_qualifier: &str, organization: &str, application: &str) -> String {
+	if organization.is_empty() { application.to_string() } else { format!("{organization}\\{application}") }
 }
 
 /// `System.getProperty("user.home")`.

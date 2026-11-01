@@ -53,6 +53,7 @@ use crate::java::exceptions::{java_try, throw, EXCEPTION, NO_SUCH_ELEMENT_EXCEPT
 use crate::java::util::{ConcurrentHashMap, LinkedHashSet};
 use crate::java::io::File;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
+use crate::java::lang::System;
 
 /// Java `public static final Predicate<MethodNode> TEST_MTH_FILTER = mth -> mth.getName().equals("test");`
 pub static TEST_MTH_FILTER: fn(&RootNode, MethodId) -> bool = |root, mth| MethodNode::get_name(root, mth) == "test";
@@ -578,19 +579,8 @@ pub fn init_exec_times() {
 
 /// Java `public static void mergeExecTimeFromStart(String tag, long startTimeMillis)`.
 pub fn merge_exec_time_from_start(tag: JStr, start_time_millis: i64) {
-	let now: i64 = current_time_millis();
+	let now: i64 = System::current_time_millis();
 	merge_exec_time(tag, now.wrapping_sub(start_time_millis));
-}
-
-/// Java `System.currentTimeMillis()`.
-///
-/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has
-/// it (same stand-in as root_node.rs / cls_set.rs).
-fn current_time_millis() -> i64 {
-	std::time::SystemTime::now()
-		.duration_since(std::time::UNIX_EPOCH)
-		.map(|d| d.as_millis() as i64)
-		.unwrap_or(0)
 }
 
 /// Java `public static void mergeExecTime(String tag, long execTimeMillis)`.

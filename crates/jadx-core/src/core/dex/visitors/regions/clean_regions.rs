@@ -149,10 +149,10 @@ impl IRegionVisitor for RemoveRegionVisitor {
 				remove_flags.push(RemoveRegionVisitor::can_remove_region(cx, *sub_block));
 			}
 			let mut index: usize = 0;
-			i_region::get_sub_blocks_mut(cx, region).retain(|_| {
-				let keep = !remove_flags[index];
+			i_region::get_sub_blocks_mut(cx, region).remove_if(|_| {
+				let remove = remove_flags[index];
 				index += 1;
-				keep
+				remove
 			});
 		}
 		true

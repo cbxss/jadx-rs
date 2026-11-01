@@ -11,7 +11,7 @@
 //!   of the JDK base class (`InputStream`, `OutputStream`). `FilterInputStream`-style delegation is
 //!   the `FilterInputStream` struct, or direct calls on the wrapped `in_` (`super.read()` in a
 //!   `FilterInputStream` subclass is `self.in_.read()`).
-//! - `File`, `FileInputStream`, `FileOutputStream`, `PrintWriter`, `FileWriter` are not here.
+//! - `File`, `PrintWriter`, `FileWriter` are not here.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -1408,6 +1408,179 @@ impl<O: OutputStream> OutputStream for DataOutputStream<O> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// BufferedOutputStream
+// ---------------------------------------------------------------------------------------------
+
+/// `java.io.BufferedOutputStream` (fixed buffer, default 8192 bytes; flush points as in the JDK).
+pub struct BufferedOutputStream<O: OutputStream> {
+	out: O,
+	buf: Vec<u8>,
+	cap: usize,
+	/// `FilterOutputStream.closed`.
+	closed: bool,
+}
+
+impl<O: OutputStream> BufferedOutputStream<O> {
+	/// `new BufferedOutputStream(OutputStream out)`.
+	pub fn new(out: O) -> BufferedOutputStream<O> {
+		BufferedOutputStream::new_int(out, 8192)
+	}
+
+	/// `new BufferedOutputStream(OutputStream out, int size)`: `size <= 0` →
+	/// IllegalArgumentException("Buffer size <= 0").
+	pub fn new_int(out: O, size: i32) -> BufferedOutputStream<O> {
+		if size <= 0 {
+			throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, "Buffer size <= 0"));
+		}
+		BufferedOutputStream { out, buf: Vec::with_capacity(size as usize), cap: size as usize, closed: false }
+	}
+
+	pub fn get_ref(&self) -> &O {
+		&self.out
+	}
+
+	pub fn get_mut(&mut self) -> &mut O {
+		&mut self.out
+	}
+
+	fn flush_buffer(&mut self) -> JResult<()> {
+		if !self.buf.is_empty() {
+			let b: Vec<i8> = self.buf.iter().map(|&x| x as i8).collect();
+			self.buf.clear();
+			self.out.write_byte_arr_int_int(&b, 0, b.len() as i32)?;
+		}
+		Ok(())
+	}
+}
+
+impl<O: OutputStream> OutputStream for BufferedOutputStream<O> {
+	fn write(&mut self, b: i32) -> JResult<()> {
+		if self.buf.len() >= self.cap {
+			self.flush_buffer()?;
+		}
+		self.buf.push(b as u8);
+		Ok(())
+	}
+
+	fn write_byte_arr_int_int(&mut self, b: &[i8], off: i32, len: i32) -> JResult<()> {
+		if len as usize >= self.cap && len >= 0 {
+			// Large write: flush the buffer and write directly (bounds checked by `out`).
+			self.flush_buffer()?;
+			return self.out.write_byte_arr_int_int(b, off, len);
+		}
+		check_from_index_size(off, len, b.len() as i32);
+		if len as usize > self.cap - self.buf.len() {
+			self.flush_buffer()?;
+		}
+		self.buf.extend(b[off as usize..(off + len) as usize].iter().map(|&x| x as u8));
+		Ok(())
+	}
+
+	fn flush(&mut self) -> JResult<()> {
+		self.flush_buffer()?;
+		self.out.flush()
+	}
+
+	/// `FilterOutputStream.close()`: once only; flush, then close `out` even if the flush failed
+	/// (the flush exception wins).
+	fn close(&mut self) -> JResult<()> {
+		if self.closed {
+			return Ok(());
+		}
+		self.closed = true;
+		let flushed = OutputStream::flush(self);
+		let closed = self.out.close();
+		flushed?;
+		closed
+	}
+}
+
+impl<O: OutputStream> Closeable for BufferedOutputStream<O> {
+	fn close(&mut self) -> JResult<()> {
+		OutputStream::close(self)
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// FileOutputStream
+// ---------------------------------------------------------------------------------------------
+
+/// `java.io.FileOutputStream`: `new FileOutputStream(File[, append])` opens (creates, truncates
+/// unless appending) the file; writes go straight to the OS file; `close()` is idempotent and later
+/// writes throw IOException("Stream Closed").
+pub struct FileOutputStream {
+	file: Option<fs::File>,
+}
+
+impl FileOutputStream {
+	/// `new FileOutputStream(File file)`.
+	pub fn new(file: &File) -> JResult<FileOutputStream> {
+		FileOutputStream::new_file_boolean(file, false)
+	}
+
+	/// `new FileOutputStream(String name)`.
+	pub fn new_string(name: &JStr) -> JResult<FileOutputStream> {
+		FileOutputStream::new_file_boolean(&File::new(name), false)
+	}
+
+	/// `new FileOutputStream(File file, boolean append)`: invalid path →
+	/// FileNotFoundException("Invalid file path"); open failure / directory →
+	/// FileNotFoundException("<path> (<reason>)").
+	pub fn new_file_boolean(file: &File, append: bool) -> JResult<FileOutputStream> {
+		let Some(path) = file.os_path() else {
+			return Err(JavaThrowable::new(&FILE_NOT_FOUND_EXCEPTION, "Invalid file path".to_string()));
+		};
+		let not_found = |reason: &str| {
+			JavaThrowable::new(&FILE_NOT_FOUND_EXCEPTION, format!("{} ({})", file.get_path(), reason))
+		};
+		if path.is_dir() {
+			return Err(not_found("Is a directory"));
+		}
+		let mut opts = fs::OpenOptions::new();
+		opts.write(true).create(true);
+		if append {
+			opts.append(true);
+		} else {
+			opts.truncate(true);
+		}
+		match opts.open(&path) {
+			Ok(f) => Ok(FileOutputStream { file: Some(f) }),
+			Err(e) => Err(not_found(&std_error_message(&e))),
+		}
+	}
+
+	fn file(&mut self) -> JResult<&mut fs::File> {
+		self.file.as_mut().ok_or_else(|| io_exception("Stream Closed"))
+	}
+}
+
+impl OutputStream for FileOutputStream {
+	fn write(&mut self, b: i32) -> JResult<()> {
+		use std::io::Write;
+		self.file()?.write_all(&[b as u8]).map_err(from_std)
+	}
+
+	fn write_byte_arr_int_int(&mut self, b: &[i8], off: i32, len: i32) -> JResult<()> {
+		use std::io::Write;
+		check_from_index_size(off, len, b.len() as i32);
+		let f = self.file()?;
+		let tmp: Vec<u8> = b[off as usize..(off + len) as usize].iter().map(|&x| x as u8).collect();
+		f.write_all(&tmp).map_err(from_std)
+	}
+
+	fn close(&mut self) -> JResult<()> {
+		self.file = None;
+		Ok(())
+	}
+}
+
+impl Closeable for FileOutputStream {
+	fn close(&mut self) -> JResult<()> {
+		OutputStream::close(self)
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
 // BufferedReader
 // ---------------------------------------------------------------------------------------------
 
@@ -2311,3 +2484,49 @@ mod tests {
 }
 
 pub use super::file::{File, IO_ERROR};
+
+#[cfg(test)]
+mod output_stream_tests {
+	use super::*;
+	use crate::java::exceptions::java_try;
+
+	#[test]
+	fn file_and_buffered_output_streams() {
+		let dir = std::env::temp_dir().join(format!("jadx-java-fos-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let p = dir.join("a.bin");
+		let f = File::from_path(&p);
+		{
+			let mut out = BufferedOutputStream::new_int(FileOutputStream::new(&f).unwrap(), 4);
+			out.write(1).unwrap();
+			out.write_byte_arr(&[2, 3]).unwrap();
+			assert_eq!(std::fs::read(&p).unwrap(), b"");
+			out.write_byte_arr(&[4, 5, 6, 7, 8]).unwrap(); // >= buffer: flush, then direct
+			assert_eq!(std::fs::read(&p).unwrap(), [1, 2, 3, 4, 5, 6, 7, 8]);
+			out.write(9).unwrap();
+			OutputStream::close(&mut out).unwrap();
+			OutputStream::close(&mut out).unwrap();
+			let e = out.get_mut().write(1).unwrap_err();
+			assert_eq!(e.get_message().unwrap(), "Stream Closed");
+		}
+		assert_eq!(std::fs::read(&p).unwrap(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+		let mut app = FileOutputStream::new_file_boolean(&f, true).unwrap();
+		app.write(10).unwrap();
+		assert_eq!(std::fs::read(&p).unwrap().len(), 10);
+		let e = FileOutputStream::new(&File::from_path(&dir)).err().unwrap();
+		assert!(e.is_instance_of(&FILE_NOT_FOUND_EXCEPTION));
+		assert!(e.get_message().unwrap().to_string().ends_with(" (Is a directory)"));
+		let e = java_try(|| Ok(drop(BufferedOutputStream::new_int(ByteArrayOutputStream::new(), 0)))).unwrap_err();
+		assert_eq!(e.get_message().unwrap(), "Buffer size <= 0");
+
+		let q = dir.join("b.bin");
+		let mut nos = crate::java::file::files::new_output_stream(&q).unwrap();
+		nos.write_byte_arr(&[1, 2]).unwrap();
+		nos.close().unwrap();
+		assert!(nos.write(3).is_err());
+		assert_eq!(std::fs::read(&q).unwrap(), [1, 2]);
+		let e = crate::java::file::files::new_output_stream(&dir.join("missing/c.bin")).err().unwrap();
+		assert_eq!(e.class.name, "java.nio.file.NoSuchFileException");
+		std::fs::remove_dir_all(&dir).unwrap();
+	}
+}

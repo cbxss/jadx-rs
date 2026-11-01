@@ -5,25 +5,21 @@ usage: score.py <junit xml dir> <bridge log dir> <java-baseline.tsv> <out rust-r
 
 rust-results.tsv has the baseline's columns (class, test, status); status is pass | fail | skip | n/a.
 n/a = the test passed through IntegrationTest but its result doesn't reflect jadx-rs output (bridge
-log kind 'na'), or it never reached the bridge (unit tests of Java internals), or its source uses
-Java-side code positions/metadata (STATIC_NA: positions refer to Java's text; some of these fail
-before the runtime metadata hook sees them). Details per test
+log kind 'na'), or it never reached the bridge (unit tests of Java internals), or it is listed in
+JAVA_IR_ONLY (its only assertions are on Java IR state that jadx-rs output can't show). Details per test
 (n/a reason, failure message) go to <report dir>/details.tsv, the comparison to compare.tsv.
 """
-import collections, glob, os, re, subprocess, sys, xml.etree.ElementTree as ET
+import collections, glob, os, subprocess, sys, xml.etree.ElementTree as ET
 
 xml_dir, log_dir, baseline_path, out_path, report_dir, src_dir = sys.argv[1:7]
 gradle_args = sys.argv[7] if len(sys.argv) > 7 else ""
 
-STATIC_NA = re.compile(r"getDefPosition|getCodeMetadata|getLineMapping|getUsePlacesFor|getJavaNodeAt|getCodeNodeRef|searchUp\(")
-_src_cache = {}
-
-
-def static_na(cls):
-    if cls not in _src_cache:
-        path = os.path.join(src_dir, cls.split("$")[0].replace(".", "/") + ".java")
-        _src_cache[cls] = os.path.exists(path) and bool(STATIC_NA.search(open(path, encoding="utf-8").read()))
-    return _src_cache[cls]
+# Bridged runs whose assertions only look at Java IR (the jadx-rs part is just the standard error
+# check, which the bridge does count): class -> reason
+JAVA_IR_ONLY = {
+    # asserts root.getGradleInfoStorage() (Java pass result), not code
+    "jadx.tests.integration.others.TestUsageApacheHttpClient": "ir-only",
+}
 subset = "--tests" in gradle_args
 
 # JUnit results
@@ -50,8 +46,8 @@ for f in glob.glob(os.path.join(log_dir, "*.tsv")):
 results, details = {}, {}
 for key, (st, msg) in junit.items():
     kind, detail = bridge.get(key, ("none", "not-integration"))
-    if kind == "bridged" and static_na(key[0]):
-        kind, detail = "na", ",".join(x for x in ["code-positions", detail] if x)
+    if kind == "bridged" and key[0] in JAVA_IR_ONLY:
+        kind, detail = "na", ",".join(x for x in [JAVA_IR_ONLY[key[0]], detail] if x)
     if st == "skip":
         status = "skip"
     elif kind == "bridged":

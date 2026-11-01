@@ -6,6 +6,7 @@
 use jadx_zip::zip::i_zip_entry::IZipEntry;
 use jadx_zip::zip::security::i_jadx_zip_security::IJadxZipSecurity;
 
+use crate::api::jadx_args::JadxArgs;
 use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::resource_file_container::ResourceFileContainer;
 use crate::api::resource_file_content::ResourceFileContent;
@@ -72,12 +73,15 @@ pub fn create_resource_file_jadx_decompiler_file_resource_type(
 
 /// Java `public static ResourceFile createResourceFile(JadxDecompiler decompiler, String name,
 /// ResourceType type)`: null if the entry name is rejected by the security settings.
+/// `args` is Java's `decompiler.getArgs()`, passed borrowed (rule 13e): the only caller
+/// (`ResourcesLoader.addEntry`) runs inside `JadxDecompiler.load()` under the decompiler's guard.
 pub fn create_resource_file_jadx_decompiler_string_resource_type(
 	decompiler: &Shared<JadxDecompiler>,
+	args: &JadxArgs,
 	name: JStr,
 	type_: ResourceType,
 ) -> Option<ResourceFile> {
-	let security = decompiler.get_ref().get_args().get_security();
+	let security = args.get_security();
 	let valid = security.get_ref().is_valid_entry_name(&name);
 	if !valid {
 		return None;
@@ -133,7 +137,22 @@ impl ResourceFile {
 				// JAVA: jadxRef.getResourcesLoader() / jadxRef.getRoot() are both reached inside
 				// ResourcesLoader.loadContent; split-borrowed from one exclusive guard (rule 13e).
 				let mut guard = decompiler.get();
-				let (mut res_loader, root) = guard.get_resources_loader_and_root_mut();
+				self.load_content_in(&mut guard)
+			}
+			ResourceFileKind::ResourceFileContainer(_) => ResourceFileContainer::load_content(self),
+			ResourceFileKind::ResourceFileContent(_) => ResourceFileContent::load_content(self),
+		}
+	}
+
+	/// Java `public ResContainer loadContent()` for a caller that already holds the guard of this
+	/// file's decompiler (rule 13e): `decompiler` is `this.decompiler`, borrowed by the caller
+	/// (`JadxDecompiler.appendResourcesSaveTasks` saves the manifest inline under its own guard).
+	pub(crate) fn load_content_in(&self, decompiler: &mut JadxDecompiler) -> ResContainer {
+		match &self.kind {
+			ResourceFileKind::ResourceFile => {
+				// JAVA: jadxRef.getResourcesLoader() / jadxRef.getRoot() are both reached inside
+				// ResourcesLoader.loadContent; split-borrowed from one exclusive guard (rule 13e).
+				let (mut res_loader, root) = decompiler.get_resources_loader_and_root_mut();
 				resources_loader::load_content_jadx_decompiler_resource_file(&mut res_loader, root, self)
 			}
 			ResourceFileKind::ResourceFileContainer(_) => ResourceFileContainer::load_content(self),

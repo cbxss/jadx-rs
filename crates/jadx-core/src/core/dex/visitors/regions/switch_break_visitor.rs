@@ -478,8 +478,7 @@ impl IRegionVisitor for BaseSwitchRegionVisitor {
 /// Java's `getSubBlocks()` has no side effects, so the order is not observable.
 fn sub_blocks_add(cx: &mut Ctx<'_>, region: RegionId, current_switch: RegionId) {
 	let break_container: InsnContainerId = switch_region_maker::build_break_container(cx, current_switch);
-	// JAVA: List.add on the live list (`get_sub_blocks_mut` returns `&mut Vec`): push appends.
-	i_region::get_sub_blocks_mut(cx, region).push(Container::InsnContainer(break_container));
+	i_region::get_sub_blocks_mut(cx, region).add(Container::InsnContainer(break_container));
 }
 
 /// Java `region.getSubBlocks().removeIf(r -> r.contains(flag))`.
@@ -494,12 +493,11 @@ fn sub_blocks_remove_if_flag(cx: &mut Ctx<'_>, region: RegionId, flag: AFlag) {
 		remove_flags.push(container_contains_a_flag(cx, *r, flag));
 	}
 	let mut index: usize = 0;
-	// JAVA: removeIf on the live list (`get_sub_blocks_mut` returns `&mut Vec`); `retain` visits
-	// every element once in order and keeps the ones the predicate rejects.
-	i_region::get_sub_blocks_mut(cx, region).retain(|_| {
+	// `remove_if` visits every element once in order.
+	i_region::get_sub_blocks_mut(cx, region).remove_if(|_| {
 		let remove = remove_flags[index];
 		index += 1;
-		!remove
+		remove
 	});
 }
 

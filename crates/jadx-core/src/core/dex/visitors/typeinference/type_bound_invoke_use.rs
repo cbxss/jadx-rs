@@ -39,7 +39,7 @@ impl TypeBoundInvokeUse {
 
 	/// Java `public ArgType getType()`, with the `cx` the trait method does not receive:
 	/// `getArgType(invokeNode.getInstanceArg().getType(), arg.getType())`. Callers holding a `Ctx`
-	/// use this; the `ITypeBound::get_type` impl below cannot (see its `todo!`).
+	/// use this (the `ITypeBound::get_type_cx` impl forwards here).
 	/// `cx` is `&mut` because `TypeUtils.replaceClassGenerics` may resolve classes and build
 	/// `ClassTypeVarsAttr` (it takes `&mut RootNode`).
 	pub fn get_type_cx(&self, cx: &mut Ctx<'_>) -> ArgType {
@@ -52,9 +52,7 @@ impl TypeBoundInvokeUse {
 	}
 
 	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` with `&mut Ctx`: the full body of
-	/// the `ITypeBoundDynamic` method. The trait method only gets `&Ctx` and `TypeUtils` needs
-	/// `&mut RootNode`, so the trait impl below `todo!`s and points here (same as
-	/// `TypeBoundFieldGetAssign::get_type_type_update_info_mut`).
+	/// the `ITypeBoundDynamic` method, which forwards here.
 	pub fn get_type_type_update_info_mut(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
 		let instance_arg: ArgId =
 			BaseInvokeNode::get_instance_arg(cx, self.invoke_node).expect("NPE: invokeNode.getInstanceArg()");
@@ -116,22 +114,13 @@ impl ITypeBound for TypeBoundInvokeUse {
 		BoundEnum::USE
 	}
 
-	/// Java `public ArgType getType()` (line 36). Reads the instance arg through `cx`, and the
-	/// trait method has no `cx` parameter. Use `get_type_cx(cx)`; see guide_gaps in the report.
-	fn get_type(&self) -> ArgType {
-		todo!(
-			"TypeBoundInvokeUse.java:36: ITypeBound.getType() needs cx to read invokeNode.getInstanceArg() \
-			 and arg.getType(); trait method has no cx parameter (use get_type_cx)"
-		)
-	}
-
 	/// Java `public ArgType getType()`.
 	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
 		Some(TypeBoundInvokeUse::get_type_cx(self, cx))
 	}
 
 	/// Java `public RegisterArg getArg()` (line 49).
-	fn get_arg(&self) -> Option<ArgId> {
+	fn get_arg_cx(&self, _cx: &Ctx<'_>) -> Option<ArgId> {
 		Some(self.arg)
 	}
 
@@ -155,7 +144,7 @@ impl JavaToString for TypeBoundInvokeUse {
 	fn java_to_string(&self, _cx: &Ctx<'_>) -> JStr {
 		todo!(
 			"needs &mut Ctx in JavaToString::java_to_string: TypeBoundInvokeUse.toString() calls getType() -> \
-			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use to_jstring)"
+			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use to_jstring). Reached only from Consts.DEBUG_TYPE_INFERENCE logging (TypeUpdate) and the uncalled TypeInfo.toString."
 		)
 	}
 }

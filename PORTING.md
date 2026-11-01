@@ -452,7 +452,7 @@ API's names in snake_case. External types have no `TYPES.tsv` row; this table is
 | `java.util.Properties` | `java::util::Properties` (`load`, `get_property`, `get_property_or`; JDK grammar) |
 | `ServiceLoader.load(S.class)` | `java::util::ServiceLoader::<dyn S>::load() -> Vec<Shared<dyn S>>`; plugin crates' `register_services()` call `register(fn() -> Shared<dyn S>)` (stands in for `META-INF/services`); binaries and the test harness call it once |
 | Swing/AWT GUI types (`JComponent`, `JFrame`, `Icon`, `ImageIcon`, `KeyStroke`; `TreeNode`) | `java::ext::gui`: uninhabited `pub enum X {}`; `TreeNode` = empty marker trait. GUI-only default bodies → `unreachable!("GUI-only: <File>:<line>")` |
-| `BufferedImage` + `ImageIO` (9-patch) | `java::awt::image::BufferedImage`, `javax::imageio::{read, write_png}` (png crate) |
+| `BufferedImage` + `ImageIO` (9-patch) | `java::awt::image::BufferedImage`, `javax::imageio::{read, write_png}` (hand-written PNG codec on miniz_oxide: the reader must consume exactly the bytes the JDK does); local time via `chrono` |
 | `java.awt.Color` | keep the `(r, g, b)` tuple port |
 | baksmali (`SmaliUtils.getSmaliCode`) | jadx's own `SmaliPrinter` over the dex-input readers (divergence) |
 | `new SimpleDateFormat("HH:mm:ss").format(new Date())` | `java::text::format_local_time_hh_mm_ss()` |

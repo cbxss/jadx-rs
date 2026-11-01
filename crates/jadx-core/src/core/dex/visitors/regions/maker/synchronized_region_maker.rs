@@ -53,7 +53,7 @@ impl<'a> SynchronizedRegionMaker<'a> {
 	pub(crate) fn process(&mut self, cx: &mut Ctx<'_>, cur_region: RegionId, block: BlockId, insn: InsnId) -> Option<BlockId> {
 		let synch_region: RegionId = SynchronizedRegion::new(cx, cur_region, insn);
 		SynchronizedRegion::get_sub_blocks_mut(cx, synch_region).push(Container::BlockNode(block));
-		i_region::get_sub_blocks_mut(cx, cur_region).push(Container::AbstractRegion(synch_region));
+		i_region::get_sub_blocks_mut(cx, cur_region).add(Container::AbstractRegion(synch_region));
 
 		let mut exits: LinkedHashSet<BlockId> = LinkedHashSet::new();
 		// JAVA: `Set<BlockNode> cacheSet = new HashSet<>();` -- only used for membership checks (never

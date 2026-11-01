@@ -37,6 +37,7 @@ use crate::ir::{AttrRef, ClassId, FieldId, FieldInfoId, MethodId, MethodInfoId, 
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use crate::java::object;
 use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
+use crate::java::lang::System;
 
 // JAVA:
 // @JadxVisitor(
@@ -110,10 +111,10 @@ impl IDexTreeVisitor for UsageInfoVisitor {
 ///
 /// `IUsageInfoData.apply()` writes into the root's nodes, so the root is passed in.
 fn apply(root: &mut RootNode, usage_info_data: &Shared<dyn IUsageInfoData>) {
-	let start: i64 = current_time_millis();
+	let start: i64 = System::current_time_millis();
 	usage_info_data.get_ref().apply(root);
 	if tracing::enabled!(tracing::Level::DEBUG) {
-		tracing::debug!("Apply usage data in {}ms", current_time_millis().wrapping_sub(start));
+		tracing::debug!("Apply usage data in {}ms", System::current_time_millis().wrapping_sub(start));
 	}
 }
 
@@ -420,12 +421,3 @@ pub fn replace_method_usage(root: &mut RootNode, merge_into_mth: MethodId, sourc
 	MethodNode::set_use_in(root, source_mth, Vec::new());
 }
 
-/// Java `System.currentTimeMillis()`.
-///
-/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has it.
-fn current_time_millis() -> i64 {
-	std::time::SystemTime::now()
-		.duration_since(std::time::UNIX_EPOCH)
-		.map(|d| d.as_millis() as i64)
-		.unwrap_or(0)
-}

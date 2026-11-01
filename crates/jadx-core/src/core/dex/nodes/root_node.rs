@@ -65,6 +65,7 @@ use crate::java::io::InputStream;
 use crate::java::list::ArrayListItr;
 use crate::java::util::{HashMap, HashSet};
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaHash};
+use crate::java::lang::System;
 
 /// Java `HashMap<ClassInfo, ..>` key (`clsMap`, `Collectors.groupingBy(ClassNode::getClassInfo)`):
 /// the fields `ClassInfo.equals` / `hashCode` read (`this == obj`, then `type.equals`; hash =
@@ -320,7 +321,7 @@ impl RootNode {
 	pub fn with_class_unit<R>(&mut self, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
 		let unit_id: UnitId = self.get_class_unit(cls);
 		let mut unit = self.take_unit(unit_id);
-		let r = java_try(|| Ok(f(&mut Ctx { root: &mut *self, unit: &mut unit, mth: None })));
+		let r = java_try(|| Ok(f(&mut Ctx::new(&mut *self, &mut unit, None))));
 		self.put_unit(unit);
 		match r {
 			Ok(v) => v,
@@ -592,7 +593,7 @@ impl RootNode {
 			return;
 		}
 		let use_headers = self.args.get_ref().is_use_headers_for_detect_resource_extensions();
-		let start: i64 = current_time_millis();
+		let start: i64 = System::current_time_millis();
 		let mut renamed_count: i32 = 0;
 		let res_storage: &ResourceStorage = parser.get_res_storage();
 		// JAVA: ValuesParser shares parser.getStrings(); BinaryXMLStrings is immutable here, so a clone is equivalent
@@ -619,7 +620,7 @@ impl RootNode {
 					"Renamed obfuscated resources: {}, duration: {}ms",
 					renamed_count,
 					{
-						let now: i64 = current_time_millis();
+						let now: i64 = System::current_time_millis();
 						now.wrapping_sub(start)
 					}
 				);
@@ -733,7 +734,7 @@ impl RootNode {
 		for pass in passes {
 			utils::check_thread_interrupt();
 			let start: i64 = if debug_enabled {
-				current_time_millis()
+				System::current_time_millis()
 			} else {
 				0
 			};
@@ -761,7 +762,7 @@ impl RootNode {
 					"Prepare pass: '{}' - {}ms",
 					pass.get().get_name(),
 					{
-						let now: i64 = current_time_millis();
+						let now: i64 = System::current_time_millis();
 						now.wrapping_sub(start)
 					}
 				);
@@ -1267,12 +1268,3 @@ impl RootNode {
 	}
 }
 
-/// Java `System.currentTimeMillis()`.
-///
-/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has it.
-fn current_time_millis() -> i64 {
-	std::time::SystemTime::now()
-		.duration_since(std::time::UNIX_EPOCH)
-		.map(|d| d.as_millis() as i64)
-		.unwrap_or(0)
-}

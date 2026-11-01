@@ -1,14 +1,12 @@
 // Ported from jadx-core/src/main/java/jadx/core/export/gen/AndroidGradleGenerator.java
 
-// The shared core has no `java.io.FileOutputStream`; `saveGradleProperties` writes through
-// `java::nio::files::write`, which has the same create/truncate/write semantics.
-//
 // GUIDE GAP (reported): `i_export_gradle_generator.rs` declares `init(&mut self)` and
 // `generate_files(&mut self)` without `root`, but both methods here read `RootNode` (field
 // `root` is `/*&RootNode param*/` in OWNERSHIP.tsv) and `export_gradle.rs` already calls
 // `init(root)` / `generate_files(root)`. This file implements the root-taking form; the trait
 // must be aligned in phase 4.
 
+use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::resource_file::ResourceFile;
 use crate::api::resource_type::ResourceType;
 use crate::api::security::i_jadx_security::IJadxSecurity;
@@ -28,7 +26,7 @@ use crate::core::utils::utils;
 use crate::core::xmlgen::res_container::ResContainer;
 use crate::ir::Shared;
 use crate::java::exceptions::{self, java_try, JResult, JavaThrowable, EXCEPTION};
-use crate::java::io::File;
+use crate::java::io::{File, FileOutputStream, OutputStream};
 use crate::java::nio::files;
 use crate::java::util::EnumSet;
 use crate::java::{JList, JStr, JStrBuilder, JavaBoxed};
@@ -66,7 +64,7 @@ impl AndroidGradleGenerator {
 
 impl IExportGradleGenerator for AndroidGradleGenerator {
 	/// Java `public void init()`.
-	fn init(&mut self, root: &RootNode) {
+	fn init(&mut self, decompiler: &mut JadxDecompiler) {
 		let module_dir = if self.export_app { "app" } else { "lib" };
 		let base_dir = File::new_file_string(&self.project_dir, &JStr::from(module_dir));
 		self.out_dirs = Some(OutDirs::new(
@@ -74,7 +72,7 @@ impl IExportGradleGenerator for AndroidGradleGenerator {
 			File::new_file_string(&base_dir, &JStr::from("src/main")),
 		));
 		self.base_dir = Some(base_dir);
-		self.application_params = Some(self.parse_application_params(root));
+		self.application_params = Some(self.parse_application_params(decompiler));
 	}
 
 	/// Java `public void generateFiles()`.
@@ -106,8 +104,9 @@ impl IExportGradleGenerator for AndroidGradleGenerator {
 }
 
 impl AndroidGradleGenerator {
-	/// Java `private ApplicationParams parseApplicationParams()`.
-	fn parse_application_params(&self, root: &RootNode) -> ApplicationParams {
+	/// Java `private ApplicationParams parseApplicationParams()`. `decompiler` owns `root` and is
+	/// borrowed from the caller's guard: resource content is loaded through it (rule 13e).
+	fn parse_application_params(&self, decompiler: &mut JadxDecompiler) -> ApplicationParams {
 		let r = java_try(|| {
 			let android_manifest: Option<&ResourceFile> = android_manifest_parser::get_android_manifest(&self.resources);
 			let android_manifest = match android_manifest {
@@ -124,7 +123,7 @@ impl AndroidGradleGenerator {
 				let arsc_file: Option<&ResourceFile> =
 					self.resources.iter().find(|resource_file| resource_file.get_type() == ResourceType::ARSC);
 				if let Some(arsc_file) = arsc_file {
-					arsc_content = arsc_file.load_content();
+					arsc_content = arsc_file.load_content_in(decompiler);
 					let res_containers: &[ResContainer] = arsc_content.get_sub_files();
 					strings = res_containers
 						.iter()
@@ -147,8 +146,9 @@ impl AndroidGradleGenerator {
 				attrs.add(AppAttribute::VERSION_CODE);
 			}
 
-			let security: Shared<dyn IJadxSecurity> = root.get_args().get_security().clone();
-			let parser = AndroidManifestParser::new_resource_file_res_container_enum_set_i_jadx_security(
+			let security: Shared<dyn IJadxSecurity> = decompiler.get_root().get_args().get_security().clone();
+			let parser = AndroidManifestParser::new_resource_file_res_container_enum_set_i_jadx_security_in(
+				decompiler,
 				Some(android_manifest),
 				strings,
 				attrs,
@@ -175,13 +175,13 @@ impl AndroidGradleGenerator {
 		 */
 		if gradle_info.is_non_final_res_ids() {
 			let gradle_properties_file = File::new_file_string(&self.project_dir, &JStr::from("gradle.properties"));
-			// JAVA: try (FileOutputStream fos = new FileOutputStream(gradlePropertiesFile)) {
-			//     fos.write("android.nonFinalResIds=false".getBytes(StandardCharsets.UTF_8)); }
-			// FileOutputStream(File) opens with create+truncate and writes the bytes, which is exactly
-			// `Files.write(path, bytes)` (CREATE, TRUNCATE_EXISTING, WRITE); only the IOException
-			// subclass on open failure differs, and the caller wraps any Exception anyway.
+			// try (FileOutputStream fos = new FileOutputStream(gradlePropertiesFile))
+			let mut fos = FileOutputStream::new(&gradle_properties_file)?;
 			let bytes: Vec<i8> = "android.nonFinalResIds=false".bytes().map(|b| b as i8).collect();
-			files::write(&gradle_properties_file.to_path(), &bytes)?;
+			let written = fos.write_byte_arr(&bytes);
+			let closed = OutputStream::close(&mut fos);
+			written?;
+			closed?;
 		}
 		Ok(())
 	}

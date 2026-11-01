@@ -498,8 +498,12 @@ impl InsnArg {
 						message.append(&SSAVar::to_jstring(cx, s_var));
 						throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
 					}
-					// JAVA: updateType(null) -> typeInfo.setType(null) / codeVar.setType(null).
-					todo!("InsnArg.java:139 / SSAVar.java:124: TypeInfo.type and CodeVar.type are non-null ArgType per OWNERSHIP; storing null type is unrepresentable")
+					// JAVA: updateType(null) -> typeInfo.setType(null) / codeVar.setType(null). Only the
+					// static type is nullable here (PORTING.md resolved question 14a): TypeInfo.type and
+					// CodeVar.type are non-null (OWNERSHIP.tsv), and the Java readers of the stored null
+					// (`getType().isTypeKnown()`, `ArgType.equals`, codegen) dereference it, so the NPE
+					// is raised at the store instead of at the next read.
+					panic!("NPE: InsnArg.java:139 / SSAVar.java:124: RegisterArg.setType(null) stores a null type")
 				}
 			},
 			InsnArgKind::LiteralArg(_) => LiteralArg::set_type(cx, this, type_),

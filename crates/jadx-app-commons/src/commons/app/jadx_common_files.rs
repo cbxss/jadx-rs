@@ -63,7 +63,7 @@ impl DirsLoader {
 			return current_dirs.clone();
 		}
 		tracing::debug!("Loading system dirs ...");
-		let start = std::time::Instant::now();
+		let start: i64 = jadx_java::java::lang::System::current_time_millis();
 
 		// JAVA: DirsLoader::getWinDirs supplier (Windows only) is not ported.
 		let loaded_dirs = ProjectDirectories::from("io.github", "skylot", "jadx");
@@ -71,7 +71,7 @@ impl DirsLoader {
 		if tracing::enabled!(tracing::Level::DEBUG) {
 			tracing::debug!(
 				"Loaded system dirs ({}ms): config: {}, cache: {}",
-				start.elapsed().as_millis(),
+				jadx_java::java::lang::System::current_time_millis() - start,
 				loaded_dirs.config_dir,
 				loaded_dirs.cache_dir
 			);

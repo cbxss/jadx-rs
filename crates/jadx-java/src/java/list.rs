@@ -210,7 +210,8 @@ impl<T> JList<T> {
 		self.items.extend(it);
 	}
 
-	/// `List.sort` (stable). `emptyList`/`singletonList` ignore it; unmodifiable lists throw.
+	/// `List.sort`: Java's TimSort step for step (`super::tim_sort`), so comparators that are not a
+	/// total order give Java's order. `emptyList`/`singletonList` ignore it; unmodifiable lists throw.
 	pub fn sort_by(&mut self, cmp: impl FnMut(&T, &T) -> std::cmp::Ordering) {
 		match self.kind {
 			Kind::ArrayList => {}
@@ -218,7 +219,7 @@ impl<T> JList<T> {
 			Kind::Unmodifiable => unsupported(),
 		}
 		self.mod_count = self.mod_count.wrapping_add(1);
-		self.items.sort_by(cmp);
+		super::tim_sort::sort_by(&mut self.items, cmp);
 	}
 
 	pub fn as_vec(&self) -> &Vec<T> {

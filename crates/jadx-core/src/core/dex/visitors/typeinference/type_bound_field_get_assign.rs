@@ -43,8 +43,8 @@ impl TypeBoundFieldGetAssign {
 	}
 
 	/// Java `public ArgType getType()`, with the `cx` the trait method does not receive:
-	/// `getResultType(getInstanceArg().getType())`. Callers holding a `Ctx` use this; the
-	/// `ITypeBound::get_type` impl below cannot (see its `todo!`).
+	/// `getResultType(getInstanceArg().getType())`. The `ITypeBound::get_type_cx` impl below forwards
+	/// here.
 	/// `&mut Ctx`: `TypeUtils.replaceClassGenerics` takes `&mut RootNode` (lazy class-type-vars cache).
 	pub fn get_type_cx(&self, cx: &mut Ctx<'_>) -> ArgType {
 		let instance_arg: ArgId = self.get_instance_arg(cx);
@@ -53,8 +53,7 @@ impl TypeBoundFieldGetAssign {
 	}
 
 	/// Java `public ArgType getType(TypeUpdateInfo updateInfo)` with `&mut Ctx`: the full body of
-	/// the `ITypeBoundDynamic` method. The trait method only gets `&Ctx` and `TypeUtils` needs
-	/// `&mut RootNode`, so the trait impl below `todo!`s and points here.
+	/// the `ITypeBoundDynamic` method, which forwards here.
 	pub fn get_type_type_update_info_mut(&self, cx: &mut Ctx<'_>, update_info: &TypeUpdateInfo) -> ArgType {
 		let instance_arg: ArgId = self.get_instance_arg(cx);
 		let instance_type: Option<ArgType> = update_info.get_type(cx, instance_arg);
@@ -116,24 +115,6 @@ impl ITypeBound for TypeBoundFieldGetAssign {
 		BoundEnum::ASSIGN
 	}
 
-	/// Java `public ArgType getType()` (line 38). Reads the instance arg through `cx`, and the
-	/// trait method has no `cx` parameter. Use `get_type_cx(cx)`; see guide_gaps in the report.
-	fn get_type(&self) -> ArgType {
-		todo!(
-			"TypeBoundFieldGetAssign.java:38: ITypeBound.getType() needs cx to read getNode.getArg(0); \
-			 trait method has no cx parameter (use get_type_cx)"
-		)
-	}
-
-	/// Java `public RegisterArg getArg()` (line 55). Reads `getNode.getResult()` through `cx`, and
-	/// the trait method has no `cx` parameter. Use `get_arg_cx(cx)`; see guide_gaps.
-	fn get_arg(&self) -> Option<ArgId> {
-		todo!(
-			"TypeBoundFieldGetAssign.java:55: ITypeBound.getArg() needs cx to read getNode.getResult(); \
-			 trait method has no cx parameter (use get_arg_cx)"
-		)
-	}
-
 	/// Java `public ArgType getType()`.
 	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType> {
 		Some(TypeBoundFieldGetAssign::get_type_cx(self, cx))
@@ -156,7 +137,7 @@ impl JavaToString for TypeBoundFieldGetAssign {
 	fn java_to_string(&self, _cx: &Ctx<'_>) -> JStr {
 		todo!(
 			"needs &mut Ctx in JavaToString::java_to_string: TypeBoundFieldGetAssign.toString() calls getType() -> \
-			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use inherent to_jstring(&mut Ctx))"
+			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use inherent to_jstring(&mut Ctx)). Reached only from Consts.DEBUG_TYPE_INFERENCE logging (TypeUpdate) and the uncalled TypeInfo.toString."
 		)
 	}
 }

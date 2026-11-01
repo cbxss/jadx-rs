@@ -15,6 +15,7 @@
 use crate::api::resource_file::ResourceFile;
 use crate::api::security::i_jadx_security::IJadxSecurity;
 use crate::api::security::sanitize_type::SanitizeType;
+use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::export::r#gen::gradle_generator_tools;
 use crate::core::export::r#gen::i_export_gradle_generator::IExportGradleGenerator;
@@ -54,9 +55,9 @@ impl SimpleJavaGradleGenerator {
 }
 
 impl IExportGradleGenerator for SimpleJavaGradleGenerator {
-	/// Java `public void init()`. `_root` is unused (Java `init()` reads no root data); it is here
-	/// only because the trait passes the `/*&RootNode param*/` root to every implementor.
-	fn init(&mut self, _root: &RootNode) {
+	/// Java `public void init()`. `_decompiler` is unused (Java `init()` reads no root data); it is
+	/// here only because the trait passes the root's owner to every implementor.
+	fn init(&mut self, _decompiler: &mut JadxDecompiler) {
 		let app_dir = File::new_file_string(&self.project_dir, &JStr::from("app"));
 		let src_out_dir = File::new_file_string(&app_dir, &JStr::from("src/main/java"));
 		let res_out_dir = File::new_file_string(&app_dir, &JStr::from("src/main/resources"));

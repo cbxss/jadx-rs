@@ -30,32 +30,17 @@ pub trait ITypeBound: JavaToString {
 	/// Java `BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum;
 
-	/// Java `ArgType getType()`. `ArgType` is an `Arc` handle, so this returns a clone of the
-	/// handle (the same Java object). Only cx-free bounds (`TypeBoundConst`) can answer this; the
-	/// dynamic bounds read body IR, so callers holding a `Ctx` use `get_type_cx`.
-	fn get_type(&self) -> ArgType;
+	/// Java `ArgType getType()`, with the context the dynamic implementors need to read body IR
+	/// (`insn.getArg(0).getType()`, `root.getTypeUtils()`). `ArgType` is an `Arc` handle, so this
+	/// returns a clone of the handle (the same Java object). Java callers filter the result with
+	/// `Objects::nonNull`, so it is nullable. Takes `&mut Ctx` because the dynamic implementors
+	/// reach `TypeUtils.replaceClassGenerics` and `MethodUtils.getMethodDetails`, which mutate root
+	/// caches. (`TypeBoundConst` also has a context-free inherent `get_type`.)
+	fn get_type_cx(&self, cx: &mut Ctx<'_>) -> Option<ArgType>;
 
-	/// Java `ArgType getType()` with the context the dynamic implementors need to read body IR
-	/// (`insn.getArg(0).getType()`, `root.getTypeUtils()`). Java callers filter the result with
-	/// `Objects::nonNull`, so it is nullable. The default forwards to the cx-free `get_type`
-	/// (correct for `TypeBoundConst`); every `ITypeBoundDynamic` implementor overrides it.
-	/// Takes `&mut Ctx` because the dynamic implementors reach `TypeUtils.replaceClassGenerics`
-	/// and `MethodUtils.getMethodDetails`, which mutate root caches.
-	fn get_type_cx(&self, _cx: &mut Ctx<'_>) -> Option<ArgType> {
-		Some(self.get_type())
-	}
-
-	/// Java `@Nullable RegisterArg getArg()`.
-	fn get_arg(&self) -> Option<ArgId>;
-
-	/// Java `@Nullable RegisterArg getArg()` with the context the dynamic implementors need to read
-	/// body IR (e.g. `invokeNode.getResult()`). The default forwards to the cx-free `get_arg`
-	/// (correct for `TypeBoundConst`); the dynamic bounds (`TypeBoundCheckCastAssign`,
-	/// `TypeBoundFieldGetAssign`, `TypeBoundInvokeAssign`, `TypeBoundInvokeUse`) override it.
-	/// Same pattern as `get_type_cx`; callers holding a `Ctx` use this.
-	fn get_arg_cx(&self, _cx: &Ctx<'_>) -> Option<ArgId> {
-		self.get_arg()
-	}
+	/// Java `@Nullable RegisterArg getArg()`, with the context the dynamic implementors need to
+	/// read body IR (e.g. `invokeNode.getResult()`).
+	fn get_arg_cx(&self, cx: &Ctx<'_>) -> Option<ArgId>;
 
 	/// Java `bound instanceof ITypeBoundDynamic` + cast. Default `None` (`TypeBoundConst`); the four
 	/// `ITypeBoundDynamic` implementors override it with `Some(self)`.

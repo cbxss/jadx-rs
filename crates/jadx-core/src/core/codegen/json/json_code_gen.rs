@@ -219,6 +219,10 @@ impl JsonCodeGen {
 			if cx.root.arenas.methods[mth].contains_a_flag(AFlag::DONT_GENERATE) {
 				continue;
 			}
+			// MethodGen / InsnGen read the method body through `cx.body()` (as in
+			// ClassGen.addMethodCode).
+			let mut mcx = cx.for_mth(mth);
+			let cx = &mut mcx;
 			let mut json_mth = JsonMethod::new();
 			json_mth.set_name(Some(MethodNode::get_name(cx.root, mth)));
 			let method_info = MethodNode::get_method_info(cx.root, mth);

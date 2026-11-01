@@ -1,5 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/export/gen/IExportGradleGenerator.java
 
+use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::export::out_dirs::OutDirs;
 
@@ -16,7 +17,10 @@ pub trait IExportGradleGenerator {
 	/// `ExportGradle::init`, which calls `OutDirs::make_dirs` after `get_out_dirs`. Takes
 	/// `&mut self` because it assigns fields. `root` is passed explicitly: Java implementors hold
 	/// the RootNode as a field, but OWNERSHIP.tsv makes it a `/*&RootNode param*/`.
-	fn init(&mut self, root: &RootNode);
+	/// The root arrives as the decompiler that owns it (`decompiler.get_root()`), borrowed from the
+	/// caller's guard (rule 13e): `AndroidGradleGenerator` loads resource content here
+	/// (`ResourceFile.loadContent()`), which needs the decompiler and must not lock it again.
+	fn init(&mut self, decompiler: &mut JadxDecompiler);
 
 	/// Java `OutDirs getOutDirs()`. Returns the implementor's internal `outDirs` object, so the
 	/// caller gets a live borrow. Java can return null before `init()`. Implementors store

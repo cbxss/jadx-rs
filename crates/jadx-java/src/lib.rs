@@ -4,4 +4,5 @@
 //! other crates as `jadx_java::java::…` and `jadx_java::shared::…`.
 
 pub mod java;
+pub mod javax;
 pub mod shared;

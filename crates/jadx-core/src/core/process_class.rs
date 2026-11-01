@@ -461,7 +461,7 @@ fn with_class_unit<R>(cx: &mut Ctx<'_>, cls: ClassId, f: impl FnOnce(&mut Ctx<'_
 	let top = cx.root.unit_top_class(cls);
 	if cx.unit.top == top {
 		// JAVA: monitor re-entered by the thread that already holds it.
-		return f(&mut Ctx { root: &mut *cx.root, unit: &mut *cx.unit, mth: None });
+		return f(&mut cx.reborrow_with_mth(None));
 	}
 	// Unit lookup: `RootNode::get_class_unit` (the unit of `cls`'s top parent).
 	let unit_id: UnitId = cx.root.get_class_unit(cls);

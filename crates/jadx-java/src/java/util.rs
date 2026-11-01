@@ -983,10 +983,175 @@ mod tests {
 	}
 }
 
+/// `java.util.Random`: the JDK 48-bit linear congruential generator, bit-for-bit
+/// (`seed = (seed * 0x5DEECE66D + 0xB) mod 2^48`), so seeded sequences match the JDK.
+#[derive(Clone, Debug)]
+pub struct Random {
+	seed: i64,
+}
+
+impl Random {
+	const MULTIPLIER: i64 = 0x5DEECE66D;
+	const ADDEND: i64 = 0xB;
+	const MASK: i64 = (1i64 << 48) - 1;
+	const DOUBLE_UNIT: f64 = 1.0 / (1i64 << 53) as f64;
+	const FLOAT_UNIT: f32 = 1.0 / (1i32 << 24) as f32;
+
+	/// `new Random(long seed)`.
+	pub fn new(seed: i64) -> Random {
+		Random { seed: Self::initial_scramble(seed) }
+	}
+
+	/// `new Random()`: `this(seedUniquifier() ^ System.nanoTime())`.
+	pub fn new_unseeded() -> Random {
+		Random::new(Self::seed_uniquifier() ^ super::lang::System::nano_time())
+	}
+
+	fn seed_uniquifier() -> i64 {
+		use std::sync::atomic::{AtomicI64, Ordering};
+		static SEED_UNIQUIFIER: AtomicI64 = AtomicI64::new(8682522807148012);
+		loop {
+			let current = SEED_UNIQUIFIER.load(Ordering::Relaxed);
+			let next = current.wrapping_mul(1181783497276652981);
+			if SEED_UNIQUIFIER.compare_exchange(current, next, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+				return next;
+			}
+		}
+	}
+
+	fn initial_scramble(seed: i64) -> i64 {
+		(seed ^ Self::MULTIPLIER) & Self::MASK
+	}
+
+	/// `setSeed(long seed)`.
+	pub fn set_seed(&mut self, seed: i64) {
+		self.seed = Self::initial_scramble(seed);
+	}
+
+	/// `protected int next(int bits)`.
+	pub fn next(&mut self, bits: u32) -> i32 {
+		self.seed = self.seed.wrapping_mul(Self::MULTIPLIER).wrapping_add(Self::ADDEND) & Self::MASK;
+		(self.seed >> (48 - bits)) as i32
+	}
+
+	/// `nextInt()`.
+	pub fn next_int(&mut self) -> i32 {
+		self.next(32)
+	}
+
+	/// `nextInt(int bound)`: `IllegalArgumentException("bound must be positive")` if `bound <= 0`.
+	pub fn next_int_bound(&mut self, bound: i32) -> i32 {
+		if bound <= 0 {
+			super::exceptions::throw(super::exceptions::JavaThrowable::new(
+				&super::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+				"bound must be positive",
+			));
+		}
+		let mut r = self.next(31);
+		let m = bound - 1;
+		if bound & m == 0 {
+			// i.e., bound is a power of 2
+			r = ((bound as i64 * r as i64) >> 31) as i32;
+		} else {
+			let mut u = r;
+			loop {
+				r = u % bound;
+				if u.wrapping_sub(r).wrapping_add(m) >= 0 {
+					break;
+				}
+				u = self.next(31);
+			}
+		}
+		r
+	}
+
+	/// `nextLong()`.
+	pub fn next_long(&mut self) -> i64 {
+		((self.next(32) as i64) << 32).wrapping_add(self.next(32) as i64)
+	}
+
+	/// `nextBoolean()`.
+	pub fn next_boolean(&mut self) -> bool {
+		self.next(1) != 0
+	}
+
+	/// `nextFloat()`.
+	pub fn next_float(&mut self) -> f32 {
+		self.next(24) as f32 * Self::FLOAT_UNIT
+	}
+
+	/// `nextDouble()`.
+	pub fn next_double(&mut self) -> f64 {
+		(((self.next(26) as i64) << 27) + self.next(27) as i64) as f64 * Self::DOUBLE_UNIT
+	}
+
+	/// `nextBytes(byte[] bytes)`.
+	pub fn next_bytes(&mut self, bytes: &mut [i8]) {
+		let mut i = 0;
+		let len = bytes.len();
+		while i < len {
+			let mut rnd = self.next_int();
+			let mut n = std::cmp::min(len - i, 4);
+			while n > 0 {
+				bytes[i] = rnd as i8;
+				i += 1;
+				n -= 1;
+				rnd >>= 8;
+			}
+		}
+	}
+}
+
+#[cfg(test)]
+mod random_tests {
+	use super::Random;
+	use crate::java::exceptions::java_try;
+
+	#[test]
+	fn jdk_sequences() {
+		// Values from OpenJDK 17: new Random(42).nextInt() etc.
+		let mut r = Random::new(42);
+		assert_eq!(r.next_int(), -1170105035);
+		assert_eq!(r.next_int(), 234785527);
+		let mut r = Random::new(42);
+		assert_eq!(r.next_int_bound(10), 0);
+		assert_eq!(r.next_int_bound(10), 3);
+		assert_eq!(r.next_int_bound(10), 8);
+		let mut r = Random::new(42);
+		assert_eq!(r.next_long(), -5025562857975149833);
+		let mut r = Random::new(0);
+		assert_eq!(r.next_int(), -1155484576);
+		assert_eq!(r.next_boolean(), true);
+		let mut r = Random::new(42);
+		assert_eq!(r.next_double(), 0.7275636800328681);
+		let mut r = Random::new(42);
+		assert_eq!(r.next_int_bound(16), 11);
+		let mut r = Random::new(7);
+		let mut b = [0i8; 6];
+		r.next_bytes(&mut b);
+		assert_eq!(b, [-103, 23, 15, -69, 24, 52]);
+		assert_eq!(r.next_float(), 0.7491696);
+	}
+
+	#[test]
+	fn bad_bound() {
+		let e = java_try(|| Ok(Random::new(1).next_int_bound(0))).unwrap_err();
+		assert_eq!(e.get_message().unwrap(), "bound must be positive");
+	}
+
+	#[test]
+	fn unseeded_differ() {
+		let a = Random::new_unseeded().next_long();
+		let b = Random::new_unseeded().next_long();
+		assert_ne!(a, b);
+	}
+}
+
 // Shim modules that ports reach through java::util (see enum_map.rs, zip.rs, lang.rs).
 pub use super::enum_map::EnumMap;
 pub use super::lang::Arrays;
 pub use super::zip;
+pub use super::zip::jar;
 pub use super::props::Properties;
 
 /// `java.util.concurrent` subset: `ExecutorService` (a `ThreadPoolExecutor` with a fixed number of

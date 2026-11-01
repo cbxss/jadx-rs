@@ -131,7 +131,7 @@ impl<'a> LoopRegionMaker<'a> {
 			}
 			Some(r) => r,
 		};
-		i_region::get_sub_blocks_mut(cx, cur_region).push(Container::AbstractRegion(loop_region));
+		i_region::get_sub_blocks_mut(cx, cur_region).add(Container::AbstractRegion(loop_region));
 		let outer_region: Option<RegionId> = self.region_maker.get_stack_mut().peek_region();
 		self.region_maker.get_stack_mut().push(loop_region);
 
@@ -633,7 +633,7 @@ impl<'a> LoopRegionMaker<'a> {
 	/// BlockNode loopStart)`; `stack` is `regionMaker.stack` (see `process`).
 	fn make_endless_loop(&mut self, cx: &mut Ctx<'_>, cur_region: RegionId, loop_: LoopId, loop_start: BlockId) -> Option<BlockId> {
 		let loop_region: RegionId = LoopRegion::new(cx, cur_region, loop_, None, false);
-		i_region::get_sub_blocks_mut(cx, cur_region).push(Container::AbstractRegion(loop_region));
+		i_region::get_sub_blocks_mut(cx, cur_region).add(Container::AbstractRegion(loop_region));
 
 		cx.body_mut().blocks[loop_start].remove_i_jadx_attr_type(&a_type::LOOP);
 		self.region_maker.clear_block_processed_state(cx, loop_start);

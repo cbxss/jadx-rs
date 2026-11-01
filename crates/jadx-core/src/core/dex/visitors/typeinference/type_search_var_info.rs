@@ -153,13 +153,7 @@ fn constraints_to_string(cx: &Ctx<'_>, list: &Option<JList<Shared<dyn ITypeConst
 	let Some(list) = list else {
 		return JStr::from("null");
 	};
-	if list.is_empty() {
-		return JStr::from("[]");
-	}
 	// JAVA: each element's toString() (AbstractTypeConstraint.toString, inherited by the anonymous
-	// constraints in TypeSearch, whose Rust structs already `impl JavaToString`). Once
-	// ITypeConstraint has the PORTING 11 supertrait `JavaToString`, this becomes:
-	//   '[' + elements joined by ", " via `c.java_to_string(cx)` + ']'
-	let _ = cx;
-	todo!("needs i_type_constraint.rs::ITypeConstraint: JavaToString supertrait (TypeSearchVarInfo.java:96)")
+	// constraints in TypeSearch)
+	crate::java::fmt::collection_to_string(list.iter(), |c| c.get_ref().java_to_string(cx))
 }

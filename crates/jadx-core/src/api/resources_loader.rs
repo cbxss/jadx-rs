@@ -406,7 +406,7 @@ impl ResourcesLoader {
 				// JAVA: decompiler.addCloseable(zipContent)
 				cx.closeable_list.add(Box::new(zip_content));
 				for entry in &entries {
-					self.add_entry(list, file, entry, sub_dir);
+					self.add_entry(cx, list, file, entry, sub_dir);
 				}
 				Ok(())
 			});
@@ -426,8 +426,10 @@ impl ResourcesLoader {
 	}
 
 	/// Java `public void addEntry(List<ResourceFile> list, File zipFile, IZipEntry entry, String subDir)`.
+	/// `cx` carries Java's `decompiler.getArgs()` (rule 13e): the decompiler's guard is held here.
 	pub fn add_entry(
 		&self,
+		cx: &ResourcesLoadCx<'_>,
 		list: &mut JList<ResourceFile>,
 		zip_file: &File,
 		entry: &Shared<dyn IZipEntry>,
@@ -442,6 +444,7 @@ impl ResourcesLoader {
 		let type_ = ResourceType::get_file_type(&name);
 		let rf = create_resource_file_jadx_decompiler_string_resource_type(
 			&self.decompiler.upgrade(),
+			cx.args,
 			sub_dir.concat(&name),
 			type_,
 		);

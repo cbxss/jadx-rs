@@ -3,8 +3,8 @@
 //! `public class JadxConfigAdapter<T extends IJadxConfig>`: loads/saves a config object as JSON.
 //!
 //! Gson is `jadx_java::java::ext::gson` (PORTING.md "External libraries"); `Class<T>` is
-//! `PhantomData<T>`. `gson.toJson` / `gson.fromJson` need `T: Reflect + Default`, and
-//! `JadxCLIArgs` has no `Reflect` impl yet, so those four calls stay `todo!`.
+//! `PhantomData<T>`; `gson.toJson` / `gson.fromJson` need `T: Reflect + Default` (the Rust view of
+//! what `Class<T>` gives Gson: reflective fields and the no-args constructor).
 //! Java structure, member order and evaluation order are kept.
 
 use std::marker::PhantomData;
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use jadx_app_commons::commons::app::jadx_common_files;
 use jadx_java::java::exceptions::{java_try, throw, EXCEPTION, IO_EXCEPTION};
 use jadx_java::java::ext::gson::{ExclusionStrategy, Gson, GsonBuilder};
-use jadx_java::java::reflect::{Annotation, JField};
+use jadx_java::java::reflect::{Annotation, JField, Reflect};
 use jadx_java::java::{JStr, JavaThrowable};
 
 use jadx_core::core::utils::exceptions::jadx_args_validate_exception;
@@ -44,7 +44,7 @@ pub struct JadxConfigAdapter<T: IJadxConfig> {
 	config_path: Option<PathBuf>,
 }
 
-impl<T: IJadxConfig> JadxConfigAdapter<T> {
+impl<T: IJadxConfig + Reflect + Default> JadxConfigAdapter<T> {
 	/// `public JadxConfigAdapter(Class<T> configCls, String defaultConfigName)`:
 	/// `this(configCls, defaultConfigName, gsonBuilder -> {});`
 	pub fn new_class_string(config_cls: PhantomData<T>, default_config_name: JStr) -> JadxConfigAdapter<T> {
@@ -90,10 +90,17 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 		}
 		match java_try(|| {
 			// try (JsonReader reader = gson.newJsonReader(Files.newBufferedReader(configPath)))
-			let _reader = std::fs::File::open(config_path).map(std::io::BufReader::new).map_err(io_exception)?;
-			todo!("JadxConfigAdapter.java:71-72: gson.newJsonReader(..) / gson.fromJson(reader, configCls) need `T: Reflect + Default` (JadxCLIArgs has no Reflect impl yet)")
+			// JAVA: newBufferedReader decodes UTF-8 lazily (MalformedInputException while reading);
+			// here the whole file is decoded up front.
+			let bytes = std::fs::read(config_path).map_err(io_exception)?;
+			let text = String::from_utf8(bytes).map_err(|e| {
+				JavaThrowable::new(&IO_EXCEPTION, format!("Input length = {}", e.utf8_error().error_len().unwrap_or(1)))
+			})?;
+			let mut reader = self.gson.new_json_reader(JStr::from(text));
+			// return gson.fromJson(reader, configCls);
+			Ok(self.gson.from_json_reader::<T>(&mut reader))
 		}) {
-			Ok(v) => Some(v),
+			Ok(v) => v,
 			// catch (Exception e)
 			Err(e) if e.is_instance_of(&EXCEPTION) => {
 				let msg = JStr::from("Failed to load config file: ").concat(&path_to_jstr(config_path));
@@ -127,15 +134,14 @@ impl<T: IJadxConfig> JadxConfigAdapter<T> {
 	}
 
 	/// `public String objectToJsonString(T configObject)`: `return gson.toJson(configObject, configCls);`
-	#[allow(unused_variables)]
 	pub fn object_to_json_string(&self, config_object: &T) -> JStr {
-		todo!("JadxConfigAdapter.java:89: gson.toJson(configObject, configCls) needs `T: Reflect` (JadxCLIArgs has no Reflect impl yet)")
+		self.gson.to_json(config_object)
 	}
 
 	/// `public T jsonStringToObject(String jsonStr)`: `return gson.fromJson(jsonStr, configCls);`
-	#[allow(unused_variables)]
-	pub fn json_string_to_object(&self, json_str: &JStr) -> T {
-		todo!("JadxConfigAdapter.java:93: gson.fromJson(jsonStr, configCls) needs `T: Reflect` (JadxCLIArgs has no Reflect impl yet)")
+	/// (`None`: Gson's `null` for an empty document or a JSON `null`).
+	pub fn json_string_to_object(&self, json_str: &JStr) -> Option<T> {
+		self.gson.from_json::<T>(json_str)
 	}
 
 	/// `private Path resolveConfigRef(String configRef)`

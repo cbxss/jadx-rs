@@ -7,12 +7,16 @@
 #
 # Env: JADX (Java jadx clone, default ~/Code/jadx; only read via `git archive`),
 #      JADX_RS_BIN (default target/debug/jadx-rs), WORKERS (gradle --max-workers, default 4),
-#      JADX_RS_TIMEOUT (per jadx-rs run, seconds, default 60).
+#      JADX_RS_TIMEOUT (per jadx-rs run, seconds, default 60),
+#      BRIDGE_TMP (work/report dir, default target/tmp; use a separate one for concurrent runs),
+#      RESULTS (results TSV, default tests/rust-results.tsv).
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 JADX=${JADX:-$HOME/Code/jadx}
 PIN=6b3116f0c42c2d34feee7babd26af93e6ed128bf
-TMP=$REPO/target/tmp
+TMP=${BRIDGE_TMP:-$REPO/target/tmp}
+mkdir -p "$TMP"
+TMP=$(cd "$TMP" && pwd)
 WORK=$TMP/jadx-bridge
 SRC=$TMP/jadx-bridge-src
 LOG=$TMP/jadx-bridge-log
@@ -41,5 +45,5 @@ grep -E "tests completed|BUILD (SUCCESSFUL|FAILED)" "$TMP/jadx-bridge-gradle.log
 
 # 4-5. results TSV + comparison
 python3 "$REPO/tools/test-bridge/score.py" "$WORK/jadx-core/build/test-results/test" "$LOG" \
-	"$REPO/tests/java-baseline.tsv" "$REPO/tests/rust-results.tsv" "$REPORT" \
+	"$REPO/tests/java-baseline.tsv" "${RESULTS:-$REPO/tests/rust-results.tsv}" "$REPORT" \
 	"$WORK/jadx-core/src/test/java" "$*"

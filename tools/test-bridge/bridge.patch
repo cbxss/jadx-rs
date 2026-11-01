@@ -30,7 +30,7 @@
  		args.setUseDxInput(useDx);
  
 +		JadxRsBridge.Session bridge = JadxRsBridge.enabled()
-+				? JadxRsBridge.newSession(args, testDir, isJavaInput(), !resMap.isEmpty(), removeParentClassOnInput)
++				? JadxRsBridge.newSession(args, testDir, isJavaInput(), resMap, removeParentClassOnInput)
 +				: null;
  		JadxDecompiler d = new JadxDecompiler(args);
  		try {
@@ -82,7 +82,7 @@
  	}
 --- /dev/null
 +++ b/jadx-core/src/test/java/jadx/tests/api/JadxRsBridge.java
-@@ -0,0 +1,441 @@
+@@ -0,0 +1,875 @@
 +package jadx.tests.api;
 +
 +import java.io.File;
@@ -96,9 +96,12 @@
 +import java.nio.file.StandardOpenOption;
 +import java.util.ArrayList;
 +import java.util.Collection;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
 +import java.util.LinkedHashSet;
 +import java.util.List;
 +import java.util.Map;
++import java.util.Objects;
 +import java.util.Set;
 +import java.util.concurrent.ConcurrentHashMap;
 +import java.util.concurrent.TimeUnit;
@@ -114,9 +117,26 @@
 +import jadx.api.JadxArgs.OutputFormatEnum;
 +import jadx.api.JadxDecompiler;
 +import jadx.api.JadxInternalAccess;
++import jadx.api.data.ICodeComment;
++import jadx.api.data.ICodeData;
++import jadx.api.data.ICodeRename;
++import jadx.api.data.IJavaCodeRef;
++import jadx.api.data.IJavaNodeRef;
++import jadx.api.metadata.ICodeAnnotation;
 +import jadx.api.metadata.ICodeMetadata;
++import jadx.api.metadata.ICodeNodeRef;
++import jadx.api.metadata.annotations.InsnCodeOffset;
++import jadx.api.metadata.annotations.NodeDeclareRef;
++import jadx.api.metadata.annotations.NodeEnd;
++import jadx.api.metadata.annotations.VarNode;
++import jadx.api.metadata.annotations.VarRef;
++import jadx.api.metadata.impl.CodeMetadataStorage;
 +import jadx.core.dex.attributes.AFlag;
++import jadx.core.dex.instructions.args.ArgType;
++import jadx.core.dex.instructions.args.PrimitiveType;
 +import jadx.core.dex.nodes.ClassNode;
++import jadx.core.dex.nodes.FieldNode;
++import jadx.core.dex.nodes.MethodNode;
 +import jadx.core.dex.nodes.RootNode;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -128,11 +148,15 @@
 + * When env JADX_RS_BIN is set, every class code that Java jadx puts into the code cache is replaced
 + * by the code jadx-rs produces for the same DEX input (captured from DexFileLoader during load) and
 + * the same JadxArgs (passed to jadx-rs via the hidden '--test-args' option). All code assertions,
-+ * the recompilation and the 'check()' auto-run then see jadx-rs output.
++ * the recompilation and the 'check()' auto-run then see jadx-rs output. jadx-rs also gets the
++ * test's code data (user renames/comments) and mock resource map, and writes its code metadata
++ * (annotations, positions, line mapping), which is rebuilt on Java IR nodes, so metadata and
++ * def-position assertions check jadx-rs too. When Java regenerates a class (reloadCode, after IR
++ * alias changes or reloadCodeData), the change is replayed as 'step' actions in a new jadx-rs run.
 + * <p>
 + * Per test, one line is appended to $JADX_RS_BRIDGE_LOG/bridge-PID.tsv:
 + * class, display name, kind (bridged | na), detail. 'na' marks tests whose result does not reflect
-+ * jadx-rs output (Java input, Java-only IR/metadata checks, mock resources, renames, ...).
++ * jadx-rs output (Java input, Java-only IR checks, ...).
 + */
 +public final class JadxRsBridge {
 +	public static final String BIN = System.getenv("JADX_RS_BIN");
@@ -150,6 +174,7 @@
 +	private static boolean testRead;
 +	private static int inCheckDepth;
 +	private static int sessionCounter;
++	private static int bridgedChecks;
 +
 +	public static void resetTest() {
 +		naReasons.clear();
@@ -157,6 +182,7 @@
 +		substituted = 0;
 +		testRead = false;
 +		inCheckDepth = 0;
++		bridgedChecks = 0;
 +	}
 +
 +	public static void na(String reason) {
@@ -184,7 +210,8 @@
 +		if (substituted == 0 && reasons.isEmpty()) {
 +			reasons.add("no-code");
 +		}
-+		if (substituted > 0 && !compile && !testRead) {
++		// no code assertions, no recompilation and no standard check on jadx-rs code: only Java IR was tested
++		if (substituted > 0 && !compile && !testRead && bridgedChecks == 0) {
 +			reasons.add("ir-only");
 +		}
 +		kind = reasons.isEmpty() ? "bridged" : "na";
@@ -207,22 +234,58 @@
 +	}
 +
 +	// ---- one session per IntegrationTest.loadFiles() ----
++
++	/**
++	 * jadx-rs output for one class: code text and the metadata file written next to it.
++	 */
++	static final class RsCode {
++		final String code;
++		final @Nullable Path metaFile;
++		final boolean missing;
++
++		RsCode(String code, @Nullable Path metaFile, boolean missing) {
++			this.code = code;
++			this.metaFile = metaFile;
++			this.missing = missing;
++		}
++	}
++
 +	public static final class Session {
 +		private final JadxArgs args;
++		private final Path baseDir;
 +		private final Path dexDir;
-+		private final Path outDir;
-+		private final Path argsFile;
++		private final boolean keepParent;
++		private final Map<Integer, String> resMap;
 +		private JadxDecompiler decompiler;
 +		private boolean ran;
++		private boolean noDex;
++		private int runCount;
++		private Path runDir;
++		private Path firstRunDir;
 +		private String runLog = "";
 +		private int exitCode;
++		private boolean withSmali;
++		/**
++		 * State at the first jadx-rs run: args dump and code data entries.
++		 */
++		private String initialArgs;
++		private @Nullable List<String> initialCodeData;
++		/**
++		 * Actions after the save ('step=' lines, see crates/jadx-cli/src/cli/test_args.rs), replayed in
++		 * every later run: they emulate what the test did between code generations.
++		 */
++		private final List<String> steps = new ArrayList<>();
++		private int stepCount;
++		private @Nullable List<String> lastCodeData;
++		private final Map<String, String> aliasSnapshot = new ConcurrentHashMap<>();
 +
-+		Session(JadxArgs args, Path testDir) {
++		Session(JadxArgs args, Path testDir, boolean keepParent, Map<Integer, String> resMap) {
 +			this.args = args;
 +			int n = ++sessionCounter;
-+			this.dexDir = testDir.resolve("jadx-rs-" + n + "/dex");
-+			this.outDir = testDir.resolve("jadx-rs-" + n + "/out");
-+			this.argsFile = testDir.resolve("jadx-rs-" + n + "/args.txt");
++			this.baseDir = testDir.resolve("jadx-rs-" + n);
++			this.dexDir = baseDir.resolve("dex");
++			this.keepParent = keepParent;
++			this.resMap = resMap;
 +		}
 +
 +		public void beforeLoad(JadxDecompiler d) {
@@ -232,6 +295,10 @@
 +
 +		public void afterLoad() {
 +			System.clearProperty(DEX_DIR_PROP);
++		}
++
++		RootNode root() {
++			return JadxInternalAccess.getRoot(decompiler);
 +		}
 +
 +		private List<Path> dexFiles() {
@@ -245,19 +312,54 @@
 +			}
 +		}
 +
-+		private synchronized void runOnce() {
++		private synchronized void runFirst() {
 +			if (ran) {
 +				return;
 +			}
 +			ran = true;
-+			List<Path> dex = dexFiles();
-+			if (dex.isEmpty()) {
++			if (dexFiles().isEmpty()) {
++				noDex = true;
 +				na("no-dex");
 +				return;
 +			}
 +			try {
++				initialArgs = dumpArgs(args);
++			} catch (IllegalAccessException e) {
++				throw new RuntimeException(e);
++			}
++			initialCodeData = codeDataEntries(args.getCodeData());
++			lastCodeData = initialCodeData;
++			if (!keepParent) {
++				firstRunDir = run();
++			}
++		}
++
++		/**
++		 * One jadx-rs run with the initial args and all steps so far; returns its run dir.
++		 */
++		private Path run() {
++			int k = ++runCount;
++			runDir = baseDir.resolve("run-" + k);
++			Path outDir = runDir.resolve("out");
++			Path argsFile = runDir.resolve("args.txt");
++			try {
 +				Files.createDirectories(outDir);
-+				Files.writeString(argsFile, dumpArgs(args));
++				StringBuilder sb = new StringBuilder(initialArgs);
++				sb.append("bridge.meta=").append(esc(runDir.resolve("meta").toString())).append('\n');
++				if (keepParent) {
++					// Java decompiles only the top parent, then the test class as top-level: steps do the same
++					sb.append("bridge.nosave=\n");
++				}
++				if (withSmali) {
++					sb.append("bridge.smali=").append(esc(runDir.resolve("smali").toString())).append('\n');
++				}
++				if (initialCodeData != null) {
++					sb.append("bridge.codeData=\n");
++					initialCodeData.forEach(e -> sb.append("bridge.cd.").append(e).append('\n'));
++				}
++				resMap.forEach((id, name) -> sb.append("bridge.res=").append(id).append('\t').append(esc(name)).append('\n'));
++				steps.forEach(l -> sb.append(l).append('\n'));
++				Files.writeString(argsFile, sb.toString());
 +				List<String> cmd = new ArrayList<>();
 +				cmd.add(BIN);
 +				cmd.add("--test-args");
@@ -266,10 +368,10 @@
 +				cmd.add("error");
 +				cmd.add("-d");
 +				cmd.add(outDir.toString());
-+				dex.forEach(p -> cmd.add(p.toString()));
++				dexFiles().forEach(p -> cmd.add(p.toString()));
 +				ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
 +				pb.environment().put("RUST_BACKTRACE", "1");
-+				Path logFile = outDir.resolveSibling("jadx-rs.log");
++				Path logFile = runDir.resolve("jadx-rs.log");
 +				pb.redirectOutput(logFile.toFile());
 +				long start = System.nanoTime();
 +				Process p = pb.start();
@@ -296,42 +398,370 @@
 +				note("rs-run-failed");
 +				runLog = e.toString();
 +			}
++			return runDir;
 +		}
 +
-+		/**
-+		 * Code jadx-rs produced for the top-level class with this raw name, or null if not bridged.
-+		 */
-+		@Nullable
-+		String rsCode(String clsRawName) {
-+			runOnce();
-+			if (dexFiles().isEmpty()) {
-+				return null;
-+			}
-+			RootNode root = JadxInternalAccess.getRoot(decompiler);
-+			ClassNode cls = root.resolveRawClass(clsRawName);
-+			String relPath = cls != null
-+					? cls.getClassInfo().getAliasFullPath() + ".java"
-+					: clsRawName.replace('.', File.separatorChar) + ".java";
-+			Path srcDir = outDir.resolve("sources");
-+			Path file = srcDir.resolve(relPath);
-+			if (Files.exists(file)) {
-+				try {
-+					return Files.readString(file, StandardCharsets.UTF_8);
-+				} catch (IOException e) {
-+					throw new RuntimeException(e);
-+				}
-+			}
-+			note("rs-missing-output");
-+			List<String> found;
-+			try (Stream<Path> s = Files.exists(srcDir) ? Files.walk(srcDir) : Stream.empty()) {
-+				found = s.filter(Files::isRegularFile).map(p -> srcDir.relativize(p).toString()).collect(Collectors.toList());
-+			} catch (IOException e) {
-+				found = List.of(e.toString());
-+			}
-+			return MARK + "no jadx-rs output for " + relPath + " (exit " + exitCode + ")\n"
++		private String stub(String what, List<String> found) {
++			return MARK + "no jadx-rs output for " + what + " (exit " + exitCode + ")\n"
 +					+ MARK + "output files: " + found + "\n"
 +					+ "/*\n" + tail(runLog, 4000) + "\n*/\n";
 +		}
++
++		private static List<String> listFiles(Path dir) {
++			try (Stream<Path> s = Files.exists(dir) ? Files.walk(dir) : Stream.empty()) {
++				return s.filter(Files::isRegularFile).map(p -> dir.relativize(p).toString()).collect(Collectors.toList());
++			} catch (IOException e) {
++				return List.of(e.toString());
++			}
++		}
++
++		/**
++		 * Code jadx-rs saved for the top-level class with this raw name (first run), or null if not bridged.
++		 */
++		@Nullable
++		RsCode firstCode(String clsRawName) {
++			runFirst();
++			if (noDex) {
++				return null;
++			}
++			ClassNode cls = root().resolveRawClass(clsRawName);
++			if (keepParent) {
++				if (cls != null && !cls.getClassInfo().isInner() && clsRawName.contains("$")) {
++					return notInnerCode(clsRawName);
++				}
++				int n = ++stepCount;
++				return stepCode(List.of(step("decompile", clsRawName, String.valueOf(n))), n);
++			}
++			String ext = args.getOutputFormat() == OutputFormatEnum.JSON ? ".json" : ".java";
++			String relPath = cls != null
++					? cls.getClassInfo().getAliasFullPath() + ext
++					: clsRawName.replace('.', File.separatorChar) + ext;
++			Path srcDir = firstRunDir.resolve("out/sources");
++			Path file = srcDir.resolve(relPath);
++			if (Files.exists(file)) {
++				// SaveCode writes 'println(code)': drop the line separator the code itself doesn't have
++				String code = readFile(file);
++				if (code.endsWith("\n")) {
++					code = code.substring(0, code.length() - 1);
++				}
++				return new RsCode(code, firstRunDir.resolve("meta/" + clsRawName + ".meta"), false);
++			}
++			return new RsCode(stub(relPath, listFiles(srcDir)), null, true);
++		}
++
++		/**
++		 * Appends steps, reruns jadx-rs and returns the code of step output 'n'.
++		 */
++		RsCode stepCode(List<String> newSteps, int n) {
++			steps.addAll(newSteps);
++			Path dir = run().resolve("out/steps");
++			Path file = dir.resolve(n + ".java");
++			if (Files.exists(file)) {
++				return new RsCode(readFile(file), dir.resolve(n + ".meta"), false);
++			}
++			note("rs-missing-output");
++			return new RsCode(stub("step " + n, listFiles(dir)), null, true);
++		}
++
++		/**
++		 * Java made this inner class top-level (keepParentClassOnInput: 'cls.notInner()') and generates its
++		 * code on its own: do the same in jadx-rs.
++		 */
++		RsCode notInnerCode(String clsRawName) {
++			int n = ++stepCount;
++			return stepCode(List.of(step("notInner", clsRawName), step("decompile", clsRawName, String.valueOf(n))), n);
++		}
++
++		/**
++		 * Java regenerated a class (reloadCode): pass what changed since the last generation (code data,
++		 * IR aliases) and reload the class in jadx-rs too.
++		 */
++		RsCode regenCode(ClassNode cls) {
++			try {
++				if (!dumpArgs(args).equals(initialArgs)) {
++					na("reload-args"); // args changed between generations: not replayed
++				}
++			} catch (IllegalAccessException e) {
++				throw new RuntimeException(e);
++			}
++			List<String> newSteps = new ArrayList<>();
++			List<String> cd = codeDataEntries(args.getCodeData());
++			if (!Objects.equals(cd, lastCodeData)) {
++				if (initialCodeData == null) {
++					na("reload-args"); // code data added after the first run
++				}
++				lastCodeData = cd;
++				newSteps.add(step("codeData"));
++				if (cd != null) {
++					cd.forEach(e -> newSteps.add("step.cd." + e));
++				}
++			} else {
++				// aliases changed directly in Java IR (renames done by code data are applied by jadx-rs itself)
++				Map<String, String> now = new LinkedHashMap<>();
++				collectAliases(cls.getTopParentClass(), now);
++				now.forEach((k, v) -> {
++					String old = aliasSnapshot.get(k);
++					if (old != null && !old.equals(v)) {
++						String[] parts = k.split("\t", -1);
++						switch (parts[0]) {
++							case "C":
++								newSteps.add(step("aliasCls", parts[1], v));
++								break;
++							case "M":
++								newSteps.add(step("aliasMth", parts[1], parts[2], v));
++								break;
++							case "F":
++								newSteps.add(step("aliasFld", parts[1], parts[2], v));
++								break;
++						}
++					}
++				});
++			}
++			int n = ++stepCount;
++			newSteps.add(step("reload", cls.getRawName(), String.valueOf(n)));
++			return stepCode(newSteps, n);
++		}
++
++		void snapshotAliases(ClassNode cls) {
++			collectAliases(cls.getTopParentClass(), aliasSnapshot);
++		}
++
++		/**
++		 * jadx-rs smali for the top-level class (rerun with 'bridge.smali', same steps).
++		 */
++		@Nullable
++		String rsSmali(String clsRawName) {
++			runFirst();
++			if (noDex) {
++				return null;
++			}
++			if (!withSmali) {
++				withSmali = true;
++				run();
++			}
++			Path file = runDir.resolve("smali/" + clsRawName + ".smali");
++			if (Files.exists(file)) {
++				return readFile(file);
++			}
++			return stub("smali " + clsRawName, listFiles(runDir.resolve("smali")));
++		}
++	}
++
++	private static void collectAliases(ClassNode cls, Map<String, String> map) {
++		String raw = cls.getRawName();
++		map.put("C\t" + raw, cls.getClassInfo().getAliasShortName());
++		for (MethodNode mth : cls.getMethods()) {
++			map.put("M\t" + raw + '\t' + mth.getMethodInfo().getShortId(), mth.getMethodInfo().getAlias());
++		}
++		for (FieldNode fld : cls.getFields()) {
++			map.put("F\t" + raw + '\t' + fld.getFieldInfo().getShortId(), fld.getFieldInfo().getAlias());
++		}
++		for (ClassNode inner : cls.getInnerClasses()) {
++			collectAliases(inner, map);
++		}
++	}
++
++	private static String step(String... fields) {
++		return "step=" + Stream.of(fields).map(JadxRsBridge::esc).collect(Collectors.joining("\t"));
++	}
++
++	static String esc(String s) {
++		return s.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
++	}
++
++	static String unesc(String s) {
++		StringBuilder sb = new StringBuilder(s.length());
++		for (int i = 0; i < s.length(); i++) {
++			char c = s.charAt(i);
++			if (c != '\\' || i + 1 == s.length()) {
++				sb.append(c);
++				continue;
++			}
++			char n = s.charAt(++i);
++			sb.append(n == 'n' ? '\n' : n == 'r' ? '\r' : n == 't' ? '\t' : n);
++		}
++		return sb.toString();
++	}
++
++	private static String readFile(Path file) {
++		try {
++			return Files.readString(file, StandardCharsets.UTF_8);
++		} catch (IOException e) {
++			throw new RuntimeException(e);
++		}
++	}
++
++	/**
++	 * Code data as 'comment|rename=...' entries (the 'bridge.cd.' / 'step.cd.' line suffix), or null.
++	 */
++	@Nullable
++	static List<String> codeDataEntries(@Nullable ICodeData codeData) {
++		if (codeData == null) {
++			return null;
++		}
++		List<String> list = new ArrayList<>();
++		for (ICodeComment c : codeData.getComments()) {
++			list.add("comment=" + refFields(c.getNodeRef(), c.getCodeRef()) + '\t' + c.getStyle().name() + '\t' + esc(c.getComment()));
++		}
++		for (ICodeRename r : codeData.getRenames()) {
++			list.add("rename=" + refFields(r.getNodeRef(), r.getCodeRef()) + '\t' + esc(r.getNewName()));
++		}
++		return list;
++	}
++
++	private static String refFields(IJavaNodeRef nodeRef, @Nullable IJavaCodeRef codeRef) {
++		return nodeRef.getType().name() + '\t' + esc(nodeRef.getDeclaringClass()) + '\t'
++				+ (nodeRef.getShortId() == null ? "null" : esc(nodeRef.getShortId())) + '\t'
++				+ (codeRef == null ? "null\t0" : codeRef.getAttachType().name() + '\t' + codeRef.getIndex());
++	}
++
++	/**
++	 * Rebuilds jadx-rs code metadata (written by test_args.rs 'dump_meta') on Java IR nodes and sets
++	 * the def positions of declared nodes, as Java's ClassNode.processDefinitionAnnotations() does for
++	 * its own code. Returns null if there is no metadata file.
++	 */
++	@Nullable
++	static ICodeMetadata readMeta(@Nullable Path file, RootNode root) {
++		if (file == null || !Files.exists(file)) {
++			return null;
++		}
++		Map<Integer, Integer> lines = new LinkedHashMap<>(); // jadx-rs iteration order
++		Map<Integer, ICodeAnnotation> anns = new HashMap<>();
++		Map<String, VarNode> vars = new HashMap<>();
++		for (String line : readFile(file).split("\n")) {
++			if (line.isEmpty()) {
++				continue;
++			}
++			String[] f = line.split("\t", -1);
++			for (int i = 0; i < f.length; i++) {
++				f[i] = unesc(f[i]);
++			}
++			if (f[0].equals("L")) {
++				lines.put(Integer.parseInt(f[1]), Integer.parseInt(f[2]));
++				continue;
++			}
++			int pos = Integer.parseInt(f[1]);
++			ICodeAnnotation ann;
++			switch (f[2]) {
++				case "DECL": {
++					ICodeNodeRef node = parseNode(f, 3, root, vars);
++					if (node == null) {
++						ann = null;
++						break;
++					}
++					NodeDeclareRef declRef = new NodeDeclareRef(node);
++					declRef.setDefPos(pos);
++					node.setDefPosition(pos);
++					ann = declRef;
++					break;
++				}
++				case "VREF":
++					ann = VarRef.fromPos(Integer.parseInt(f[3]));
++					break;
++				case "OFF":
++					ann = new InsnCodeOffset(Integer.parseInt(f[3]));
++					break;
++				case "END":
++					ann = NodeEnd.VALUE;
++					break;
++				case "UNK":
++					note("rs-meta-unknown");
++					ann = null;
++					break;
++				default:
++					ann = parseNode(f, 2, root, vars);
++					break;
++			}
++			if (ann != null) {
++				anns.put(pos, ann);
++			}
++		}
++		return CodeMetadataStorage.build(lines, anns);
++	}
++
++	@Nullable
++	private static ICodeNodeRef parseNode(String[] f, int i, RootNode root, Map<String, VarNode> vars) {
++		ICodeNodeRef node = null;
++		switch (f[i]) {
++			case "CLS":
++				node = root.resolveRawClass(f[i + 1]);
++				break;
++			case "MTH":
++				node = resolveMth(root, f[i + 1], f[i + 2]);
++				break;
++			case "FLD": {
++				ClassNode cls = root.resolveRawClass(f[i + 1]);
++				node = cls == null ? null : cls.searchFieldByShortId(f[i + 2]);
++				break;
++			}
++			case "PKG":
++				node = root.resolvePackage(f[i + 1]);
++				break;
++			case "VAR": {
++				MethodNode mth = resolveMth(root, f[i + 1], f[i + 2]);
++				if (mth != null) {
++					String key = f[i + 1] + '\t' + f[i + 2] + '\t' + f[i + 3] + '\t' + f[i + 4];
++					VarNode var = vars.get(key);
++					if (var == null) {
++						var = new VarNode(mth, Integer.parseInt(f[i + 3]), Integer.parseInt(f[i + 4]),
++								parseType(f[i + 5]), f[i + 6].equals("null") ? null : f[i + 6]);
++						var.setDefPosition(Integer.parseInt(f[i + 7]));
++						vars.put(key, var);
++					}
++					node = var;
++				}
++				break;
++			}
++		}
++		if (node == null) {
++			note("rs-meta-unresolved");
++		}
++		return node;
++	}
++
++	@Nullable
++	private static MethodNode resolveMth(RootNode root, String cls, String shortId) {
++		ClassNode clsNode = root.resolveRawClass(cls);
++		return clsNode == null ? null : clsNode.searchMethodByShortId(shortId);
++	}
++
++	/**
++	 * VarNode type from its toString() form (only informative: VarNode equality ignores the type).
++	 */
++	private static ArgType parseType(String s) {
++		if (s.endsWith("[]")) {
++			return ArgType.array(parseType(s.substring(0, s.length() - 2)));
++		}
++		for (PrimitiveType p : PrimitiveType.values()) {
++			if (p.getLongName().equals(s)) {
++				return ArgType.parse(p.getShortName());
++			}
++		}
++		int gen = s.indexOf('<');
++		String name = gen == -1 ? s : s.substring(0, gen);
++		if (name.isEmpty() || name.contains(" ") || name.equals("?")) {
++			return ArgType.UNKNOWN;
++		}
++		return ArgType.object(name);
++	}
++
++	@Nullable
++	static Session sessionOf(ClassNode cls) {
++		ICodeCache cache = cls.root().getArgs().getCodeCache();
++		return cache instanceof BridgeCodeCache ? ((BridgeCodeCache) cache).session : null;
++	}
++
++	/**
++	 * Smali for 'disasmCode()' assertions: jadx-rs disassembly when the class code is bridged.
++	 */
++	public static String disasmCode(ClassNode cls) {
++		Session session = sessionOf(cls);
++		if (session == null || !isBridged(cls.getTopParentClass())) {
++			na("disasm");
++			return cls.getDisassembledCode();
++		}
++		String smali = session.rsSmali(cls.getTopParentClass().getRawName());
++		return smali == null ? cls.getDisassembledCode() : smali;
 +	}
 +
 +	private static long timeoutSec() {
@@ -343,24 +773,12 @@
 +		return s.length() <= max ? s : s.substring(s.length() - max);
 +	}
 +
-+	public static Session newSession(JadxArgs args, Path testDir, boolean javaInput, boolean hasResMap,
++	public static Session newSession(JadxArgs args, Path testDir, boolean javaInput, Map<Integer, String> resMap,
 +			boolean removeParentClassOnInput) {
 +		if (javaInput) {
 +			na("java-input");
 +		}
-+		if (hasResMap) {
-+			na("res-map");
-+		}
-+		if (args.getCodeData() != null) {
-+			na("code-data");
-+		}
-+		if (!removeParentClassOnInput) {
-+			na("keep-parent");
-+		}
-+		if (args.getOutputFormat() != OutputFormatEnum.JAVA) {
-+			na("json-output");
-+		}
-+		Session session = new Session(args, testDir);
++		Session session = new Session(args, testDir, !removeParentClassOnInput, resMap);
 +		args.setCodeCache(new BridgeCodeCache(session));
 +		return session;
 +	}
@@ -404,6 +822,7 @@
 +		if (cls.contains(AFlag.DONT_GENERATE)) {
 +			return;
 +		}
++		bridgedChecks++;
 +		String code = cls.getCode().getCodeStr();
 +		assertThat(code).as("jadx-rs bridge").doesNotContain(MARK);
 +		assertThat(code).doesNotContain("inconsistent").doesNotContain("JADX ERROR");
@@ -427,8 +846,8 @@
 +	}
 +
 +	/**
-+	 * ICodeInfo for jadx-rs code: plain text, no metadata. Metadata access from test code marks the
-+	 * test as n/a (it inspects Java-side annotations).
++	 * ICodeInfo for jadx-rs code, with jadx-rs metadata rebuilt on Java IR nodes (readMeta). Without a
++	 * metadata file, metadata access from test code marks the test as n/a.
 +	 */
 +	static final class BridgeCodeInfo implements ICodeInfo {
 +		private final String code;
@@ -436,10 +855,12 @@
 +		 * Java jadx's code for the same class; used only by checkCode() to emulate Java's WARN check scope.
 +		 */
 +		private final String javaCode;
++		private final @Nullable ICodeMetadata metadata;
 +
-+		BridgeCodeInfo(String code, String javaCode) {
++		BridgeCodeInfo(String code, String javaCode, @Nullable ICodeMetadata metadata) {
 +			this.code = code;
 +			this.javaCode = javaCode;
++			this.metadata = metadata;
 +		}
 +
 +		@Override
@@ -452,6 +873,9 @@
 +
 +		@Override
 +		public ICodeMetadata getCodeMetadata() {
++			if (metadata != null) {
++				return metadata;
++			}
 +			if (inCheckDepth == 0) {
 +				na("code-metadata");
 +			}
@@ -460,17 +884,17 @@
 +
 +		@Override
 +		public boolean hasMetadata() {
-+			return false;
++			return metadata != null && metadata != ICodeMetadata.EMPTY;
 +		}
 +
 +		@Override
 +		public String toString() {
-+			return code;
++			return getCodeStr();
 +		}
 +	}
 +
 +	static final class BridgeCodeCache implements ICodeCache {
-+		private final Session session;
++		final Session session;
 +		private final Map<String, ICodeInfo> storage = new ConcurrentHashMap<>();
 +		private final Set<String> generated = ConcurrentHashMap.newKeySet();
 +
@@ -479,18 +903,28 @@
 +		}
 +
 +		@Override
-+		public void add(String clsFullName, ICodeInfo codeInfo) {
-+			String rs = session.rsCode(clsFullName);
-+			if (rs == null) {
-+				storage.put(clsFullName, codeInfo);
-+				return;
++		public synchronized void add(String clsFullName, ICodeInfo codeInfo) {
++			RootNode root = session.root();
++			ClassNode cls = root.resolveRawClass(clsFullName);
++			RsCode rs;
++			if (generated.contains(clsFullName) && cls != null) {
++				rs = session.regenCode(cls);
++			} else {
++				rs = session.firstCode(clsFullName);
++				if (rs == null) {
++					storage.put(clsFullName, codeInfo);
++					return;
++				}
++				if (rs.missing) {
++					note("rs-missing-output");
++				}
 +			}
-+			if (!generated.add(clsFullName)) {
-+				// Java regenerated this class (reload / changed args): jadx-rs output is from the first run
-+				na("reload");
++			generated.add(clsFullName);
++			if (cls != null) {
++				session.snapshotAliases(cls);
 +			}
 +			substituted++;
-+			storage.put(clsFullName, new BridgeCodeInfo(rs, codeInfo.getCodeStr()));
++			storage.put(clsFullName, new BridgeCodeInfo(rs.code, codeInfo.getCodeStr(), readMeta(rs.metaFile, root)));
 +		}
 +
 +		@Override
@@ -526,27 +960,28 @@
 +}
 --- a/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxClassNodeAssertions.java
 +++ b/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxClassNodeAssertions.java
-@@ -35,6 +35,7 @@
+@@ -35,7 +35,9 @@
  
  	public JadxCodeAssertions disasmCode() {
  		isNotNull();
-+		jadx.tests.api.JadxRsBridge.na("disasm"); // Java-side smali, not jadx-rs output
- 		String disasmCode = actual.getDisassembledCode();
+-		String disasmCode = actual.getDisassembledCode();
++		String disasmCode = jadx.tests.api.JadxRsBridge.enabled()
++				? jadx.tests.api.JadxRsBridge.disasmCode(actual) // jadx-rs smali
++				: actual.getDisassembledCode();
  		assertThat(disasmCode).isNotNull().isNotBlank();
  		return new JadxCodeAssertions(disasmCode);
---- a/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxMethodNodeAssertions.java
-+++ b/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxMethodNodeAssertions.java
-@@ -13,6 +13,10 @@
- 
- 	public JadxCodeAssertions code() {
+ 	}
+@@ -43,6 +45,10 @@
+ 	public JadxCodeAssertions reloadCode(IntegrationTest testInstance) {
  		isNotNull();
+ 		ICodeInfo code = actual.reloadCode();
 +		if (jadx.tests.api.JadxRsBridge.enabled()) {
-+			// method code is cut out of the class code by Java-side def positions/metadata
-+			jadx.tests.api.JadxRsBridge.na("method-code");
++			// reloadCode() returns Java's generated code; the cache holds the jadx-rs code for it
++			code = actual.getCode();
 +		}
- 		String codeStr = actual.getCodeStr();
+ 		assertThat(code).isNotNull();
+ 		String codeStr = code.getCodeStr();
  		assertThat(codeStr).isNotBlank();
- 		return new JadxCodeAssertions(codeStr);
 --- a/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
 +++ b/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
 @@ -115,10 +115,39 @@

@@ -24,7 +24,7 @@ use crate::ir::{ClassId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::fmt::int_to_hex_string;
 use crate::java::io::InputStream;
-use crate::java::util::{HashMap, HashSet};
+use crate::java::util::{HashMap, HashSet, Random};
 use crate::java::{JResult, JStr, JStrBuilder};
 
 // JAVA: `private static final Logger LOG` — replaced by `tracing::*!` with the same text.
@@ -774,63 +774,12 @@ impl<'a> BinaryXMLParser<'a> {
 /// between runs.
 fn generate_tag_attr_name() -> JStr {
 	let length: i32 = 6;
-	// JAVA-NONDET: `new Random()` seeds from `seedUniquifier() ^ System.nanoTime()`; the seed here
-	// is drawn from a per-process random hasher, so names differ per run as in Java.
-	let mut r = JavaRandom::new_unseeded();
+	// JAVA-NONDET: `new Random()` seeds from `seedUniquifier() ^ System.nanoTime()`, so names
+	// differ per run as in Java.
+	let mut r = Random::new_unseeded();
 	let mut sb = JStrBuilder::new();
 	for _i in 1..=length {
 		sb.append_char((r.next_int_bound(26) + 'a' as i32) as u16);
 	}
 	sb.build()
-}
-
-/// Minimal local equivalent of `java.util.Random` (same 48-bit LCG, `nextInt(int bound)`
-/// algorithm); `crate::java::util` has no `Random` shim yet.
-struct JavaRandom {
-	seed: i64,
-}
-
-impl JavaRandom {
-	const MULTIPLIER: i64 = 0x5DEECE66D;
-	const ADDEND: i64 = 0xB;
-	const MASK: i64 = (1i64 << 48) - 1;
-
-	/// Java `new Random()`: nondeterministic seed, scrambled as in `Random(long seed)`.
-	fn new_unseeded() -> JavaRandom {
-		use std::hash::{BuildHasher, Hasher};
-		use std::sync::atomic::{AtomicU64, Ordering};
-		static COUNTER: AtomicU64 = AtomicU64::new(0);
-		let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-		h.write_u64(COUNTER.fetch_add(1, Ordering::Relaxed));
-		h.write_u128(
-			std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()),
-		);
-		let seed = h.finish() as i64;
-		JavaRandom { seed: (seed ^ Self::MULTIPLIER) & Self::MASK }
-	}
-
-	fn next(&mut self, bits: u32) -> i32 {
-		self.seed = self.seed.wrapping_mul(Self::MULTIPLIER).wrapping_add(Self::ADDEND) & Self::MASK;
-		((self.seed as u64) >> (48 - bits)) as i32
-	}
-
-	/// Java `nextInt(int bound)` for `bound > 0`.
-	fn next_int_bound(&mut self, bound: i32) -> i32 {
-		let mut r = self.next(31);
-		let m = bound - 1;
-		if bound & m == 0 {
-			// i.e., bound is a power of 2
-			r = ((bound as i64 * r as i64) >> 31) as i32;
-		} else {
-			let mut u = r;
-			loop {
-				r = u % bound;
-				if u.wrapping_sub(r).wrapping_add(m) >= 0 {
-					break;
-				}
-				u = self.next(31);
-			}
-		}
-		r
-	}
 }

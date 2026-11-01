@@ -35,7 +35,7 @@ impl crate::ir::insn_tree::DetachedCopy for RegisterArg {
     fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
         RegisterArg {
             reg_num: self.reg_num,
-            s_var: self.s_var.map(|id| m.ssa_var(id)),
+            s_var: self.s_var.and_then(|id| m.ssa_var(id)),
         }
     }
 }

@@ -6,8 +6,6 @@
 // place. Signatures keep the Java shapes: `java.io.File` -> `crate::java::io::File`, streams ->
 // `&mut dyn InputStream` / `&mut dyn OutputStream`, `java.nio.file.Path` -> `PathBuf` / `&Path`
 // (as in `IJadxFiles`), `byte[]` -> `[i8]`.
-// The shared core has no `java.util.jar` (JarOutputStream / JarEntry), so `addFileToJar` stays a
-// `todo!`.
 // JAVA: try-with-resources attaches a close() failure after a body failure via `addSuppressed`;
 // `JavaThrowable` has no suppressed list (guide gap).
 
@@ -18,12 +16,13 @@ use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_
 use crate::core::utils::list_utils;
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION, IO_EXCEPTION};
 use crate::java::io::{
-	get_bytes, new_string, ByteArrayOutputStream, Charset, Closeable, DataOutputStream, File, FileInputStream,
-	InputStream, OutputStream,
+	get_bytes, new_string, BufferedInputStream, ByteArrayOutputStream, Charset, Closeable, DataOutputStream, File,
+	FileInputStream, InputStream, OutputStream,
 };
 use crate::java::nio::file::{FileVisitResult, FileVisitor, JPath, FILE_ALREADY_EXISTS_EXCEPTION, NO_SUCH_FILE_EXCEPTION};
 use crate::java::nio::files;
 use crate::java::security::MessageDigest;
+use crate::java::util::jar::{JarEntry, JarOutputStream};
 use crate::java::{JList, JStr, JavaThrowable};
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(FileUtils.class);`
@@ -177,17 +176,20 @@ fn expand_dir(dir: &Path, files: &mut JList<PathBuf>) {
 }
 
 /// Java `public static void addFileToJar(JarOutputStream jar, File source, String entryName) throws IOException`
-///
-/// JAVA: the shared core has no `java.util.jar.JarOutputStream` (nor `ZipOutputStream`), so `jar`
-/// is typed by its `OutputStream` supertype until `crate::java::util::jar::JarOutputStream` exists
-/// (needed for `putNextEntry`/`closeEntry`).
-pub fn add_file_to_jar(jar: &mut dyn OutputStream, source: &File, entry_name: &JStr) -> JResult<()> {
-	todo!(
-		"FileUtils.java:119: needs crate::java::io::{{BufferedInputStream, FileInputStream}} and \
-		 crate::java::util::jar::{{JarEntry, JarOutputStream}}: try (in = new BufferedInputStream(new \
-		 FileInputStream(source))) {{ entry = new JarEntry(entryName); entry.setTime(source.lastModified()); \
-		 jar.putNextEntry(entry); copyStream(in, jar); jar.closeEntry(); }} (in closed always)"
-	)
+pub fn add_file_to_jar<O: OutputStream>(jar: &mut JarOutputStream<O>, source: &File, entry_name: &JStr) -> JResult<()> {
+	let mut in_ = BufferedInputStream::new(Box::new(FileInputStream::new(source)?));
+	let body = (|| -> JResult<()> {
+		let mut entry = JarEntry::new(entry_name);
+		entry.set_time(source.last_modified());
+		jar.put_next_entry(entry)?;
+
+		copy_stream(&mut in_, jar)?;
+		jar.close_entry()
+	})();
+	// try-with-resources: `in` is closed after the body; a body failure wins.
+	let closed = InputStream::close(&mut in_);
+	body?;
+	closed
 }
 
 /// Java `public static void makeDirsForFile(Path path)`

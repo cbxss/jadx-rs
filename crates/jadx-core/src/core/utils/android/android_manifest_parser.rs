@@ -4,6 +4,7 @@
 // NOTE (guide gap): `IJadxSecurity.parse_xml` (i_jadx_security.rs) still leaves its `Document`
 // return type unresolved; this file assumes it is `crate::java::xml::dom::Document`.
 
+use crate::api::jadx_decompiler::JadxDecompiler;
 use crate::api::resource_file::ResourceFile;
 use crate::api::resource_type::ResourceType;
 use crate::api::security::i_jadx_security::IJadxSecurity;
@@ -57,10 +58,36 @@ impl AndroidManifestParser {
 		parse_attrs: EnumSet<AppAttribute>,
 		security: Shared<dyn IJadxSecurity>,
 	) -> AndroidManifestParser {
+		AndroidManifestParser::new_with(android_manifest_res, app_strings, parse_attrs, security, |rf| rf.load_content())
+	}
+
+	/// The same constructor for a caller holding the guard of the manifest's decompiler
+	/// (`AndroidGradleGenerator.parseApplicationParams` under `JadxDecompiler.getSaveTasks`): the
+	/// manifest content is loaded through the borrowed `decompiler` (rule 13e).
+	pub(crate) fn new_resource_file_res_container_enum_set_i_jadx_security_in(
+		decompiler: &mut JadxDecompiler,
+		android_manifest_res: Option<&ResourceFile>,
+		app_strings: Option<&ResContainer>,
+		parse_attrs: EnumSet<AppAttribute>,
+		security: Shared<dyn IJadxSecurity>,
+	) -> AndroidManifestParser {
+		AndroidManifestParser::new_with(android_manifest_res, app_strings, parse_attrs, security, |rf| {
+			rf.load_content_in(decompiler)
+		})
+	}
+
+	/// Constructor body; `load_content` is `androidManifestRes.loadContent()`.
+	fn new_with(
+		android_manifest_res: Option<&ResourceFile>,
+		app_strings: Option<&ResContainer>,
+		parse_attrs: EnumSet<AppAttribute>,
+		security: Shared<dyn IJadxSecurity>,
+		load_content: impl FnOnce(&ResourceFile) -> ResContainer,
+	) -> AndroidManifestParser {
 		// JAVA: Objects.requireNonNull(security) unreachable — `security` is a non-null handle.
 		let mut this = AndroidManifestParser { android_manifest: None, app_strings: None, parse_attrs, security };
 		// Java assigns the final fields in this order, each parse may throw.
-		this.android_manifest = this.parse_android_manifest(android_manifest_res);
+		this.android_manifest = this.parse_android_manifest(android_manifest_res, load_content);
 		this.app_strings = this.parse_app_strings(app_strings);
 		this
 	}
@@ -327,12 +354,16 @@ impl AndroidManifestParser {
 		Some(self.parse_xml(&content))
 	}
 
-	fn parse_android_manifest(&self, android_manifest: Option<&ResourceFile>) -> Option<Document> {
+	fn parse_android_manifest(
+		&self,
+		android_manifest: Option<&ResourceFile>,
+		load_content: impl FnOnce(&ResourceFile) -> ResContainer,
+	) -> Option<Document> {
 		let android_manifest = match android_manifest {
 			None => return None,
 			Some(android_manifest) => android_manifest,
 		};
-		let content = android_manifest.load_content().get_text().get().get_code_str();
+		let content = load_content(android_manifest).get_text().get().get_code_str();
 		Some(self.parse_xml(&content))
 	}
 

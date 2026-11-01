@@ -11,10 +11,8 @@ fn main() {
 	jadx_dex_input::register_services();
 	let mut args: Vec<JStr> = std::env::args().skip(1).map(|a| JStr::from(a.as_str())).collect();
 	// jadx-rs only: hidden `--test-args <file>` for the Java test bridge (tools/test-bridge).
-	if let Some(fields) = jadx_cli::cli::test_args::extract(&mut args) {
-		let mut apply = |a: &mut jadx_core::api::jadx_args::JadxArgs| jadx_cli::cli::test_args::apply(&fields, a);
-		let r = jadx_cli::cli::jadx_cli::execute_string_arr_consumer(&args, Some(&mut apply));
-		std::process::exit(r);
+	if let Some(spec) = jadx_cli::cli::test_args::extract(&mut args) {
+		std::process::exit(jadx_cli::cli::test_args::run(&args, &spec));
 	}
 	jadx_cli::cli::jadx_cli::main(&args);
 }

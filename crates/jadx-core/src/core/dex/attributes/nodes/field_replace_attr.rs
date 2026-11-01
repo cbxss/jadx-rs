@@ -123,9 +123,8 @@ impl FieldReplaceAttr {
 	///
 	/// `replaceObj` for `CLASS_INSTANCE` is a `ClassInfo`, rendered by `ClassInfo.toString()`
 	/// (`getFullName()`), which reads the root. For `VAR` it is an `InsnArg` held as
-	/// `BodyRef<ArgId>`: `InsnArg::to_jstring(cx, id)` reads `cx.body()`, so it runs when the
-	/// current method is the referenced body. Rendering an arg of a different body needs
-	/// `Ctx::for_mth` (`&mut self`), which `&Ctx` cannot provide; that case stays `todo!`.
+	/// `BodyRef<ArgId>`: `InsnArg::to_jstring(cx, id)` reads `cx.body()`, so it runs in a
+	/// read-only view of the referenced body (`Ctx::with_body_view`).
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("REPLACE: ");
@@ -134,14 +133,9 @@ impl FieldReplaceAttr {
 		let obj: JStr = match self.replace_obj {
 			FieldReplace::ClassInstance(cls) => ClassInfo::to_jstring(&*cx.root, cls),
 			FieldReplace::Var(reg) => {
-				if cx.mth == Some(reg.mth) {
-					assert_eq!(cx.body().epoch, reg.epoch, "stale FieldReplaceAttr body reference");
-					InsnArg::to_jstring(cx, reg.id)
-				} else {
-					todo!(
-						"FieldReplaceAttr.java:45: toString() renders replaceObj (InsnArg in another body, BodyRef<ArgId>) through InsnArg.toString(), which reads cx.body(); switching to that body needs Ctx::for_mth (&mut Ctx), but to_jstring and Attr::to_attr_string_cx take &Ctx"
-					)
-				}
+				assert_eq!(cx.body_of(reg.mth).epoch, reg.epoch, "stale FieldReplaceAttr body reference");
+				// `InsnArg.toString()` reads the arg's body: a read-only view of it
+				cx.with_body_view(reg.mth, |vcx| InsnArg::to_jstring(vcx, reg.id))
 			}
 		};
 		sb.append(&obj);

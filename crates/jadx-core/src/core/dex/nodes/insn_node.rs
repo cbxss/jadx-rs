@@ -805,8 +805,8 @@ fn wrapped_insn_of(wrap: &InsnWrapArg) -> InsnId {
 		fn parent_insn(&mut self, id: InsnId) -> InsnId {
 			id
 		}
-		fn ssa_var(&mut self, id: crate::ir::SsaVarId) -> crate::ir::SsaVarId {
-			id
+		fn ssa_var(&mut self, id: crate::ir::SsaVarId) -> Option<crate::ir::SsaVarId> {
+			Some(id)
 		}
 		fn body_ref(&mut self, _what: &'static str) {}
 	}

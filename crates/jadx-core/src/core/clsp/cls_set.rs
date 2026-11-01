@@ -1,10 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/clsp/ClsSet.java
 
 //! Classes list for import into classpath graph.
-//!
-//! JAVA: `java.nio.file.Files.newOutputStream` and `java.io.BufferedOutputStream` have no
-//! counterpart in the shared core (`crate::java::io` leaves file output streams out), so
-//! `save(Path)` buffers in a `ByteArrayOutputStream` and writes it with `Files.write`.
 
 use std::path::Path;
 
@@ -23,7 +19,8 @@ use crate::core::utils::files::file_utils;
 use crate::ir::{ClassId, ClassInfoId, ClspClassId, ClspMethodId, MethodId};
 use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
 use crate::java::nio::file::JPath;
-use crate::java::io::{self, BufferedInputStream, ByteArrayOutputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
+use crate::java::io::{self, BufferedInputStream, BufferedOutputStream, ByteArrayOutputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
+use crate::java::lang::System;
 use crate::java::util::{HashMap, JavaEnum};
 use crate::java::{JList, JResult, JStr, JavaThrowable};
 use crate::jthrow;
@@ -119,15 +116,6 @@ impl TypeEnum {
 	}
 }
 
-/// JAVA: `System.currentTimeMillis()`. Reported shared-core gap (no `java::lang::System`); this
-/// private copy stands in until the core provides one.
-fn current_time_millis() -> i64 {
-	std::time::SystemTime::now()
-		.duration_since(std::time::UNIX_EPOCH)
-		.map(|d| d.as_millis() as i64)
-		.unwrap_or(0)
-}
-
 impl ClsSet {
 	pub fn new(_root: &RootNode) -> ClsSet {
 		// JAVA: this.root = root; — root is passed to each method instead
@@ -144,7 +132,7 @@ impl ClsSet {
 	}
 
 	pub fn load_from_clst_file(&mut self, root: &mut RootNode) -> JResult<()> {
-		let start_time: i64 = current_time_millis();
+		let start_time: i64 = System::current_time_millis();
 		{
 			// JAVA: try (InputStream input = ClsSet.class.getResourceAsStream(CLST_PATH)) {
 			let input: Option<Box<dyn InputStream>> =
@@ -160,7 +148,7 @@ impl ClsSet {
 			// input closed by load (try-with-resources there); Java's second close is a no-op
 		}
 		if tracing::enabled!(tracing::Level::DEBUG) {
-			let time: i64 = current_time_millis().wrapping_sub(start_time);
+			let time: i64 = System::current_time_millis().wrapping_sub(start_time);
 			let methods_count: i32 = self
 				.classes()
 				.iter()
@@ -251,18 +239,13 @@ impl ClsSet {
 		// JAVA: path.getFileName().toString() — getFileName() is null for a root path (NPE)
 		let output_name: JStr = path.get_file_name().expect("NPE: Path.getFileName() returned null").to_jstring();
 		if output_name.ends_with(&JStr::from(CLST_EXTENSION)) {
-			// JAVA: try (BufferedOutputStream outputStream = new BufferedOutputStream(Files.newOutputStream(path))) {
-			// The shared core has no file OutputStream; Files.newOutputStream (CREATE,
-			// TRUNCATE_EXISTING, WRITE) is reproduced by `files::write(path, [])` up front (same
-			// open/truncate errors before any serialization), the BufferedOutputStream by an
-			// in-memory buffer that is written to the file on close. Divergence: a throw during
-			// serialization leaves an empty file instead of a partially written one.
-			crate::java::nio::files::write(path, &[])?;
-			let mut output_stream: ByteArrayOutputStream = ByteArrayOutputStream::new();
-			self.save_output_stream(root, &mut output_stream)?;
-			// JAVA: try-with-resources close (flushes the buffer to the file)
-			crate::java::nio::files::write(path, &output_stream.to_byte_array())?;
-			output_stream.close()?;
+			// try (BufferedOutputStream outputStream = new BufferedOutputStream(Files.newOutputStream(path))) {
+			let mut output_stream = BufferedOutputStream::new(crate::java::nio::files::new_output_stream(path)?);
+			let r = self.save_output_stream(root, &mut output_stream);
+			// try-with-resources close (flushes the buffer); a body failure wins.
+			let c = OutputStream::close(&mut output_stream);
+			r?;
+			c?;
 		} else {
 			jthrow!(JADX_RUNTIME_EXCEPTION, "Unknown file format: {}", output_name);
 		}

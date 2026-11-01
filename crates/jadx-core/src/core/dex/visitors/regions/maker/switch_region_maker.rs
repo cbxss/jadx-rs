@@ -80,7 +80,7 @@ impl<'a> SwitchRegionMaker<'a> {
 
 		let sw: RegionId = SwitchRegion::new(cx, current_region, block);
 		cx.body_mut().insns[insn].add_attr_i_jadx_attribute(Shared::new(RegionRefAttr::new(sw)).upcast(|a| a as _));
-		i_region::get_sub_blocks_mut(cx, current_region).push(Container::AbstractRegion(sw));
+		i_region::get_sub_blocks_mut(cx, current_region).add(Container::AbstractRegion(sw));
 		self.region_maker.get_stack_mut().push(sw);
 
 		let out: Option<BlockId> = self.calc_switch_out(cx, block, insn);
@@ -424,9 +424,8 @@ impl<'a> SwitchRegionMaker<'a> {
 		let mut list: JList<BlockId> = JList::with_capacity(blocks_map.len());
 		list.add_all(blocks_map.keys().copied());
 		// JAVA: `list.sort(..)` is TimSort; this comparator is not a total order (most pairs
-		// compare 0, not transitive), so the resulting order is algorithm-dependent. PORTING.md
-		// maps `List.sort` to stable `sort_by`; a TimSort-exact sort in the shared core is needed
-		// to match Java for every input (guide gap, reported).
+		// compare 0, not transitive), so the resulting order is algorithm-dependent.
+		// `JList::sort_by` is a step-for-step TimSort port, so the order matches Java.
 		list.sort_by(|&a, &b| {
 			let next_a: Option<BlockId> = fall_through_cases.get(&a).copied().flatten();
 			if let Some(next_a) = next_a {
@@ -542,7 +541,7 @@ impl IRegionVisitor for InsertBreaksVisitor {
 			match cx.body().regions[region].kind {
 				AbstractRegionKind::Region(..) | AbstractRegionKind::SynchronizedRegion(..) => {
 					let break_container: InsnContainerId = build_break_container(cx, self.switch_region);
-					i_region::get_sub_blocks_mut(cx, region).push(Container::InsnContainer(break_container));
+					i_region::get_sub_blocks_mut(cx, region).add(Container::InsnContainer(break_container));
 				}
 				AbstractRegionKind::LoopRegion(..) => {
 					// JAVA: LoopRegion.getSubBlocks() returns a fresh ArrayList; the add is discarded.

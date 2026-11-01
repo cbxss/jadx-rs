@@ -43,8 +43,8 @@ impl TypeBoundCheckCastAssign {
 	}
 
 	/// Java `public ArgType getType()`, with the `cx` the trait method does not receive:
-	/// `getReturnType(insn.getArg(0).getType())`. Callers holding a `Ctx` use this; the
-	/// `ITypeBound::get_type` impl below cannot (see its `todo!`).
+	/// `getReturnType(insn.getArg(0).getType())`. The `ITypeBound::get_type_cx` impl below forwards
+	/// here.
 	pub fn get_type_cx(&self, cx: &Ctx<'_>) -> ArgType {
 		let arg: ArgId = InsnNode::get_arg(cx, self.insn, 0);
 		let arg_type: ArgType = InsnArg::get_type(cx, arg).expect("NPE: InsnArg.getType()");
@@ -89,24 +89,6 @@ impl ITypeBound for TypeBoundCheckCastAssign {
 	/// Java `public BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum {
 		BoundEnum::ASSIGN
-	}
-
-	/// Java `public ArgType getType()` (line 34). Reads `insn.getArg(0)` through `cx`, and the
-	/// trait method has no `cx` parameter. Use `get_type_cx(cx)`; see guide_gaps in the report.
-	fn get_type(&self) -> ArgType {
-		todo!(
-			"TypeBoundCheckCastAssign.java:34: ITypeBound.getType() needs cx to read insn.getArg(0); \
-			 trait method has no cx parameter (use get_type_cx)"
-		)
-	}
-
-	/// Java `public @Nullable RegisterArg getArg()` (line 45). Reads `insn.getResult()` through
-	/// `cx`, and the trait method has no `cx` parameter. Use `get_arg_cx(cx)`; see guide_gaps.
-	fn get_arg(&self) -> Option<ArgId> {
-		todo!(
-			"TypeBoundCheckCastAssign.java:45: ITypeBound.getArg() needs cx to read insn.getResult(); \
-			 trait method has no cx parameter (use get_arg_cx)"
-		)
 	}
 
 	/// Java `public ArgType getType()` with `cx` (see `get_type_cx` above).

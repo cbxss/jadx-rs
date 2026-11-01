@@ -1,7 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/utils/DecompilerScheduler.java
 
 use std::cmp::Ordering;
-use std::time::Instant;
 
 use crate::api::i_decompile_scheduler::IDecompileScheduler;
 use crate::api::java_class::JavaClass;
@@ -10,6 +9,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
 use crate::java::exceptions::{java_try, BOOTSTRAP_METHOD_ERROR, EXCEPTION, STACK_OVERFLOW_ERROR};
+use crate::java::lang::System;
 use crate::java::util::HashSet;
 use crate::java::{JList, JStr, JStrBuilder};
 use crate::jthrow;
@@ -113,12 +113,12 @@ impl DecompilerScheduler {
 impl IDecompileScheduler for DecompilerScheduler {
 	fn build_batches(&self, root: &mut RootNode, classes: &JList<JavaClass>) -> JList<JList<JavaClass>> {
 		let r = java_try(|| {
-			let start = Instant::now();
+			let start: i64 = System::current_time_millis();
 			let result = self.internal_batches(root, classes);
 			if tracing::enabled!(tracing::Level::DEBUG) {
 				tracing::debug!(
 					"Build decompilation batches in {}ms for {} classes",
-					start.elapsed().as_millis() as i64,
+					System::current_time_millis() - start,
 					classes.len()
 				);
 			}

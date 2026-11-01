@@ -1,6 +1,8 @@
 //! SPEC (wired into the crate in phase 4, when the referenced ported types exist).
 //! The context every ported method receives. Frozen: ported files use exactly this.
 
+use std::cell::Cell;
+
 use crate::core::clsp::clsp_class::ClspClass;
 use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::dex::info::class_info::ClassInfo;
@@ -299,12 +301,24 @@ pub struct Ctx<'a> {
 	pub unit: &'a mut Unit,
 	/// The method whose body is being processed (Java `mth` parameter of passes).
 	pub mth: Option<MethodId>,
+	/// The unit that was current when this unit was re-entered through `with_unit` (it is checked
+	/// out, so `RootNode` no longer holds it). Reached through `with_outer_unit`; Java reads both
+	/// classes' bodies directly.
+	outer_unit: Option<&'a mut Unit>,
+	/// Read-only view override of `mth` for `body()` (see `with_body_view`).
+	view_mth: Cell<Option<MethodId>>,
 }
 
 impl<'a> Ctx<'a> {
-	/// Body of `self.mth`. Missing body → NullPointerException (Java would NPE on unloaded data).
+	/// A context over `unit` (checked out of `root`) for the method `mth`.
+	pub fn new(root: &'a mut RootNode, unit: &'a mut Unit, mth: Option<MethodId>) -> Ctx<'a> {
+		Ctx { root, unit, mth, outer_unit: None, view_mth: Cell::new(None) }
+	}
+
+	/// Body of `self.mth` (or of the method of an active `with_body_view`). Missing body →
+	/// NullPointerException (Java would NPE on unloaded data).
 	pub fn body(&self) -> &MethodBody {
-		self.body_of(self.mth.expect("NPE: no current method"))
+		self.body_of(self.view_mth.get().or(self.mth).expect("NPE: no current method"))
 	}
 
 	pub fn body_mut(&mut self) -> &mut MethodBody {
@@ -328,16 +342,67 @@ impl<'a> Ctx<'a> {
 
 	/// Reborrow for another method of the same unit (e.g. lambda / synthetic method of this class).
 	pub fn for_mth(&mut self, mth: MethodId) -> Ctx<'_> {
-		Ctx { root: self.root, unit: self.unit, mth: Some(mth) }
+		self.reborrow_with_mth(Some(mth))
+	}
+
+	/// Reborrow of this context (same unit, same outer unit) with `mth` as the current method.
+	pub fn reborrow_with_mth(&mut self, mth: Option<MethodId>) -> Ctx<'_> {
+		Ctx {
+			root: &mut *self.root,
+			unit: &mut *self.unit,
+			mth,
+			outer_unit: self.outer_unit.as_deref_mut(),
+			view_mth: Cell::new(None),
+		}
+	}
+
+	/// Read-only view of another method body of the same unit: inside `f`, `body()` (and so every
+	/// `&Ctx` reader such as `InsnNode::to_jstring`) reads `mth`'s body. Used where Java renders an
+	/// object of another method through `toString()` and only a `&Ctx` is at hand. `cx.mth` itself
+	/// still names the current method, so `f` must only read through `body()`.
+	pub fn with_body_view<R>(&self, mth: MethodId, f: impl FnOnce(&Ctx<'a>) -> R) -> R {
+		struct Restore<'c>(&'c Cell<Option<MethodId>>, Option<MethodId>);
+		impl Drop for Restore<'_> {
+			fn drop(&mut self) {
+				self.0.set(self.1);
+			}
+		}
+		let prev = self.view_mth.replace(Some(mth));
+		let _restore = Restore(&self.view_mth, prev);
+		f(self)
 	}
 
 	/// Run `f` with another unit checked out (Java re-entry: `forceProcess`, `ensureProcessed`).
 	/// Checking out the current unit again is a Java deadlock → IllegalStateException.
 	pub fn with_unit<R>(&mut self, unit: UnitId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
 		let mut other = self.root.take_unit(unit);
-		let r = f(&mut Ctx { root: self.root, unit: &mut other, mth: None });
+		let r = f(&mut Ctx {
+			root: &mut *self.root,
+			unit: &mut other,
+			mth: None,
+			outer_unit: Some(&mut *self.unit),
+			view_mth: Cell::new(None),
+		});
 		self.root.put_unit(other);
 		r
+	}
+
+	/// Inside `with_unit`: run `f` on the unit that was current before the re-entry (with this
+	/// unit as its outer unit). `None` when this context was not entered through `with_unit`.
+	pub fn with_outer_unit<R>(&mut self, f: impl FnOnce(&mut Ctx<'_>) -> R) -> Option<R> {
+		let outer: &mut Unit = self.outer_unit.as_deref_mut()?;
+		Some(f(&mut Ctx {
+			root: &mut *self.root,
+			unit: outer,
+			mth: None,
+			outer_unit: Some(&mut *self.unit),
+			view_mth: Cell::new(None),
+		}))
+	}
+
+	/// The unit that was current before `with_unit` re-entered this one, if any.
+	pub fn outer_unit(&self) -> Option<&Unit> {
+		self.outer_unit.as_deref()
 	}
 }
 

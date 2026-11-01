@@ -45,7 +45,9 @@ use crate::cli::config::jadx_config_adapter::JadxConfigAdapter;
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
 use crate::cli::log_helper::{self, LogLevelEnum};
 use crate::ext::jcommander::{DynamicParameter, FieldType, JCommanderObject, Parameter, ParameterAnnotation, ParameterField};
-use jadx_java::java::reflect::JValue;
+use jadx_java::java::ext::gson::{self as gson, JSON_IO_EXCEPTION};
+use jadx_java::java::reflect::{Annotation, JField, JValue, Reflect};
+use jadx_java::java::JavaThrowable;
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(JadxCLIArgs.class);
 // -> `tracing` macros (PORTING.md).
@@ -287,6 +289,13 @@ pub struct JadxCLIArgs {
 }
 
 impl IJadxConfig for JadxCLIArgs {}
+
+/// Gson instantiates the config class through its no-args constructor (`disableJdkUnsafe`).
+impl Default for JadxCLIArgs {
+	fn default() -> Self {
+		JadxCLIArgs::new()
+	}
+}
 
 impl JadxCLIArgs {
 	/// Java implicit default constructor (field initializers in declaration order).
@@ -2244,6 +2253,184 @@ impl JCommanderObject for JadxCLIArgs {
 				}
 				other => unreachable!("Map field set to {:?}", other),
 			},
+			_ => unreachable!("JadxCLIArgs has no field {}", name),
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gson reflection (`JadxConfigAdapter`: `gson.toJson(configObject, JadxCLIArgs.class)` /
+// `gson.fromJson(reader, JadxCLIArgs.class)`)
+// ---------------------------------------------------------------------------------------------
+
+/// `@JadxConfigExclude` (runtime-retained marker, read by `JadxConfigAdapter`'s exclusion strategy).
+static JADX_CONFIG_EXCLUDE: [Annotation; 1] = [Annotation::Custom("JadxConfigExclude")];
+
+/// Fields carrying `@JadxConfigExclude` (JadxCLIArgs.java).
+const CONFIG_EXCLUDED_FIELDS: &[&str] = &[
+	"files",
+	"outDir",
+	"outDirSrc",
+	"outDirRes",
+	"singleClass",
+	"singleClassOutput",
+	"generatedRenamesMappingFile",
+	"verbose",
+	"quiet",
+	"disablePlugins",
+	"config",
+	"saveConfig",
+	"printFiles",
+	"printVersion",
+	"printHelp",
+];
+
+/// Gson's `EnumTypeAdapter.read`: lookup by `name()` (no constant has `@SerializedName`), then by
+/// `toString()`; an unknown string reads as `null`.
+fn gson_read_enum<E: EnumName>(v: JValue, to_string: fn(E) -> JStr) -> Option<E> {
+	let s: JStr = gson::read_enum_name(v)?;
+	for &e in E::VALUES {
+		if s == e.enum_name() {
+			return Some(e);
+		}
+	}
+	for &e in E::VALUES {
+		if to_string(e) == s {
+			return Some(e);
+		}
+	}
+	None
+}
+
+/// `Enum.toString()` for the enums that don't override it.
+fn enum_name_to_string<E: EnumName>(e: E) -> JStr {
+	JStr::from(e.enum_name())
+}
+
+/// Store into a non-null Rust enum field: Java would store the `null`.
+fn gson_enum_field<E: EnumName>(v: JValue, to_string: fn(E) -> JStr) -> E {
+	gson_read_enum(v, to_string).expect("NPE: JSON null read into a non-null enum field")
+}
+
+impl Reflect for JadxCLIArgs {
+	/// `getDeclaredFields()` order (no superclass fields besides `Object`'s); `LOG` is static.
+	fn get_fields(&self) -> Vec<JField> {
+		JADX_CLI_ARGS_FIELDS
+			.iter()
+			.map(|f| {
+				let annotations: &'static [Annotation] =
+					if CONFIG_EXCLUDED_FIELDS.contains(&f.name) { &JADX_CONFIG_EXCLUDE } else { &[] };
+				let value = match f.name {
+					"userRenamesMappingsPath" => match &self.user_renames_mappings_path {
+						None => JValue::Null,
+						// JAVA: Gson has no adapter for `java.nio.file.Path`; the runtime type
+						// `sun.nio.fs.UnixPath` gets the reflective adapter, whose
+						// `ReflectionHelper.makeAccessible` fails on the closed `java.base` module.
+						Some(_) => throw(JavaThrowable::new(
+							&JSON_IO_EXCEPTION,
+							"Failed making field 'sun.nio.fs.UnixPath#fs' accessible; either increase its visibility or write a custom TypeAdapter for its declaring type.\nSee https://github.com/google/gson/blob/main/Troubleshooting.md#reflection-inaccessible",
+						)),
+					},
+					name => self.jc_get(name),
+				};
+				JField { name: f.name, annotations, value }
+			})
+			.collect()
+	}
+
+	/// `ReflectiveTypeAdapterFactory` field store, with Gson's per-type reading rules.
+	fn set_field(&mut self, name: &str, v: JValue) {
+		match name {
+			"files" => gson::assign(&mut self.files, v),
+			"outDir" => gson::assign(&mut self.out_dir, v),
+			"outDirSrc" => gson::assign(&mut self.out_dir_src, v),
+			"outDirRes" => gson::assign(&mut self.out_dir_res, v),
+			"skipResources" => gson::assign(&mut self.skip_resources, v),
+			"skipSources" => gson::assign(&mut self.skip_sources, v),
+			"threadsCount" => gson::assign(&mut self.threads_count, v),
+			"singleClass" => gson::assign(&mut self.single_class, v),
+			"singleClassOutput" => gson::assign(&mut self.single_class_output, v),
+			"outputFormat" => gson::assign(&mut self.output_format, v),
+			"exportAsGradleProject" => gson::assign(&mut self.export_as_gradle_project, v),
+			"exportGradleType" => self.export_gradle_type = gson_read_enum(v, |e: ExportGradleType| e.to_jstring()),
+			"decompilationMode" => self.decompilation_mode = gson_enum_field(v, enum_name_to_string),
+			"showInconsistentCode" => gson::assign(&mut self.show_inconsistent_code, v),
+			"skipXmlPrettyPrint" => gson::assign(&mut self.skip_xml_pretty_print, v),
+			"useImports" => gson::assign(&mut self.use_imports, v),
+			"debugInfo" => gson::assign(&mut self.debug_info, v),
+			"addDebugLines" => gson::assign(&mut self.add_debug_lines, v),
+			"inlineAnonymousClasses" => gson::assign(&mut self.inline_anonymous_classes, v),
+			"inlineMethods" => gson::assign(&mut self.inline_methods, v),
+			"moveInnerClasses" => gson::assign(&mut self.move_inner_classes, v),
+			"allowInlineKotlinLambda" => gson::assign(&mut self.allow_inline_kotlin_lambda, v),
+			"extractFinally" => gson::assign(&mut self.extract_finally, v),
+			"restoreSwitchOverString" => gson::assign(&mut self.restore_switch_over_string, v),
+			"replaceConsts" => gson::assign(&mut self.replace_consts, v),
+			"escapeUnicode" => gson::assign(&mut self.escape_unicode, v),
+			"respectBytecodeAccessModifiers" => gson::assign(&mut self.respect_bytecode_access_modifiers, v),
+			"userRenamesMappingsPath" => match v {
+				JValue::Null => self.user_renames_mappings_path = None,
+				// JAVA: the reflective adapter for the interface `Path` constructs before reading.
+				_ => throw(JavaThrowable::new(
+					&JSON_IO_EXCEPTION,
+					"Interfaces can't be instantiated! Register an InstanceCreator or a TypeAdapter for this type. Interface name: java.nio.file.Path",
+				)),
+			},
+			"userRenamesMappingsMode" => self.user_renames_mappings_mode = gson_enum_field(v, enum_name_to_string),
+			"deobfuscationOn" => gson::assign(&mut self.deobfuscation_on, v),
+			"deobfuscationMinLength" => gson::assign(&mut self.deobfuscation_min_length, v),
+			"deobfuscationMaxLength" => gson::assign(&mut self.deobfuscation_max_length, v),
+			"deobfuscationWhitelistStr" => gson::assign(&mut self.deobfuscation_whitelist_str, v),
+			"generatedRenamesMappingFile" => gson::assign(&mut self.generated_renames_mapping_file, v),
+			"generatedRenamesMappingFileMode" => {
+				self.generated_renames_mapping_file_mode = gson_enum_field(v, enum_name_to_string)
+			}
+			"deobfuscationUseSourceNameAsAlias" => gson::assign(&mut self.deobfuscation_use_source_name_as_alias, v),
+			"resourceNameSource" => self.resource_name_source = gson_enum_field(v, enum_name_to_string),
+			"useSourceNameAsClassNameAlias" => {
+				self.use_source_name_as_class_name_alias = gson_read_enum(v, enum_name_to_string)
+			}
+			"sourceNameRepeatLimit" => gson::assign(&mut self.source_name_repeat_limit, v),
+			"useKotlinMethodsForVarNames" => {
+				self.use_kotlin_methods_for_var_names = gson_enum_field(v, enum_name_to_string)
+			}
+			"useHeadersForDetectResourceExtensions" => {
+				gson::assign(&mut self.use_headers_for_detect_resource_extensions, v)
+			}
+			"renameFlags" => match <Vec<Option<JValue>> as gson::FromJValue>::from_jvalue_nullable(v) {
+				// JAVA: a JSON null stores null into the field (later uses NPE)
+				None => panic!("NPE: JSON null read into JadxCLIArgs.renameFlags"),
+				Some(items) => {
+					// CollectionTypeAdapterFactory: EnumSet.noneOf(RenameEnum.class), add(..) each
+					let mut set = EnumSet::none_of();
+					for i in items {
+						let e = i.and_then(|i| gson_read_enum::<RenameEnum>(i, enum_name_to_string));
+						set.add(e.expect("NPE: EnumSet.add(null)"));
+					}
+					self.rename_flags = set;
+				}
+			},
+			"integerFormat" => self.integer_format = gson_enum_field(v, enum_name_to_string),
+			"typeUpdatesLimitCount" => gson::assign(&mut self.type_updates_limit_count, v),
+			"fsCaseSensitive" => gson::assign(&mut self.fs_case_sensitive, v),
+			"cfgOutput" => gson::assign(&mut self.cfg_output, v),
+			"rawCfgOutput" => gson::assign(&mut self.raw_cfg_output, v),
+			"callGraphSaveMode" => self.call_graph_save_mode = gson_enum_field(v, enum_name_to_string),
+			"fallbackMode" => gson::assign(&mut self.fallback_mode, v),
+			"useDx" => gson::assign(&mut self.use_dx, v),
+			"commentsLevel" => self.comments_level = gson_enum_field(v, enum_name_to_string),
+			"logLevel" => self.log_level = gson_enum_field(v, enum_name_to_string),
+			"verbose" => gson::assign(&mut self.verbose, v),
+			"quiet" => gson::assign(&mut self.quiet, v),
+			"disablePlugins" => gson::assign(&mut self.disable_plugins, v),
+			"config" => gson::assign(&mut self.config, v),
+			"saveConfig" => gson::assign(&mut self.save_config, v),
+			"printFiles" => gson::assign(&mut self.print_files, v),
+			"printVersion" => gson::assign(&mut self.print_version, v),
+			"printHelp" => gson::assign(&mut self.print_help, v),
+			// JAVA: Gson builds a `LinkedTreeMap` for the declared `Map<String, String>` (insertion
+			// order); the Rust field is the ported `HashMap` (Java `HashMap` order).
+			"pluginOptions" => gson::assign(&mut self.plugin_options, v),
 			_ => unreachable!("JadxCLIArgs has no field {}", name),
 		}
 	}

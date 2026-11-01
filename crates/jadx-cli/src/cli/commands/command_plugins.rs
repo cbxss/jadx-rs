@@ -478,10 +478,7 @@ fn format_description(desc: &JStr) -> JStr {
     let mut desc = desc.clone();
     if desc.contains(&JStr::from("\n")) {
         // remove new lines
-        desc = {
-            let _ = &desc;
-            todo!("needs crate::java::JStr::replace_all: regex \\R+ (CommandPlugins.java:204 desc.replaceAll(\"\\\\R+\", \" \"))")
-        };
+        desc = replace_all_linebreaks(&desc, &JStr::from(" "));
     }
     let max_len: i32 = 512;
     if desc.len_utf16() as i32 > max_len {
@@ -489,6 +486,26 @@ fn format_description(desc: &JStr) -> JStr {
         desc = desc.substring(0, max_len).concat(&JStr::from(" ..."));
     }
     desc
+}
+
+/// `s.replaceAll("\\R+", repl)`: `\R` is `\r\n` or one of `[\n\u000B\f\r\u0085\u2028\u2029]`,
+/// so `\R+` matches every maximal run of those units.
+fn replace_all_linebreaks(s: &JStr, repl: &JStr) -> JStr {
+    let is_linebreak = |c: u16| matches!(c, 0x0A | 0x0B | 0x0C | 0x0D | 0x85 | 0x2028 | 0x2029);
+    let mut out: Vec<u16> = Vec::new();
+    let mut in_run = false;
+    for &c in s.as_utf16() {
+        if is_linebreak(c) {
+            if !in_run {
+                out.extend_from_slice(repl.as_utf16());
+                in_run = true;
+            }
+        } else {
+            out.push(c);
+            in_run = false;
+        }
+    }
+    JStr::from_utf16(&out)
 }
 
 impl CommandPlugins {

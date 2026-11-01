@@ -1,6 +1,7 @@
 //! Java runtime semantics the port depends on. Hand-written and frozen: ported files use these
 //! APIs exactly and never re-invent them. See PORTING.md "Shared core API".
 
+pub mod awt;
 pub mod boxed;
 pub mod enum_map;
 pub mod exceptions;
@@ -15,7 +16,9 @@ pub mod list;
 pub mod nio;
 pub mod object;
 pub mod props;
+pub mod text;
 pub mod reflect;
+pub mod tim_sort;
 pub mod util;
 pub mod xml;
 pub mod zip;

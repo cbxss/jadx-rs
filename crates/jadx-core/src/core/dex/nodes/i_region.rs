@@ -10,6 +10,7 @@ use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
 use crate::core::dex::regions::try_catch_region::TryCatchRegion;
 use crate::ir::context::Ctx;
 use crate::ir::RegionId;
+use crate::java::list::ListMut;
 use crate::java::{JList, JStr};
 
 // Java `public interface IRegion extends IContainer` (`getParent`, `setParent`, `getSubBlocks`,
@@ -59,9 +60,10 @@ pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 /// Mutating twin of `getSubBlocks()` (line 11): the Java caller calls `add`, `set`, `remove`,
 /// `removeIf` or `removeAll` on the returned list, which is the live `blocks` list of a `Region`.
 ///
-/// Live only for `Region` and `SynchronizedRegion` (which delegates to its `Region`). In Java the
-/// other kinds return a fresh copy, so mutations through it are discarded; a `&mut` borrow cannot
-/// reference such a temporary, so those kinds are not ported.
+/// PORTING.md resolved question 15: `ListMut::Live` for `Region` and `SynchronizedRegion` (which
+/// delegates to its `Region`); `LoopRegion` returns a fresh `ArrayList` (`ListMut::Fresh`, mutations
+/// dropped); `IfRegion`, `SwitchRegion` and `TryCatchRegion` return
+/// `Collections.unmodifiableList` (`ListMut::Unmodifiable`, every mutator throws UOE).
 ///
 /// Call-site check against the Java (receiver static types):
 /// - `SynchronizedRegionMaker`, `SwitchRegionMaker`, `IfRegionMaker`, `LoopRegionMaker`: the
@@ -73,15 +75,20 @@ pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 /// - `CleanRegions` guards with `instanceof Region` before `removeIf`.
 /// - `SwitchOverStringVisitor` `part2Region.getParent()` is the `Region` that held the switch.
 /// - `PrepareForCodeGen` and `MethodNode.getRegion()` are `Region`.
-/// The `cleanupSet` path (`getBlockContainer` returning a non-`Region` container) was not proven
-/// unreachable; if it is reached, the `todo!` below fires rather than silently diverging.
-pub fn get_sub_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: RegionId) -> &'a mut Vec<Container> {
+/// The `cleanupSet` path (`getBlockContainer` returning a non-`Region` container) gets Java's
+/// copy semantics from the `ListMut` variant.
+pub fn get_sub_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: RegionId) -> ListMut<'a, Container> {
 	match cx.body().regions[this].kind {
-		AbstractRegionKind::Region(..) => Region::get_sub_blocks_mut(cx, this),
-		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::get_sub_blocks_mut(cx, this),
-		_ => todo!(
-			"IRegion.java:11: getSubBlocks() of a non-Region kind returns a fresh list in Java; mutation through it is discarded and cannot be expressed as &mut"
-		),
+		AbstractRegionKind::Region(..) => ListMut::Live(Region::get_sub_blocks_mut(cx, this)),
+		AbstractRegionKind::SynchronizedRegion(..) => ListMut::Live(SynchronizedRegion::get_sub_blocks_mut(cx, this)),
+		// JAVA: `return all;` (a new ArrayList)
+		AbstractRegionKind::LoopRegion(..) => ListMut::Fresh(LoopRegion::get_sub_blocks(cx, this).into_items()),
+		// JAVA: `return Collections.unmodifiableList(all);`
+		AbstractRegionKind::IfRegion(..) => ListMut::Unmodifiable(IfRegion::get_sub_blocks(cx, this).into_items()),
+		AbstractRegionKind::SwitchRegion(..) => ListMut::Unmodifiable(SwitchRegion::get_sub_blocks(cx, this).into_items()),
+		AbstractRegionKind::TryCatchRegion(..) => {
+			ListMut::Unmodifiable(TryCatchRegion::get_sub_blocks(cx, this).into_items())
+		}
 	}
 }
 

@@ -209,6 +209,20 @@ fn with_entry_unit<R>(cx: &mut Ctx<'_>, mth: MethodId, f: impl FnOnce(&mut Ctx<'
 	f(cx)
 }
 
+/// Not a Java member: run `f` scoped to `class_init_mth`'s body. When the values method's unit was
+/// re-entered (`extract_enum_fields_from_invoke` → `Ctx::with_unit`), the `<clinit>` body lives in
+/// the outer unit; Java reads both bodies directly.
+fn with_class_init_body<R>(cx: &mut Ctx<'_>, class_init_mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+	let in_outer_unit = !cx.unit.bodies.contains_key(&class_init_mth)
+		&& cx.outer_unit().is_some_and(|u| u.bodies.contains_key(&class_init_mth));
+	if in_outer_unit {
+		return cx
+			.with_outer_unit(|ocx| f(&mut ocx.for_mth(class_init_mth)))
+			.expect("outer unit checked above");
+	}
+	f(&mut cx.for_mth(class_init_mth))
+}
+
 /// Java `(FieldInfo) ((IndexInsnNode) insn).getIndex()` (both casts).
 fn index_as_field_info(cx: &Ctx<'_>, insn: InsnId) -> FieldInfoId {
 	if !matches!(cx.body().insns[insn].kind, InsnNodeKind::IndexInsnNode(..)) {
@@ -723,16 +737,11 @@ impl EnumVisitor {
 		let enum_field_node: Option<FieldId> = ClassNode::search_field(cx.root, data.cls, field_info);
 		let enum_field_node: FieldId = enum_field_node?;
 		let class_init_mth: MethodId = data.class_init_mth;
-		if !cx.unit.bodies.contains_key(&class_init_mth) {
-			// Reached from a values method in another unit (extractEnumFieldsFromInvoke re-entered
-			// that unit); Java reads both bodies at once, Ctx holds one unit at a time.
-			todo!("EnumVisitor.java:401: searchFieldPutInsn on classInitMth while the values method's (other) unit is checked out: needs Ctx access to two units at once");
-		}
 		let sput_insn: Option<InsnId> =
-			self.search_field_put_insn(&mut cx.for_mth(class_init_mth), data, enum_field_node);
+			with_class_init_body(cx, class_init_mth, |ccx| self.search_field_put_insn(ccx, data, enum_field_node));
 		let sput_insn: InsnId = sput_insn?;
 
-		let co: Option<InsnId> = self.get_constructor_insn(&mut cx.for_mth(class_init_mth), sput_insn);
+		let co: Option<InsnId> = with_class_init_body(cx, class_init_mth, |ccx| self.get_constructor_insn(ccx, sput_insn));
 		let co: InsnId = co?;
 		let sget_result: Option<ArgId> = InsnNode::get_result(cx, sget_insn);
 		let remove_sget = match sget_result {
@@ -745,9 +754,10 @@ impl EnumVisitor {
 		if remove_sget {
 			data.to_remove.add(body_ref(cx, sget_insn));
 		}
-		let ccx: &mut Ctx<'_> = &mut cx.for_mth(class_init_mth);
-		data.to_remove.add(body_ref(ccx, sput_insn));
-		self.create_enum_field_by_constructor(ccx, data, enum_field_node, co)
+		with_class_init_body(cx, class_init_mth, |ccx| {
+			data.to_remove.add(body_ref(ccx, sput_insn));
+			self.create_enum_field_by_constructor(ccx, data, enum_field_node, co)
+		})
 	}
 
 	/// `cx` is scoped to the body holding `arg`.

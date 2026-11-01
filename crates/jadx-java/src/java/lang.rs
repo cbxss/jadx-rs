@@ -1292,3 +1292,43 @@ pub use super::reflect;
 /// `java.lang.Thread` lives in `util::concurrent` alongside the executor shims; re-exported so
 /// ports can name it as `crate::java::lang::Thread`.
 pub use super::util::concurrent::Thread;
+
+/// `java.lang.System` (the clock methods).
+pub struct System;
+
+impl System {
+	/// `System.currentTimeMillis()`: milliseconds since the Unix epoch (negative before it).
+	pub fn current_time_millis() -> i64 {
+		use std::time::{SystemTime, UNIX_EPOCH};
+		match SystemTime::now().duration_since(UNIX_EPOCH) {
+			Ok(d) => d.as_millis() as i64,
+			Err(e) => -(e.duration().as_millis() as i64),
+		}
+	}
+
+	/// `System.nanoTime()`: a monotonic nanosecond counter with an arbitrary origin (here: the
+	/// first call in the process, offset so values are positive like HotSpot's `CLOCK_MONOTONIC`).
+	/// Only differences between two calls are meaningful; they wrap like Java's `long`.
+	pub fn nano_time() -> i64 {
+		use std::sync::OnceLock;
+		use std::time::Instant;
+		static ORIGIN: OnceLock<Instant> = OnceLock::new();
+		const OFFSET: i64 = 1_000_000_000;
+		let origin = *ORIGIN.get_or_init(Instant::now);
+		(Instant::now().duration_since(origin).as_nanos() as i64).wrapping_add(OFFSET)
+	}
+}
+
+#[cfg(test)]
+mod system_tests {
+	use super::System;
+
+	#[test]
+	fn clocks() {
+		let m = System::current_time_millis();
+		assert!(m > 1_600_000_000_000);
+		let a = System::nano_time();
+		let b = System::nano_time();
+		assert!(b >= a && a > 0);
+	}
+}

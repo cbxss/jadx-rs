@@ -617,10 +617,8 @@ fn replace_with_merged_switch(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 			// JAVA: `getSubBlocks().remove(part2Region)` — the result depends on the parent kind.
 			match cx.body().regions[part2_parent].kind {
 				AbstractRegionKind::Region(..) | AbstractRegionKind::SynchronizedRegion(..) => {
-					let sub_blocks: &mut Vec<Container> = i_region::get_sub_blocks_mut(cx, part2_parent);
-					if let Some(pos) = sub_blocks.iter().position(|c| *c == Container::AbstractRegion(part2_region)) {
-						sub_blocks.remove(pos);
-					}
+					i_region::get_sub_blocks_mut(cx, part2_parent)
+						.remove_first(|c| *c == Container::AbstractRegion(part2_region));
 				}
 				// JAVA: IfRegion/LoopRegion.getSubBlocks() return a fresh ArrayList; the remove mutates a
 				// discarded copy (no-op).

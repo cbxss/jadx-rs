@@ -102,7 +102,8 @@ impl InsnRemover {
 /// Context for a Java `@Nullable MethodNode mth` parameter: when non-null, `mth` owns the
 /// instruction, so its body is used; otherwise the caller's current method is kept.
 fn cx_for_opt_mth<'b>(cx: &'b mut Ctx<'_>, mth: Option<MethodId>) -> Ctx<'b> {
-	Ctx { root: &mut *cx.root, unit: &mut *cx.unit, mth: mth.or(cx.mth) }
+	let mth = mth.or(cx.mth);
+	cx.reborrow_with_mth(mth)
 }
 
 pub fn unbind_insn(cx: &mut Ctx<'_>, mth: Option<MethodId>, insn: InsnId) {

@@ -41,8 +41,20 @@ impl ResourcesSaver {
 
 	/// Java `public void run()` (`Runnable`).
 	pub fn run(&self) {
+		self.run_with(|| self.resource_file.load_content());
+	}
+
+	/// Java `public void run()` called by code holding the decompiler's guard
+	/// (`JadxDecompiler.appendResourcesSaveTasks` saves the manifest inline): the content is loaded
+	/// through the borrowed decompiler instead of locking it again (rule 13e).
+	pub(crate) fn run_in(&self, decompiler: &mut JadxDecompiler) {
+		self.run_with(|| self.resource_file.load_content_in(decompiler));
+	}
+
+	/// `run()` body; `load_content` is `resourceFile.loadContent()`.
+	fn run_with(&self, load_content: impl FnOnce() -> ResContainer) {
 		match java_try(|| {
-			self.save_resources(&self.resource_file.load_content());
+			self.save_resources(&load_content());
 			Ok(())
 		}) {
 			Ok(()) => {}

@@ -127,11 +127,7 @@ impl TemplateFile {
 
 	pub fn save(&mut self, out_file: &File) -> JResult<()> {
 		// JAVA: new FileOutputStream(outFile) (throws FileNotFoundException)
-		let mut out: Box<dyn OutputStream> = todo!(
-			"needs crate::java::io::FileOutputStream::new(&File) -> JResult<FileOutputStream> (an OutputStream) for {}",
-			out_file.get_path()
-		);
-		#[allow(unreachable_code)]
+		let mut out: Box<dyn OutputStream> = Box::new(crate::java::io::FileOutputStream::new(out_file)?);
 		let r = java_try(|| self.process_output_stream(&mut out));
 		let c = out.close();
 		match r {

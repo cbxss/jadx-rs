@@ -1226,6 +1226,50 @@ pub mod files {
 		}
 	}
 
+	/// `Files.newOutputStream(path)` (CREATE, TRUNCATE_EXISTING, WRITE): open errors are the NIO
+	/// exceptions (`NoSuchFileException`, `AccessDeniedException`, `FileSystemException ... Is a
+	/// directory`); writes after `close()` throw `ClosedChannelException`. Unbuffered, like the
+	/// JDK's channel stream.
+	pub fn new_output_stream(path: &Path) -> JResult<Box<dyn crate::java::io::OutputStream>> {
+		let f = fs::OpenOptions::new()
+			.write(true)
+			.create(true)
+			.truncate(true)
+			.open(path)
+			.map_err(|e| translate(&e, path, None))?;
+		Ok(Box::new(ChannelOutputStream { file: Some(f) }))
+	}
+
+	/// `sun.nio.ch.ChannelOutputStream` over a `FileChannel`.
+	struct ChannelOutputStream {
+		file: Option<fs::File>,
+	}
+
+	impl ChannelOutputStream {
+		fn write_all(&mut self, data: &[u8]) -> JResult<()> {
+			let Some(f) = self.file.as_mut() else {
+				return Err(JavaThrowable::without_message(&crate::java::nio::channels::CLOSED_CHANNEL_EXCEPTION));
+			};
+			f.write_all(data).map_err(|e| JavaThrowable::new(&IO_EXCEPTION, path::error_string(&e)))
+		}
+	}
+
+	impl crate::java::io::OutputStream for ChannelOutputStream {
+		fn write(&mut self, b: i32) -> JResult<()> {
+			self.write_all(&[b as u8])
+		}
+
+		fn write_byte_arr_int_int(&mut self, b: &[i8], off: i32, len: i32) -> JResult<()> {
+			crate::java::io::check_from_index_size(off, len, b.len() as i32);
+			self.write_all(&u8s(&b[off as usize..(off + len) as usize]))
+		}
+
+		fn close(&mut self) -> JResult<()> {
+			self.file = None;
+			Ok(())
+		}
+	}
+
 	/// `Files.copy(InputStream in, Path target, [REPLACE_EXISTING])`. `read` is the stream's
 	/// `read(byte[])` (returns -1 at end). Returns the number of bytes copied.
 	pub fn copy(
