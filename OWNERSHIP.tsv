@@ -681,7 +681,7 @@ jadx.core.dex.instructions.args.LiteralArg	literal	long		final		borrowed?	body	I
 jadx.core.dex.instructions.args.NamedArg	name	String				borrowed?	body	InsnArg > Typed > AttrNode	JStr			
 jadx.core.dex.instructions.args.PrimitiveType	shortName	String		final		borrowed?	value		JStr			
 jadx.core.dex.instructions.args.PrimitiveType	longName	String		final		borrowed?	value		JStr			
-jadx.core.dex.instructions.args.PrimitiveType	boxType	ArgType		final		borrowed?	value		ArgType	argtype		
+jadx.core.dex.instructions.args.PrimitiveType	boxType	ArgType		final		borrowed?	value		Option<ArgType>	argtype		static init cycle: ArgType initializes first (PrimitiveType-first throws NPE at ArgType.UNKNOWN = unknown(PrimitiveType.values())), so OBJECT/ARRAY read ArgType.OBJECT/OBJECT_ARRAY while still null
 jadx.core.dex.instructions.args.RegisterArg	regNum	int		final		borrowed?	body	InsnArg > Typed > AttrNode	i32			
 jadx.core.dex.instructions.args.RegisterArg	sVar	SSAVar			null check	borrowed?	body	InsnArg > Typed > AttrNode	Option<SsaVarId>	body		
 jadx.core.dex.instructions.args.SSAVar	regNum	int		final		borrowed?	body		i32			

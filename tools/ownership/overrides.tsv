@@ -57,3 +57,4 @@ jadx.core.xmlgen.ResContainer	data	ResData	value	enum Text(ICodeInfo)|Decoded|Re
 jadx.core.dex.regions.AbstractRegion	parent	Option<RegionId>	body	top region has no parent
 jadx.core.dex.attributes.nodes.MethodInlineAttr	insn	Option<InsnTree>	detached	pinned, read from other classes after unload: self-contained owned copy, copy_into(&InsnTree, &mut MethodBody)
 jadx.core.dex.attributes.FieldInitInsnAttr	insn	InsnTree	detached	pinned, survives ClassNode.unload; read from other classes' codegen: self-contained owned copy
+jadx.core.dex.instructions.args.PrimitiveType	boxType	Option<ArgType>	value	static init cycle: ArgType initializes first (PrimitiveType-first throws NPE at ArgType.UNKNOWN = unknown(PrimitiveType.values())), so OBJECT/ARRAY read ArgType.OBJECT/OBJECT_ARRAY while still null

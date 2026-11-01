@@ -1,9 +1,43 @@
 //! SPEC (wired into the crate in phase 4, when the referenced ported types exist).
 //! The context every ported method receives. Frozen: ported files use exactly this.
 
+use crate::core::clsp::clsp_class::ClspClass;
+use crate::core::clsp::clsp_method::ClspMethod;
+use crate::core::dex::info::class_info::ClassInfo;
+use crate::core::dex::info::field_info::FieldInfo;
+use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::instructions::args::code_var::CodeVar;
+use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::field_node::FieldNode;
+use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::dex::nodes::package_node::PackageNode;
 use crate::core::dex::nodes::root_node::RootNode;
-use crate::ir::{Arena, ClassId, CodeVarId, Epoch, MethodId, UnitId};
+use crate::ir::{
+	Arena, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
+	PackageId, UnitId,
+};
+
+/// Storage for every root-scope object (`TYPES.tsv` scope `root`). `RootNode` has a field
+/// `pub arenas: RootArenas` (not a Java field; the RootNode port adds it).
+///
+/// - `new ClassInfo(..)` → `root.arenas.class_infos.alloc(ClassInfo { .. })` (or `alloc_with`
+///   when the object stores its own ID); read → `root.arenas.class_infos[id]`, write →
+///   `&mut root.arenas.class_infos[id]`. Same for every arena below.
+/// - Allocation is storage only. Java's interning/registration (`InfoStorage.putCls`,
+///   `RootNode.classes.add`, ...) stays an explicit call/push exactly where Java does it.
+/// - Other RootNode members are ported Java fields/getters: `root.get_info_storage()`,
+///   `root.get_info_storage_mut()` (a `&mut` getter is how a Java caller mutates the returned object).
+pub struct RootArenas {
+	pub classes: Arena<ClassId, ClassNode>,
+	pub methods: Arena<MethodId, MethodNode>,
+	pub fields: Arena<FieldId, FieldNode>,
+	pub packages: Arena<PackageId, PackageNode>,
+	pub class_infos: Arena<ClassInfoId, ClassInfo>,
+	pub method_infos: Arena<MethodInfoId, MethodInfo>,
+	pub field_infos: Arena<FieldInfoId, FieldInfo>,
+	pub clsp_classes: Arena<ClspClassId, ClspClass>,
+	pub clsp_methods: Arena<ClspMethodId, ClspMethod>,
+}
 use crate::java::exceptions::NULL_POINTER_EXCEPTION;
 use crate::jthrow;
 

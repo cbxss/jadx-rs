@@ -74,6 +74,15 @@ impl<T: JavaHash> JavaHash for Option<T> {
 	}
 }
 
+/// `Enum.hashCode()` / any `Object.hashCode()` that Java leaves as the identity hash. Java's
+/// value differs per JVM run, so any deterministic stand-in is a divergence (DIVERGENCES.md
+/// "identity hash"): this one is the ordinal / arena index. Use it only where Java folds the
+/// identity hash into another hash (e.g. `ArgType.hashCode` over a `PrimitiveType`); never make
+/// an identity-hashed type implement `JavaHash` for its own sake.
+pub fn identity_hash_stand_in(ordinal_or_index: usize) -> i32 {
+	ordinal_or_index as i32
+}
+
 /// `List.hashCode` / `Arrays.hashCode`: `31 * h + e.hashCode()`.
 pub fn list_hash<T: JavaHash>(items: &[T]) -> i32 {
 	items.iter().fold(1i32, |h, e| h.wrapping_mul(31).wrapping_add(e.java_hash()))

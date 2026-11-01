@@ -257,6 +257,12 @@ impl<K: JavaHash + Eq> HashSet<K> {
 	}
 }
 
+/// `ConcurrentHashMap` (single-threaded port, PORTING.md decision 1). Lookups behave like Java's;
+/// null keys/values (Java NPE) can't be expressed. Iteration order is `HashMap`'s, which differs
+/// from Java's `ConcurrentHashMap` after a resize: a site that iterates one into output needs a
+/// `DIVERGENCES.md` entry. `entrySet().removeIf` → `retain`.
+pub type ConcurrentHashMap<K, V> = HashMap<K, V>;
+
 /// A Java enum usable in `EnumSet` (ordinal order, bitset like `RegularEnumSet`).
 pub trait JavaEnum: Copy + 'static {
 	const VALUES: &'static [Self];

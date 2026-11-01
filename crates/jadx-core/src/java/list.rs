@@ -10,27 +10,59 @@
 //! ```
 //! where `list!(cx)` re-reads the list from its owner every time (never hold a `&JList` across
 //! calls). Loops over a local list the body never touches may use plain `for e in list.iter()`.
+//!
+//! `Collections.emptyList()` / `Collections.singletonList(e)` / `Collections.unmodifiableList` →
+//! `JList::empty_list()` / `JList::singleton_list(e)` / `JList::unmodifiable(..)`: mutators throw
+//! `UnsupportedOperationException` exactly where the JDK's do (see each method).
 
 use std::ops::Deref;
 
-use super::exceptions::{throw, JavaThrowable, CONCURRENT_MODIFICATION_EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION};
+use super::exceptions::{
+	throw, JavaThrowable, CONCURRENT_MODIFICATION_EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION, UNSUPPORTED_OPERATION_EXCEPTION,
+};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Which JDK list class this is; decides which mutators throw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+	ArrayList,
+	/// `Collections.emptyList()` (`EmptyList`).
+	Empty,
+	/// `Collections.singletonList(e)` (`SingletonList`).
+	Singleton,
+	/// `Collections.unmodifiableList(..)` / `List.of` / `stream().toList()`.
+	Unmodifiable,
+}
+
+#[derive(Clone, Debug)]
 pub struct JList<T> {
 	items: Vec<T>,
 	mod_count: u32,
+	kind: Kind,
 }
+
+/// `List.equals`: same elements in order; the list class and modCount don't matter.
+impl<T: PartialEq> PartialEq for JList<T> {
+	fn eq(&self, other: &Self) -> bool {
+		self.items == other.items
+	}
+}
+
+impl<T: Eq> Eq for JList<T> {}
 
 impl<T> Default for JList<T> {
 	fn default() -> Self {
-		JList { items: Vec::new(), mod_count: 0 }
+		JList { items: Vec::new(), mod_count: 0, kind: Kind::ArrayList }
 	}
 }
 
 impl<T> From<Vec<T>> for JList<T> {
 	fn from(items: Vec<T>) -> Self {
-		JList { items, mod_count: 0 }
+		JList { items, mod_count: 0, kind: Kind::ArrayList }
 	}
+}
+
+fn unsupported() -> ! {
+	throw(JavaThrowable::without_message(&UNSUPPORTED_OPERATION_EXCEPTION))
 }
 
 /// Read access is plain slice access (`get`, `len`, `iter`, `contains` by `==`).
@@ -47,7 +79,35 @@ impl<T> JList<T> {
 	}
 
 	pub fn with_capacity(cap: usize) -> Self {
-		JList { items: Vec::with_capacity(cap), mod_count: 0 }
+		JList { items: Vec::with_capacity(cap), mod_count: 0, kind: Kind::ArrayList }
+	}
+
+	/// `Collections.emptyList()`.
+	pub fn empty_list() -> Self {
+		JList { items: Vec::new(), mod_count: 0, kind: Kind::Empty }
+	}
+
+	/// `Collections.singletonList(e)`.
+	pub fn singleton_list(e: T) -> Self {
+		JList { items: vec![e], mod_count: 0, kind: Kind::Singleton }
+	}
+
+	/// `Collections.unmodifiableList(list)` / `List.of(..)` / `stream().toList()`: an unmodifiable
+	/// copy. (Java's `unmodifiableList` is a view; if a caller relies on seeing later changes of the
+	/// source, keep the source behind `Shared` and report it.)
+	pub fn unmodifiable(items: impl Into<Vec<T>>) -> Self {
+		JList { items: items.into(), mod_count: 0, kind: Kind::Unmodifiable }
+	}
+
+	/// True for lists whose `add` throws `UnsupportedOperationException`.
+	pub fn is_immutable(&self) -> bool {
+		self.kind != Kind::ArrayList
+	}
+
+	fn check_mutable(&self) {
+		if self.kind != Kind::ArrayList {
+			unsupported();
+		}
 	}
 
 	pub fn mod_count(&self) -> u32 {
@@ -56,24 +116,32 @@ impl<T> JList<T> {
 
 	/// `add(e)`.
 	pub fn add(&mut self, e: T) {
+		self.check_mutable();
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.items.push(e);
 	}
 
 	/// `add(index, e)`.
 	pub fn insert(&mut self, i: usize, e: T) {
+		self.check_mutable();
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.items.insert(i, e);
 	}
 
 	/// `remove(int index)`.
 	pub fn remove_at(&mut self, i: usize) -> T {
+		self.check_mutable();
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.items.remove(i)
 	}
 
-	/// `remove(Object)` with Java `equals` given as `eq`: removes the first match.
+	/// `remove(Object)` with Java `equals` given as `eq`: removes the first match. `emptyList` /
+	/// `singletonList` throw only when a match is found (`AbstractCollection.remove`); unmodifiable
+	/// lists always throw.
 	pub fn remove_first(&mut self, mut eq: impl FnMut(&T) -> bool) -> bool {
+		if self.kind == Kind::Unmodifiable {
+			unsupported();
+		}
 		match self.items.iter().position(&mut eq) {
 			Some(i) => {
 				self.remove_at(i);
@@ -84,7 +152,14 @@ impl<T> JList<T> {
 	}
 
 	/// `removeIf`: bumps modCount only if something was removed (ArrayList.removeIf).
+	/// `emptyList` returns false; other immutable lists throw (`SingletonList.removeIf` always,
+	/// unmodifiable lists always).
 	pub fn remove_if(&mut self, mut pred: impl FnMut(&T) -> bool) -> bool {
+		match self.kind {
+			Kind::ArrayList => {}
+			Kind::Empty => return false,
+			Kind::Singleton | Kind::Unmodifiable => unsupported(),
+		}
 		let before = self.items.len();
 		self.items.retain(|e| !pred(e));
 		let removed = self.items.len() != before;
@@ -96,25 +171,52 @@ impl<T> JList<T> {
 
 	/// `set(i, e)`: not a structural modification.
 	pub fn set(&mut self, i: usize, e: T) -> T {
+		self.check_mutable();
 		std::mem::replace(&mut self.items[i], e)
 	}
 
+	/// Mutable element access (stands for `set(i, ..)`), so immutable lists throw.
 	pub fn get_mut(&mut self, i: usize) -> &mut T {
+		self.check_mutable();
 		&mut self.items[i]
 	}
 
+	/// `clear()`: `emptyList` ignores it (`AbstractList.removeRange(0, 0)`); other immutable lists throw.
 	pub fn clear(&mut self) {
+		match self.kind {
+			Kind::ArrayList => {}
+			Kind::Empty => return,
+			Kind::Singleton | Kind::Unmodifiable => unsupported(),
+		}
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.items.clear();
 	}
 
+	/// `addAll(c)`: immutable lists throw only if `c` is non-empty (`AbstractCollection.addAll`) —
+	/// except unmodifiable lists, which always throw.
 	pub fn add_all(&mut self, it: impl IntoIterator<Item = T>) {
+		let mut it = it.into_iter().peekable();
+		match self.kind {
+			Kind::ArrayList => {}
+			Kind::Empty | Kind::Singleton => {
+				if it.peek().is_some() {
+					unsupported();
+				}
+				return;
+			}
+			Kind::Unmodifiable => unsupported(),
+		}
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.items.extend(it);
 	}
 
-	/// `List.sort` (stable).
+	/// `List.sort` (stable). `emptyList`/`singletonList` ignore it; unmodifiable lists throw.
 	pub fn sort_by(&mut self, cmp: impl FnMut(&T, &T) -> std::cmp::Ordering) {
+		match self.kind {
+			Kind::ArrayList => {}
+			Kind::Empty | Kind::Singleton => return,
+			Kind::Unmodifiable => unsupported(),
+		}
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.items.sort_by(cmp);
 	}
@@ -184,5 +286,44 @@ mod tests {
 			Ok(())
 		});
 		assert_eq!(r.unwrap_err().class.simple_name(), "ConcurrentModificationException");
+	}
+
+	/// Expected results verified on JDK 25.
+	#[test]
+	fn immutable_lists_like_jdk() {
+		crate::java::exceptions::install_panic_hook();
+		let uoe = |f: &mut dyn FnMut()| {
+			let r = java_try(|| {
+				f();
+				Ok(())
+			});
+			r.err().map(|e| e.class.simple_name())
+		};
+		let mut e: JList<i32> = JList::empty_list();
+		assert_eq!(uoe(&mut || e.add(1)), Some("UnsupportedOperationException"));
+		assert!(!e.remove_if(|_| true));
+		e.clear();
+		e.add_all(Vec::new());
+		assert!(!e.remove_first(|_| true));
+		let mut s = JList::singleton_list(7);
+		assert_eq!(uoe(&mut || s.clear()), Some("UnsupportedOperationException"));
+		assert_eq!(uoe(&mut || { s.remove_if(|_| false); }), Some("UnsupportedOperationException"));
+		assert!(!s.remove_first(|x| *x == 8));
+		assert_eq!(uoe(&mut || { s.remove_first(|x| *x == 7); }), Some("UnsupportedOperationException"));
+		s.sort_by(|a, b| a.cmp(b));
+		s.add_all(Vec::new());
+		// verified on JDK 25 (Collections.unmodifiableList): these all throw
+		let mut u = JList::unmodifiable(vec![1]);
+		assert_eq!(uoe(&mut || { u.remove_first(|x| *x == 9); }), Some("UnsupportedOperationException"));
+		assert_eq!(uoe(&mut || u.add_all(Vec::new())), Some("UnsupportedOperationException"));
+		assert_eq!(uoe(&mut || u.sort_by(|a, b| a.cmp(b))), Some("UnsupportedOperationException"));
+		let mut u0: JList<i32> = JList::unmodifiable(vec![]);
+		assert_eq!(uoe(&mut || u0.clear()), Some("UnsupportedOperationException"));
+		// List.equals ignores the list class and modCount
+		let mut a: JList<i32> = JList::new();
+		a.add(7);
+		a.add(8);
+		a.remove_at(1);
+		assert_eq!(a, JList::singleton_list(7));
 	}
 }
