@@ -9,4 +9,5 @@ pub mod jadx_cli_commands;
 pub mod log_helper;
 pub mod plugins;
 pub mod single_class_mode;
+pub mod test_args;
 pub mod tools;

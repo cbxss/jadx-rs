@@ -1,0 +1,591 @@
+--- a/jadx-core/src/test/java/jadx/tests/api/IntegrationTest.java
++++ b/jadx-core/src/test/java/jadx/tests/api/IntegrationTest.java
+@@ -32,6 +32,7 @@
+ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Assumptions;
+ import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.TestInfo;
+ import org.junit.jupiter.api.io.TempDir;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+@@ -135,6 +136,16 @@
+ 	Path testDir;
+ 
+ 	@BeforeEach
++	public void bridgeInit() {
++		JadxRsBridge.resetTest();
++	}
++
++	@AfterEach
++	public void bridgeReport(TestInfo testInfo) {
++		JadxRsBridge.reportTest(getClass(), testInfo.getDisplayName(), compile);
++	}
++
++	@BeforeEach
+ 	public void init() {
+ 		this.compile = true;
+ 		this.compilerOptions = new CompilerOptions();
+@@ -266,10 +277,22 @@
+ 		LOG.info(useDx ? "Using dex input" : "Using java input, current java version: " + JavaUtils.JAVA_VERSION_INT);
+ 		args.setUseDxInput(useDx);
+ 
++		JadxRsBridge.Session bridge = JadxRsBridge.enabled()
++				? JadxRsBridge.newSession(args, testDir, isJavaInput(), !resMap.isEmpty(), removeParentClassOnInput)
++				: null;
+ 		JadxDecompiler d = new JadxDecompiler(args);
+ 		try {
+ 			insertResources(d);
+-			d.load();
++			if (bridge != null) {
++				bridge.beforeLoad(d);
++			}
++			try {
++				d.load();
++			} finally {
++				if (bridge != null) {
++					bridge.afterLoad();
++				}
++			}
+ 			return d;
+ 		} catch (Exception e) {
+ 			LOG.error("Load failed", e);
+@@ -284,6 +307,15 @@
+ 	}
+ 
+ 	protected void decompileAndCheck(List<ClassNode> clsList) {
++		JadxRsBridge.enterCheck();
++		try {
++			decompileAndCheckInner(clsList);
++		} finally {
++			JadxRsBridge.exitCheck();
++		}
++	}
++
++	private void decompileAndCheckInner(List<ClassNode> clsList) {
+ 		clsList.forEach(cls -> cls.add(AFlag.DONT_UNLOAD_CLASS)); // keep error and warning attributes
+ 		clsList.forEach(ClassNode::decompile);
+ 
+@@ -310,7 +342,13 @@
+ 	}
+ 
+ 	protected void runChecks(List<ClassNode> clsList) {
+-		clsList.forEach(cls -> checkCode(cls, allowWarnInCode));
++		for (ClassNode cls : clsList) {
++			if (JadxRsBridge.isBridged(cls)) {
++				JadxRsBridge.checkCode(cls, allowWarnInCode);
++			} else {
++				checkCode(cls, allowWarnInCode);
++			}
++		}
+ 		compileClassNode(clsList);
+ 		clsList.forEach(this::runAutoCheck);
+ 	}
+--- /dev/null
++++ b/jadx-core/src/test/java/jadx/tests/api/JadxRsBridge.java
+@@ -0,0 +1,441 @@
++package jadx.tests.api;
++
++import java.io.File;
++import java.io.IOException;
++import java.lang.reflect.Field;
++import java.lang.reflect.Modifier;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.Paths;
++import java.nio.file.StandardOpenOption;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.TimeUnit;
++import java.util.stream.Collectors;
++import java.util.stream.Stream;
++
++import org.jetbrains.annotations.NotNull;
++import org.jetbrains.annotations.Nullable;
++
++import jadx.api.ICodeCache;
++import jadx.api.ICodeInfo;
++import jadx.api.JadxArgs;
++import jadx.api.JadxArgs.OutputFormatEnum;
++import jadx.api.JadxDecompiler;
++import jadx.api.JadxInternalAccess;
++import jadx.api.metadata.ICodeMetadata;
++import jadx.core.dex.attributes.AFlag;
++import jadx.core.dex.nodes.ClassNode;
++import jadx.core.dex.nodes.RootNode;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.fail;
++
++/**
++ * jadx-rs test bridge (tools/test-bridge in jadx-rs).
++ * <p>
++ * When env JADX_RS_BIN is set, every class code that Java jadx puts into the code cache is replaced
++ * by the code jadx-rs produces for the same DEX input (captured from DexFileLoader during load) and
++ * the same JadxArgs (passed to jadx-rs via the hidden '--test-args' option). All code assertions,
++ * the recompilation and the 'check()' auto-run then see jadx-rs output.
++ * <p>
++ * Per test, one line is appended to $JADX_RS_BRIDGE_LOG/bridge-PID.tsv:
++ * class, display name, kind (bridged | na), detail. 'na' marks tests whose result does not reflect
++ * jadx-rs output (Java input, Java-only IR/metadata checks, mock resources, renames, ...).
++ */
++public final class JadxRsBridge {
++	public static final String BIN = System.getenv("JADX_RS_BIN");
++	public static final String DEX_DIR_PROP = "jadx.rs.bridge.dexdir";
++	private static final String MARK = "// JADX-RS BRIDGE: ";
++
++	public static boolean enabled() {
++		return BIN != null && !BIN.isEmpty();
++	}
++
++	// ---- per-test state (JUnit runs tests sequentially inside one fork) ----
++	private static final Set<String> naReasons = new LinkedHashSet<>();
++	private static final Set<String> notes = new LinkedHashSet<>();
++	private static int substituted;
++	private static boolean testRead;
++	private static int inCheckDepth;
++	private static int sessionCounter;
++
++	public static void resetTest() {
++		naReasons.clear();
++		notes.clear();
++		substituted = 0;
++		testRead = false;
++		inCheckDepth = 0;
++	}
++
++	public static void na(String reason) {
++		naReasons.add(reason);
++	}
++
++	public static void note(String n) {
++		notes.add(n);
++	}
++
++	public static void enterCheck() {
++		inCheckDepth++;
++	}
++
++	public static void exitCheck() {
++		inCheckDepth--;
++	}
++
++	public static void reportTest(Class<?> testCls, String displayName, boolean compile) {
++		if (!enabled()) {
++			return;
++		}
++		String kind;
++		Set<String> reasons = new LinkedHashSet<>(naReasons);
++		if (substituted == 0 && reasons.isEmpty()) {
++			reasons.add("no-code");
++		}
++		if (substituted > 0 && !compile && !testRead) {
++			reasons.add("ir-only");
++		}
++		kind = reasons.isEmpty() ? "bridged" : "na";
++		List<String> detail = new ArrayList<>(reasons);
++		detail.addAll(notes);
++		String line = testCls.getName() + '\t' + displayName + '\t' + kind + '\t' + String.join(",", detail) + '\n';
++		String logDir = System.getenv("JADX_RS_BRIDGE_LOG");
++		if (logDir == null) {
++			System.out.print("JADX-RS-BRIDGE\t" + line);
++			return;
++		}
++		try {
++			Path dir = Paths.get(logDir);
++			Files.createDirectories(dir);
++			Files.writeString(dir.resolve("bridge-" + ProcessHandle.current().pid() + ".tsv"), line,
++					StandardOpenOption.CREATE, StandardOpenOption.APPEND);
++		} catch (IOException e) {
++			throw new RuntimeException(e);
++		}
++	}
++
++	// ---- one session per IntegrationTest.loadFiles() ----
++	public static final class Session {
++		private final JadxArgs args;
++		private final Path dexDir;
++		private final Path outDir;
++		private final Path argsFile;
++		private JadxDecompiler decompiler;
++		private boolean ran;
++		private String runLog = "";
++		private int exitCode;
++
++		Session(JadxArgs args, Path testDir) {
++			this.args = args;
++			int n = ++sessionCounter;
++			this.dexDir = testDir.resolve("jadx-rs-" + n + "/dex");
++			this.outDir = testDir.resolve("jadx-rs-" + n + "/out");
++			this.argsFile = testDir.resolve("jadx-rs-" + n + "/args.txt");
++		}
++
++		public void beforeLoad(JadxDecompiler d) {
++			this.decompiler = d;
++			System.setProperty(DEX_DIR_PROP, dexDir.toString());
++		}
++
++		public void afterLoad() {
++			System.clearProperty(DEX_DIR_PROP);
++		}
++
++		private List<Path> dexFiles() {
++			if (!Files.isDirectory(dexDir)) {
++				return List.of();
++			}
++			try (Stream<Path> s = Files.list(dexDir)) {
++				return s.filter(p -> p.toString().endsWith(".dex")).sorted().collect(Collectors.toList());
++			} catch (IOException e) {
++				throw new RuntimeException(e);
++			}
++		}
++
++		private synchronized void runOnce() {
++			if (ran) {
++				return;
++			}
++			ran = true;
++			List<Path> dex = dexFiles();
++			if (dex.isEmpty()) {
++				na("no-dex");
++				return;
++			}
++			try {
++				Files.createDirectories(outDir);
++				Files.writeString(argsFile, dumpArgs(args));
++				List<String> cmd = new ArrayList<>();
++				cmd.add(BIN);
++				cmd.add("--test-args");
++				cmd.add(argsFile.toString());
++				cmd.add("--log-level");
++				cmd.add("error");
++				cmd.add("-d");
++				cmd.add(outDir.toString());
++				dex.forEach(p -> cmd.add(p.toString()));
++				ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
++				pb.environment().put("RUST_BACKTRACE", "1");
++				Path logFile = outDir.resolveSibling("jadx-rs.log");
++				pb.redirectOutput(logFile.toFile());
++				long start = System.nanoTime();
++				Process p = pb.start();
++				if (!p.waitFor(timeoutSec(), TimeUnit.SECONDS)) {
++					p.destroyForcibly();
++					exitCode = -1;
++					note("rs-timeout");
++				} else {
++					exitCode = p.exitValue();
++					if (exitCode != 0) {
++						note("rs-exit-" + exitCode);
++					}
++				}
++				runLog = Files.readString(logFile, StandardCharsets.UTF_8);
++				if (runLog.contains("panicked at")) {
++					note("rs-panic");
++				}
++				System.out.println("jadx-rs: " + String.join(" ", cmd) + " -> exit " + exitCode
++						+ " in " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + "ms");
++				if (!runLog.isEmpty()) {
++					System.out.println(runLog);
++				}
++			} catch (Exception e) {
++				note("rs-run-failed");
++				runLog = e.toString();
++			}
++		}
++
++		/**
++		 * Code jadx-rs produced for the top-level class with this raw name, or null if not bridged.
++		 */
++		@Nullable
++		String rsCode(String clsRawName) {
++			runOnce();
++			if (dexFiles().isEmpty()) {
++				return null;
++			}
++			RootNode root = JadxInternalAccess.getRoot(decompiler);
++			ClassNode cls = root.resolveRawClass(clsRawName);
++			String relPath = cls != null
++					? cls.getClassInfo().getAliasFullPath() + ".java"
++					: clsRawName.replace('.', File.separatorChar) + ".java";
++			Path srcDir = outDir.resolve("sources");
++			Path file = srcDir.resolve(relPath);
++			if (Files.exists(file)) {
++				try {
++					return Files.readString(file, StandardCharsets.UTF_8);
++				} catch (IOException e) {
++					throw new RuntimeException(e);
++				}
++			}
++			note("rs-missing-output");
++			List<String> found;
++			try (Stream<Path> s = Files.exists(srcDir) ? Files.walk(srcDir) : Stream.empty()) {
++				found = s.filter(Files::isRegularFile).map(p -> srcDir.relativize(p).toString()).collect(Collectors.toList());
++			} catch (IOException e) {
++				found = List.of(e.toString());
++			}
++			return MARK + "no jadx-rs output for " + relPath + " (exit " + exitCode + ")\n"
++					+ MARK + "output files: " + found + "\n"
++					+ "/*\n" + tail(runLog, 4000) + "\n*/\n";
++		}
++	}
++
++	private static long timeoutSec() {
++		String t = System.getenv("JADX_RS_TIMEOUT");
++		return t == null ? 60 : Long.parseLong(t);
++	}
++
++	private static String tail(String s, int max) {
++		return s.length() <= max ? s : s.substring(s.length() - max);
++	}
++
++	public static Session newSession(JadxArgs args, Path testDir, boolean javaInput, boolean hasResMap,
++			boolean removeParentClassOnInput) {
++		if (javaInput) {
++			na("java-input");
++		}
++		if (hasResMap) {
++			na("res-map");
++		}
++		if (args.getCodeData() != null) {
++			na("code-data");
++		}
++		if (!removeParentClassOnInput) {
++			na("keep-parent");
++		}
++		if (args.getOutputFormat() != OutputFormatEnum.JAVA) {
++			na("json-output");
++		}
++		Session session = new Session(args, testDir);
++		args.setCodeCache(new BridgeCodeCache(session));
++		return session;
++	}
++
++	static String dumpArgs(JadxArgs args) throws IllegalAccessException {
++		StringBuilder sb = new StringBuilder();
++		for (Class<?> c = args.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
++			for (Field fld : c.getDeclaredFields()) {
++				if (Modifier.isStatic(fld.getModifiers())) {
++					continue;
++				}
++				fld.setAccessible(true);
++				Object v = fld.get(args);
++				String str;
++				if (v == null || v instanceof CharSequence || v instanceof Number || v instanceof Boolean
++						|| v instanceof Enum || v instanceof Collection || v instanceof Map || v instanceof File
++						|| v instanceof Path) {
++					str = String.valueOf(v);
++				} else {
++					str = "<" + v.getClass().getName() + ">";
++				}
++				str = str.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
++				sb.append("arg.").append(fld.getName()).append('=').append(str).append('\n');
++			}
++		}
++		return sb.toString();
++	}
++
++	/**
++	 * True if this class's code in the cache is jadx-rs output.
++	 */
++	public static boolean isBridged(ClassNode cls) {
++		return enabled() && cls.getCodeFromCache() instanceof BridgeCodeInfo;
++	}
++
++	/**
++	 * Text-based replacement of TestUtils.checkCode(): Java IR attributes describe Java's decompilation,
++	 * so for bridged code check jadx-rs output text for the same problems instead.
++	 */
++	public static void checkCode(ClassNode cls, boolean allowWarnInCode) {
++		if (cls.contains(AFlag.DONT_GENERATE)) {
++			return;
++		}
++		String code = cls.getCode().getCodeStr();
++		assertThat(code).as("jadx-rs bridge").doesNotContain(MARK);
++		assertThat(code).doesNotContain("inconsistent").doesNotContain("JADX ERROR");
++		if (code.contains("Code decompiled incorrectly")) {
++			fail("Inconsistent cls: " + cls);
++		}
++		if (!allowWarnInCode && code.contains("JADX WARN")) {
++			// Java's check only looks at WARN attributes of the class and its methods (not inner classes,
++			// fields, ...). Text can't tell those apart, so a WARN line that Java's own code also has
++			// (and Java's check passed) is tolerated; WARN lines only jadx-rs emits fail the test.
++			ICodeInfo info = cls.getCode();
++			String javaCode = info instanceof BridgeCodeInfo ? ((BridgeCodeInfo) info).javaCode : "";
++			Set<String> javaWarns = code.lines().filter(l -> l.contains("JADX WARN")).map(String::trim)
++					.filter(l -> javaCode.contains(l)).collect(Collectors.toSet());
++			List<String> rsWarns = code.lines().filter(l -> l.contains("JADX WARN")).map(String::trim)
++					.filter(l -> !javaWarns.contains(l)).collect(Collectors.toList());
++			if (!rsWarns.isEmpty()) {
++				fail("Class with problems: " + cls + "\n " + String.join("\n ", rsWarns));
++			}
++		}
++	}
++
++	/**
++	 * ICodeInfo for jadx-rs code: plain text, no metadata. Metadata access from test code marks the
++	 * test as n/a (it inspects Java-side annotations).
++	 */
++	static final class BridgeCodeInfo implements ICodeInfo {
++		private final String code;
++		/**
++		 * Java jadx's code for the same class; used only by checkCode() to emulate Java's WARN check scope.
++		 */
++		private final String javaCode;
++
++		BridgeCodeInfo(String code, String javaCode) {
++			this.code = code;
++			this.javaCode = javaCode;
++		}
++
++		@Override
++		public String getCodeStr() {
++			if (inCheckDepth == 0) {
++				testRead = true;
++			}
++			return code;
++		}
++
++		@Override
++		public ICodeMetadata getCodeMetadata() {
++			if (inCheckDepth == 0) {
++				na("code-metadata");
++			}
++			return ICodeMetadata.EMPTY;
++		}
++
++		@Override
++		public boolean hasMetadata() {
++			return false;
++		}
++
++		@Override
++		public String toString() {
++			return code;
++		}
++	}
++
++	static final class BridgeCodeCache implements ICodeCache {
++		private final Session session;
++		private final Map<String, ICodeInfo> storage = new ConcurrentHashMap<>();
++		private final Set<String> generated = ConcurrentHashMap.newKeySet();
++
++		BridgeCodeCache(Session session) {
++			this.session = session;
++		}
++
++		@Override
++		public void add(String clsFullName, ICodeInfo codeInfo) {
++			String rs = session.rsCode(clsFullName);
++			if (rs == null) {
++				storage.put(clsFullName, codeInfo);
++				return;
++			}
++			if (!generated.add(clsFullName)) {
++				// Java regenerated this class (reload / changed args): jadx-rs output is from the first run
++				na("reload");
++			}
++			substituted++;
++			storage.put(clsFullName, new BridgeCodeInfo(rs, codeInfo.getCodeStr()));
++		}
++
++		@Override
++		public void remove(String clsFullName) {
++			storage.remove(clsFullName);
++		}
++
++		@Override
++		public @NotNull ICodeInfo get(String clsFullName) {
++			ICodeInfo codeInfo = storage.get(clsFullName);
++			return codeInfo == null ? ICodeInfo.EMPTY : codeInfo;
++		}
++
++		@Override
++		public @Nullable String getCode(String clsFullName) {
++			ICodeInfo codeInfo = storage.get(clsFullName);
++			return codeInfo == null ? null : codeInfo.getCodeStr();
++		}
++
++		@Override
++		public boolean contains(String clsFullName) {
++			return storage.containsKey(clsFullName);
++		}
++
++		@Override
++		public void close() {
++			storage.clear();
++		}
++	}
++
++	private JadxRsBridge() {
++	}
++}
+--- a/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxClassNodeAssertions.java
++++ b/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxClassNodeAssertions.java
+@@ -35,6 +35,7 @@
+ 
+ 	public JadxCodeAssertions disasmCode() {
+ 		isNotNull();
++		jadx.tests.api.JadxRsBridge.na("disasm"); // Java-side smali, not jadx-rs output
+ 		String disasmCode = actual.getDisassembledCode();
+ 		assertThat(disasmCode).isNotNull().isNotBlank();
+ 		return new JadxCodeAssertions(disasmCode);
+--- a/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxMethodNodeAssertions.java
++++ b/jadx-core/src/test/java/jadx/tests/api/utils/assertj/JadxMethodNodeAssertions.java
+@@ -13,6 +13,10 @@
+ 
+ 	public JadxCodeAssertions code() {
+ 		isNotNull();
++		if (jadx.tests.api.JadxRsBridge.enabled()) {
++			// method code is cut out of the class code by Java-side def positions/metadata
++			jadx.tests.api.JadxRsBridge.na("method-code");
++		}
+ 		String codeStr = actual.getCodeStr();
+ 		assertThat(codeStr).isNotBlank();
+ 		return new JadxCodeAssertions(codeStr);
+--- a/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
++++ b/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
+@@ -115,10 +115,39 @@
+ 		if (options.isVerifyChecksum()) {
+ 			DexCheckSum.verify(fileName, content, offset);
+ 		}
++		bridgeDumpDex(content, offset);
+ 		return new DexReader(getNextUniqId(), fileName, content, offset);
+ 	}
+ 
+ 	/**
++	 * jadx-rs test bridge: when system property 'jadx.rs.bridge.dexdir' is set (by the patched
++	 * IntegrationTest), save every loaded DEX there so jadx-rs can decompile the same input.
++	 */
++	private static synchronized void bridgeDumpDex(byte[] content, int offset) {
++		String dir = System.getProperty("jadx.rs.bridge.dexdir");
++		if (dir == null) {
++			return;
++		}
++		try {
++			int size = (content[offset + 32] & 0xff) | (content[offset + 33] & 0xff) << 8
++					| (content[offset + 34] & 0xff) << 16 | (content[offset + 35] & 0xff) << 24;
++			if (size <= 0 || offset + size > content.length) {
++				size = content.length - offset;
++			}
++			java.nio.file.Path d = java.nio.file.Paths.get(dir);
++			java.nio.file.Files.createDirectories(d);
++			long n;
++			try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(d)) {
++				n = s.filter(f -> f.toString().endsWith(".dex")).count();
++			}
++			java.nio.file.Files.write(d.resolve(String.format("classes%03d.dex", n)),
++					java.util.Arrays.copyOfRange(content, offset, offset + size));
++		} catch (Exception e) {
++			throw new RuntimeException("jadx-rs bridge: DEX dump failed", e);
++		}
++	}
++
++	/**
+ 	 * Since DEX v41, several sub DEX structures can be stored inside container of a single DEX file
+ 	 * Use {@link DexFileLoader#loadDexReaders(String, byte[])} instead.
+ 	 */
