@@ -48,7 +48,6 @@ impl IDexTreeVisitor for InitCodeVariables {
 	}
 
 	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
-		jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "visit", "InitCodeVariables.java", 29; "initCodeVars");
 		init_code_vars(cx, mth);
 		Ok(())
 	}
@@ -66,19 +65,16 @@ pub fn rerun(cx: &mut Ctx<'_>, mth: MethodId) {
 fn init_code_vars(cx: &mut Ctx<'_>, mth: MethodId) {
 	let this_arg = MethodNode::get_this_arg(cx, mth);
 	if let Some(this_arg) = this_arg {
-		jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "initCodeVars", "InitCodeVariables.java", 42; "initCodeVar");
 		init_code_var_method_node_register_arg(cx, mth, this_arg);
 	}
 	// JAVA: for-each over mth.getArgRegs(); the body does not modify the list.
 	let arg_regs: Vec<ArgId> = MethodNode::get_arg_regs(cx, mth).to_vec();
 	for mth_arg in arg_regs {
-		jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "initCodeVars", "InitCodeVariables.java", 45; "initCodeVar");
 		init_code_var_method_node_register_arg(cx, mth, mth_arg);
 	}
 	// JAVA: for-each over mth.getSVars(); initCodeVar(SSAVar) does not add SSA vars.
 	let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
 	for ssa_var in s_vars {
-		jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "initCodeVars", "InitCodeVariables.java", 48; "initCodeVar");
 		init_code_var_ssa_var(cx, ssa_var);
 	}
 }
@@ -88,7 +84,6 @@ pub fn init_code_var_method_node_register_arg(cx: &mut Ctx<'_>, mth: MethodId, r
 	if ssa_var.is_none() {
 		ssa_var = Some(MethodNode::make_new_s_var_register_arg(cx, mth, reg_arg));
 	}
-	jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "initCodeVar", "InitCodeVariables.java", 57; "initCodeVar");
 	init_code_var_ssa_var(cx, ssa_var.expect("NPE: ssaVar"));
 }
 
@@ -108,7 +103,6 @@ pub fn init_code_var_ssa_var(cx: &mut Ctx<'_>, ssa_var: SsaVarId) {
 		CodeVar::set_declared(cx, code_var, true);
 	}
 
-	jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "initCodeVar", "InitCodeVariables.java", 74; "setCodeVar");
 	set_code_var(cx, ssa_var, code_var);
 }
 
@@ -131,10 +125,7 @@ fn set_code_var(cx: &mut Ctx<'_>, ssa_var: SsaVarId, code_var: CodeVarId) {
 	if !phi_list.is_empty() {
 		let mut vars: SsaVarSet = LinkedHashMap::new();
 		vars_add(cx, &mut vars, ssa_var);
-		{
-			jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "setCodeVar", "InitCodeVariables.java", 82; "collectConnectedVars");
-			collect_connected_vars(cx, &phi_list, &mut vars);
-		}
+		collect_connected_vars(cx, &phi_list, &mut vars);
 		set_code_var_type(cx, code_var, &vars);
 		let vars_list: Vec<SsaVarId> = vars.values().copied().collect();
 		for var in vars_list {
@@ -202,21 +193,15 @@ fn collect_connected_vars(cx: &Ctx<'_>, phi_insn_list: &[InsnId], vars: &mut Ssa
 		let result = InsnNode::get_result(cx, phi_insn).expect("NPE: phiInsn.getResult()");
 		let result_var = RegisterArg::get_s_var(cx, result);
 		// JAVA: a null resultVar is added to the set, then `resultVar.getPhiList()` throws.
-		let result_var = {
-			jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "collectConnectedVars", "InitCodeVariables.java", 119; "collectConnectedVars", "getPhiList", throws);
-			result_var.expect(
-				"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getPhiList()\" because \"resultVar\" is null",
-			)
-		};
+		let result_var = result_var.expect(
+			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getPhiList()\" because \"resultVar\" is null",
+		);
 		if vars_add(cx, vars, result_var) {
 			let phi_list = SSAVar::get_phi_list(cx, result_var);
-			jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "collectConnectedVars", "InitCodeVariables.java", 119; "collectConnectedVars", "getPhiList", throws);
 			collect_connected_vars(cx, &phi_list, vars);
 		}
 		let args: Vec<ArgId> = InsnNode::get_arguments(cx, phi_insn).to_vec();
 		for arg in args {
-			jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "collectConnectedVars", "InitCodeVariables.java", 121; "getArguments", "forEach");
-			jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$collectConnectedVars$0");
 			let reg_arg: ArgId = match cx.body().args[arg].kind {
 				InsnArgKind::RegisterArg(..) => arg,
 				_ => panic!("ClassCastException: InsnArg cannot be cast to RegisterArg"),
@@ -224,7 +209,6 @@ fn collect_connected_vars(cx: &Ctx<'_>, phi_insn_list: &[InsnId], vars: &mut Ssa
 			let s_var = RegisterArg::get_s_var(cx, reg_arg).expect("NPE: getSVar()");
 			if vars_add(cx, vars, s_var) {
 				let phi_list = SSAVar::get_phi_list(cx, s_var);
-				jadx_java::jframe!("jadx.core.dex.visitors.InitCodeVariables", "lambda$collectConnectedVars$0", "InitCodeVariables.java", 124; "collectConnectedVars", "getPhiList");
 				collect_connected_vars(cx, &phi_list, vars);
 			}
 		}

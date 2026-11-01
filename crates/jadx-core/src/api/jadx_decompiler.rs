@@ -616,10 +616,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 						let cls_node: ClassId = cls.get_class_node();
 						let mut d = this.get();
 						let root: &mut RootNode = d.root.as_mut().expect("NPE: root");
-						let code: Shared<dyn ICodeInfo> = {
-							jadx_java::jframe!("jadx.api.JadxDecompiler", "lambda$appendSourcesSave$0", "JadxDecompiler.java", 412; "getCode");
-							root.with_class_unit(cls_node, |cx| ClassNode::get_code(cx, cls_node))
-						};
+						let code: Shared<dyn ICodeInfo> = root.with_class_unit(cls_node, |cx| ClassNode::get_code(cx, cls_node));
 						save_code::save_file_class_node_i_code_info(root, &out_dir, cls_node, Some(&code));
 						Ok(())
 					}) {

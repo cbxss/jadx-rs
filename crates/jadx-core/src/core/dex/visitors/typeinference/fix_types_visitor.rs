@@ -155,12 +155,7 @@ impl FixTypesVisitor {
 		let this: &FixTypesVisitor = self;
 		let res = java_try(|| {
 			for resolver in resolvers.iter() {
-				// Resolvers are method references: their lambda frames are hidden in Java traces.
-				let resolved = {
-					jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "visit", "FixTypesVisitor.java", 94; "apply", "checkTypes", "applyFieldType", "tryRestoreTypeVarCasts", "tryInsertCasts", "tryDeduceTypes", "trySplitConstInsns", "tryToFixIncompatiblePrimitives", "tryToForceImmutableTypes", "tryInsertAdditionalMove", "runMultiVariableSearch", "tryRemoveGenerics");
-					resolver(this, cx, mth)
-				};
-				if resolved && check_types(cx, mth) {
+				if resolver(this, cx, mth) && check_types(cx, mth) {
 					break;
 				}
 			}
@@ -204,10 +199,7 @@ impl FixTypesVisitor {
 	}
 
 	fn set_best_type(&self, cx: &mut Ctx<'_>, mth: MethodId, ssa_var: SsaVarId) -> bool {
-		let res = java_try(|| {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "setBestType", "FixTypesVisitor.java", 136; "calculateFromBounds");
-			Ok(self.calculate_from_bounds(cx, mth, ssa_var))
-		});
+		let res = java_try(|| Ok(self.calculate_from_bounds(cx, mth, ssa_var)));
 		match res {
 			Ok(v) => v,
 			Err(e) if e.is_instance_of(&JADX_OVERFLOW_EXCEPTION) => throw(e),
@@ -237,10 +229,8 @@ impl FixTypesVisitor {
 			}
 			return false;
 		};
-		let result: TypeUpdateResult = {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "calculateFromBounds", "FixTypesVisitor.java", 159; "apply");
-			self.type_update().apply_method_node_ssa_var_arg_type(cx, mth, ssa_var, &candidate_type)
-		};
+		let result: TypeUpdateResult =
+			self.type_update().apply_method_node_ssa_var_arg_type(cx, mth, ssa_var, &candidate_type);
 		if result == TypeUpdateResult::REJECT {
 			if consts::DEBUG_TYPE_INFERENCE {
 				// JAVA: if (ssaVar.getTypeInfo().getType().equals(candidateType)) {
@@ -293,10 +283,8 @@ impl FixTypesVisitor {
 			return false;
 		}
 		for candidate_type in types.iter() {
-			let result: TypeUpdateResult = {
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "tryPossibleTypes", "FixTypesVisitor.java", 186; "apply");
-				self.type_update().apply_method_node_ssa_var_arg_type(cx, mth, var, candidate_type)
-			};
+			let result: TypeUpdateResult =
+				self.type_update().apply_method_node_ssa_var_arg_type(cx, mth, var, candidate_type);
 			if result == TypeUpdateResult::CHANGED {
 				return true;
 			}
@@ -339,7 +327,6 @@ impl FixTypesVisitor {
 		// JAVA: for-each over mth.getSVars(); type updates never add or remove SSA vars.
 		let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
 		for ssa_var in s_vars {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "tryDeduceTypes", "FixTypesVisitor.java", 224; "deduceType");
 			if self.deduce_type(cx, mth, ssa_var) {
 				fixed = true;
 			}
@@ -356,24 +343,15 @@ impl FixTypesVisitor {
 			return false;
 		}
 		// try best type from bounds again
-		if {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "deduceType", "FixTypesVisitor.java", 241; "setBestType");
-			self.set_best_type(cx, mth, var)
-		} {
+		if self.set_best_type(cx, mth, var) {
 			return true;
 		}
 		// try all possible types (useful for primitives)
-		if {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "deduceType", "FixTypesVisitor.java", 245; "tryPossibleTypes");
-			self.try_possible_types(cx, mth, var, &type_)
-		} {
+		if self.try_possible_types(cx, mth, var, &type_) {
 			return true;
 		}
 		// for objects try super types
-		if {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "deduceType", "FixTypesVisitor.java", 249; "tryWiderObjects");
-			self.try_wider_objects(cx, mth, var)
-		} {
+		if self.try_wider_objects(cx, mth, var) {
 			return true;
 		}
 		false
@@ -441,7 +419,6 @@ impl FixTypesVisitor {
 			let vars_count = MethodNode::get_s_vars(cx, mth).len();
 			for i in 0..vars_count {
 				let ssa_var: SsaVarId = MethodNode::get_s_vars(cx, mth)[i];
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "applyFieldType", "FixTypesVisitor.java", 309; "tryFieldTypeWithNewCasts");
 				if self.try_field_type_with_new_casts(cx, mth, ssa_var, true) {
 					changed = true;
 				}
@@ -514,7 +491,6 @@ impl FixTypesVisitor {
 			let mut it = ArrayListItr::new(SSAVar::get_use_list(cx, ssa_var));
 			while it.has_next(SSAVar::get_use_list(cx, ssa_var)) {
 				let use_arg: ArgId = it.next(SSAVar::get_use_list(cx, ssa_var));
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "tryFieldTypeWithNewCasts", "FixTypesVisitor.java", 359; "insertExplicitUseCast");
 				if self.insert_explicit_use_cast(cx, mth, ssa_var, use_arg, field_type.as_ref()) {
 					inserted = true;
 				}
@@ -585,15 +561,12 @@ impl FixTypesVisitor {
 			// here, so Java dereferences instanceType (getOuterType()) and NPEs on a null fieldType.
 			let field_type: &ArgType = field_type.expect("NPE: field type (IGET/SGET result init type)");
 			let type_utils: TypeUtils = *MethodNode::root(&*cx.root, mth).get_type_utils();
-			let resolved_type: Option<ArgType> = {
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "insertExplicitUseCast", "FixTypesVisitor.java", 397; "root", "getTypeUtils", "replaceClassGenerics");
-				type_utils.replace_class_generics_arg_type_arg_type_arg_type(
-					&mut *cx.root,
-					field_type,
-					&inv_arg_type,
-					&details_arg,
-				)
-			};
+			let resolved_type: Option<ArgType> = type_utils.replace_class_generics_arg_type_arg_type_arg_type(
+				&mut *cx.root,
+				field_type,
+				&inv_arg_type,
+				&details_arg,
+			);
 			if let Some(resolved_type) = resolved_type {
 				if inv_arg_type != resolved_type {
 					// JAVA: (RegisterArg) invArg — checked by isRegister() above
@@ -1027,10 +1000,7 @@ impl FixTypesVisitor {
 				.collect();
 			for ancestor in ancestors.iter() {
 				let ancestor_type: ArgType = arg_type::object(ancestor);
-				let result: TypeUpdateResult = {
-					jadx_java::jframe!("jadx.core.dex.visitors.typeinference.FixTypesVisitor", "tryWiderObjects", "FixTypesVisitor.java", 795; "applyWithWiderAllow");
-					self.type_update().apply_with_wider_allow(cx, mth, var, &ancestor_type)
-				};
+				let result: TypeUpdateResult = self.type_update().apply_with_wider_allow(cx, mth, var, &ancestor_type);
 				if result == TypeUpdateResult::CHANGED {
 					return true;
 				}

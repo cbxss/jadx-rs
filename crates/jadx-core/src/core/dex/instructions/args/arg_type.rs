@@ -668,7 +668,6 @@ impl ArgType {
         };
         let mut message = JStrBuilder::new();
         message.append_str("ArgType.getObject(), call class: ").append_str(class);
-        jadx_java::jframe!("jadx.core.dex.instructions.args.ArgType", "getObject", "ArgType.java", 596; "getClass", throws);
         throw(JavaThrowable::new(&UNSUPPORTED_OPERATION_EXCEPTION, message.build()));
     }
 

@@ -244,10 +244,7 @@ impl<'a> MethodGen<'a> {
 			code.add_string(&alias);
 		}
 		code.add_char('(' as u16);
-		{
-			jadx_java::jframe!("jadx.core.codegen.MethodGen", "addDefinition", "MethodGen.java", 150; "addMethodArguments");
-			self.add_method_arguments(cx, code);
-		}
+		self.add_method_arguments(cx, code);
 		code.add_char(')' as u16);
 
 		self.annotation_gen().add_throws(cx.root, mth, code);
@@ -336,10 +333,7 @@ impl<'a> MethodGen<'a> {
 					// abstract or interface methods
 					code_var::from_mth_arg(cx, mth_arg, self.class_gen.is_fallback_mode())
 				}
-				Some(ssa_var) => {
-					jadx_java::jframe!("jadx.core.codegen.MethodGen", "addMethodArguments", "MethodGen.java", 215; "getCodeVar");
-					SSAVar::get_code_var(cx, ssa_var)
-				}
+				Some(ssa_var) => SSAVar::get_code_var(cx, ssa_var),
 			};
 
 			// add argument annotation
@@ -408,13 +402,11 @@ impl<'a> MethodGen<'a> {
 					// TODO: try simple mode first
 					self.dump_instructions(cx, code);
 				} else {
-					jadx_java::jframe!("jadx.core.codegen.MethodGen", "addInstructions", "MethodGen.java", 270; "addRegionInsns");
 					self.add_region_insns(cx, code)?;
 				}
 			}
 
 			DecompilationMode::RESTRUCTURE => {
-				jadx_java::jframe!("jadx.core.codegen.MethodGen", "addInstructions", "MethodGen.java", 275; "addRegionInsns");
 				self.add_region_insns(cx, code)?;
 			}
 
@@ -436,7 +428,6 @@ impl<'a> MethodGen<'a> {
 			let mut region_gen = RegionGen::new(self);
 			// JAVA: makeRegion(code, null) throws NPE inside the try when the region is missing.
 			let region = MethodNode::get_region(cx, mth).expect("NPE: mth.getRegion() is null");
-			jadx_java::jframe!("jadx.core.codegen.MethodGen", "addRegionInsns", "MethodGen.java", 291; "makeRegion", "getRegion");
 			RegionGen::make_region(&mut region_gen, cx, code, Container::AbstractRegion(region))?;
 			Ok(())
 		});

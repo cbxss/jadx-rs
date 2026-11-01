@@ -131,7 +131,6 @@ dependencies = [
  "jadx-dex-input",
  "jadx-input-api",
  "jadx-java",
- "jadx-java-input",
  "jadx-zip",
  "tracing",
 ]
@@ -174,17 +173,6 @@ dependencies = [
  "indexmap",
  "miniz_oxide",
  "roxmltree",
-]
-
-[[package]]
-name = "jadx-java-input"
-version = "0.1.0"
-dependencies = [
- "jadx-core",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
- "tracing",
 ]
 
 [[package]]

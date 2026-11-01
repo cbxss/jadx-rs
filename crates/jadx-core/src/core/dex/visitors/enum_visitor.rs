@@ -129,10 +129,7 @@ impl IDexTreeVisitor for EnumVisitor {
 		if ClassNode::is_enum(cx.root, cls) {
 			let converted: bool;
 			let this: &EnumVisitor = self;
-			match java_try(|| {
-				jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "visit", "EnumVisitor.java", 102; "convertToEnum");
-				Ok(this.convert_to_enum(&mut *cx, cls))
-			}) {
+			match java_try(|| Ok(this.convert_to_enum(&mut *cx, cls))) {
 				Ok(v) => converted = v,
 				Err(e) if e.is_instance_of(&EXCEPTION) => {
 					ClassNode::add_warn_comment_string_throwable(cx.root, cls, JStr::from("Enum visitor error"), e);
@@ -335,20 +332,14 @@ impl EnumVisitor {
 		let arr_arg: ArgId = InsnNode::get_arg(cx, values_init_insn, 0);
 		if InsnArg::is_insn_wrap(cx, arr_arg) {
 			let wrapped_insn: InsnId = InsnWrapArg::get_wrap_insn(cx, arr_arg);
-			enum_fields = {
-				jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "convertToEnum", "EnumVisitor.java", 153; "extractEnumFieldsFromInsn");
-				self.extract_enum_fields_from_insn(cx, &mut data, wrapped_insn)
-			};
+			enum_fields = self.extract_enum_fields_from_insn(cx, &mut data, wrapped_insn);
 		} else if InsnArg::is_register(cx, arr_arg) {
 			// Kotlin 1.9+ $ENTRIES pattern: array register has multiple uses,
 			// preventing CodeShrinkVisitor from inlining into the SPUT
 			let reg_arg: ArgId = arr_arg;
 			let assign_insn: Option<InsnId> = RegisterArg::get_assign_insn(cx, reg_arg);
 			if let Some(assign_insn) = assign_insn {
-				enum_fields = {
-					jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "convertToEnum", "EnumVisitor.java", 160; "extractEnumFieldsFromInsn");
-					self.extract_enum_fields_from_insn(cx, &mut data, assign_insn)
-				};
+				enum_fields = self.extract_enum_fields_from_insn(cx, &mut data, assign_insn);
 			}
 		}
 		let enum_fields: Vec<EnumField> = match enum_fields {
@@ -399,43 +390,29 @@ impl EnumVisitor {
 		// alone). A foreign SSA var can't be looked up in the <clinit> arena; Rust passes the entry's
 		// own body, so only that final sVars-list removal differs.
 		let to_remove: Vec<BodyRef<InsnId>> = data.to_remove.to_vec();
-		{
-			// The frames are those of the inlined Java calls (removeAllAndUnbind -> unbindInsns ->
-			// insns.forEach(lambda)), pushed around the matching inlined statements.
-			jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "convertToEnum", "EnumVisitor.java", 187; "removeAllAndUnbind");
-			{
-				jadx_java::jframe!("jadx.core.utils.InsnRemover", "removeAllAndUnbind", "InsnRemover.java", 257; "unbindInsns");
-				// remove all usage first so on result unbind we can remove unused ssa vars
-				// Entries of a values method in another unit (see extractEnumFieldsFromInvoke) are reached
-				// through Ctx::with_unit; Java touches them directly.
-				for r in to_remove.iter() {
-					jadx_java::jframe!("jadx.core.utils.InsnRemover", "unbindInsns", "InsnRemover.java", 99; "forEach");
-					jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$unbindInsns$0");
-					jadx_java::jframe!("jadx.core.utils.InsnRemover", "lambda$unbindInsns$0", "InsnRemover.java", 99; "unbindAllArgs");
-					with_body_unit(cx, r.mth, |rcx| {
-						insn_remover::unbind_all_args(&mut rcx.for_mth(r.mth), Some(r.mth), r.id);
-					});
-				}
-				for r in to_remove.iter() {
-					jadx_java::jframe!("jadx.core.utils.InsnRemover", "unbindInsns", "InsnRemover.java", 100; "forEach");
-					jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "lambda$unbindInsns$1");
-					jadx_java::jframe!("jadx.core.utils.InsnRemover", "lambda$unbindInsns$1", "InsnRemover.java", 101; "unbindResult");
-					with_body_unit(cx, r.mth, |ucx| {
-						let rcx: &mut Ctx<'_> = &mut ucx.for_mth(r.mth);
-						insn_remover::unbind_result(rcx, Some(r.mth), r.id);
-						rcx.body_mut().insns[r.id].add_a_flag(AFlag::DONT_GENERATE);
-					});
-				}
-			}
-			// Java `removeAll(block.getInstructions(), toRemove)`: values-method insns are never found in
-			// classInitMth's blocks (identity search); their IDs belong to another arena, so skip them.
-			let cls_init_insns: Vec<InsnId> =
-				to_remove.iter().filter(|r| r.mth == class_init_mth).map(|r| r.id).collect();
-			let blocks: Vec<BlockId> =
-				MethodNode::get_basic_blocks(cx, class_init_mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-			for block in blocks {
-				insn_remover::remove_all_without_unbind(cx, block, &cls_init_insns);
-			}
+		// remove all usage first so on result unbind we can remove unused ssa vars
+		// Entries of a values method in another unit (see extractEnumFieldsFromInvoke) are reached
+		// through Ctx::with_unit; Java touches them directly.
+		for r in to_remove.iter() {
+			with_body_unit(cx, r.mth, |rcx| {
+				insn_remover::unbind_all_args(&mut rcx.for_mth(r.mth), Some(r.mth), r.id);
+			});
+		}
+		for r in to_remove.iter() {
+			with_body_unit(cx, r.mth, |ucx| {
+				let rcx: &mut Ctx<'_> = &mut ucx.for_mth(r.mth);
+				insn_remover::unbind_result(rcx, Some(r.mth), r.id);
+				rcx.body_mut().insns[r.id].add_a_flag(AFlag::DONT_GENERATE);
+			});
+		}
+		// Java `removeAll(block.getInstructions(), toRemove)`: values-method insns are never found in
+		// classInitMth's blocks (identity search); their IDs belong to another arena, so skip them.
+		let cls_init_insns: Vec<InsnId> =
+			to_remove.iter().filter(|r| r.mth == class_init_mth).map(|r| r.id).collect();
+		let blocks: Vec<BlockId> =
+			MethodNode::get_basic_blocks(cx, class_init_mth).expect("NPE: mth.getBasicBlocks()").to_vec();
+		for block in blocks {
+			insn_remover::remove_all_without_unbind(cx, block, &cls_init_insns);
 		}
 		if MethodNode::count_insns(cx, class_init_mth) == 0 {
 			cx.root.arenas.methods[class_init_mth].add_a_flag(AFlag::DONT_GENERATE);
@@ -608,15 +585,11 @@ impl EnumVisitor {
 		wrapped_insn: InsnId,
 	) -> Option<Vec<EnumField>> {
 		match InsnNode::get_type(cx, wrapped_insn) {
-			InsnType::FILLED_NEW_ARRAY => {
-				jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "extractEnumFieldsFromInsn", "EnumVisitor.java", 284; "extractEnumFieldsFromFilledArray");
-				self.extract_enum_fields_from_filled_array(cx, enum_data, wrapped_insn)
-			}
+			InsnType::FILLED_NEW_ARRAY => self.extract_enum_fields_from_filled_array(cx, enum_data, wrapped_insn),
 
 			InsnType::INVOKE => {
 				// handle redirection of values array fill (added in java 15)
 				let invoke = cast_invoke_node(cx, Some(wrapped_insn)).expect("NPE");
-				jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "extractEnumFieldsFromInsn", "EnumVisitor.java", 288; "extractEnumFieldsFromInvoke");
 				self.extract_enum_fields_from_invoke(cx, enum_data, invoke)
 			}
 
@@ -671,10 +644,7 @@ impl EnumVisitor {
 			None => return None,
 			Some(w) => w,
 		};
-		let enum_fields: Option<Vec<EnumField>> = {
-			jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "extractEnumFieldsFromInvoke", "EnumVisitor.java", 315; "extractEnumFieldsFromInsn");
-			self.extract_enum_fields_from_insn(cx, enum_data, wrapped_insn)
-		};
+		let enum_fields: Option<Vec<EnumField>> = self.extract_enum_fields_from_insn(cx, enum_data, wrapped_insn);
 		if enum_fields.is_some()
 			&& list_utils::is_single_element(MethodNode::get_use_in(cx.root, values_mth), &enum_data.class_init_mth)
 		{
@@ -721,10 +691,7 @@ impl EnumVisitor {
 			let mut field: Option<EnumField> = None;
 			if InsnArg::is_insn_wrap(cx, arg) {
 				let wrapped_insn: InsnId = InsnWrapArg::get_wrap_insn(cx, arg);
-				field = {
-					jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "extractEnumFieldsFromFilledArray", "EnumVisitor.java", 349; "processEnumFieldByWrappedInsn");
-					self.process_enum_field_by_wrapped_insn(cx, enum_data, wrapped_insn)
-				};
+				field = self.process_enum_field_by_wrapped_insn(cx, enum_data, wrapped_insn);
 			} else if InsnArg::is_register(cx, arg) {
 				field = self.process_enum_field_by_register(cx, enum_data, arg);
 			}
@@ -745,7 +712,6 @@ impl EnumVisitor {
 		wrapped_insn: InsnId,
 	) -> Option<EnumField> {
 		if InsnNode::get_type(cx, wrapped_insn) == InsnType::SGET {
-			jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "processEnumFieldByWrappedInsn", "EnumVisitor.java", 364; "processEnumFieldByField");
 			return self.process_enum_field_by_field(cx, data, wrapped_insn);
 		}
 		let constructor_insn: Option<InsnId> = self.cast_constructor_insn(cx, Some(wrapped_insn));
@@ -789,7 +755,6 @@ impl EnumVisitor {
 		}
 		with_class_init_body(cx, class_init_mth, |ccx| {
 			data.to_remove.add(body_ref(ccx, sput_insn));
-			jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "processEnumFieldByField", "EnumVisitor.java", 399; "createEnumFieldByConstructor");
 			self.create_enum_field_by_constructor(ccx, data, enum_field_node, co)
 		})
 	}
@@ -910,14 +875,11 @@ impl EnumVisitor {
 			if !regs.is_empty() {
 				let replaced_co: Option<InsnId> = self.inline_external_regs(cx, data, co);
 				let replaced_co: InsnId = match replaced_co {
-					None => {
-						jadx_java::jframe!("jadx.core.dex.visitors.EnumVisitor", "createEnumFieldByConstructor", "EnumVisitor.java", 485; "getName", throws);
-						jthrow!(
-							JADX_RUNTIME_EXCEPTION,
-							"Init of enum field '{}' uses external variables",
-							FieldNode::get_name(cx.root, enum_field_node)
-						)
-					}
+					None => jthrow!(
+						JADX_RUNTIME_EXCEPTION,
+						"Init of enum field '{}' uses external variables",
+						FieldNode::get_name(cx.root, enum_field_node)
+					),
 					Some(r) => r,
 				};
 				data.to_remove.add(body_ref(cx, co));

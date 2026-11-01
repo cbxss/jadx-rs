@@ -27,15 +27,10 @@ fn real_main() {
 	jadx_cli::ext::logging::init();
 	// ServiceLoader registry: META-INF/services of the plugin jars on Java's classpath.
 	jadx_dex_input::register_services();
-	// jadx-cli `runtimeOnly(project(":jadx-plugins:jadx-java-input"))` (also a jadx-core test dependency).
-	jadx_java_input::register_services();
 	let mut args: Vec<JStr> = std::env::args().skip(1).map(|a| JStr::from(a.as_str())).collect();
 	// jadx-rs only: hidden `--test-args <file>` for the Java test bridge (tools/test-bridge).
 	if let Some(spec) = jadx_cli::cli::test_args::extract(&mut args) {
 		std::process::exit(jadx_cli::cli::test_args::run(&args, &spec));
 	}
-	// jadx-cli's `runtimeOnly(project(":jadx-plugins:jadx-kotlin-metadata"))`; registered after the
-	// test bridge branch because jadx-core's tests (the bridge's reference) run without it.
-	jadx_core::plugins::kotlin::metadata::register_services();
 	jadx_cli::cli::jadx_cli::main(&args);
 }

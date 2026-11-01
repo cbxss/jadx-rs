@@ -124,7 +124,6 @@ impl TypeUpdate {
 		ssa_var: SsaVarId,
 		candidate_type: &ArgType,
 	) -> TypeUpdateResult {
-		jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "apply", "TypeUpdate.java", 59; "apply");
 		self.apply_method_node_ssa_var_arg_type_type_update_flags(cx, mth, ssa_var, candidate_type, *FLAGS_EMPTY)
 	}
 
@@ -136,7 +135,6 @@ impl TypeUpdate {
 		ssa_var: SsaVarId,
 		candidate_type: &ArgType,
 	) -> TypeUpdateResult {
-		jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "applyWithWiderAllow", "TypeUpdate.java", 66; "apply");
 		self.apply_method_node_ssa_var_arg_type_type_update_flags(cx, mth, ssa_var, candidate_type, *FLAGS_WIDER)
 	}
 
@@ -148,7 +146,6 @@ impl TypeUpdate {
 		ssa_var: SsaVarId,
 		candidate_type: &ArgType,
 	) -> TypeUpdateResult {
-		jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "applyWithWiderIgnSame", "TypeUpdate.java", 73; "apply");
 		self.apply_method_node_ssa_var_arg_type_type_update_flags(
 			cx,
 			mth,
@@ -165,7 +162,6 @@ impl TypeUpdate {
 		ssa_var: SsaVarId,
 		candidate_type: &ArgType,
 	) -> TypeUpdateResult {
-		jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "applyDebugInfo", "TypeUpdate.java", 77; "apply");
 		self.apply_method_node_ssa_var_arg_type_type_update_flags(cx, mth, ssa_var, candidate_type, *FLAGS_APPLY_DEBUG)
 	}
 
@@ -192,12 +188,8 @@ impl TypeUpdate {
 			}
 			let update_info = Shared::new(TypeUpdateInfo::new(&*cx.root, mth, flags, &cx.root.get_args()));
 			let assign = SSAVar::get_assign(cx, ssa_var);
-			let mut result = {
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "apply", "TypeUpdate.java", 89; "queueTypeUpdate", "getAssign");
-				self.queue_type_update(cx, &update_info, assign, candidate_type, None)
-			};
+			let mut result = self.queue_type_update(cx, &update_info, assign, candidate_type, None);
 			if result.is_none() {
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "apply", "TypeUpdate.java", 91; "runUpdate");
 				result = self.run_update(cx, &update_info);
 			}
 			if result == Some(REJECT) {
@@ -238,7 +230,6 @@ impl TypeUpdate {
 				msg.append(&SSAVar::to_jstring(cx, ssa_var));
 				msg.append_str(", new type: ");
 				msg.append(&candidate_type.to_jstring());
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "apply", "TypeUpdate.java", 109; throws);
 				throw(jadx_runtime_exception::new_string_throwable(Some(msg.build()), Some(e)))
 			}
 			// not an Exception (an Error): propagates unchanged
@@ -257,7 +248,6 @@ impl TypeUpdate {
 			let update_arg = request.get_arg();
 			let update_type = request.get_candidate_type().clone();
 			let new_result = if request.is_direct() {
-				jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "runUpdate", "TypeUpdate.java", 124; "requestUpdate");
 				self.request_update(cx, update_info, update_arg, &update_type)
 			} else {
 				self.update_type_for_arg(cx, update_info, update_arg, &update_type)
@@ -290,10 +280,7 @@ impl TypeUpdate {
 	) -> Option<TypeUpdateResult> {
 		// verify can be done in queue processing before request run, but kept here for faster processing
 		// this might increase code complexity because result should be checked for null every time
-		let res = {
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "queueTypeUpdate", "TypeUpdate.java", 171; "verifyType");
-			self.verify_type(cx, update_info, arg, candidate_type)
-		};
+		let res = self.verify_type(cx, update_info, arg, candidate_type);
 		if let Some(res) = res {
 			let callback = match callback {
 				None => return Some(res),
@@ -542,7 +529,6 @@ impl TypeUpdate {
 				candidate_type
 			);
 		}
-		jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "requestUpdate", "TypeUpdate.java", 310; "update", "allSameListener", "arithListener", "arrayGetListener", "arrayPutListener", "checkCastListener", "ifListener", "invokeListener", "moveListener", "sameFirstArgListener", "suggestAllSameListener");
 		listener(self, cx, update_info, insn, arg, candidate_type)
 	}
 
@@ -776,15 +762,10 @@ impl TypeUpdate {
 		if has_update {
 			return Some(CHANGED);
 		}
-		jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "sameFirstArgListener", "TypeUpdate.java", 454; "queueTypeUpdate");
-		let change_arg = {
-			// Java passes the null `changeArg` on: queueTypeUpdate -> verifyType throws at `arg.getType()`.
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "queueTypeUpdate", "TypeUpdate.java", 171; "verifyType");
-			jadx_java::jframe!("jadx.core.dex.visitors.typeinference.TypeUpdate", "verifyType", "TypeUpdate.java", 210; "getType", throws);
-			change_arg.expect(
-				"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.InsnArg.getType()\" because \"arg\" is null",
-			)
-		};
+		// Java passes the null `changeArg` on: queueTypeUpdate -> verifyType throws at `arg.getType()`.
+		let change_arg = change_arg.expect(
+			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.InsnArg.getType()\" because \"arg\" is null",
+		);
 		self.queue_type_update(cx, update_info, change_arg, candidate_type, None)
 	}
 

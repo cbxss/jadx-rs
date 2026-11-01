@@ -455,7 +455,6 @@ API's names in snake_case. External types have no `TYPES.tsv` row; this table is
 | `BufferedImage` + `ImageIO` (9-patch) | `java::awt::image::BufferedImage`, `javax::imageio::{read, write_png}` (hand-written PNG codec on miniz_oxide: the reader must consume exactly the bytes the JDK does); local time via `chrono` |
 | `java.awt.Color` | keep the `(r, g, b)` tuple port |
 | baksmali (`SmaliUtils.getSmaliCode`) | jadx's own `SmaliPrinter` over the dex-input readers (divergence) |
-| raung-disasm (`RaungDisasm.create().executeForBytes`, `DisasmUtils.useRaung` in jadx-java-input) | not ported (would need ASM's `ClassReader` too): throws `UnsupportedOperationException` (divergence) |
 | `new SimpleDateFormat("HH:mm:ss").format(new Date())` | `java::text::format_local_time_hh_mm_ss()` |
 | `jadx.commons.app.*` | ported: crate `jadx-app-commons` (`jadx_app_commons::commons::app::…`); `ProjectDirectories.from` → `directories::ProjectDirs::from` |
 | slf4j `LOG.x(..)` | `tracing::x!`, same text; target = `module_path!()` (Java logger `X.class` → X's Rust module via `port-map.tsv`); `isDebugEnabled()` → `tracing::enabled!(Level::DEBUG)` |

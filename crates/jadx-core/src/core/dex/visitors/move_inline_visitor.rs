@@ -82,7 +82,6 @@ impl IDexTreeVisitor for MoveInlineVisitor {
 		if MethodNode::is_no_code(&*cx.root, mth) {
 			return Ok(());
 		}
-		jadx_java::jframe!("jadx.core.dex.visitors.MoveInlineVisitor", "visit", "MoveInlineVisitor.java", 30; "moveInline");
 		move_inline(cx, mth);
 		Ok(())
 	}
@@ -101,10 +100,7 @@ pub fn move_inline(cx: &mut Ctx<'_>, mth: MethodId) {
 			if InsnNode::get_type(cx, insn) != InsnType::MOVE {
 				continue;
 			}
-			if {
-				jadx_java::jframe!("jadx.core.dex.visitors.MoveInlineVisitor", "moveInline", "MoveInlineVisitor.java", 41; "processMove");
-				process_move(cx, mth, insn)
-			} {
+			if process_move(cx, mth, insn) {
 				remover.add_and_unbind(cx, insn);
 			}
 		}
@@ -115,12 +111,9 @@ pub fn move_inline(cx: &mut Ctx<'_>, mth: MethodId) {
 fn process_move(cx: &mut Ctx<'_>, mth: MethodId, move_: InsnId) -> bool {
 	let result_arg: Option<ArgId> = InsnNode::get_result(cx, move_);
 	let move_arg: ArgId = InsnNode::get_arg(cx, move_, 0);
-	let result_arg: ArgId = {
-		jadx_java::jframe!("jadx.core.dex.visitors.MoveInlineVisitor", "processMove", "MoveInlineVisitor.java", 52; "sameRegAndSVar", throws);
-		result_arg.expect(
-			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.RegisterArg.sameRegAndSVar(jadx.core.dex.instructions.args.InsnArg)\" because \"resultArg\" is null",
-		)
-	};
+	let result_arg: ArgId = result_arg.expect(
+		"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.RegisterArg.sameRegAndSVar(jadx.core.dex.instructions.args.InsnArg)\" because \"resultArg\" is null",
+	);
 	if RegisterArg::same_reg_and_s_var(cx, result_arg, move_arg) {
 		return true;
 	}

@@ -98,7 +98,6 @@ impl SwitchOverStringVisitor {
 		// JAVA: DepthRegionTraversal.traverseIterative(mth, this);
 		// The visitor is stateless (unit struct), so a fresh instance is equivalent to `this`
 		// and avoids needing `&mut self` under the `&self` visit contract (rule 13e).
-		jadx_java::jframe!("jadx.core.dex.visitors.regions.SwitchOverStringVisitor", "visit", "SwitchOverStringVisitor.java", 66; "traverseIterative");
 		depth_region_traversal::traverse_iterative(cx, mth, &mut SwitchOverStringVisitor::new());
 		Ok(())
 	}
@@ -156,7 +155,6 @@ impl IRegionIterativeVisitor for SwitchOverStringVisitor {
 			cx.body().regions[region].kind,
 			AbstractRegionKind::SwitchRegion(..) | AbstractRegionKind::IfRegion(..)
 		) {
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.SwitchOverStringVisitor", "visitRegion", "SwitchOverStringVisitor.java", 72; "restoreSwitchOverString");
 			return restore_switch_over_string(cx, mth, region);
 		}
 		false
@@ -221,10 +219,7 @@ fn restore_switch_over_string(cx: &mut Ctx<'_>, mth: MethodId, part1_region: Reg
 		if !collect_part1_region_cases(cx, &mut data) {
 			return Ok(false);
 		}
-		if !prepare_merged_switch_cases(cx, &mut data) || !{
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.SwitchOverStringVisitor", "restoreSwitchOverString", "SwitchOverStringVisitor.java", 111; "prepareMergedSwitchCases", "replaceWithMergedSwitch");
-			replace_with_merged_switch(cx, &mut data)
-		} {
+		if !prepare_merged_switch_cases(cx, &mut data) || !replace_with_merged_switch(cx, &mut data) {
 			MethodNode::add_warn_comment_string(
 				cx.root,
 				mth,
@@ -681,7 +676,6 @@ fn replace_with_merged_switch(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 			}
 		}
 		insn_remover::remove_all_marked(cx, mth);
-		jadx_java::jframe!("jadx.core.dex.visitors.regions.SwitchOverStringVisitor", "replaceWithMergedSwitch", "SwitchOverStringVisitor.java", 355; "remove", "getHashcodeInvokeInsn");
 		insn_remover::remove_method_node_insn_node(cx, mth, data.get_hashcode_invoke_insn());
 		Ok(())
 	}) {

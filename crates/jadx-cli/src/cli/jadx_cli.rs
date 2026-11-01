@@ -42,7 +42,6 @@ pub fn main(args: &[JStr]) -> ! {
 	// JAVA: try { result = execute(args); } finally { System.exit(result); }
 	// The exit in `finally` swallows any throwable from `execute`.
 	let _ = java_try(|| {
-		jadx_java::jframe!("jadx.cli.JadxCLI", "main", "JadxCLI.java", 31; "execute");
 		result = execute_string_arr(args);
 		Ok(())
 	});
@@ -51,7 +50,6 @@ pub fn main(args: &[JStr]) -> ! {
 
 /// Java `public static int execute(String[] args)`.
 pub fn execute_string_arr(args: &[JStr]) -> i32 {
-	jadx_java::jframe!("jadx.cli.JadxCLI", "execute", "JadxCLI.java", 38; "execute");
 	execute_string_arr_consumer(args, None)
 }
 
@@ -71,7 +69,6 @@ pub fn execute_string_arr_consumer(args: &[JStr], args_mod: Option<&mut dyn FnMu
 		if let Some(args_mod) = args_mod {
 			args_mod(&mut jadx_args);
 		}
-		jadx_java::jframe!("jadx.cli.JadxCLI", "execute", "JadxCLI.java", 53; "runSave");
 		Ok(run_save(jadx_args, &cli_args.get_ref()))
 	});
 	match r {
@@ -116,10 +113,7 @@ fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs) -> i32 {
 			return Ok(2);
 		}
 		write_call_graph(&jadx.get_ref(), cli_args);
-		if !{
-			jadx_java::jframe!("jadx.cli.JadxCLI", "runSave", "JadxCLI.java", 81; "process");
-			single_class_mode::process(&mut jadx.get(), cli_args)
-		} {
+		if !single_class_mode::process(&mut jadx.get(), cli_args) {
 			save(&jadx);
 		}
 		let errors_count: i32 = jadx.get_ref().get_errors_count();

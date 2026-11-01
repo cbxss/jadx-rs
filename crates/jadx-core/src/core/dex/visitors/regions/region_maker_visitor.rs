@@ -57,20 +57,14 @@ impl IDexTreeVisitor for RegionMakerVisitor {
 			return Ok(());
 		}
 		let mut rm = RegionMaker::new(cx, mth);
-		let region = {
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.RegionMakerVisitor", "visit", "RegionMakerVisitor.java", 25; "setRegion", "makeMthRegion");
-			rm.make_mth_region(cx)
-		};
+		let region = rm.make_mth_region(cx);
 		MethodNode::set_region(cx, mth, region);
 		if !MethodNode::is_no_exception_handlers(cx, mth) {
 			ExcHandlersRegionMaker::new(mth, &mut rm).process(cx);
 		}
 		process_force_inline_insns(cx, mth);
 		process_try_catch_regions::process(cx, mth);
-		{
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.RegionMakerVisitor", "visit", "RegionMakerVisitor.java", 31; "process");
-			post_process_regions::process(cx, mth);
-		}
+		post_process_regions::process(cx, mth);
 		clean_regions::process(cx, mth);
 		if MethodNode::get_access_flags(&*cx.root, mth).is_synchronized() {
 			synchronized_region_maker::remove_synchronized(cx, mth);

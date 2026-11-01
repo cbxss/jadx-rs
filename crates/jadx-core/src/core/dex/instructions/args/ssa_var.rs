@@ -144,7 +144,6 @@ impl SSAVar {
                 message.append(&type_.to_jstring());
                 message.append_str(" for ");
                 message.append(&Self::to_jstring(cx, this));
-                jadx_java::jframe!("jadx.core.dex.instructions.args.SSAVar", "setType", "SSAVar.java", 114; throws);
                 throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
             }
         }
@@ -331,7 +330,6 @@ impl SSAVar {
             let mut message = JStrBuilder::new();
             message.append_str("Code variable not set in ");
             message.append(&Self::to_jstring(cx, this));
-            jadx_java::jframe!("jadx.core.dex.instructions.args.SSAVar", "getCodeVar", "SSAVar.java", 236; throws);
             throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
         }
         cx.body().ssa_vars[this].code_var.expect("NPE: codeVar")

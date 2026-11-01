@@ -18,7 +18,6 @@ use crate::java::{JStr, JStrBuilder};
 /// Java `public static void visit(IDexTreeVisitor visitor, ClassNode cls)`.
 pub fn visit_i_dex_tree_visitor_class_node(visitor: &dyn IDexTreeVisitor, cx: &mut Ctx<'_>, cls: ClassId) {
 	match java_try(|| {
-		jadx_java::jframe!("jadx.core.dex.visitors.DepthTraversal", "visit", "DepthTraversal.java", 11; "visit");
 		if visitor.visit_class_node(cx, cls)? {
 			// JAVA: cls.getInnerClasses().forEach(inCls -> visit(visitor, inCls));
 			// ArrayList.forEach: the size is read once; each step re-checks modCount and stops at the
@@ -47,7 +46,6 @@ pub fn visit_i_dex_tree_visitor_class_node(visitor: &dyn IDexTreeVisitor, cx: &m
 		Ok(()) => {}
 		Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&BOOTSTRAP_METHOD_ERROR) || e.is_instance_of(&EXCEPTION) => {
 			let msg = in_pass_message(e.class.simple_name(), visitor);
-			jadx_java::jframe!("jadx.core.dex.visitors.DepthTraversal", "visit", "DepthTraversal.java", 16; "addError", "getClass", "getSimpleName");
 			ClassNode::add_error(cx.root, cls, msg, e);
 		}
 		// Java: not caught by the multi-catch (an Error other than the listed ones): unchecked, propagates.
@@ -62,13 +60,11 @@ pub fn visit_i_dex_tree_visitor_method_node(visitor: &dyn IDexTreeVisitor, cx: &
 			return Ok(());
 		}
 		// `cx` focused on `mth` (the Java visitor receives `mth`; its body is `cx.body()`).
-		jadx_java::jframe!("jadx.core.dex.visitors.DepthTraversal", "visit", "DepthTraversal.java", 25; "visit");
 		visitor.visit_method_node(&mut cx.for_mth(mth), mth)
 	}) {
 		Ok(()) => {}
 		Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&BOOTSTRAP_METHOD_ERROR) || e.is_instance_of(&EXCEPTION) => {
 			let msg = in_pass_message(e.class.simple_name(), visitor);
-			jadx_java::jframe!("jadx.core.dex.visitors.DepthTraversal", "visit", "DepthTraversal.java", 27; "addError", "getClass", "getSimpleName");
 			MethodNode::add_error(cx.root, mth, msg, e);
 		}
 		// Java: not caught by the multi-catch (an Error other than the listed ones): unchecked, propagates.

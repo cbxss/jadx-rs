@@ -82,10 +82,8 @@ impl RegisterArg {
             let mut message = JStrBuilder::new();
             message.append_str("Can't change type for register without SSA variable: ");
             message.append(&Self::to_jstring(cx, this));
-            jadx_java::jframe!("jadx.core.dex.instructions.args.RegisterArg", "setType", "RegisterArg.java", 50; throws);
             throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
         }
-        jadx_java::jframe!("jadx.core.dex.instructions.args.RegisterArg", "setType", "RegisterArg.java", 52; "setType");
         SSAVar::set_type(cx, s_var.expect("NPE: RegisterArg.sVar is null"), new_type);
     }
 

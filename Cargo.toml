@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/jadx-java", "crates/jadx-core", "crates/jadx-input-api", "crates/jadx-zip", "crates/jadx-dex-input", "crates/jadx-java-input", "crates/jadx-cli", "crates/jadx-app-commons"]
+members = ["crates/jadx-java", "crates/jadx-core", "crates/jadx-input-api", "crates/jadx-zip", "crates/jadx-dex-input", "crates/jadx-cli", "crates/jadx-app-commons"]
 
 [workspace.package]
 edition = "2024"

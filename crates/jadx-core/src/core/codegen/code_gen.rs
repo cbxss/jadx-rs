@@ -28,10 +28,7 @@ pub fn generate(cx: &mut Ctx<'_>, cls: ClassId) -> Shared<dyn ICodeInfo> {
 	// `OutputFormatEnum`, copied out so `cx` stays free for the calls below).
 	let output_format = cx.root.get_args().get_output_format();
 	match output_format {
-		OutputFormatEnum::JAVA => {
-			jadx_java::jframe!("jadx.core.codegen.CodeGen", "generate", "CodeGen.java", 22; "generateJavaCode");
-			generate_java_code(cx, cls)
-		}
+		OutputFormatEnum::JAVA => generate_java_code(cx, cls),
 
 		OutputFormatEnum::JSON => generate_json(cx, cls),
 
@@ -47,7 +44,6 @@ pub fn generate(cx: &mut Ctx<'_>, cls: ClassId) -> Shared<dyn ICodeInfo> {
 // the `&mut Ctx` that `wrap_code_gen` needs.
 fn generate_java_code(cx: &mut Ctx<'_>, cls: ClassId) -> Shared<dyn ICodeInfo> {
 	let mut cls_gen = ClassGen::new_class_node_jadx_args(cls, &cx.root.get_args());
-	jadx_java::jframe!("jadx.core.codegen.CodeGen", "generateJavaCode", "CodeGen.java", 34; "wrapCodeGen");
 	wrap_code_gen(cx, cls, |cx| cls_gen.make_class(cx))
 }
 
@@ -63,11 +59,7 @@ fn generate_json(cx: &mut Ctx<'_>, cls: ClassId) -> Shared<dyn ICodeInfo> {
 /// The Java `Callable` is the same bound method reference (`clsGen::makeClass`,
 /// `codeGen::process`) invoked twice on restart, so it is an `FnMut` over the same object.
 fn wrap_code_gen<R>(cx: &mut Ctx<'_>, cls: ClassId, mut code_gen_func: impl FnMut(&mut Ctx<'_>) -> JResult<R>) -> R {
-	match java_try(|| {
-		// `codeGenFunc` is a method reference: its lambda frame is hidden in Java traces.
-		jadx_java::jframe!("jadx.core.codegen.CodeGen", "wrapCodeGen", "CodeGen.java", 45; "call", "makeClass");
-		code_gen_func(cx)
-	}) {
+	match java_try(|| code_gen_func(cx)) {
 		Ok(r) => r,
 		// JAVA: catch (Exception e) — Errors are not caught and propagate unchanged
 		Err(e) if e.is_instance_of(&EXCEPTION) => {

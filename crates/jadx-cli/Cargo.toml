@@ -10,7 +10,6 @@ jadx-input-api = { path = "../jadx-input-api" }
 jadx-core = { path = "../jadx-core" }
 jadx-zip = { path = "../jadx-zip" }
 jadx-dex-input = { path = "../jadx-dex-input" }
-jadx-java-input = { path = "../jadx-java-input" }
 jadx-app-commons = { path = "../jadx-app-commons" }
 tracing = "0.1"
 

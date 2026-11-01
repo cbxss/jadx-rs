@@ -96,7 +96,6 @@ impl<'a> RegionGen<'a> {
 	/// Java `public void makeRegion(ICodeWriter code, IContainer cont) throws CodegenException`.
 	pub fn make_region(&mut self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, cont: Container) -> JResult<()> {
 		self.declare_vars(cx, code, cont);
-		jadx_java::jframe!("jadx.core.codegen.RegionGen", "makeRegion", "RegionGen.java", 66; "generate");
 		i_container::generate(cx, cont, self, code)
 	}
 
@@ -129,10 +128,7 @@ impl<'a> RegionGen<'a> {
 	/// Java `private void makeRegionIndent(ICodeWriter code, IContainer region) throws CodegenException`.
 	fn make_region_indent(&mut self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, region: Container) -> JResult<()> {
 		code.get().inc_indent();
-		{
-			jadx_java::jframe!("jadx.core.codegen.RegionGen", "makeRegionIndent", "RegionGen.java", 83; "makeRegion");
-			self.make_region(cx, code, region)?;
-		}
+		self.make_region(cx, code, region)?;
 		code.get().dec_indent();
 		Ok(())
 	}
@@ -197,10 +193,7 @@ impl<'a> RegionGen<'a> {
 			}
 		}
 		let then_region = IfRegion::get_then_region(cx, region).expect("NPE: IfRegion.getThenRegion() is null");
-		{
-			jadx_java::jframe!("jadx.core.codegen.RegionGen", "makeIf", "RegionGen.java", 126; "makeRegionIndent", "getThenRegion");
-			self.make_region_indent(cx, code, then_region)?;
-		}
+		self.make_region_indent(cx, code, then_region)?;
 		if comment {
 			code.get().start_line_string(&JStr::from("// }"));
 		} else {
@@ -554,12 +547,10 @@ impl<'a> RegionGen<'a> {
 				}
 				all_handler = Some(handler);
 			} else {
-				jadx_java::jframe!("jadx.core.codegen.RegionGen", "makeTryCatch", "RegionGen.java", 331; "makeCatchBlock");
 				self.make_catch_block(cx, code, handler)?;
 			}
 		}
 		if let Some(all_handler) = all_handler {
-			jadx_java::jframe!("jadx.core.codegen.RegionGen", "makeTryCatch", "RegionGen.java", 335; "makeCatchBlock");
 			self.make_catch_block(cx, code, all_handler)?;
 		}
 		let finally_region: Option<Container> = TryCatchRegion::get_finally_region(cx, region);
@@ -603,13 +594,10 @@ impl<'a> RegionGen<'a> {
 				code.get().add_string(&JStr::from("unknown")); // throwing exception is too late at this point
 			}
 			Some(arg) if matches!(cx.body().args[arg].kind, InsnArgKind::RegisterArg(..)) => {
-				let ssa_var = {
-					// JAVA: a null ssaVar reaches `ssaVar.getCodeVar()` (VarNode.get returns null for it).
-					jadx_java::jframe!("jadx.core.codegen.RegionGen", "makeCatchBlock", "RegionGen.java", 372; "add", "getNameGen", "assignArg", "getCodeVar", throws);
-					RegisterArg::get_s_var(cx, arg).expect(
-						"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getCodeVar()\" because \"ssaVar\" is null",
-					)
-				};
+				// JAVA: a null ssaVar reaches `ssaVar.getCodeVar()` (VarNode.get returns null for it).
+				let ssa_var = RegisterArg::get_s_var(cx, arg).expect(
+					"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getCodeVar()\" because \"ssaVar\" is null",
+				);
 				if code.get().is_metadata_supported() {
 					let var_node = var_node::get_method_node_ssa_var(cx, self.insn_gen.mth, ssa_var);
 					// JAVA: attachDefinition(null) returns without attaching

@@ -134,10 +134,7 @@ impl IDexTreeVisitor for ModVisitor {
 			return Ok(());
 		}
 		let mut remover = InsnRemover::new_method_node(mth);
-		{
-			jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "visit", "ModVisitor.java", 96; "replaceStep");
-			replace_step(cx, mth, &mut remover);
-		}
+		replace_step(cx, mth, &mut remover);
 		remove_step(cx, mth, &mut remover);
 		iterative_remove_step(cx, mth);
 		Ok(())
@@ -167,7 +164,6 @@ fn replace_step(cx: &mut Ctx<'_>, mth: MethodId, remover: &mut InsnRemover) {
 			match InsnNode::get_type(cx, insn) {
 				InsnType::CONSTRUCTOR => {
 					// Java: (ConstructorInsn) insn — same InsnId
-					jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "replaceStep", "ModVisitor.java", 111; "processAnonymousConstructor");
 					process_anonymous_constructor(cx, mth, insn);
 				}
 
@@ -214,7 +210,6 @@ fn replace_step(cx: &mut Ctx<'_>, mth: MethodId, remover: &mut InsnRemover) {
 
 				InsnType::CHECK_CAST => {
 					// Java: (IndexInsnNode) insn — same InsnId
-					jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "replaceStep", "ModVisitor.java", 152; "removeCheckCast");
 					remove_check_cast(cx, mth, block, i, insn);
 				}
 
@@ -668,10 +663,7 @@ fn remove_check_cast(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, i: i32, in
 	if !arg_type::is_cast_needed(&*cx.root, &cast_arg_type, &cast_type) {
 		let result: ArgId = InsnNode::get_result(cx, insn).expect("NPE: insn.getResult()");
 		let t = InsnArg::get_type(cx, cast_arg).expect("NPE: castArg.getType()");
-		{
-			jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "removeCheckCast", "ModVisitor.java", 417; "setType", "getType");
-			RegisterArg::set_type(cx, result, t);
-		}
+		RegisterArg::set_type(cx, result, t);
 
 		let move_: InsnId = InsnNode::new_insn_type_int(cx, InsnType::MOVE, 1);
 		InsnNode::set_result(cx, move_, Some(result));
@@ -809,7 +801,6 @@ fn process_anonymous_constructor(cx: &mut Ctx<'_>, _mth: MethodId, co: InsnId) {
 			let skip = attr.get().is_skip_int(i);
 			if skip {
 				let arg = InsnNode::get_arg(cx, co, i);
-				jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "processAnonymousConstructor", "ModVisitor.java", 523; "anonymousCallArgMod", "getArg");
 				anonymous_call_arg_mod(cx, arg);
 			}
 			i = i.wrapping_add(1);
@@ -819,8 +810,6 @@ fn process_anonymous_constructor(cx: &mut Ctx<'_>, _mth: MethodId, co: InsnId) {
 		// Java: co.getArguments().forEach(ModVisitor::anonymousCallArgMod); — list not modified
 		let args: Vec<ArgId> = InsnNode::get_arguments(cx, co).to_vec();
 		for arg in args {
-			jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "processAnonymousConstructor", "ModVisitor.java", 528; "getArguments", "forEach");
-			jadx_java::jframe!(module "java.base", "java.util.ArrayList", "forEach", "ArrayList.java", 1604; "anonymousCallArgMod");
 			anonymous_call_arg_mod(cx, arg);
 		}
 	}
@@ -832,10 +821,7 @@ fn anonymous_call_arg_mod(cx: &mut Ctx<'_>, arg: ArgId) {
 	if InsnArg::is_register(cx, arg) {
 		// Java: ((RegisterArg) arg).getSVar().getCodeVar().setFinal(true);
 		let s_var = RegisterArg::get_s_var(cx, arg).expect("NPE: getSVar()");
-		let code_var = {
-			jadx_java::jframe!("jadx.core.dex.visitors.ModVisitor", "anonymousCallArgMod", "ModVisitor.java", 535; "getSVar", "getCodeVar", "setFinal");
-			SSAVar::get_code_var(cx, s_var)
-		};
+		let code_var = SSAVar::get_code_var(cx, s_var);
 		CodeVar::set_final(cx, code_var, true);
 	}
 }

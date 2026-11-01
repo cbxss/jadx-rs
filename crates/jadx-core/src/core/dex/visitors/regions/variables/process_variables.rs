@@ -77,10 +77,7 @@ impl IDexTreeVisitor for ProcessVariables {
 		if MethodNode::is_no_code(&*cx.root, mth) || MethodNode::get_s_vars(cx, mth).is_empty() {
 			return Ok(());
 		}
-		{
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.variables.ProcessVariables", "visit", "ProcessVariables.java", 48; "removeUnusedResults");
-			remove_unused_results(cx, mth);
-		}
+		remove_unused_results(cx, mth);
 
 		let code_vars: JList<CodeVarId> = self.collect_code_vars(cx, mth);
 		if code_vars.is_empty() {
@@ -109,7 +106,6 @@ impl IDexTreeVisitor for ProcessVariables {
 
 /// Java `private static void removeUnusedResults(MethodNode mth)`.
 fn remove_unused_results(cx: &mut Ctx<'_>, mth: MethodId) {
-	jadx_java::jframe!("jadx.core.dex.visitors.regions.variables.ProcessVariables", "removeUnusedResults", "ProcessVariables.java", 73; "traverse");
 	depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut RemoveUnusedResultsVisitor);
 }
 
@@ -148,12 +144,9 @@ impl IRegionVisitor for RemoveUnusedResultsVisitor {
 					if let Some(ssa_var) = ssa_var {
 						MethodNode::remove_s_var(cx, mth, ssa_var);
 					}
-					let ssa_var = {
-						jadx_java::jframe!("jadx.core.dex.visitors.regions.variables.ProcessVariables$1", "processBlock", "ProcessVariables.java", 96; "getUseList", throws);
-						ssa_var.expect(
-							"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getUseList()\" because \"ssaVar\" is null",
-						)
-					};
+					let ssa_var = ssa_var.expect(
+						"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getUseList()\" because \"ssaVar\" is null",
+					);
 					// JAVA: for-each over ssaVar.getUseList(); resetSSAVar only nulls the arg's
 					// sVar field and does not touch the use list.
 					let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();

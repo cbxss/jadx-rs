@@ -187,10 +187,7 @@ impl ProcessClass {
 				}
 				if codegen {
 					utils::check_thread_interrupt();
-					let code: Shared<dyn ICodeInfo> = {
-						jadx_java::jframe!("jadx.core.ProcessClass", "process", "ProcessClass.java", 89; "generate");
-						code_gen::generate(cx, cls)
-					};
+					let code: Shared<dyn ICodeInfo> = code_gen::generate(cx, cls);
 					if !cx.root.arenas.classes[cls].contains_a_flag(AFlag::DONT_UNLOAD_CLASS) {
 						ClassNode::unload(cx, cls);
 						ClassNode::set_state(cx.root, cls, GENERATED_AND_UNLOADED);
@@ -249,10 +246,7 @@ impl ProcessClass {
 					Self::process(passes, cx, codegen_dep, false);
 				}
 			}
-			let code = {
-				jadx_java::jframe!("jadx.core.ProcessClass", "generateCode", "ProcessClass.java", 127; "process");
-				Self::process(passes, cx, cls, true)
-			};
+			let code = Self::process(passes, cx, cls, true);
 			match code {
 				None => throw(jadx_runtime_exception::new_string(Some(JStr::from("Codegen failed")))),
 				Some(code) => Ok(code),

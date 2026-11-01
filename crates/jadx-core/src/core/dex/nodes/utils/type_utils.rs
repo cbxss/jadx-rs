@@ -210,10 +210,7 @@ impl TypeUtils {
 			// JAVA: the attribute's internal map is passed as `addition` with an empty `base`, so
 			// `mergeTypeMaps` returns it unmodified (aliased); it is never mutated afterwards (it is
 			// only ever the `base` of later merges), so a copy is equivalent.
-			let addition: HashMap<ArgType, ArgType> = {
-				jadx_java::jframe!("jadx.core.dex.nodes.utils.TypeUtils", "replaceClassGenerics", "TypeUtils.java", 177; "mergeTypeMaps", "getTypeVarsMapFor");
-				type_vars.get_ref().get_type_vars_map_for(generic_source_type).clone()
-			};
+			let addition: HashMap<ArgType, ArgType> = type_vars.get_ref().get_type_vars_map_for(generic_source_type).clone();
 			type_vars_map = merge_type_maps(type_vars_map, addition);
 		}
 		type_vars_map = merge_type_maps(type_vars_map, self.get_type_variables_mapping(root, instance_type));

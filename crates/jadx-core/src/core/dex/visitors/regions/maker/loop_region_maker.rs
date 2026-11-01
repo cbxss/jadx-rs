@@ -122,16 +122,10 @@ impl<'a> LoopRegionMaker<'a> {
 		}
 		exit_blocks.add_all(exit_blocks_set.iter().copied());
 
-		let loop_region: Option<RegionId> = {
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "process", "LoopRegionMaker.java", 80; "makeLoopRegion");
-			self.make_loop_region(cx, cur_region, loop_, &exit_blocks)
-		};
+		let loop_region: Option<RegionId> = self.make_loop_region(cx, cur_region, loop_, &exit_blocks);
 		let loop_region: RegionId = match loop_region {
 			None => {
-				let exit: Option<BlockId> = {
-					jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "process", "LoopRegionMaker.java", 82; "makeEndlessLoop");
-					self.make_endless_loop(cx, cur_region, loop_, loop_start)
-				};
+				let exit: Option<BlockId> = self.make_endless_loop(cx, cur_region, loop_, loop_start);
 				insert_continue(cx, loop_);
 				return exit;
 			}
@@ -212,10 +206,7 @@ impl<'a> LoopRegionMaker<'a> {
 			cx.body_mut().blocks[loop_end].add_a_flag(AFlag::ADDED_TO_REGION);
 			self.region_maker.get_stack_mut().add_exit(Some(loop_end));
 			self.region_maker.clear_block_processed_state(cx, loop_start);
-			let body: RegionId = {
-				jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "process", "LoopRegionMaker.java", 140; "makeRegion");
-				self.region_maker.make_region(cx, loop_start)
-			};
+			let body: RegionId = self.region_maker.make_region(cx, loop_start);
 			LoopRegion::set_body(cx, loop_region, body);
 			cx.body_mut().blocks[loop_start].add_attr_i_jadx_attr_type_t(&a_type::LOOP, loop_);
 			let loop_end: BlockId = LoopInfo::get_end(cx, loop_);
@@ -244,7 +235,6 @@ impl<'a> LoopRegionMaker<'a> {
 				body = Region::new(cx, loop_region);
 			} else {
 				// Java: makeRegion does Objects.requireNonNull(startBlock)
-				jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "process", "LoopRegionMaker.java", 162; "makeRegion");
 				body = self.region_maker.make_region(cx, loop_body.expect("NPE: LoopRegionMaker.java:162: regionMaker.makeRegion(loopBody)"));
 			}
 			// add blocks from loop start to first condition block
@@ -327,10 +317,7 @@ impl<'a> LoopRegionMaker<'a> {
 					}
 				}
 			}
-			if found && !{
-				jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "makeLoopRegion", "LoopRegionMaker.java", 237; "checkLoopExits");
-				self.check_loop_exits(cx, loop_, block)
-			} {
+			if found && !self.check_loop_exits(cx, loop_, block) {
 				found = false;
 			}
 			if found {
@@ -371,10 +358,7 @@ impl<'a> LoopRegionMaker<'a> {
 		// If the header selected does not have an exit edge, raise an exception
 		let main_edge_opt: Option<&Edge> = exit_edges.iter().find(|edge| edge.get_source() == main_exit_block);
 		let main_exit_edge: &Edge = match main_edge_opt {
-			None => {
-				jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "checkLoopExits", "LoopRegionMaker.java", 272; throws);
-				jthrow!(JADX_RUNTIME_EXCEPTION, "Not found exit edge by exit block: {}", BlockNode::to_jstring(cx, main_exit_block))
-			}
+			None => jthrow!(JADX_RUNTIME_EXCEPTION, "Not found exit edge by exit block: {}", BlockNode::to_jstring(cx, main_exit_block)),
 			Some(e) => e,
 		};
 
@@ -729,10 +713,7 @@ impl<'a> LoopRegionMaker<'a> {
 			}
 		}
 
-		let body: RegionId = {
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.LoopRegionMaker", "makeEndlessLoop", "LoopRegionMaker.java", 590; "makeRegion");
-			self.region_maker.make_region(cx, loop_start)
-		};
+		let body: RegionId = self.region_maker.make_region(cx, loop_start);
 		let loop_end: BlockId = LoopInfo::get_end(cx, loop_);
 		if !region_utils::is_region_contains_block(cx, Container::AbstractRegion(body), loop_end)
 			&& !cx.body().blocks[loop_end].contains_i_jadx_attr_type(&a_type::EXC_HANDLER)

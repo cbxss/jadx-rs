@@ -59,7 +59,6 @@ impl NotificationAttrNode {
 	/// `this` is the node's identity (`IDexNode::Id` of ClassId/MethodId/FieldId/PackageId, carried as
 	/// `ErrorNodeRef`); `ErrorsCounter.error` stores it and adds the `JADX_ERROR` attribute itself.
 	pub fn add_error(root: &mut RootNode, this: impl Into<ErrorNodeRef>, err_str: JStr, e: JavaThrowable) {
-		jadx_java::jframe!("jadx.core.dex.attributes.nodes.NotificationAttrNode", "addError", "NotificationAttrNode.java", 19; "error");
 		errors_counter::error(root, this, err_str, Some(e));
 	}
 

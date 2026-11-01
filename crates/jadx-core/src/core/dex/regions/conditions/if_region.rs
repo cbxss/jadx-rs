@@ -144,7 +144,6 @@ impl IfRegion {
 		region_gen: &mut RegionGen,
 		code: &Shared<dyn ICodeWriter>,
 	) -> JResult<()> {
-		jadx_java::jframe!("jadx.core.dex.regions.conditions.IfRegion", "generate", "IfRegion.java", 90; "makeIf");
 		region_gen.make_if(cx, this, code, true)
 	}
 

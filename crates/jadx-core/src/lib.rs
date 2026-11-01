@@ -3,9 +3,7 @@
 
 pub mod api;
 pub mod core;
-pub mod ext;
 pub mod ir;
-pub mod plugins;
 pub mod resources;
 /// The shared core lives in the `jadx-java` crate so every crate can use it; re-exported here.
 pub use jadx_java::java;

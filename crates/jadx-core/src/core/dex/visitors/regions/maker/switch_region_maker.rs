@@ -86,10 +86,7 @@ impl<'a> SwitchRegionMaker<'a> {
 		let out: Option<BlockId> = self.calc_switch_out(cx, block, insn);
 		self.region_maker.get_stack_mut().add_exit(out);
 
-		{
-			jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.SwitchRegionMaker", "process", "SwitchRegionMaker.java", 75; "addCases");
-			self.add_cases(cx, sw, out, blocks_map);
-		}
+		self.add_cases(cx, sw, out, blocks_map);
 		self.remove_empty_cases(cx, insn, sw, def_case, out);
 
 		self.region_maker.get_stack_mut().pop();
@@ -145,10 +142,7 @@ impl<'a> SwitchRegionMaker<'a> {
 			} else {
 				let next: Option<BlockId> = fall_through_cases.get(&case_block).copied().flatten();
 				self.region_maker.get_stack_mut().add_exit(next);
-				case_region = {
-					jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.SwitchRegionMaker", "addCases", "SwitchRegionMaker.java", 127; "makeRegion");
-					self.region_maker.make_region(cx, case_block)
-				};
+				case_region = self.region_maker.make_region(cx, case_block);
 				self.region_maker.get_stack_mut().remove_exit(next);
 				if let Some(next) = next {
 					cx.body_mut().blocks[next].add_a_flag(AFlag::FALL_THROUGH);
@@ -501,7 +495,6 @@ pub fn insert_breaks(cx: &mut Ctx<'_>, mth: MethodId, sw: RegionId) {
 	// The loop body never touches `sw.getCases()`, so iterating a snapshot is equivalent.
 	let containers: Vec<Container> = SwitchRegion::get_cases(cx, sw).iter().map(|c| c.get_container()).collect();
 	for &container in containers.iter() {
-		jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.SwitchRegionMaker", "insertBreaks", "SwitchRegionMaker.java", 89; "insertBreaksForCase", "getContainer");
 		insert_breaks_for_case(cx, mth, sw, container);
 	}
 }
@@ -559,8 +552,6 @@ impl IRegionVisitor for InsertBreaksVisitor {
 				| AbstractRegionKind::TryCatchRegion(..) => {
 					// JAVA: getSubBlocks() returns Collections.unmodifiableList; add throws UOE (no message).
 					let _ = build_break_container(cx, self.switch_region);
-					jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.SwitchRegionMaker$1", "leaveRegion", "SwitchRegionMaker.java", 419; "getSubBlocks", "add", "buildBreakContainer");
-					jadx_java::jframe!(module "java.base", "java.util.Collections$UnmodifiableCollection", "add", "Collections.java", 1093; throws);
 					throw(JavaThrowable::without_message(&UNSUPPORTED_OPERATION_EXCEPTION));
 				}
 			}
@@ -578,7 +569,6 @@ fn insert_breaks_for_case(cx: &mut Ctx<'_>, mth: MethodId, switch_region: Region
 	let mut case_blocks: BlockSet = BlockSet::new(cx, mth);
 	region_utils::visit_block_nodes(cx, mth, case_container, |cx, b| case_blocks.add(cx, b));
 	let mut visitor = InsertBreaksVisitor { case_container, switch_region, case_blocks };
-	jadx_java::jframe!("jadx.core.dex.visitors.regions.maker.SwitchRegionMaker", "insertBreaksForCase", "SwitchRegionMaker.java", 399; "traverse");
 	depth_region_traversal::traverse_method_node_i_container_i_region_visitor(cx, mth, case_container, &mut visitor);
 }
 
