@@ -1,0 +1,59 @@
+# Row overrides the rules can't capture. Columns: class, field|(class), rust, scope, reason.
+# Applied last by OwnershipGen.java; an override that matches no field is an error.
+class	field	rust	scope	reason
+jadx.core.dex.nodes.MethodNode	thisArg	Option<ArgId>	body(MethodBody)	null for static methods; moves into MethodBody
+jadx.core.dex.nodes.MethodNode	argsList	Vec<ArgId>	body(MethodBody)	set by initArguments at load; absent only when unloaded
+jadx.core.dex.nodes.MethodNode	instructions	Option<Box<[Option<InsnId>]>>	body(MethodBody)	indexed by offset with gaps (InsnDecoder); nulled by unloadInsnArr
+jadx.core.dex.nodes.MethodNode	blocks	Option<Vec<BlockId>>	body(MethodBody)	null between load and BlockSplitter
+jadx.core.dex.nodes.MethodNode	enterBlock	Option<BlockId>	body(MethodBody)	null between load and BlockSplitter
+jadx.core.dex.nodes.MethodNode	exitBlock	Option<BlockId>	body(MethodBody)	null between load and BlockSplitter
+jadx.core.dex.nodes.MethodNode	blocksMaxCId	i32	body(MethodBody)	reset in unload
+jadx.core.dex.nodes.MethodNode	sVars	Vec<SsaVarId>	body(MethodBody)	emptyList on unload, never null
+jadx.core.dex.nodes.MethodNode	exceptionHandlers	Vec<HandlerId>	body(MethodBody)	emptyList on unload, never null
+jadx.core.dex.nodes.MethodNode	loops	Vec<LoopId>	body(MethodBody)	emptyList on unload; lockList makes it immutable
+jadx.core.dex.nodes.MethodNode	region	Option<RegionId>	body(MethodBody)	Region, not Container
+jadx.core.dex.nodes.MethodNode	argTypes	Vec<ArgType>	root	set in constructor; null check is defensive
+jadx.core.dex.nodes.MethodNode	javaNode	Option<JavaMethod>	root	lazily set
+jadx.core.dex.nodes.ClassNode	clsInfo	ClassInfoId	root	never null; defensive check only
+jadx.core.dex.nodes.ClassNode	fields	Vec<FieldId>	root	constructor always assigns
+jadx.core.dex.nodes.ClassNode	javaNode	Option<JavaClass>	root	lazily set
+jadx.core.dex.nodes.FieldNode	javaNode	Option<JavaField>	root	lazily set
+jadx.core.dex.nodes.PackageNode	javaNode	Option<JavaPackage>	root	lazily set
+jadx.core.dex.info.ClassInfo	type	ArgType	root	never null
+jadx.core.dex.info.MethodInfo	retType	ArgType	root	never null
+jadx.core.dex.instructions.SwitchInsn	modifiedKeys	Option<Box<[SwitchKey]>>	body	SwitchKey = Int(i32)|Field(FieldInfoRef)|Str(JStr)|Default; ModVisitor, FixSwitchOverEnum
+jadx.core.dex.regions.SwitchRegion.CaseInfo	keys	Vec<SwitchKey>	body-value	same enum incl. DEFAULT_CASE_KEY sentinel
+jadx.core.dex.regions.TryCatchRegion	catchRegions	IndexMap<HandlerKey, Container>	body	LinkedHashMap; key uses ExceptionHandler Java equals (catchTypes+offset+tryBlock)
+jadx.core.dex.regions.conditions.IfCondition	args	Vec<CondId>	body	never null
+jadx.core.dex.regions.conditions.IfCondition	(class)	CondId	body	extends AttrNode; DONT_WRAP flag mutated on shared children (PrepareForCodeGen); copy ctor shares children -> arena identity
+jadx.core.dex.regions.conditions.Compare	(class)	CompareId	body	IfCondition.equals compares Compare by identity; shared across copies
+jadx.core.dex.instructions.args.ArgType.GenericType	extendTypes	RefCell<Vec<ArgType>>	argtype	mutated through aliases (TypeUtils); excluded from hash
+jadx.core.dex.instructions.IndexInsnNode	index	InsnIndex	body	enum Type(ArgType)|Field(FieldInfoId) by insn type (CAST/CHECK_CAST/NEW_INSTANCE/INSTANCE_OF vs IGET/IPUT/SGET/SPUT); verify against InsnDecoder
+jadx.core.dex.instructions.FillArrayData	data	ArrayPayload	body	enum I8/I16/I32/I64 boxed slice by elemSize
+jadx.plugins.input.dex.insns.payloads.DexArrayPayload	data	ArrayPayload	value	enum I8/I16/I32/I64 boxed slice by elemSize
+jadx.api.plugins.input.data.annotations.EncodedValue	value	EncodedVal	value	enum per EncodedType: Null,Bool,Byte,Short,Char,Int,Long,Float,Double,String,Type(JStr),Enum/Field(IFieldRef|FieldInfoId),Method(IMethodRef),MethodType(IMethodProto),MethodHandle,Array(Vec<EncodedValue>),Annotation
+jadx.core.dex.instructions.InvokeCustomRawNode	callSiteValues	Vec<EncodedValue>	body	immutable values, not AttrId
+jadx.core.dex.info.ConstStorage.ValueStorage	values	java_util::ConcurrentHashMap<JavaBoxed, FieldInfoRef>	value	keys are boxed literals with Java equals (Integer(1)!=Long(1); float bits)
+jadx.core.dex.info.ConstStorage.ValueStorage	duplicates	java_util::HashSet<JavaBoxed>	value	boxed literal keys with Java equals
+jadx.core.dex.attributes.nodes.EnumMapAttr.KeyValueMap	map	java_util::HashMap<i32, FieldId>	value	put(int literal, FieldNode); get with non-Int key returns None
+jadx.core.dex.attributes.nodes.FieldReplaceAttr	replaceObj	FieldReplace	pinned-attr	enum ClassInstance(ClassInfoId)|Var(MethodId, Epoch, ArgId) into anonymous ctor body, same unit; epoch-checked (DIVERGENCES.md)
+jadx.core.dex.attributes.nodes.EnumClassAttr.EnumField	constrInsn	(MethodId, Epoch, InsnId)	attr-value	class attr points into <clinit> body (cross-body, same unit)
+jadx.core.dex.attributes.nodes.MethodOverrideAttr	overrideList	Vec<MethodDetails>	pinned-attr	enum Mth(MethodId)|Clsp(ClspMethodId)|Simple|Mutable, not AttrId
+jadx.core.dex.attributes.nodes.MethodOverrideAttr	baseMethods	java_util::HashSet<MethodDetails>	pinned-attr	per-implementor Java equals/hashCode
+jadx.core.dex.attributes.AttributeStorage	attributes	IdentityMap<AType, AttrId>	value	IdentityHashMap; iteration (toString/getAttributeStrings) is JAVA-NONDET
+jadx.core.dex.visitors.typeinference.TypeInfo	bounds	IndexSet<TypeBoundKey>	body-value	LinkedHashSet; bounds shared across TypeInfos; CheckCastAssign has no equals -> Arc ptr identity, others Java equals
+jadx.core.dex.instructions.args.CodeVar	ssaVars	Vec<(MethodId, SsaVarId)>	unit	shared across bodies in a unit (lambda/anon inlining)
+jadx.core.dex.instructions.args.CodeVar	cachedVarNode	Option<VarNodeRef>	unit	default null; shared mutable
+jadx.api.metadata.annotations.VarNode	(class)	VarNodeRef = Arc<VarNodeData>	detached	setName/setDefPosition mutate after sharing (CodeVar cache, RelatedVarRef, metadata); allowed shared-mutable handle, root IDs only
+jadx.api.metadata.annotations.VarRef.RelatedVarRef	varNode	VarNodeRef	detached	reads defPos lazily -> must alias
+jadx.api.metadata.annotations.NodeDeclareRef	node	CodeNodeRef	detached	enum Class/Method/Field/Pkg ID | Var(VarNodeRef)
+jadx.core.codegen.ClassGen	parentGen	Option<&ClassGen>	value	borrowed
+jadx.core.codegen.ClassGen	outerNameGen	Option<&NameGen>	value	borrowed alias of outer MethodGen's NameGen (InsnGen), read in NameGen ctor
+jadx.core.codegen.AnnotationGen	cls	ClassId	value	back-reference
+jadx.core.codegen.MethodGen	classGen	&ClassGen	value	borrowed
+jadx.core.codegen.InsnGen	mgen	&MethodGen	value	borrowed
+jadx.core.dex.visitors.regions.SwitchOverStringVisitor.CaseData	strValue	JStr	value	only Strings reach it (instanceof check)
+jadx.core.xmlgen.ResContainer	data	ResData	value	enum Text(ICodeInfo)|Decoded|ResLink(ResourceFile)|ResTable by DataType
+jadx.core.dex.regions.AbstractRegion	parent	Option<RegionId>	body	top region has no parent
+jadx.core.dex.attributes.nodes.MethodInlineAttr	insn	Option<InsnTree>	detached	pinned, read from other classes after unload: self-contained owned copy, copy_into(&InsnTree, &mut MethodBody)
+jadx.core.dex.attributes.FieldInitInsnAttr	insn	InsnTree	detached	pinned, survives ClassNode.unload; read from other classes' codegen: self-contained owned copy
