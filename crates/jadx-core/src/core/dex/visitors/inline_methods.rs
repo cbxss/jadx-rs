@@ -19,6 +19,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::core::dex::visitors::mark_methods_for_inline;
+use crate::core::process_class::ProcessClass;
 use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::{block_utils, insn_remover, list_utils};
 use crate::ir::context::Ctx;
@@ -29,12 +30,21 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "InlineMethods", desc = "Inline methods (previously marked in
 /// MarkMethodsForInline)", runAfter = TypeInferenceVisitor.class, runBefore = ModVisitor.class)`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { TypeInferenceVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
+	// JAVA: runBefore = { ModVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("InlineMethods"),
 		JStr::from("Inline methods (previously marked in MarkMethodsForInline)"),
 	)
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class InlineMethods extends AbstractVisitor` (stateless).
@@ -60,7 +70,7 @@ impl InlineMethods {
 	fn process_invoke_insn(&self, cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, insn: InsnId) {
 		// Java: IMethodDetails callMthDetails = insn.get(AType.METHOD_DETAILS);
 		let call_mth_details: Option<MethodDetails> = todo!(
-			"InlineMethods.java:57: insn.get(AType.METHOD_DETAILS) typed as IMethodDetails: TYPES.tsv makes IMethodDetails the ref-enum MethodDetails (MethodNode/ClspMethod are root arena nodes, not AttrRef), and AttributeStorage has no typed get returning MethodDetails"
+			"needs i_method_details.rs::MethodDetailsAttr (PORTING 17g; InlineMethods.java:57: insn.get(AType.METHOD_DETAILS) -> cx.body().insns[insn].get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS).map(|a| a.get_ref().0.clone()))"
 		);
 		// Java: if (!(callMthDetails instanceof MethodNode)) return; MethodNode callMth = (MethodNode) callMthDetails;
 		let call_mth: MethodId = match call_mth_details {
@@ -75,16 +85,11 @@ impl InlineMethods {
 				msg.append_str("Class process forced to load method for inline: ");
 				msg.append(&MethodNode::to_jstring(&*cx.root, call_mth));
 				MethodNode::add_debug_comment(&mut *cx.root, mth, msg.build());
-				let _parent_class: ClassId = MethodNode::get_parent_class(&*cx.root, call_mth);
+				let parent_class: ClassId = MethodNode::get_parent_class(&*cx.root, call_mth);
 				// Java: mth.root().getProcessClasses().forceProcess(callMth.getParentClass());
-				todo!(
-					"InlineMethods.java:68: ProcessClass.forceProcess(cls) runs all passes (including this visitor) on another unit; ProcessClass is a value field of RootNode (OWNERSHIP.tsv RootNode.processClasses) and needs `cx` to check out the unit, so `cx.root.get_process_classes().force_process(cx, cls)` cannot borrow both; needs a re-entry design (Ctx::with_unit + passes held outside RootNode)"
-				);
+				ProcessClass::force_process(cx, parent_class);
 				// run check again
-				#[allow(unreachable_code)]
-				{
-					mia = mark_methods_for_inline::process(cx, call_mth);
-				}
+				mia = mark_methods_for_inline::process(cx, call_mth);
 				if mia.is_none() {
 					let mut msg = JStrBuilder::new();
 					msg.append_str("Failed to check method for inline after forced process");
@@ -136,7 +141,7 @@ impl InlineMethods {
 		if self.replace_regs(cx, mth, call_mth, mia, insn, inl_copy) {
 			// Java: IMethodDetails methodDetailsAttr = inlCopy.get(AType.METHOD_DETAILS);
 			let method_details_attr: Option<MethodDetails> = todo!(
-				"InlineMethods.java:86: inlCopy.get(AType.METHOD_DETAILS) typed as IMethodDetails: no typed AttributeStorage get for the ref-enum MethodDetails (same gap as line 57)"
+				"needs i_method_details.rs::MethodDetailsAttr (PORTING 17g; InlineMethods.java:86: inlCopy.get(AType.METHOD_DETAILS))"
 			);
 			// replaceInsn replaces the attributes as well, make sure to preserve METHOD_DETAILS
 			#[allow(unreachable_code)]
@@ -144,7 +149,7 @@ impl InlineMethods {
 				if let Some(_method_details_attr) = method_details_attr {
 					// Java: inlCopy.addAttr(methodDetailsAttr);
 					todo!(
-						"InlineMethods.java:90: inlCopy.addAttr(methodDetailsAttr) with an IMethodDetails value: AttributeStorage stores AttrRef<dyn Attr>, and the MethodDetails::Mth/Clsp variants are arena IDs, not attribute handles"
+						"needs i_method_details.rs::MethodDetails::into_attr (PORTING 17g; InlineMethods.java:90: inlCopy.addAttr(methodDetailsAttr) -> cx.body_mut().insns[inl_copy].add_attr_i_jadx_attribute(method_details_attr.into_attr()))"
 					);
 				}
 				// Java: updateUsageInfo(mth, callMth, mia.getInsn());
@@ -278,13 +283,8 @@ impl InlineMethods {
 		if cx.body().insns[parent_insn].contains_a_flag(AFlag::WRAPPED) {
 			return false;
 		}
-		let _ = inline_insn;
-		// Java: inlineInsn.getType()
-		let inline_insn_type: InsnType = todo!(
-			"InlineMethods.java:155: inlineInsn.getType() on the detached MethodInlineAttr InsnTree: crate::ir does not define InsnTree or its read API yet"
-		);
-		#[allow(unreachable_code)]
-		if inline_insn_type == InsnType::IPUT {
+		// Java: inlineInsn.getType(): plain read of the stored root insn (PORTING 17f).
+		if inline_insn.root_insn().insn_type == InsnType::IPUT {
 			return false;
 		}
 		!MethodNode::is_void_return(&*cx.root, call_mth_node)
@@ -301,17 +301,17 @@ impl InlineMethods {
 			new_use_in.remove_first(|e| MethodNode::java_equals(root, mth, *e));
 		}
 		MethodNode::set_use_in(&mut *cx.root, inlined_mth, new_use_in.into_items());
-		let _ = insn;
 		// Java: insn.visitInsns(innerInsn -> { ... }); the lambda body is
-		// `update_usage_for_inner_insn` below.
-		todo!(
-			"InlineMethods.java:177: insn.visitInsns(..) over the detached MethodInlineAttr InsnTree (visits the insn and its wrapped insns, reading type, BaseInvokeNode.getCallMth and IndexInsnNode.getIndex): crate::ir does not define InsnTree or a visit API yet; the lambda body is update_usage_for_inner_insn"
-		)
+		// `update_usage_for_inner_insn` below. Detached insn: materialize it in this body, then
+		// visit the copy (PORTING 17f); the copy is only read and stays unattached.
+		let insn_copy: InsnId = insn.copy_into(cx);
+		InsnNode::visit_insns_consumer(cx, insn_copy, &mut |cx: &mut Ctx<'_>, inner_insn: InsnId| {
+			self.update_usage_for_inner_insn(cx, mth, inlined_mth, inner_insn);
+		});
 	}
 
 	/// Body of the `visitInsns` lambda in Java `updateUsageInfo` (InlineMethods.java:177-201),
 	/// written against an insn readable through `cx`.
-	#[allow(dead_code)]
 	fn update_usage_for_inner_insn(&self, cx: &mut Ctx<'_>, mth: MethodId, inlined_mth: MethodId, inner_insn: InsnId) {
 		// TODO: share code with UsageInfoVisitor
 		match InsnNode::get_type(cx, inner_insn) {

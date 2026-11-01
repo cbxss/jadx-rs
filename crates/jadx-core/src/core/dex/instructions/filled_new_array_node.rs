@@ -17,7 +17,7 @@ use crate::core::dex::instructions::args::arg_type::{array_arg_type, ArgType};
 use crate::core::dex::instructions::insn_type::InsnType;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::ir::context::Ctx;
-use crate::ir::InsnId;
+use crate::ir::{InsnId, MethodId};
 use crate::java::{JStr, JStrBuilder};
 
 /// Subclass fields of the `InsnNodeKind::FilledNewArrayNode` arena object.
@@ -29,6 +29,14 @@ pub struct FilledNewArrayNode {
 impl FilledNewArrayNode {
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a FilledNewArrayNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::FilledNewArrayNode(f) => f,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to FilledNewArrayNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a FilledNewArrayNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::FilledNewArrayNode(f) => f,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to FilledNewArrayNode"),
 		}
@@ -68,6 +76,22 @@ impl FilledNewArrayNode {
 		let other = Self::data(cx, obj);
 		// Java `elemType == other.elemType` on an ArgType: reference identity.
 		Self::data(cx, this).elem_type.same(&other.elem_type)
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::FilledNewArrayNode(_))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let other = Self::data_of(cx, other_mth, obj);
+		// Java `elemType == other.elemType` on an ArgType: reference identity.
+		Self::data_of(cx, this_mth, this).elem_type.same(&other.elem_type)
 	}
 
 	/// Java `@Override public InsnNode copy()`:

@@ -35,9 +35,19 @@ use crate::jthrow;
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "ConstructorVisitor", desc = "Replace invoke with constructor call",
 /// runAfter = { SSATransform.class, MoveInlineVisitor.class }, runBefore = TypeInferenceVisitor.class)`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class, MoveInlineVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+		crate::java::JClass::of("jadx.core.dex.visitors.MoveInlineVisitor"),
+	];
+	// JAVA: runBefore = { TypeInferenceVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
 	JadxVisitor::new(JStr::from("ConstructorVisitor"), JStr::from("Replace invoke with constructor call"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class ConstructorVisitor extends AbstractVisitor` (stateless).

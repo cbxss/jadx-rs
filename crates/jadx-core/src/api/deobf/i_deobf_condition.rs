@@ -44,8 +44,10 @@ impl Action {
 /// The Java `check(PackageNode | ClassNode | FieldNode | MethodNode)` overloads are named by
 /// OVERLOADS.tsv (`check_package_node`, `check_class_node`, `check_field_node`,
 /// `check_method_node`). The node parameters are arena IDs, so each method takes `root` to read the
-/// node (same convention as `IRenameCondition`). The conditions only read node data, so the root is
-/// taken by shared borrow.
+/// node (same convention as `IRenameCondition`). The package/field/method conditions only read node
+/// data, so the root is taken by shared borrow there. `check(ClassNode)` takes `&mut RootNode`
+/// because `ExcludeAndroidRClass.check(ClassNode)` (via `isR`) adds `AFlag.ANDROID_R_CLASS` to the
+/// class.
 ///
 /// `init(RootNode root)` lets implementors cache state from the root, so it takes `&mut self` and
 /// `&mut RootNode`. The Java interface has no default body; the Java `AbstractDeobfCondition`
@@ -58,7 +60,10 @@ pub trait IDeobfCondition {
 	fn check_package_node(&self, root: &RootNode, pkg: PackageId) -> Action;
 
 	/// Java `Action check(ClassNode cls)`.
-	fn check_class_node(&self, root: &RootNode, cls: ClassId) -> Action;
+	///
+	/// `root` is `&mut` because implementors may mutate the class
+	/// (`ExcludeAndroidRClass.isR` calls `cls.add(AFlag.ANDROID_R_CLASS)`).
+	fn check_class_node(&self, root: &mut RootNode, cls: ClassId) -> Action;
 
 	/// Java `Action check(FieldNode fld)`.
 	fn check_field_node(&self, root: &RootNode, fld: FieldId) -> Action;

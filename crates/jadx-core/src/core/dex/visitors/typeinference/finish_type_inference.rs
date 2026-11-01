@@ -14,9 +14,13 @@ use crate::java::{JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Finish Type Inference", desc = "Check used types",
 /// runAfter = { TypeInferenceVisitor.class })`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { TypeInferenceVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
 	JadxVisitor::new(JStr::from("Finish Type Inference"), JStr::from("Check used types"))
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `public final class FinishTypeInference extends AbstractVisitor` (stateless; TYPES.tsv

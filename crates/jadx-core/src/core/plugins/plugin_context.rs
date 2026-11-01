@@ -146,10 +146,11 @@ impl PluginContext {
 			Some(options) => options.clone(),
 		};
 		// JAVA: Map<String, String> allOptions = getArgs().getPluginOptions();
-		// getArgs() is decompiler.getArgs(); the trait's `get_args` cannot borrow through the
-		// handle (todo! there), so it is read here through a shared decompiler guard.
-		let decompiler = self.decompiler.get_ref();
-		let all_options = decompiler.get_args().get_plugin_options();
+		// getArgs() is decompiler.getArgs(): the shared args handle, read through a guard bound
+		// for the whole loop.
+		let args = self.get_args();
+		let args = args.get_ref();
+		let all_options = args.get_plugin_options();
 		let mut sb = JStrBuilder::new();
 		let options = options.get_ref();
 		let descriptions: &JList<Shared<dyn OptionDescription>> = options
@@ -187,12 +188,9 @@ impl PluginContext {
 
 impl JadxPluginContext for PluginContext {
 	/// Java `public JadxArgs getArgs()`: `decompiler.getArgs()`.
-	/// `registerOptions` / `defaultOptionsHash` read the args through the decompiler handle instead
-	/// of this method until the trait returns a handle or guard.
-	fn get_args(&self) -> &JadxArgs {
-		todo!(
-			"PluginContext.java:89: decompiler.getArgs() returns the decompiler-owned JadxArgs; it cannot be borrowed through the Shared<JadxDecompiler> lock guard"
-		)
+	/// Returns the decompiler's shared args handle (the same object, rule 13g).
+	fn get_args(&self) -> Shared<JadxArgs> {
+		self.decompiler.get_ref().get_args_handle()
 	}
 
 	/// Java `public JadxDecompiler getDecompiler()`.
@@ -220,11 +218,10 @@ impl JadxPluginContext for PluginContext {
 			// JAVA: Objects.requireNonNull(options) unreachable -- handle non-null
 			self.options = Some(options.clone());
 			// JAVA: options.setOptions(getArgs().getPluginOptions());
-			// getArgs() is decompiler.getArgs(); the trait's `get_args` cannot borrow through the
-			// handle (todo! there), so it is read here through a shared decompiler guard (nests with
-			// other readers of the decompiler during the plugin callback).
-			let decompiler = self.decompiler.get_ref();
-			options.get().set_options(decompiler.get_args().get_plugin_options());
+			// getArgs() is decompiler.getArgs(): the shared args handle.
+			let args = self.get_args();
+			let args = args.get_ref();
+			options.get().set_options(args.get_plugin_options());
 			Ok(())
 		});
 		match r {
@@ -249,9 +246,7 @@ impl JadxPluginContext for PluginContext {
 
 	/// Java `public IResourcesLoader getResourcesLoader()`: `decompiler.getResourcesLoader()`.
 	fn get_resources_loader(&self) -> Shared<dyn IResourcesLoader> {
-		todo!(
-			"PluginContext.java:162: decompiler.getResourcesLoader() returns the same ResourcesLoader object JadxDecompiler holds by value; a Shared<dyn IResourcesLoader> needs JadxDecompiler.resourcesLoader held as Shared"
-		)
+		self.decompiler.get_ref().get_resources_loader_handle()
 	}
 
 	/// Java `public @Nullable JadxGuiContext getGuiContext()`: `appContext.getGuiContext()`
@@ -284,10 +279,9 @@ impl JadxPluginContext for PluginContext {
 	}
 
 	/// Java `public ZipReader getZipReader()`: `decompiler.getZipReader()`.
-	fn get_zip_reader(&self) -> &ZipReader {
-		todo!(
-			"PluginContext.java:211: decompiler.getZipReader() returns the decompiler-owned ZipReader; it cannot be borrowed through the Shared<JadxDecompiler> lock guard"
-		)
+	/// Returns the decompiler's shared zip reader handle (the same object, rule 13g).
+	fn get_zip_reader(&self) -> Shared<ZipReader> {
+		self.decompiler.get_ref().get_zip_reader_handle()
 	}
 }
 

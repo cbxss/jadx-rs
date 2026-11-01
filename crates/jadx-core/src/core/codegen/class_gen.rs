@@ -30,7 +30,7 @@ use std::cell::{Cell, RefCell};
 
 use jadx_input_api::api::plugins::input::data::access_flags;
 use jadx_input_api::api::plugins::input::data::annotations::encoded_type::EncodedType;
-use jadx_input_api::api::plugins::input::data::annotations::encoded_value::EncodedValue;
+use jadx_input_api::api::plugins::input::data::annotations::encoded_value::{EncodedVal, EncodedValue};
 use jadx_input_api::api::plugins::input::data::attributes::jadx_attr_type;
 
 use crate::api::args::integer_format::IntegerFormat;
@@ -746,10 +746,17 @@ impl<'a> ClassGen<'a> {
 					// JAVA: } else {
 					// JAVA:     annotationGen.encodeValue(cls.root(), code, constVal);
 					// JAVA: }
-					let _ = (&const_val, &f_type);
-					todo!(
-						"ClassGen.java:471: convertToConstValue allocates its LiteralArg in cx.body(), but class codegen has no current method; needs a body-free LiteralArg result (literal value + type) at class scope"
-					)
+					// `convertToConstValue` allocates its `LiteralArg` in the current method body, which
+					// class codegen does not have; only `getLiteral()` of the result is read here, so
+					// `const_value_literal` yields the literal `convertToConstValue` would put in it
+					// (`None` for the non-LiteralArg results).
+					let const_val = const_val.get_ref().clone();
+					if let Some(lit) = const_value_literal(&const_val) {
+						let s = self.get_integer_string(cx.root, lit, &f_type);
+						code.get().add_string(&s);
+					} else {
+						self.get_annotation_gen().encode_value(cx.root, &mut *code.get(), &const_val);
+					}
 				}
 			}
 		}
@@ -1277,5 +1284,57 @@ fn add_field_usage_info(root: &RootNode, code: &mut dyn ICodeWriter, field_node:
 		.add_string(&JStr::from(use_in_mths.len().to_string()));
 	for use_mth in use_in_mths {
 		code.start_line_string(&JStr::from("//  ")).add_string(&MethodNode::to_jstring(root, *use_mth));
+	}
+}
+
+/// The `LiteralArg.getLiteral()` of `EncodedValueUtils.convertToConstValue(encodedValue)` when that
+/// result is a `LiteralArg` (NULL, BOOLEAN, BYTE, SHORT, CHAR, INT, LONG, FLOAT, DOUBLE), `None`
+/// for its String / ArgType / null results. Same values and same unboxing failures as
+/// `encoded_value_utils::convert_to_const_value`, without allocating the arg in a method body
+/// (`addField` runs at class scope; see the call site).
+fn const_value_literal(encoded_value: &EncodedValue) -> Option<i64> {
+	let value = encoded_value.get_value();
+	match encoded_value.get_type() {
+		EncodedType::ENCODED_NULL => Some(0),
+		// Java `Boolean.TRUE.equals(value)`: false for any non-Boolean payload.
+		EncodedType::ENCODED_BOOLEAN => Some(if matches!(value, EncodedVal::Bool(true)) { 1 } else { 0 }),
+		EncodedType::ENCODED_BYTE => match value {
+			EncodedVal::Byte(v) => Some(*v as i64),
+			EncodedVal::Null => panic!("NPE: (Byte) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not a Byte"),
+		},
+		EncodedType::ENCODED_SHORT => match value {
+			EncodedVal::Short(v) => Some(*v as i64),
+			EncodedVal::Null => panic!("NPE: (Short) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not a Short"),
+		},
+		EncodedType::ENCODED_CHAR => match value {
+			EncodedVal::Char(v) => Some(*v as i64),
+			EncodedVal::Null => panic!("NPE: (Character) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not a Character"),
+		},
+		EncodedType::ENCODED_INT => match value {
+			EncodedVal::Int(v) => Some(*v as i64),
+			EncodedVal::Null => panic!("NPE: (Integer) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not an Integer"),
+		},
+		EncodedType::ENCODED_LONG => match value {
+			EncodedVal::Long(v) => Some(*v),
+			EncodedVal::Null => panic!("NPE: (Long) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not a Long"),
+		},
+		// Java `Float.floatToIntBits` (canonical NaN), widened to long with sign extension.
+		EncodedType::ENCODED_FLOAT => match value {
+			EncodedVal::Float(v) => Some((if v.is_nan() { 0x7fc0_0000i32 } else { v.to_bits() as i32 }) as i64),
+			EncodedVal::Null => panic!("NPE: (Float) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not a Float"),
+		},
+		// Java `Double.doubleToLongBits` (canonical NaN).
+		EncodedType::ENCODED_DOUBLE => match value {
+			EncodedVal::Double(v) => Some(if v.is_nan() { 0x7ff8_0000_0000_0000i64 } else { v.to_bits() as i64 }),
+			EncodedVal::Null => panic!("NPE: (Double) null unboxed"),
+			_ => panic!("ClassCastException: EncodedValue value is not a Double"),
+		},
+		_ => None,
 	}
 }

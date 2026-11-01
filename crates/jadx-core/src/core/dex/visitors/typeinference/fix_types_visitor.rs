@@ -53,9 +53,18 @@ use crate::java::{JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Fix Types Visitor", desc = "Try various methods to fix unresolved types",
 /// runAfter = { TypeInferenceVisitor.class }, runBefore = { FinishTypeInference.class })`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { TypeInferenceVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
+	// JAVA: runBefore = { FinishTypeInference.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.FinishTypeInference"),
+	];
 	JadxVisitor::new(JStr::from("Fix Types Visitor"), JStr::from("Try various methods to fix unresolved types"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(FixTypesVisitor.class);

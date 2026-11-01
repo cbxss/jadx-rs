@@ -111,7 +111,7 @@ fn build_args(cx: &mut Ctx<'_>, mth: MethodId, values: &[EncodedValue]) -> JList
 				warn.append(&value.to_jstring());
 				MethodNode::add_warn_comment_string_throwable(cx.root, mth, warn.build(), e);
 				// JAVA: list.add(InsnArg.wrapArg(new ConstStringNode(value.toString())));
-				let str_insn = ConstStringNode::new(cx, value.to_jstring());
+				let str_insn = ConstStringNode::new(cx, Some(value.to_jstring()));
 				list.add(insn_arg::wrap_arg(cx, str_insn));
 			}
 			// not an `Exception` (an `Error`): Java's catch does not apply, keep unwinding

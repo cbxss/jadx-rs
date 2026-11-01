@@ -4,6 +4,7 @@
 //! they are free functions here.
 
 use crate::core::deobf::name_mapper;
+use crate::java::lang::Character;
 use crate::java::{JStr, JStrBuilder};
 
 /// `Character.charCount(cp)`.
@@ -119,16 +120,16 @@ fn is_xid_continue(code_point: i32) -> bool {
 }
 
 /// `Character.isUnicodeIdentifierStart(int)`.
-fn is_unicode_identifier_start(_code_point: i32) -> bool {
-	todo!("needs crate::java::<character>: Character.isUnicodeIdentifierStart(int) (ResNameUtils.java:115)")
+fn is_unicode_identifier_start(code_point: i32) -> bool {
+	Character::is_unicode_identifier_start(code_point)
 }
 
 /// `Character.isUnicodeIdentifierPart(int)`.
-fn is_unicode_identifier_part(_code_point: i32) -> bool {
-	todo!("needs crate::java::<character>: Character.isUnicodeIdentifierPart(int) (ResNameUtils.java:121)")
+fn is_unicode_identifier_part(code_point: i32) -> bool {
+	Character::is_unicode_identifier_part(code_point)
 }
 
 /// `Character.isIdentifierIgnorable(int)`.
-fn is_identifier_ignorable(_code_point: i32) -> bool {
-	todo!("needs crate::java::<character>: Character.isIdentifierIgnorable(int) (ResNameUtils.java:121)")
+fn is_identifier_ignorable(code_point: i32) -> bool {
+	Character::is_identifier_ignorable(code_point)
 }

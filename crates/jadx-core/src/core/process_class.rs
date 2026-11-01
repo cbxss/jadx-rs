@@ -320,11 +320,7 @@ impl ProcessClass {
 				Err(e) if e.is_instance_of(&EXCEPTION) => {
 					// JAVA: pass.getClass().getSimpleName() — `java_simple_name()`, not `getName()`
 					// (PORTING.md "getSimpleName() is not getName()").
-					let _ = pass;
-					let name: JStr = todo!(
-						"needs IDexTreeVisitor: JavaObject supertrait for pass.getClass().getSimpleName() (java_simple_name)"
-					);
-					#[allow(unreachable_code)]
+					let name: JStr = JStr::from(pass.get_ref().java_simple_name());
 					tracing::error!(error = %e, "Visitor init failed: {}", name);
 				}
 				// Only unchecked throwables reach this arm (no `JResult` return): `throw` = `e.rethrow()`.
@@ -467,10 +463,8 @@ fn with_class_unit<R>(cx: &mut Ctx<'_>, cls: ClassId, f: impl FnOnce(&mut Ctx<'_
 		// JAVA: monitor re-entered by the thread that already holds it.
 		return f(&mut Ctx { root: &mut *cx.root, unit: &mut *cx.unit, mth: None });
 	}
-	let unit_id: UnitId = todo!(
-		"ProcessClass.java:53: class -> UnitId lookup is not specified by ir/context.rs (Ctx::with_unit takes a UnitId; Unit.top is the top-level ClassId); same open point as RootNode.java:384"
-	);
-	#[allow(unreachable_code)]
+	// Unit lookup: `RootNode::get_class_unit` (the unit of `cls`'s top parent).
+	let unit_id: UnitId = cx.root.get_class_unit(cls);
 	{
 		// `Ctx::with_unit` does not put the unit back on unwind; catch inside so it does.
 		let r = cx.with_unit(unit_id, |cx| java_try(|| Ok(f(cx))));

@@ -30,9 +30,19 @@ use crate::java::{JResult, JStr};
 /// )
 /// public class GenericTypesVisitor extends AbstractVisitor
 /// ```
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { TypeInferenceVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
+	// JAVA: runBefore = { CodeShrinkVisitor.class, MethodInvokeVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.MethodInvokeVisitor"),
+	];
 	JadxVisitor::new(JStr::from("GenericTypesVisitor"), JStr::from("Fix and apply generic type info"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class GenericTypesVisitor extends AbstractVisitor` (stateless).

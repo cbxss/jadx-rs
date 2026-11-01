@@ -232,7 +232,7 @@ impl SimplifyVisitor {
 						// Java `new String(arr)`: decode with the default charset (UTF-8, JDK 18+),
 						// malformed input replaced by U+FFFD as the JDK decoder does.
 						let decoded: JStr = new_string(&arr, Charset::UTF_8);
-						let const_str: InsnId = ConstStringNode::new(cx, decoded);
+						let const_str: InsnId = ConstStringNode::new(cx, Some(decoded));
 						if InsnNode::get_args_count(cx, insn) == 1 {
 							let result = InsnNode::get_result(cx, insn);
 							InsnNode::set_result(cx, const_str, result);
@@ -659,7 +659,7 @@ fn get_concat_arg(cx: &mut Ctx<'_>, concat_list: &[JStr], args: &[ArgId], idx: i
 		return args[idx.wrapping_sub(1) as usize];
 	}
 	let str: JStr = utils::concat_strings(concat_list);
-	let const_str = ConstStringNode::new(cx, str);
+	let const_str = ConstStringNode::new(cx, Some(str));
 	insn_arg::wrap_arg(cx, const_str)
 }
 
@@ -671,7 +671,7 @@ fn get_const_string(cx: &Ctx<'_>, arg: ArgId) -> Option<JStr> {
 	if InsnArg::is_insn_wrap(cx, arg) {
 		let wrap_insn: InsnId = InsnWrapArg::get_wrap_insn(cx, arg);
 		if matches!(cx.body().insns[wrap_insn].kind, InsnNodeKind::ConstStringNode(..)) {
-			return Some(ConstStringNode::get_string(cx, wrap_insn));
+			return ConstStringNode::get_string(cx, wrap_insn);
 		}
 	}
 	None

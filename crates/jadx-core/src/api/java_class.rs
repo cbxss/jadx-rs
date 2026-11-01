@@ -20,10 +20,9 @@ use crate::core::dex::info::access_info::AccessInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::list_utils;
-use crate::ir::context::{Ctx, Unit};
+use crate::ir::context::Ctx;
 use crate::ir::shared::WeakShared;
-use crate::ir::{AttrRef, ClassId, FieldId, MethodId, Shared, UnitId};
-use crate::java::exceptions::{java_try, throw};
+use crate::ir::{AttrRef, ClassId, FieldId, MethodId, Shared};
 use crate::java::util::HashMap;
 use crate::java::{JList, JStr};
 
@@ -483,22 +482,10 @@ fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn std::any
 
 /// Not a Java member: Java calls `cls.decompile()` / `cls.reloadCode()` / `cls.unloadCode()`
 /// directly on the `ClassNode`; their ports take `cx`, so the unit holding `cls` is checked out of
-/// `root` for the call (as `Ctx::with_unit` does) and put back even when the call throws.
+/// `root` for the call. The ClassId -> UnitId lookup and the check-out live in one place,
+/// `RootNode::with_class_unit`.
 fn with_class_unit<R>(root: &mut RootNode, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-	let _ = cls;
-	let unit_id: UnitId = todo!(
-		"JavaClass.java:62: class -> UnitId lookup is not specified by ir/context.rs (RootNode.take_unit takes a UnitId; Unit.top is the top-level ClassId)"
-	);
-	#[allow(unreachable_code)]
-	{
-		let mut unit: Unit = root.take_unit(unit_id);
-		let r = java_try(|| Ok(f(&mut Ctx { root: &mut *root, unit: &mut unit, mth: None })));
-		root.put_unit(unit);
-		match r {
-			Ok(v) => v,
-			Err(e) => throw(e),
-		}
-	}
+	root.with_class_unit(cls, f)
 }
 
 impl JavaNode for JavaClass {

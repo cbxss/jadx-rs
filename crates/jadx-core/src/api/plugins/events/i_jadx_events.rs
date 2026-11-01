@@ -2,6 +2,7 @@
 
 use crate::api::plugins::events::i_jadx_event::IJadxEvent;
 use crate::api::plugins::events::jadx_event_type::JadxEventType;
+use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::Shared;
 
 /// Java `public interface IJadxEvents`.
@@ -18,10 +19,15 @@ use crate::ir::Shared;
 /// `&mut self` on the members that change listener state (Java: `JadxEventsImpl` delegates to
 /// `JadxEventsManager.addListener` / `removeListener` / `reset`, which mutate the map). `send` only
 /// reads the listener map, so it takes `&self`.
+///
+/// `send` takes `root: &RootNode` per PORTING.md resolved question 11 ("Stringifying is data
+/// access"): `JadxEventsImpl.send` logs the event (`LOG.debug("Sending event: {}", event)`) when
+/// `Consts.DEBUG_EVENTS` (a runtime value) is set, and `IJadxEvent: JavaToStringRoot` needs `root`.
 pub trait IJadxEvents {
 	/// Java `void send(IJadxEvent event)`: send an event object.
 	/// For public event types check `JadxEvents` (`jadx_events.rs`).
-	fn send(&self, event: Shared<dyn IJadxEvent>);
+	/// Extra `root` parameter: PORTING.md resolved question 11 (not in the Java signature).
+	fn send(&self, root: &RootNode, event: Shared<dyn IJadxEvent>);
 
 	/// Java `<E extends IJadxEvent> void addListener(JadxEventType<E> eventType, Consumer<E> listener)`:
 	/// register listener for a specific event. For public event types check `JadxEvents`.

@@ -92,16 +92,13 @@ impl IDexTreeVisitor for RenameVisitor {
 }
 
 /// The listener object Java creates for the lambda `codeData -> process(root)`.
-struct ProcessListener(#[allow(dead_code)] RenameVisitor);
+struct ProcessListener(RenameVisitor);
 
 impl ICodeDataUpdateListener for ProcessListener {
-	fn updated(&mut self, _code_data: Option<Shared<dyn ICodeData>>) {
-		// Java: process(root) on the captured `root`. Guide gap: once the listener signature gives a
-		// RootNode, the body is `self.0.process(root)` (user_renames::apply + check_names).
-		todo!(
-			"RenameVisitor.java:40: lambda captures `root`, but ICodeDataUpdateListener.updated has no \
-			 RootNode parameter and the listener lives inside RootNode (see i_code_data_update_listener.rs)"
-		)
+	/// Java lambda `codeData -> process(root)`: the captured `root` is passed in by
+	/// `RootNode.notifyCodeDataListeners` (the listener lives inside that `RootNode`).
+	fn updated(&mut self, root: &mut RootNode, _code_data: Option<Shared<dyn ICodeData>>) {
+		self.0.process(root);
 	}
 }
 
@@ -412,7 +409,8 @@ fn can_rename(root: &RootNode, mth: MethodId) -> bool {
 	let override_attr: Option<AttrRef<MethodOverrideAttr>> =
 		root.arenas.methods[mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
 	if let Some(override_attr) = override_attr {
-		let related: Vec<MethodId> = override_attr.get_ref().get_related_mth_nodes().iter().copied().collect();
+		let related_nodes = override_attr.get_ref().get_related_mth_nodes();
+		let related: Vec<MethodId> = related_nodes.get_ref().iter().copied().collect();
 		for related_mth in related {
 			if related_mth != mth
 				&& ClassNode::java_equals(

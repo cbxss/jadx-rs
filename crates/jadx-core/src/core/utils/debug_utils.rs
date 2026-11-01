@@ -15,6 +15,7 @@
 //! - `private static Map<String, Long> execTimes` is static mutable state with no `RootNode` in
 //!   reach of its static methods; it is a process-wide `Mutex` here (see `EXEC_TIMES`).
 
+use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
 
 use crate::api::i_code_info::ICodeInfo;
@@ -26,6 +27,7 @@ use crate::core::codegen::method_gen;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
+use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::dex::nodes::i_block::BlockRef;
@@ -40,13 +42,15 @@ use crate::core::dex::regions::conditions::if_condition::IfCondition;
 use crate::core::dex::visitors::abstract_visitor;
 use crate::core::dex::visitors::dot_graph_visitor::DotGraphVisitor;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
+use crate::core::dex::visitors::regions::depth_region_traversal;
+use crate::core::dex::visitors::regions::i_region_visitor::IRegionVisitor;
 use crate::core::utils::exceptions::codegen_exception::CODEGEN_EXCEPTION;
 use crate::core::utils::string_utils;
 use crate::core::utils::utils;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{AttrRef, BlockId, ClassId, MethodId, RegionId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION};
-use crate::java::util::ConcurrentHashMap;
+use crate::java::util::{ConcurrentHashMap, LinkedHashSet};
 use crate::java::io::File;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 
@@ -184,21 +188,72 @@ pub fn dump_method_node_string(cx: &mut Ctx<'_>, mth: MethodId, desc: &JStr) {
 }
 
 /// Java `public static void printRegionsWithBlock(MethodNode mth, BlockNode block)`.
-pub fn print_regions_with_block(_cx: &mut Ctx<'_>, _mth: MethodId, _block: BlockId) {
-	// Java:
+pub fn print_regions_with_block(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) {
 	// Set<IRegion> regions = new LinkedHashSet<>();
-	// DepthRegionTraversal.traverse(mth, new TracedRegionVisitor() {
-	//     processBlockTraced(mth, container, currentRegion):
-	//         if (block.equals(container)) regions.add(currentRegion);
-	// });
-	// LOG.debug(" Found block: {} in regions: {}", block, regions);
-	// The anonymous subclass is `jadx.core.utils.DebugUtils$3`; its `processBlockTraced` override
-	// belongs in a `TracedRegionVisitorKind` variant (resolved question 5), which the closed kind
-	// enum in traced_region_visitor.rs does not have.
-	todo!(
-		"DebugUtils.java:109: anonymous TracedRegionVisitor subclass (DebugUtils$3) has no TracedRegionVisitorKind \
-		 variant (TYPES.tsv implementors: ReturnRemoverVisitor, CollectUsageRegionVisitor only)"
-	)
+	let mut visitor = BlockRegionsTracedVisitor {
+		region_stack: VecDeque::new(),
+		block,
+		regions: LinkedHashSet::new(),
+	};
+	depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut visitor);
+	// AbstractCollection.toString(): "[a, b]"
+	let mut sb = JStrBuilder::new();
+	sb.append_char('[' as u16);
+	for (i, r) in visitor.regions.iter().enumerate() {
+		if i != 0 {
+			sb.append_str(", ");
+		}
+		sb.append(&Container::AbstractRegion(*r).java_to_string(cx));
+	}
+	sb.append_char(']' as u16);
+	let regions_str = sb.build();
+	tracing::debug!(" Found block: {} in regions: {}", BlockNode::to_jstring(cx, block), regions_str);
+}
+
+/// Java anonymous `new TracedRegionVisitor() { ... }` in `printRegionsWithBlock` (`DebugUtils$3`).
+///
+/// JAVA: the closed `TracedRegionVisitorKind` enum has no variant for this local anonymous
+/// subclass (it captures `block` and the local `regions` set), so the inherited
+/// `TracedRegionVisitor` base behavior (`regionStack` push on enter, pop on leave, `peek` in
+/// `processBlock`) is reproduced here verbatim and the `processBlockTraced` override is inlined.
+struct BlockRegionsTracedVisitor {
+	/// Inherited `TracedRegionVisitor.regionStack` (head/top = front).
+	region_stack: VecDeque<RegionId>,
+	/// Captured `block`.
+	block: BlockId,
+	/// Captured local `regions`.
+	regions: LinkedHashSet<RegionId>,
+}
+
+impl BlockRegionsTracedVisitor {
+	/// Java `@Override public void processBlockTraced(MethodNode mth, IBlock container, IRegion currentRegion)`.
+	fn process_block_traced(&mut self, container: BlockRef, current_region: RegionId) {
+		if BlockRef::BlockNode(self.block) == container {
+			self.regions.insert(current_region);
+		}
+	}
+}
+
+impl IRegionVisitor for BlockRegionsTracedVisitor {
+	/// Inherited `TracedRegionVisitor.processBlock(MethodNode, IBlock)`.
+	fn process_block(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId, container: BlockRef) {
+		// Objects.requireNonNull(regionStack.peek())
+		let cur_region = *self.region_stack.front().expect("NullPointerException: region stack is empty");
+		self.process_block_traced(container, cur_region);
+	}
+
+	/// Inherited `TracedRegionVisitor.enterRegion(MethodNode, IRegion)`.
+	fn enter_region(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId, region: RegionId) -> bool {
+		self.region_stack.push_front(region);
+		true
+	}
+
+	/// Inherited `TracedRegionVisitor.leaveRegion(MethodNode, IRegion)`: `regionStack.pop()`.
+	fn leave_region(&mut self, _cx: &mut Ctx<'_>, _mth: MethodId, _region: RegionId) {
+		if self.region_stack.pop_front().is_none() {
+			throw(JavaThrowable::without_message(&NO_SUCH_ELEMENT_EXCEPTION));
+		}
+	}
 }
 
 /// Java `public static IDexTreeVisitor printRegionsVisitor()`.
@@ -452,8 +507,8 @@ pub fn print_stack_trace(label: &JStr) {
 pub fn print_method_override_top(cx: &Ctx<'_>) {
 	tracing::debug!("Methods override top 10:");
 	let root: &RootNode = cx.root;
-	let mut distinct_size = distinct_by_key(|o: &AttrRef<MethodOverrideAttr>| o.get().get_related_mth_nodes().len() as i32);
-	let mut distinct_nodes = distinct_by_key(|o: &AttrRef<MethodOverrideAttr>| o.get().get_related_mth_nodes().clone());
+	let mut distinct_size = distinct_by_key(|o: &AttrRef<MethodOverrideAttr>| o.get().get_related_mth_nodes().get_ref().len() as i32);
+	let mut distinct_nodes = distinct_by_key(|o: &AttrRef<MethodOverrideAttr>| o.get().get_related_mth_nodes().get_ref().clone());
 	let mut list: Vec<AttrRef<MethodOverrideAttr>> = root
 		.get_classes()
 		.iter()
@@ -469,9 +524,9 @@ pub fn print_method_override_top(cx: &Ctx<'_>) {
 		.filter(|o| distinct_nodes(o))
 		.collect();
 	// Comparator.comparingInt(o -> -o.getRelatedMthNodes().size()), stable sort
-	list.sort_by_key(|o| (o.get().get_related_mth_nodes().len() as i32).wrapping_neg());
+	list.sort_by_key(|o| (o.get().get_related_mth_nodes().get_ref().len() as i32).wrapping_neg());
 	for o in list.into_iter().take(10) {
-		let size = o.get().get_related_mth_nodes().len() as i32;
+		let size = o.get().get_related_mth_nodes().get_ref().len() as i32;
 		let last_str = {
 			let guard = o.get();
 			match utils::last_list(guard.get_override_list()) {
@@ -523,8 +578,19 @@ pub fn init_exec_times() {
 
 /// Java `public static void mergeExecTimeFromStart(String tag, long startTimeMillis)`.
 pub fn merge_exec_time_from_start(tag: JStr, start_time_millis: i64) {
-	let now: i64 = todo!("needs crate::java::lang::System::current_time_millis (DebugUtils.java:263)");
+	let now: i64 = current_time_millis();
 	merge_exec_time(tag, now.wrapping_sub(start_time_millis));
+}
+
+/// Java `System.currentTimeMillis()`.
+///
+/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has
+/// it (same stand-in as root_node.rs / cls_set.rs).
+fn current_time_millis() -> i64 {
+	std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map(|d| d.as_millis() as i64)
+		.unwrap_or(0)
 }
 
 /// Java `public static void mergeExecTime(String tag, long execTimeMillis)`.

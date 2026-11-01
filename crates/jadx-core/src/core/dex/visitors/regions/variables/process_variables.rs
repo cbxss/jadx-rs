@@ -213,23 +213,28 @@ impl RemoveUnusedResultsVisitor {
 				if let Some(resolve_mth) = resolve_mth {
 					if cx.root.arenas.methods[resolve_mth].contains_i_jadx_attr_type(&a_type::SKIP_MTH_ARGS) {
 						let insn_pos: i32 = InsnNode::get_arg_index(cx, parent_insn, arg);
-						// The resolved method's argument registers live in its own body. A method of
-						// this unit with an unloaded body (`Some(None)`) reaches get_arg_regs, which
-						// throws Java's JadxRuntimeException "Method arg registers not loaded".
-						if !cx.unit.bodies.contains_key(&resolve_mth) {
-							// Should go through Ctx::with_unit(<unit of resolveMth's top class>, ..),
-							// but there is no ClassId -> UnitId lookup in ir/context.rs yet.
-							todo!("ProcessVariables.java:146: resolveMth.getArgRegs() of a method in another decompilation unit: no ClassId -> UnitId lookup for Ctx::with_unit");
-						}
-						let mth_args: Vec<ArgId> = MethodNode::get_arg_regs(&cx.for_mth(resolve_mth), resolve_mth).to_vec();
-						if 0 <= insn_pos && (insn_pos as usize) < mth_args.len() {
-							let mth_arg: ArgId = mth_args[insn_pos as usize];
-							let mth_arg_removed =
-								cx.body_of(resolve_mth).args[mth_arg].contains_a_flag(AFlag::REMOVE);
-							if mth_arg_removed && same_type_cross_body(cx, arg, resolve_mth, mth_arg) {
-								cx.body_mut().args[arg].add_a_flag(AFlag::DONT_GENERATE);
-								return true;
+						// Java `arg.sameType(mthArg)` reads `arg.getType()` from this body.
+						let arg_type: ArgType = RegisterArg::get_type(cx, arg);
+						// The resolved method's argument registers live in its own body, which may
+						// belong to another decompilation unit (its top-level class).
+						let removed_same_type: bool = if cx.unit.bodies.contains_key(&resolve_mth) {
+							resolved_arg_removed_same_type(cx, resolve_mth, insn_pos, &arg_type)
+						} else {
+							let resolve_cls: ClassId = MethodNode::get_parent_class(&*cx.root, resolve_mth);
+							let unit_id = cx.root.get_class_unit(resolve_cls);
+							if unit_id == cx.unit.id {
+								// Same unit, body never loaded: getArgRegs throws
+								// "Method arg registers not loaded".
+								resolved_arg_removed_same_type(cx, resolve_mth, insn_pos, &arg_type)
+							} else {
+								cx.root.with_class_unit(resolve_cls, |ocx| {
+									resolved_arg_removed_same_type(ocx, resolve_mth, insn_pos, &arg_type)
+								})
 							}
+						};
+						if removed_same_type {
+							cx.body_mut().args[arg].add_a_flag(AFlag::DONT_GENERATE);
+							return true;
 						}
 					}
 				}
@@ -239,14 +244,21 @@ impl RemoveUnusedResultsVisitor {
 	}
 }
 
-/// Java `RegisterArg.sameType(InsnArg)` (RegisterArg.java:188):
-/// `this.getType().equals(arg.getType())`, where `this` is in the current body and `arg` is in the
-/// body of `arg_mth`. `RegisterArg::same_type` reads both from one body, so this is the cross-body
-/// form of the same member; keep it in step with RegisterArg.java:188.
-fn same_type_cross_body(cx: &mut Ctx<'_>, this: ArgId, arg_mth: MethodId, arg: ArgId) -> bool {
-	let type_: ArgType = RegisterArg::get_type(cx, this);
-	// A null arg type is equals(null), which is false.
-	InsnArg::get_type(&cx.for_mth(arg_mth), arg).is_some_and(|other_type| type_ == other_type)
+/// Java (ProcessVariables.java:146-150), run in the unit holding `resolve_mth`'s body:
+/// `List<RegisterArg> mthArgs = resolveMth.getArgRegs(); if (0 <= insnPos && insnPos < mthArgs.size())
+/// { RegisterArg mthArg = mthArgs.get(insnPos); if (mthArg.contains(AFlag.REMOVE) && arg.sameType(mthArg)) .. }`.
+/// `arg_type` is `arg.getType()` read from the caller's body. `RegisterArg.sameType(InsnArg)`
+/// (RegisterArg.java:188) is `this.getType().equals(arg.getType())`; keep it in step with that.
+fn resolved_arg_removed_same_type(cx: &mut Ctx<'_>, resolve_mth: MethodId, insn_pos: i32, arg_type: &ArgType) -> bool {
+	let mth_args: Vec<ArgId> = MethodNode::get_arg_regs(&cx.for_mth(resolve_mth), resolve_mth).to_vec();
+	if 0 <= insn_pos && (insn_pos as usize) < mth_args.len() {
+		let mth_arg: ArgId = mth_args[insn_pos as usize];
+		if cx.body_of(resolve_mth).args[mth_arg].contains_a_flag(AFlag::REMOVE) {
+			// A null arg type is equals(null), which is false.
+			return InsnArg::get_type(&cx.for_mth(resolve_mth), mth_arg).is_some_and(|other| *arg_type == other);
+		}
+	}
+	false
 }
 
 /// `BodyRef` epoch check (PORTING.md: "check `epoch` on use"). Java holds the SSAVar object

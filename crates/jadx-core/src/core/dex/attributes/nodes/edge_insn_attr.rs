@@ -115,14 +115,10 @@ impl IJadxAttribute for EdgeInsnAttr {
 		EdgeInsnAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`, which this
-	/// class overrides (`to_jstring`). That needs `cx` to render the blocks and insn, and the
-	/// input-API trait method is cx-free, so core callers go through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"EdgeInsnAttr.java:75: toString() renders start/end BlockNodes and insn through their toString(), which needs cx; the cx-free IJadxAttribute.toAttrString() cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// Inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`, which this
+	// class overrides and which needs `cx`. Per PORTING resolved question 17a, core attribute classes
+	// never implement the cx-free `to_attr_string`; the text lives in `impl Attr` below
+	// (`to_attr_string_cx`), which is what `AttributeStorage` calls.
 }
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.

@@ -1,6 +1,7 @@
 // Ported from jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodProto.java
 
 use jadx_java::java::JStr;
+use jadx_java::java::object::JavaObject;
 
 /// Java `public interface IMethodProto`.
 ///
@@ -25,7 +26,11 @@ use jadx_java::java::JStr;
 /// Protos are immutable once built (`DexMethodProto`'s fields are final; `JavaMethodProto`'s
 /// setters run only while decoding), so `clone_box` gives a copy that is observably equal to Java's
 /// shared reference.
-pub trait IMethodProto: Send + Sync {
+/// Supertrait `JavaObject` per PORTING.md "Identity hash and class names" (erased values, rule 17a
+/// pattern as in `IJadxAttribute`): `AnnotationGen.java:194` prints `value.getClass()` of an
+/// `EncodedValue` holding this object, so the concrete Java class name must be reachable. Each
+/// implementor writes its own `java_object!` line.
+pub trait IMethodProto: JavaObject + Send + Sync {
 	/// Java `String getReturnType()`: return type descriptor.
 	fn get_return_type(&self) -> JStr;
 

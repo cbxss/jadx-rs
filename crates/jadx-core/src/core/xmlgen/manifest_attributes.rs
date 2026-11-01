@@ -12,8 +12,6 @@
 // `Node::get_node_value(&self) -> Option<JStr>`, `NamedNodeMap::get_length(&self) -> i32`,
 // `NamedNodeMap::item(&self, i32) -> Option<Node>`,
 // `NamedNodeMap::get_named_item(&self, &JStr) -> Option<Node>`.
-// NOTE (guide gap): no classpath-resource lookup (`Class.getResourceAsStream`) and no
-// `Long.parseLong` exist in `crate::java`; both sites are `todo!`.
 
 use crate::api::security::i_jadx_security::IJadxSecurity;
 use crate::core::utils::exceptions::jadx_runtime_exception::{new_string_throwable, JADX_RUNTIME_EXCEPTION};
@@ -24,6 +22,7 @@ use crate::ir::Shared;
 use crate::java::exceptions::{java_try, throw, EXCEPTION, NUMBER_FORMAT_EXCEPTION};
 use crate::java::io::InputStream;
 use crate::java::jstr::{JStr, JStrBuilder};
+use crate::java::lang::Long;
 use crate::java::util::{HashMap, JavaEnum, LinkedHashMap};
 use crate::java::xml::dom::{Document, NodeList, Node};
 use crate::jthrow;
@@ -135,9 +134,8 @@ impl ManifestAttributes {
 		let doc: Document;
 		match java_try(|| {
 			// JAVA: try (InputStream xmlStream = ManifestAttributes.class.getResourceAsStream(xml)) {
-			let xml_stream: Option<Box<dyn InputStream>> = todo!(
-				"ManifestAttributes.java:89: ManifestAttributes.class.getResourceAsStream(xml) needs a classpath resource lookup API (jadx-core/src/main/resources/android/attrs*.xml)"
-			);
+			let xml_stream: Option<Box<dyn InputStream>> =
+				crate::resources::get_resource_as_stream("jadx.core.xmlgen.ManifestAttributes", xml);
 			let mut xml_stream = match xml_stream {
 				None => jthrow!(JADX_RUNTIME_EXCEPTION, "{} not found in classpath", xml),
 				Some(s) => s,
@@ -231,15 +229,9 @@ impl ManifestAttributes {
 							let mut node_value = value_node.get_node_value().expect("NPE: Node.getNodeValue");
 							if node_value.starts_with(&JStr::from("0x")) {
 								node_value = node_value.substring_from(2);
-								key = todo!(
-									"needs crate::java::<Long.parseLong(String, int)>: ManifestAttributes.java:156 Long.parseLong(nodeValue, 16) on {}",
-									node_value
-								);
+								key = Long::parse_long_radix(&node_value, 16);
 							} else {
-								key = todo!(
-									"needs crate::java::<Long.parseLong(String)>: ManifestAttributes.java:158 Long.parseLong(nodeValue) on {}",
-									node_value
-								);
+								key = Long::parse_long(&node_value);
 							}
 							let attr_key = attr.as_ref().expect("NPE: attr");
 							self.attr_map

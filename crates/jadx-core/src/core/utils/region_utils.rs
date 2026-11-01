@@ -46,7 +46,7 @@ use crate::core::utils::block_utils;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::list_utils;
 use crate::core::utils::utils;
-use crate::ir::context::{Attr, Ctx};
+use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{AttrRef, BlockId, HandlerId, InsnId, LoopId, MethodId, RegionId, TryBlockId};
 use crate::java::exceptions::{self, JavaThrowable};
 use crate::java::{JList, JStr, JStrBuilder};
@@ -515,8 +515,7 @@ pub fn has_break_insn(cx: &Ctx<'_>, container: Container) -> bool {
 		!blocks.is_empty() && has_break_insn(cx, blocks[blocks.len() - 1])
 	} else {
 		// JAVA: unreachable — every Container is an IBlock or an IRegion.
-		let container_string: JStr =
-			todo!("RegionUtils.java:329: \"Unknown container type: \" + container needs IContainer.toString (i_container.rs has only base_string)");
+		let container_string: JStr = container.java_to_string(cx);
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Unknown container type: ");
 		sb.append(&container_string);

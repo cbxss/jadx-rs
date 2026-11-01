@@ -47,13 +47,14 @@ fn create_non_matching_terminator(state: &Shared<TraverserActivePathState>) -> S
 }
 
 /// Java `private static boolean isStateOnTerminus(TraverserState state, BlockNode terminus)`.
-fn is_state_on_terminus(state: &Shared<TraverserState>, terminus: BlockId) -> bool {
+fn is_state_on_terminus(state: &Shared<TraverserState>, terminus: Option<BlockId>) -> bool {
 	let guard = state.get();
 	let block_info = guard.get_block_insn_info();
 	match block_info {
 		None => false,
-		// JAVA: blockInfo.getBlock() == terminus (identity on an arena node → ID equality)
-		Some(block_info) => block_info.get_block() == terminus,
+		// JAVA: blockInfo.getBlock() == terminus (identity on an arena node → ID equality); terminus
+		// may be null, and a non-null block never equals null.
+		Some(block_info) => Some(block_info.get_block()) == terminus,
 	}
 }
 
@@ -282,8 +283,11 @@ impl MergePathActivePathTraverserHandler {
 			// If the finally terminus and candidate terminus have been cached at this stage, it means that a
 			// path that we searched evaluated the two termini. At this point, we can ignore a non-perfect
 			// match if the path could continue from the point of the termini.
-			let has_terminus_been_evaluated_in_paths =
-				common_state.get().has_blocks_been_cached(cx, finally_terminus, candidate_terminus);
+			// JAVA: searchedStates.containsKey(new Pair<>(null, ..)); cached keys are built from real blocks, so a null terminus is never cached
+			let has_terminus_been_evaluated_in_paths = match (finally_terminus, candidate_terminus) {
+				(Some(f), Some(c)) => common_state.get().has_blocks_been_cached(cx, f, c),
+				_ => false,
+			};
 			let current_post_merge = get_scope_split_post_merge_status(&current_paths);
 			if !current_post_merge.perfect_match && !has_terminus_been_evaluated_in_paths {
 				// No match
@@ -308,10 +312,12 @@ impl MergePathActivePathTraverserHandler {
 		new_candidate_centrality_state.add_allowable_outputs_collection(&post_merge.candidate_allowable_outputs);
 
 		let finally_terminus_block_info = TraverserBlockInfo::new_block_node(
-			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&finally_state.get()),
+			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&finally_state.get())
+				.expect("NPE: scopeTerminator is null"),
 		);
 		let candidate_terminus_block_info = TraverserBlockInfo::new_block_node(
-			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&candidate_state.get()),
+			IdentifiedScopeWithTerminatorTraverserState::get_terminus(&candidate_state.get())
+				.expect("NPE: scopeTerminator is null"),
 		);
 
 		let finally_state_factory =

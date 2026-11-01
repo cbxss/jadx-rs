@@ -6,7 +6,7 @@ use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::plugins::events::i_jadx_event::IJadxEvent;
 use crate::api::plugins::events::jadx_event_type::JadxEventType;
 use crate::api::plugins::events::jadx_events::NODE_RENAMED_BY_USER;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::Shared;
 use crate::java::{JStr, JStrBuilder};
 
@@ -87,9 +87,10 @@ impl NodeRenamedByUser {
 
 	/// Java `public String toString()`:
 	/// `"NodeRenamedByUser{" + node + ", '" + oldName + "' -> '" + newName + '\'' + (resetName ?
-	/// ", reset name" : "") + '}'`. Renders `node`, which needs the root, so it takes `cx`.
-	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
-		let node_str = self.node.to_jstring(&*cx.root);
+	/// ", reset name" : "") + '}'`. Renders `node`, which needs only the root
+	/// arenas, so it takes `root` (toString tier 1).
+	pub fn to_jstring(&self, root: &RootNode) -> JStr {
+		let node_str = self.node.to_jstring(root);
 		let mut sb = JStrBuilder::new();
 		sb.append_str("NodeRenamedByUser{")
 			.append(&node_str)
@@ -106,12 +107,8 @@ impl NodeRenamedByUser {
 	}
 }
 
-impl JavaToString for NodeRenamedByUser {
-	/// `"" + obj` on a `NodeRenamedByUser` -> `toString()`.
-	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
-		self.to_jstring(cx)
-	}
-}
+// `"" + obj` on a `NodeRenamedByUser` -> `toString()` (tier 1: root arenas only).
+crate::java_to_string_root!(NodeRenamedByUser);
 
 impl IJadxEvent for NodeRenamedByUser {
 	/// Java `JadxEventType<NodeRenamedByUser> getType()` (see `get_type` above).

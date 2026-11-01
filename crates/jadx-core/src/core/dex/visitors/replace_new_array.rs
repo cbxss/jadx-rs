@@ -35,12 +35,16 @@ use crate::java::{JResult, JStr};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "ReplaceNewArray", desc = "Replace new-array and sequence of array-put to
 /// new filled-array instruction", runAfter = CodeShrinkVisitor.class)`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { CodeShrinkVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("ReplaceNewArray"),
 		JStr::from("Replace new-array and sequence of array-put to new filled-array instruction"),
 	)
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `public class ReplaceNewArray extends AbstractVisitor` (stateless).

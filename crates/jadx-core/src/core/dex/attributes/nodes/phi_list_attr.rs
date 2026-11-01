@@ -75,14 +75,9 @@ impl IJadxAttribute for PhiListAttr {
 		PhiListAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `toString()`
-	/// (PhiListAttr.java:23-38), which needs `cx` to render the `PhiInsn`s. The input-API trait is
-	/// cx-free, so core callers must use `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java: toAttrString() delegates to toString() (PhiListAttr.java:24), which needs cx to render the PhiInsns; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: inherited `IJadxAttribute.toAttrString()` delegates to `toString()`; per PORTING.md
+	// resolved question 17a the text lives in `impl Attr::to_attr_string_cx` (needs cx), so the
+	// cx-free `to_attr_string` is not overridden here.
 }
 
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`

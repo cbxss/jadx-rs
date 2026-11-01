@@ -122,14 +122,8 @@ impl IJadxAttribute for SimpleMethodDetails {
 		a_type::METHOD_DETAILS.clone()
 	}
 
-	/// Java `@Override public String toAttrString()` (IJadxAttribute.java:17-19). It reads root data
-	/// (`methodInfo`, arg types) and so needs root; the input-API trait is cx-free. Core callers
-	/// must use `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"SimpleMethodDetails.java: toAttrString() reads MethodInfo through root data; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: toAttrString() override lives in `impl Attr` below (PORTING 17a: core attributes never
+	// implement the cx-free `to_attr_string`).
 }
 
 crate::java_object!(SimpleMethodDetails, "jadx.core.clsp.SimpleMethodDetails");

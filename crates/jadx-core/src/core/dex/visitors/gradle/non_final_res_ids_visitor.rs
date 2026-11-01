@@ -36,19 +36,23 @@ use crate::core::dex::visitors::regions::depth_region_traversal;
 use crate::core::dex::visitors::regions::i_region_iterative_visitor::IRegionIterativeVisitor;
 use crate::core::utils::android::android_resources_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ClassId, ClassInfoId, MethodId, RegionId};
+use crate::ir::{ClassId, ClassInfoId, FieldInfoId, MethodId, RegionId};
 use crate::ir::AttrRef;
 use crate::java::{JResult, JStr};
 
 /// Java `@JadxVisitor(name = "NonFinalResIdsVisitor", desc = "Detect usage of android resource
 /// constants in cases where constant expressions are required.", runAfter =
-/// FixSwitchOverEnum.class)`. `runAfter` has no Rust representation yet (see `jadx_visitor.rs`),
-/// so only `name` and `desc` are carried.
+/// FixSwitchOverEnum.class)`.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { FixSwitchOverEnum.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.FixSwitchOverEnum"),
+	];
 	JadxVisitor::new(
 		JStr::from("NonFinalResIdsVisitor"),
 		JStr::from("Detect usage of android resource constants in cases where constant expressions are required."),
 	)
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `public class NonFinalResIdsVisitor extends AbstractVisitor implements IRegionIterativeVisitor`.
@@ -121,7 +125,7 @@ impl NonFinalResIdsVisitor {
 			{
 				let annotations_list = annotations_list.get();
 				'outer: for annotation in annotations_list.get_all() {
-					if annotation.get().get_visibility() == AnnotationVisibility::SYSTEM {
+					if annotation.get().get_visibility() == Some(AnnotationVisibility::SYSTEM) {
 						continue;
 					}
 					let annotation = annotation.get();
@@ -130,13 +134,12 @@ impl NonFinalResIdsVisitor {
 						let field_info_ref: Option<FieldInfoRef> = match value {
 							// JAVA: `value instanceof IFieldInfoRef` is true only for values replaced by
 							// ModVisitor (ModVisitor.java:335 `new EncodedValue(ENCODED_FIELD,
-							// constField.getFieldInfo())`). Input-API `IFieldRef` values (`Field`) are not
-							// `IFieldInfoRef`; EncodedVal has no variant for the core FieldInfo yet.
-							EncodedVal::Field(_) => todo!(
-								"NonFinalResIdsVisitor.java:78: value instanceof IFieldInfoRef — EncodedVal has no \
-								 variant holding a core FieldInfo (ModVisitor.java:335 replacement); input IFieldRef \
-								 is not an IFieldInfoRef"
-							),
+							// constField.getFieldInfo())`), carried as `EncodedVal::CoreFieldInfo` (raw
+							// `FieldInfoId` index). Input-API `IFieldRef` values (`Field`, used for
+							// ENCODED_FIELD and ENCODED_ENUM as read from the input) are not `IFieldInfoRef`, so
+							// Java's instanceof is false for them.
+							EncodedVal::CoreFieldInfo(idx) => Some(FieldInfoRef::FieldInfo(FieldInfoId(*idx))),
+							EncodedVal::Field(_) => None,
 							_ => None,
 						};
 						if let Some(field_info_ref) = field_info_ref {

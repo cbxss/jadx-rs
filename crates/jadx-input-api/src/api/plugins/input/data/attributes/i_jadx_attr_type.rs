@@ -1,8 +1,8 @@
 // Ported from jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttrType.java
 
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
+use jadx_java::java::object::{object_to_string, JavaObject, ObjectIdentity};
 use jadx_java::java::JStr;
 
 /// Java `public interface IJadxAttrType<T extends IJadxAttribute>` (marker interface, identity
@@ -13,23 +13,21 @@ use jadx_java::java::JStr;
 ///
 /// Identity: every `AttrTypeKey` produced by `new()` / `create()` / `create_string()` is a distinct
 /// value, so derived `==` (comparing the id) is Java's `==` on the anonymous instance. Cloning a key
-/// keeps its identity.
+/// keeps its identity. The id is the identity hash from `ObjectIdentity::new().hash()` (PORTING.md
+/// "Identity hash and class names"): unique, non-zero, and also Java's `System.identityHashCode`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct AttrTypeKey(u32);
+pub struct AttrTypeKey(i32);
 
 /// Names given to `create_string(name)`, keyed by id. Java keeps the name on the anonymous class
 /// and returns it from `toString()`. Only the named case is stored; unnamed keys have no
 /// `toString` override in Java.
-static NAMES: Mutex<Vec<(u32, JStr)>> = Mutex::new(Vec::new());
-
-/// Fresh ids for `AttrTypeKey::new()`; each call yields a value different from all earlier ones.
-static NEXT_ATTR_TYPE_ID: AtomicU32 = AtomicU32::new(0);
+static NAMES: Mutex<Vec<(i32, JStr)>> = Mutex::new(Vec::new());
 
 impl AttrTypeKey {
 	/// Java `new IJadxAttrType<>() {}` (anonymous class with no `toString` override): a fresh
 	/// identity. Called by `create()`.
 	pub fn new() -> AttrTypeKey {
-		AttrTypeKey(NEXT_ATTR_TYPE_ID.fetch_add(1, Ordering::Relaxed))
+		AttrTypeKey(ObjectIdentity::new().hash())
 	}
 
 	/// Java `toString()` of the anonymous instance from `create(String name)`: returns `name`.
@@ -39,15 +37,29 @@ impl AttrTypeKey {
 	}
 
 	/// Java `toString()`. Named keys (from `create_string`) return their name. Keys from `create()`
-	/// use `Object.toString()` in Java (`IJadxAttrType$1@<identity hash>`), which varies per JVM
-	/// run: JAVA-NONDET, no reproducible text.
+	/// use `Object.toString()` in Java (`IJadxAttrType$1@<identity hash>`).
+	// JAVA-NONDET: the identity hash differs per JVM run; ours comes from ObjectIdentity
+	// (DIVERGENCES.md "identity hash").
 	pub fn to_jstring(&self) -> JStr {
 		match self.name() {
 			Some(n) => n,
-			None => todo!(
-				"IJadxAttrType.java:18: toString of anonymous IJadxAttrType from create() is Object.toString (identity hash, JAVA-NONDET); no reproducible text"
-			),
+			None => object_to_string(self),
 		}
+	}
+}
+
+impl JavaObject for AttrTypeKey {
+	/// Anonymous classes numbered as javac does: `create()` → `$1`, `create(String)` → `$2`.
+	fn java_class_name(&self) -> &'static str {
+		if self.name().is_some() {
+			"jadx.api.plugins.input.data.attributes.IJadxAttrType$2"
+		} else {
+			"jadx.api.plugins.input.data.attributes.IJadxAttrType$1"
+		}
+	}
+
+	fn java_identity_hash(&self) -> i32 {
+		self.0
 	}
 }
 

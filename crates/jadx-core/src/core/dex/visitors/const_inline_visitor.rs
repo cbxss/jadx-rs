@@ -33,9 +33,19 @@ use crate::jthrow;
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Constants Inline", desc = "Inline constant registers into instructions",
 /// runAfter = { SSATransform.class, MarkFinallyVisitor.class }, runBefore = TypeInferenceVisitor.class)`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class, MarkFinallyVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+		crate::java::JClass::of("jadx.core.dex.visitors.finaly.MarkFinallyVisitor"),
+	];
+	// JAVA: runBefore = { TypeInferenceVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
 	JadxVisitor::new(JStr::from("Constants Inline"), JStr::from("Inline constant registers into instructions"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class ConstInlineVisitor extends AbstractVisitor` (stateless).
@@ -131,9 +141,13 @@ fn check_insn(cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId, to_remove: &mut JLi
 		}
 		InsnType::CONST_STR => {
 			// JAVA: ((ConstStringNode) insn).getString()
-			let s: JStr = ConstStringNode::get_string(cx, insn);
+			let s: Option<JStr> = ConstStringNode::get_string(cx, insn);
 			let parent_class: ClassId = MethodNode::get_parent_class(cx.root, mth);
-			let f: Option<FieldInfoRef> = ClassNode::get_const_field_object(&mut *cx.root, parent_class, &JavaBoxed::String(s));
+			// JAVA: parentClass.getConstField(s); ConstStorage returns null for a null value.
+			let f: Option<FieldInfoRef> = match s {
+				Some(s) => ClassNode::get_const_field_object(&mut *cx.root, parent_class, &JavaBoxed::String(s)),
+				None => None,
+			};
 			match f {
 				None => {
 					let copy: InsnId = InsnNode::copy_without_result(cx, insn);

@@ -201,12 +201,7 @@ pub fn read_annotation(in_: &mut SectionReader, ext: &mut SectionReader, read_vi
 	}
 	// JadxAnnotation.type is non-null per OWNERSHIP.tsv.
 	let type_ = ext.get_type(type_index).expect("NPE: annotation type is null");
-	match visibility {
-		Some(visibility) => Shared::new(JadxAnnotation::new(visibility, type_, values)).upcast(|a| a as _),
-		None => todo!(
-			"AnnotationsParser.java:153: readVisibility=false passes a null visibility to JadxAnnotation, but OWNERSHIP.tsv types JadxAnnotation.visibility as non-null AnnotationVisibility; needs an overrides.tsv row (Option<AnnotationVisibility>)"
-		),
-	}
+	Shared::new(JadxAnnotation::new(visibility, type_, values)).upcast(|a| a as _)
 }
 
 /// Java `private static AnnotationVisibility getVisibilityValue(int value)`.

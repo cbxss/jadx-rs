@@ -22,7 +22,7 @@ use crate::core::dex::instructions::invoke_type::InvokeType;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId, MethodInfoId};
+use crate::ir::{ArgId, InsnId, MethodId, MethodInfoId};
 use crate::java::{JStr, JStrBuilder};
 
 /// Subclass fields of the `InsnNodeKind::InvokeCustomNode` arena object.
@@ -47,6 +47,14 @@ impl InvokeCustomNode {
 	/// ClassCastException.
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a InvokeCustomNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::InvokeCustomNode(d) => d,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokeCustomNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a InvokeCustomNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::InvokeCustomNode(d) => d,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokeCustomNode"),
 		}
@@ -142,6 +150,46 @@ impl InvokeCustomNode {
 			// JAVA: `isSame(null)`: overrides start with `this == obj` / `instanceof` (false for
 			// null); the base `InsnNode.isSame` reads `other.insnType` and throws NPE.
 			None => match &cx.body().insns[call_insn].kind {
+				InsnNodeKind::InsnNode
+				| InsnNodeKind::GotoNode(_)
+				| InsnNodeKind::PhiInsn(_)
+				| InsnNodeKind::SwitchData(_)
+				| InsnNodeKind::JsrNode(_) => panic!("NPE: InsnNode.isSame(null)"),
+				_ => false,
+			},
+		};
+		same_call && this_d.inline_insn == other.inline_insn && this_d.use_ref == other.use_ref
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::InvokeCustomNode(_))
+			|| !InvokeNode::is_same_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let this_d = Self::data_of(cx, this_mth, this);
+		let other = Self::data_of(cx, other_mth, obj);
+		// Java `handleType == other.handleType` (enum identity, null-safe)
+		if this_d.handle_type != other.handle_type {
+			return false;
+		}
+		// Java `implMthInfo.equals(other.implMthInfo)`: NPE if this one is null.
+		let impl_mth_info = this_d.impl_mth_info.expect("NPE: InvokeCustomNode.implMthInfo is null");
+		if !MethodInfo::java_equals(&*cx.root, impl_mth_info, other.impl_mth_info) {
+			return false;
+		}
+		// Java `callInsn.isSame(other.callInsn)`: NPE if this one is null.
+		let call_insn = this_d.call_insn.expect("NPE: InvokeCustomNode.callInsn is null");
+		let same_call = match other.call_insn {
+			Some(other_call) => InsnNode::is_same_cross_body(cx, this_mth, call_insn, other_mth, other_call),
+			// JAVA: `isSame(null)`: overrides start with `this == obj` / `instanceof` (false for
+			// null); the base `InsnNode.isSame` reads `other.insnType` and throws NPE.
+			None => match &cx.body_of(this_mth).insns[call_insn].kind {
 				InsnNodeKind::InsnNode
 				| InsnNodeKind::GotoNode(_)
 				| InsnNodeKind::PhiInsn(_)

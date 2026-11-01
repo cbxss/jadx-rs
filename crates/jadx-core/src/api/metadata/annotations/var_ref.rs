@@ -4,7 +4,6 @@ use crate::api::metadata::annotations::var_node::VarNodeRef;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::core::dex::nodes::root_node::RootNode;
-use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::MethodId;
 use crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION;
 use crate::java::{JStr, JStrBuilder};
@@ -81,12 +80,8 @@ impl ICodeAnnotation for VarRef {
 	}
 }
 
-impl JavaToString for VarRef {
-	/// `"" + obj` on a `VarRef` → `toString()`.
-	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
-		self.to_jstring(&*cx.root)
-	}
-}
+// `"" + obj` on a `VarRef` → `toString()` (tier 1: reads root arenas; JavaToString via blanket impl).
+crate::java_to_string_root!(VarRef);
 
 /// Java `public static final class FixedVarRef extends VarRef`.
 pub struct FixedVarRef {

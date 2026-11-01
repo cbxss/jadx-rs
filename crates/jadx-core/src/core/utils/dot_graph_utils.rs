@@ -619,7 +619,7 @@ pub fn escape_string(string: &JStr) -> JStr {
 /// Java `public static String escape(String string, String newline)`.
 /// `newline` is a `Matcher.replaceAll` replacement string (`\` escapes, `$n` group references).
 pub fn escape_string_string(string: &JStr, newline: &JStr) -> JStr {
-	let _s = string
+	let s = string
 		.replace(&JStr::from("\\"), &JStr::from("")) // TODO replace \"
 		.replace(&JStr::from("/"), &JStr::from("\\/"))
 		.replace(&JStr::from(">"), &JStr::from("\\>"))
@@ -630,8 +630,80 @@ pub fn escape_string_string(string: &JStr, newline: &JStr) -> JStr {
 		.replace(&JStr::from("-"), &JStr::from("\\-"))
 		.replace(&JStr::from("|"), &JStr::from("\\|"));
 	// JAVA: .replaceAll("\\R", newline);
-	let _ = newline;
-	todo!("DotGraphUtils.java:451: needs crate::java::JStr::replace_all: \\R with Matcher replacement semantics")
+	replace_all_linebreaks(&s, newline)
+}
+
+/// Java `string.replaceAll("\\R", replacement)`: `\R` matches `\r\n` or any single
+/// linebreak char `[\n\u000B\f\r\u0085\u2028\u2029]`; `replacement` follows
+/// `Matcher.appendReplacement` rules (`\x` -> literal `x`, `$n` group reference; the
+/// pattern has no capturing groups, so only `$0` is valid).
+fn replace_all_linebreaks(string: &JStr, replacement: &JStr) -> JStr {
+	let src = string.as_utf16();
+	let mut out: Vec<u16> = Vec::with_capacity(src.len());
+	let mut i = 0;
+	while i < src.len() {
+		let c = src[i];
+		let match_len = if c == 0x0D && i + 1 < src.len() && src[i + 1] == 0x0A {
+			2
+		} else if matches!(c, 0x0A | 0x0B | 0x0C | 0x0D | 0x85 | 0x2028 | 0x2029) {
+			1
+		} else {
+			0
+		};
+		if match_len == 0 {
+			out.push(c);
+			i += 1;
+			continue;
+		}
+		append_replacement(&mut out, replacement.as_utf16(), &src[i..i + match_len]);
+		i += match_len;
+	}
+	JStr::from_utf16(&out)
+}
+
+/// `Matcher.appendReplacement` replacement processing for a pattern with group count 0.
+fn append_replacement(out: &mut Vec<u16>, repl: &[u16], group0: &[u16]) {
+	let mut cursor = 0;
+	while cursor < repl.len() {
+		let ch = repl[cursor];
+		if ch == u16::from(b'\\') {
+			cursor += 1;
+			if cursor == repl.len() {
+				// JAVA: throw new IllegalArgumentException("character to be escaped is missing");
+				panic!("IllegalArgumentException: character to be escaped is missing");
+			}
+			out.push(repl[cursor]);
+			cursor += 1;
+		} else if ch == u16::from(b'$') {
+			cursor += 1;
+			if cursor == repl.len() {
+				// JAVA: throw new IllegalArgumentException("Illegal group reference: group index is missing");
+				panic!("IllegalArgumentException: Illegal group reference: group index is missing");
+			}
+			let next = repl[cursor];
+			if next == u16::from(b'{') {
+				// JAVA: named group; the \\R pattern has no named groups
+				// -> IllegalArgumentException("No group with name {...}") (or a syntax error).
+				panic!("IllegalArgumentException: No group with name");
+			}
+			let ref_num = i32::from(next) - i32::from(b'0');
+			if !(0..=9).contains(&ref_num) {
+				// JAVA: throw new IllegalArgumentException("Illegal group reference");
+				panic!("IllegalArgumentException: Illegal group reference");
+			}
+			cursor += 1;
+			// Further digits are only consumed while the number stays <= groupCount (0),
+			// so a single digit is the whole reference.
+			if ref_num != 0 {
+				// JAVA: throw new IndexOutOfBoundsException("No group " + refNum);
+				panic!("IndexOutOfBoundsException: No group {}", ref_num);
+			}
+			out.extend_from_slice(group0);
+		} else {
+			out.push(ch);
+			cursor += 1;
+		}
+	}
 }
 
 // Consistently format names for graphs

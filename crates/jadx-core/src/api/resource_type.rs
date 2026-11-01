@@ -167,9 +167,8 @@ impl ResourceType {
 		}
 		let dot = file_name.last_index_of_char(b'.' as u16);
 		if dot != -1 {
-			let ext: JStr = todo!(
-				"ResourceType.java:68: needs crate::java::jstr::JStr::to_lower_case_root() (String.toLowerCase(Locale.ROOT)) applied to file_name.substring_from(dot); not in jadx-java jstr.rs"
-			);
+			// JAVA: String ext = fileName.substring(dot).toLowerCase(Locale.ROOT);
+			let ext: JStr = file_name.substring_from(dot).to_lower_case_root();
 			if let Some(res_type) = EXT_MAP.get(&ext).copied() {
 				if res_type == ResourceType::XML && *file_name == "AndroidManifest.xml" {
 					return ResourceType::MANIFEST;

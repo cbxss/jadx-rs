@@ -30,9 +30,14 @@ use crate::java::{JList, JResult, JStr, JavaHash};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "AnonymousClassVisitor", desc = "Prepare anonymous class for inline",
 /// runBefore = { ModVisitor.class, CodeShrinkVisitor.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { ModVisitor.class, CodeShrinkVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+	];
 	JadxVisitor::new(JStr::from("AnonymousClassVisitor"), JStr::from("Prepare anonymous class for inline"))
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class AnonymousClassVisitor extends AbstractVisitor` (stateless; TYPES.tsv scope

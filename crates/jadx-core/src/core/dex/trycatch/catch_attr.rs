@@ -103,14 +103,9 @@ impl IJadxAttribute for CatchAttr {
 		CatchAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `toString()` (CatchAttr.java:
-	/// `toString` needs `cx` to render the handlers' class names). The input-API trait is cx-free,
-	/// so core callers must use `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java: toAttrString() delegates to toString() (CatchAttr.java:50), which needs cx to render the ExceptionHandlers; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// `toAttrString()` (inherited default -> `toString()`) needs cx, so per PORTING.md resolved
+	// question 17a core attributes do not override the cx-free `to_attr_string`; the text is in
+	// `impl Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (context.rs `Attr`): `toAttrString()` -> `this.toString()` with cx.

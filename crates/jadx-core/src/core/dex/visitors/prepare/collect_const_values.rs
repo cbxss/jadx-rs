@@ -19,12 +19,16 @@ use crate::java::{JResult, JStr, JStrBuilder, JavaBoxed};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "CollectConstValues", desc = "Collect and store values from static final fields",
 /// runAfter = { UsageInfoVisitor.class })`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { UsageInfoVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.usage.UsageInfoVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("CollectConstValues"),
 		JStr::from("Collect and store values from static final fields"),
 	)
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `public class CollectConstValues extends AbstractVisitor` (stateless; TYPES.tsv scope
@@ -81,9 +85,13 @@ impl IDexTreeVisitor for CollectConstValues {
 			match java_try(|| {
 				let value = get_field_const_value(cx.root, fld);
 				if let Some(value) = value {
-					let boxed = encoded_val_as_boxed(&value);
-					let is_public = FieldNode::get_access_flags(cx.root, fld).is_public();
-					ConstStorage::add_const_field(cx.root, fld, boxed, is_public);
+					// JAVA: constStorage.addConstField(fld, value, fld.getAccessFlags().isPublic());
+					// Non-boxed payloads (see `encoded_val_as_boxed`) are not stored: ConstStorage keys
+					// are `JavaBoxed`, and no lookup can ever equal such a key.
+					if let Some(boxed) = encoded_val_as_boxed(&value) {
+						let is_public = FieldNode::get_access_flags(cx.root, fld).is_public();
+						ConstStorage::add_const_field(cx.root, fld, boxed, is_public);
+					}
 				}
 				Ok(())
 			}) {
@@ -142,11 +150,17 @@ pub fn get_field_const_value(root: &RootNode, fld: FieldId) -> Option<EncodedVal
 
 /// Java `Object value` passed to `ConstStorage.addConstField(FieldNode, Object, boolean)`, which keys
 /// its maps by Java `equals`. Boxed primitives and `String`s (incl. `ENCODED_TYPE`, a `String` in
-/// Java) map to `JavaBoxed`. Other payloads have no `JavaBoxed` form (`ConstStorage` keys are
-/// boxed literals only); `todo!` here is raised inside the `java_try` of `visit_class_node`, so it
-/// reaches Java's `catch (Exception e)` path. See guide_gaps in the report.
-fn encoded_val_as_boxed(value: &EncodedVal) -> JavaBoxed {
-	match value {
+/// Java) map to `JavaBoxed`.
+///
+/// Other payloads (`IFieldRef`, `IMethodRef`, `IMethodProto`, `IMethodHandle`, `List<EncodedValue>`,
+/// `IAnnotation`) return `None` and are not stored. In Java they would be stored under keys that
+/// never equal any looked-up value: every `ConstStorage` lookup in jadx-core is by a boxed literal,
+/// a `String`, or a resource `Integer` (`getConstField` / `getConstFieldByLiteralArg`; ModVisitor's
+/// `replaceConstValue` port already treats such payloads as "no key equals them"), and keys of
+/// different kinds never collide in `ValueStorage.put` duplicate tracking. The only observable
+/// difference would be via `getGlobalConstFields()`, which has no caller in jadx-core.
+fn encoded_val_as_boxed(value: &EncodedVal) -> Option<JavaBoxed> {
+	Some(match value {
 		EncodedVal::Bool(v) => JavaBoxed::Boolean(*v),
 		EncodedVal::Byte(v) => JavaBoxed::Byte(*v),
 		EncodedVal::Short(v) => JavaBoxed::Short(*v),
@@ -157,9 +171,6 @@ fn encoded_val_as_boxed(value: &EncodedVal) -> JavaBoxed {
 		EncodedVal::Double(v) => JavaBoxed::Double(*v),
 		EncodedVal::String(s) => JavaBoxed::String(s.clone()),
 		EncodedVal::Type(s) => JavaBoxed::String(s.clone()),
-		_ => todo!(
-			"CollectConstValues.java:40: addConstField(fld, Object value) with a non-boxed EncodedValue payload \
-			 needs ConstStorage keyed by Java equals of that object"
-		),
-	}
+		_ => return None,
+	})
 }

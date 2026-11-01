@@ -388,3 +388,14 @@ impl ICodeWriter for SimpleCodeWriter {
 		buf_ref(self).build()
 	}
 }
+
+/// Java `getClass()` for a `SimpleCodeWriter` value: one arm per closed subclass kind
+/// (PORTING.md resolved question 5).
+impl crate::java::object::JavaObject for SimpleCodeWriter {
+	fn java_class_name(&self) -> &'static str {
+		match self.kind {
+			SimpleCodeWriterKind::SimpleCodeWriter => "jadx.api.impl.SimpleCodeWriter",
+			SimpleCodeWriterKind::AnnotatedCodeWriter(_) => "jadx.api.impl.AnnotatedCodeWriter",
+		}
+	}
+}

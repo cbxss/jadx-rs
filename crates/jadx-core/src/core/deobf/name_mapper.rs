@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use crate::core::utils::string_utils;
 use crate::java::util::HashSet;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::{Character, JStr, JStrBuilder};
 
 /// `Character.charCount(cp)`.
 fn char_count(cp: i32) -> i32 {
@@ -26,13 +26,13 @@ fn append_code_point(sb: &mut JStrBuilder, cp: i32) {
 }
 
 /// `Character.isJavaIdentifierStart(int)`.
-fn character_is_java_identifier_start(_code_point: i32) -> bool {
-	todo!("needs crate::java::<character>: Character.isJavaIdentifierStart(int) (NameMapper.java:96)")
+fn character_is_java_identifier_start(code_point: i32) -> bool {
+	Character::is_java_identifier_start(code_point)
 }
 
 /// `Character.isJavaIdentifierPart(int)`.
-fn character_is_java_identifier_part(_code_point: i32) -> bool {
-	todo!("needs crate::java::<character>: Character.isJavaIdentifierPart(int) (NameMapper.java:100)")
+fn character_is_java_identifier_part(code_point: i32) -> bool {
+	Character::is_java_identifier_part(code_point)
 }
 
 /// `Character.isISOControl(int)`: `[\u0000-\u001F]` or `[\u007F-\u009F]` (JDK definition).
@@ -41,16 +41,21 @@ fn character_is_iso_control(code_point: i32) -> bool {
 }
 
 /// `Character.isWhitespace(int)`.
-fn character_is_whitespace(_code_point: i32) -> bool {
-	todo!("needs crate::java::<character>: Character.isWhitespace(int) (NameMapper.java:115)")
+fn character_is_whitespace(code_point: i32) -> bool {
+	Character::is_whitespace(code_point)
 }
 
 /// `Character.getType(int)` checked against CONTROL / FORMAT / PRIVATE_USE / SURROGATE /
 /// UNASSIGNED.
-fn character_type_is_control_format_private_use_surrogate_or_unassigned(_code_point: i32) -> bool {
-	todo!(
-		"needs crate::java::<character>: Character.getType(int) with CONTROL/FORMAT/PRIVATE_USE/SURROGATE/UNASSIGNED (NameMapper.java:119)"
-	)
+fn character_type_is_control_format_private_use_surrogate_or_unassigned(code_point: i32) -> bool {
+	// JAVA: switch (Character.getType(codePoint)) { case CONTROL: case FORMAT: case PRIVATE_USE:
+	// case SURROGATE: case UNASSIGNED: return false; }
+	let t = Character::get_type(code_point);
+	t == Character::CONTROL
+		|| t == Character::FORMAT
+		|| t == Character::PRIVATE_USE
+		|| t == Character::SURROGATE
+		|| t == Character::UNASSIGNED
 }
 
 /// Java `public static final Pattern VALID_JAVA_IDENTIFIER` — pattern source. No regex in the

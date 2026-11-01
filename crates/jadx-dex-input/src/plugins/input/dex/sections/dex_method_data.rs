@@ -4,7 +4,7 @@
 use jadx_java::java::exceptions::NULL_POINTER_EXCEPTION;
 use jadx_java::java::{JList, JStr};
 use jadx_java::jthrow;
-use jadx_java::shared::{AttrRef, Shared, SharedMut};
+use jadx_java::shared::{AttrRef, Shared, SharedMut, WeakShared};
 
 use jadx_core::api::plugins::utils::utils::add_to_list_collection_t;
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
@@ -19,6 +19,7 @@ use crate::plugins::input::dex::sections::annotations::annotations_parser::Annot
 use crate::plugins::input::dex::sections::dex_annotations_convert;
 use crate::plugins::input::dex::sections::dex_code_reader::DexCodeReader;
 use crate::plugins::input::dex::sections::dex_method_ref::DexMethodRef;
+use crate::plugins::input::dex::smali::smali_printer;
 
 /// Java `public class DexMethodData implements IMethodData` (TYPES.tsv: value scope, identity
 /// equality; no `equals`/`hashCode`).
@@ -31,7 +32,14 @@ use crate::plugins::input::dex::sections::dex_method_ref::DexMethodRef;
 /// Java returns the same object from the getters (identity interfaces `IMethodRef` /
 /// `ICodeReader`, whose trait getters return `Shared<dyn ..>`), so they are held as `Shared`
 /// handles; the setters take the owned value and wrap it.
+///
+/// `this_ref`: PORTING resolved question 13a/e. `disassembleMethod()` passes `this` to
+/// `SmaliPrinter.printMethod`, so the object keeps a weak handle to itself, set when built with
+/// `new_shared` (`Shared::new_cyclic`). `None` only for objects built by value with `new`.
 pub struct DexMethodData {
+	// JAVA: this
+	this_ref: Option<WeakShared<DexMethodData>>,
+
 	annotations_parser: Option<Shared<AnnotationsParser>>,
 
 	method_ref: Option<Shared<DexMethodRef>>,
@@ -47,6 +55,7 @@ impl DexMethodData {
 	/// Java `public DexMethodData(@Nullable AnnotationsParser annotationsParser)`.
 	pub fn new(annotations_parser: Option<AnnotationsParser>) -> DexMethodData {
 		DexMethodData {
+			this_ref: None,
 			annotations_parser: annotations_parser.map(Shared::new),
 			method_ref: None,
 			access_flags: 0,
@@ -54,6 +63,16 @@ impl DexMethodData {
 			param_annotations_offset: 0,
 			code_reader: None,
 		}
+	}
+
+	/// Java `public DexMethodData(@Nullable AnnotationsParser annotationsParser)`, built as a
+	/// `Shared` that knows its own handle (needed by `disassembleMethod()` → `printMethod(this)`).
+	pub fn new_shared(annotations_parser: Option<AnnotationsParser>) -> Shared<DexMethodData> {
+		Shared::new_cyclic(|this| {
+			let mut data = DexMethodData::new(annotations_parser);
+			data.this_ref = Some(this.clone());
+			data
+		})
 	}
 
 	/// Java `public DexMethodRef getMethodRef()` with the concrete return type, for callers that
@@ -138,10 +157,15 @@ impl IMethodData for DexMethodData {
 
 	/// Java `public String disassembleMethod()`: `return SmaliPrinter.printMethod(this);`.
 	fn disassemble_method(&self) -> JStr {
-		todo!(
-			"DexMethodData.java:65: SmaliPrinter::print_method takes Shared<dyn IMethodData>; \
-			 a `&self` trait method has no handle to itself (and the caller holds its lock)"
-		)
+		// JAVA: `this` (resolved question 13a); the caller reaches this `&self` method through
+		// `get_ref()`, and `printMethod` re-enters through shared guards (13e).
+		let this: Shared<dyn IMethodData> = self
+			.this_ref
+			.as_ref()
+			.expect("NPE: DexMethodData.disassembleMethod: object not built with new_shared")
+			.upgrade()
+			.upcast(|a| a as _);
+		smali_printer::print_method(this)
 	}
 
 	/// Java `public List<IJadxAttribute> getAttributes()`.

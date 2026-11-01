@@ -30,7 +30,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::regions::conditions::compare::Compare;
 use crate::core::utils::block_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, BlockId, CompareId, CondId, InsnId};
+use crate::ir::{ArgId, BlockId, CompareId, CondId, InsnId, MethodId};
 use crate::java::hash::{identity_hash_stand_in, list_hash, JavaHash};
 use crate::java::util::JavaEnum;
 use crate::java::{JList, JStr, JStrBuilder};
@@ -293,6 +293,35 @@ impl IfCondition {
 		};
 		// Compare has no equals override: identity.
 		args_equal && cx.body().conds[this].compare == cx.body().conds[obj].compare
+	}
+
+	/// Java `@Override public boolean equals(Object obj)` with `this` in the body of `this_mth` and
+	/// `obj` in the body of `other_mth`; each side (mode, args, compare) is read from its own body.
+	/// Identity (and Compare identity) can only hold when both live in the same body.
+	pub fn java_equals_cross_body(cx: &Ctx, this_mth: MethodId, this: CondId, other_mth: MethodId, obj: CondId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		// JAVA: `!(obj instanceof IfCondition)` — callers only pass IfCondition.
+		let this_cond = &cx.body_of(this_mth).conds[this];
+		let other_cond = &cx.body_of(other_mth).conds[obj];
+		if this_cond.mode != other_cond.mode {
+			return false;
+		}
+		// Objects.equals(args, other.args): List.equals with element IfCondition.equals.
+		let args_equal = {
+			let a = &this_cond.args;
+			let b = &other_cond.args;
+			a.len() == b.len()
+				&& a.iter().zip(b.iter()).all(|(x, y)| IfCondition::java_equals_cross_body(cx, this_mth, *x, other_mth, *y))
+		};
+		// Compare has no equals override: identity (distinct bodies never share a Compare object).
+		let compare_equal = match (this_cond.compare, other_cond.compare) {
+			(None, None) => true,
+			(Some(a), Some(b)) => this_mth == other_mth && a == b,
+			_ => false,
+		};
+		args_equal && compare_equal
 	}
 
 	/// Java `@Override public int hashCode()`.

@@ -25,9 +25,13 @@ use crate::java::{JList, JResult, JStr};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Attach Try/Catch Visitor", desc = "Attach try/catch info to instructions",
 /// runBefore = { ProcessInstructionsVisitor.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { ProcessInstructionsVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ProcessInstructionsVisitor"),
+	];
 	JadxVisitor::new(JStr::from("Attach Try/Catch Visitor"), JStr::from("Attach try/catch info to instructions"))
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class AttachTryCatchVisitor extends AbstractVisitor` (stateless).

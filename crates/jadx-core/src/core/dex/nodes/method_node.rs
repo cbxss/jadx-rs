@@ -1118,7 +1118,11 @@ impl MethodNode {
 		let override_attr = root.arenas.methods[this].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
 		if let Some(override_attr) = override_attr {
 			// The attribute guard is released before the alias updates.
-			let related: Vec<MethodId> = override_attr.get().get_related_mth_nodes().iter().copied().collect();
+			let related: Vec<MethodId> = {
+				let set = override_attr.get().get_related_mth_nodes();
+				let v: Vec<MethodId> = set.get_ref().iter().copied().collect();
+				v
+			};
 			for related_mth in related {
 				let related_info = MethodNode::get_method_info(root, related_mth);
 				MethodInfo::set_alias(root, related_info, new_name.clone());

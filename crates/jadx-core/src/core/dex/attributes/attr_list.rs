@@ -119,15 +119,10 @@ impl<T: 'static> IJadxAttribute for AttrList<T> {
 		AttrList::get_attr_type(self)
 	}
 
-	/// Inherited IJadxAttribute.java:18 (`return this.toString();`). The trait method is cx-free, but
-	/// `toString()` renders elements through `JavaToString` (which needs `cx`), so every core path that
-	/// renders attributes must use `Attr::to_attr_string_cx` below (attribute_storage.rs). This trait
-	/// method is not a valid call target for AttrList; reaching it is a porting bug.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"AttrList.java:37: IJadxAttribute.java:18 delegates to toString(), which needs cx to render the elements (AttrList<LoopInfo>); the cx-free trait method cannot render it. Callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: IJadxAttribute.java:17-19 toAttrString() -> return this.toString();
+	// Core attributes never implement the cx-free `to_attr_string` (PORTING.md 17a): `toString()`
+	// renders elements through `JavaToString` (needs cx, e.g. AttrList<LoopInfo>), so the text lives
+	// in `Attr::to_attr_string_cx` below, which every core rendering path uses.
 }
 
 /// Core attribute rendering with `cx` (`ir::context::Attr`): the body of `toAttrString()` is

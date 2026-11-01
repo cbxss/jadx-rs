@@ -41,7 +41,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::core::utils::string_utils::{self, StringUtils};
 use crate::ir::{AttrRef, ClassId, FieldId, MethodId, Shared};
 use crate::java::JStr;
-use crate::java::object;
+use crate::java::object::{self, JavaObject};
 use crate::jthrow;
 
 #[derive(Clone, Copy)]
@@ -304,11 +304,16 @@ impl<'a> AnnotationGen<'a> {
 				}
 				// JAVA: `else if (value instanceof FieldInfo) { InsnGen.makeStaticFieldAccess(code,
 				// (FieldInfo) value, classGen); }` — `ModVisitor.java:335` stores a core `FieldInfo` in an
-				// `ENCODED_FIELD` value, but `EncodedVal` (jadx-input-api) has no `FieldInfoId` variant
-				// (OWNERSHIP.tsv EncodedValue.value says `IFieldRef|FieldInfoId`), so no Rust value can
-				// take this branch and no arm can be written for it. Table/core gap: once `EncodedVal`
-				// gains `FieldInfo(FieldInfoId)`, add the arm
-				// `insn_gen::make_static_field_access_i_code_writer_field_info_class_gen(.., id, self.class_gen)`.
+				// `ENCODED_FIELD` value, carried as `EncodedVal::CoreFieldInfo` (raw `FieldInfoId` index;
+				// OWNERSHIP.tsv EncodedValue.value `IFieldRef|FieldInfoId`).
+				else if let EncodedVal::CoreFieldInfo(idx) = value {
+					insn_gen::make_static_field_access_i_code_writer_field_info_class_gen(
+						root,
+						code,
+						crate::ir::FieldInfoId(*idx),
+						self.class_gen,
+					);
+				}
 				else {
 					let cls_name: &str = match value {
 						EncodedVal::Null => panic!("NPE: value.getClass() on null"),
@@ -324,9 +329,13 @@ impl<'a> AnnotationGen<'a> {
 						// every producer builds an `ArrayList` (EncodedValueParser.java:93,
 						// EncodedValueReader.java:55; ModVisitor.java:331 reuses it)
 						EncodedVal::Array(_) => "java.util.ArrayList",
-						_ => todo!(
-							"AnnotationGen.java:194: value.getClass() of an input-API object (concrete Java implementation class name)"
-						),
+						// `value.getClass()` of an input-API object: its concrete Java implementation class
+						EncodedVal::Method(m) => JavaObject::java_class_name(&*m.get_ref()),
+						EncodedVal::MethodType(p) => JavaObject::java_class_name(&**p),
+						EncodedVal::MethodHandle(h) => JavaObject::java_class_name(&*h.get_ref()),
+						EncodedVal::Annotation(a) => JavaObject::java_class_name(&*a.get_ref()),
+						// handled by the branches above
+						EncodedVal::Field(_) | EncodedVal::CoreFieldInfo(_) => unreachable!(),
 					};
 					jthrow!(JADX_RUNTIME_EXCEPTION, "Unexpected field type class: {}", object::class_to_string(cls_name));
 				}

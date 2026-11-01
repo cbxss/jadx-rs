@@ -152,7 +152,8 @@ impl DexClassData {
 		// JAVA: `new DexMethodData(annotationsParser)` shares the parser object; the ported
 		// `DexMethodData::new` takes an owned `Option<AnnotationsParser>`, so it gets a `copy()`
 		// until it takes the shared handle like `DexFieldData::new`.
-		let method_data = Shared::new(DexMethodData::new(Some(self.annotations_parser.get_ref().copy())));
+		// `new_shared` so the object knows its own handle (`disassembleMethod()` needs `this`).
+		let method_data = DexMethodData::new_shared(Some(self.annotations_parser.get_ref().copy()));
 		method_data.get().set_method_ref(DexMethodRef::new());
 		let annotation_offset_map = self.annotations_parser.get().read_methods_annotation_offset_map();
 		let params_ann_offset_map = self.annotations_parser.get().read_method_params_ann_ref_offset_map();

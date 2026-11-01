@@ -59,7 +59,7 @@ impl IDeobfCondition for DeobfLengthCondition {
 	}
 
 	/// `@Override public Action check(ClassNode cls)`
-	fn check_class_node(&self, root: &RootNode, cls: ClassId) -> Action {
+	fn check_class_node(&self, root: &mut RootNode, cls: ClassId) -> Action {
 		self.check_name(&ClassInfo::get_short_name(root, ClassNode::get_class_info(root, cls)))
 	}
 

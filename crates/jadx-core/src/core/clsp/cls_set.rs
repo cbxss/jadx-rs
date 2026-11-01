@@ -3,8 +3,8 @@
 //! Classes list for import into classpath graph.
 //!
 //! JAVA: `java.nio.file.Files.newOutputStream` and `java.io.BufferedOutputStream` have no
-//! counterpart in the shared core yet (reported gap; `crate::java::io` leaves file output streams
-//! out), so `save(Path)` keeps a `todo!` for opening the file.
+//! counterpart in the shared core (`crate::java::io` leaves file output streams out), so
+//! `save(Path)` buffers in a `ByteArrayOutputStream` and writes it with `Files.write`.
 
 use std::path::Path;
 
@@ -23,7 +23,7 @@ use crate::core::utils::files::file_utils;
 use crate::ir::{ClassId, ClassInfoId, ClspClassId, ClspMethodId, MethodId};
 use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
 use crate::java::nio::file::JPath;
-use crate::java::io::{self, BufferedInputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
+use crate::java::io::{self, BufferedInputStream, ByteArrayOutputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
 use crate::java::util::{HashMap, JavaEnum};
 use crate::java::{JList, JResult, JStr, JavaThrowable};
 use crate::jthrow;
@@ -180,7 +180,6 @@ impl ClsSet {
 		Ok(())
 	}
 
-	#[allow(unreachable_code)]
 	pub fn load_from(&mut self, root: &mut RootNode) {
 		let list: Vec<ClassId> = root.get_classes_boolean(true).to_vec();
 		let mut names: HashMap<JStr, ClspClassId> = HashMap::with_capacity(list.len());
@@ -188,9 +187,9 @@ impl ClsSet {
 		for &cls in &list {
 			let cls_type: ArgType = ClassInfo::get_type(root, ClassNode::get_class_info(root, cls));
 			let cls_raw_name: JStr = cls_type.get_object();
-			// JAVA: cls.load(); — ClassNode::load takes `cx` (it touches the unit's bodies), and the
-			// unit holding a ClassNode can't be looked up from RootNode yet.
-			todo!("ClsSet.java:97: needs root-level unit checkout (UnitId of a ClassNode) for ClassNode.load(cx, cls)");
+			// JAVA: cls.load(); — ClassNode::load takes `cx` (it touches the unit's bodies), so the
+			// unit holding `cls` is checked out through RootNode::with_class_unit.
+			root.with_class_unit(cls, |cx| ClassNode::load(cx, cls));
 
 			let source: ClspClassSource = get_clsp_class_source(root, cls);
 			let acc_flags: i32 = ClassNode::get_access_flags(root, cls).raw_value();
@@ -253,16 +252,17 @@ impl ClsSet {
 		let output_name: JStr = path.get_file_name().expect("NPE: Path.getFileName() returned null").to_jstring();
 		if output_name.ends_with(&JStr::from(CLST_EXTENSION)) {
 			// JAVA: try (BufferedOutputStream outputStream = new BufferedOutputStream(Files.newOutputStream(path))) {
-			let mut output_stream: Box<dyn OutputStream> = todo!(
-				"ClsSet.java:192: needs crate::java::nio::files::new_output_stream and \
-				 crate::java::io::BufferedOutputStream: new BufferedOutputStream(Files.newOutputStream(path))"
-			);
-			#[allow(unreachable_code)]
-			{
-				self.save_output_stream(root, &mut *output_stream)?;
-				// JAVA: try-with-resources close
-				output_stream.close()?;
-			}
+			// The shared core has no file OutputStream; Files.newOutputStream (CREATE,
+			// TRUNCATE_EXISTING, WRITE) is reproduced by `files::write(path, [])` up front (same
+			// open/truncate errors before any serialization), the BufferedOutputStream by an
+			// in-memory buffer that is written to the file on close. Divergence: a throw during
+			// serialization leaves an empty file instead of a partially written one.
+			crate::java::nio::files::write(path, &[])?;
+			let mut output_stream: ByteArrayOutputStream = ByteArrayOutputStream::new();
+			self.save_output_stream(root, &mut output_stream)?;
+			// JAVA: try-with-resources close (flushes the buffer to the file)
+			crate::java::nio::files::write(path, &output_stream.to_byte_array())?;
+			output_stream.close()?;
 		} else {
 			jthrow!(JADX_RUNTIME_EXCEPTION, "Unknown file format: {}", output_name);
 		}

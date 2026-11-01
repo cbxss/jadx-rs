@@ -23,7 +23,7 @@ use crate::core::dex::instructions::invoke_type::InvokeType;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{InsnId, MethodInfoId};
+use crate::ir::{InsnId, MethodId, MethodInfoId};
 use crate::java::{JStr, JStrBuilder};
 
 /// Subclass fields of the `InsnNodeKind::InvokePolymorphicNode` arena object.
@@ -41,6 +41,14 @@ impl InvokePolymorphicNode {
 	/// ClassCastException.
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a InvokePolymorphicNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::InvokePolymorphicNode(p) => p,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokePolymorphicNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a InvokePolymorphicNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::InvokePolymorphicNode(p) => p,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokePolymorphicNode"),
 		}
@@ -122,6 +130,22 @@ impl InvokePolymorphicNode {
 		let other = Self::data(cx, obj);
 		// Java `proto.equals(other.proto)`
 		Self::data(cx, this).proto.java_equals(Some(&*other.proto))
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::InvokePolymorphicNode(_))
+			|| !InvokeNode::is_same_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let other = Self::data_of(cx, other_mth, obj);
+		// Java `proto.equals(other.proto)`
+		Self::data_of(cx, this_mth, this).proto.java_equals(Some(&*other.proto))
 	}
 
 	/// Java `@Override public String toString()`.

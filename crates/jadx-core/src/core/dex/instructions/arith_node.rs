@@ -15,7 +15,7 @@ use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
-use crate::core::dex::instructions::args::insn_arg::{self, InsnArg};
+use crate::core::dex::instructions::args::insn_arg::{self, InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::literal_arg::LiteralArg;
 use crate::core::dex::instructions::arith_op::ArithOp;
 use crate::core::dex::instructions::insn_type::InsnType;
@@ -23,7 +23,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId};
+use crate::ir::{ArgId, InsnId, MethodId};
 use crate::java::{JStr, JStrBuilder};
 use crate::jthrow;
 
@@ -43,9 +43,8 @@ pub fn build(cx: &mut Ctx<'_>, insn: &dyn InsnData, op: ArithOp, type_: &ArgType
 			ArithNode::new(cx, op, Some(res_arg), a, b)
 		}
 		_ => {
-			let insn_str: JStr = todo!(
-				"ArithNode.java:26: `\"\" + insn` needs InsnData.toString(), but the InsnData trait declares no to_jstring"
-			);
+			// JAVA: "" + insn -> InsnData.toString()
+			let insn_str: JStr = insn.to_jstring();
 			jthrow!(JADX_RUNTIME_EXCEPTION, "Unexpected registers count in {}", insn_str);
 		}
 	}
@@ -66,9 +65,8 @@ pub fn build_lit(cx: &mut Ctx<'_>, insn: &dyn InsnData, op: ArithOp, type_: &Arg
 			ArithNode::new(cx, op, Some(res_arg), a, lit_arg)
 		}
 		_ => {
-			let insn_str: JStr = todo!(
-				"ArithNode.java:40: `\"\" + insn` needs InsnData.toString(), but the InsnData trait declares no to_jstring"
-			);
+			// JAVA: "" + insn -> InsnData.toString()
+			let insn_str: JStr = insn.to_jstring();
 			jthrow!(JADX_RUNTIME_EXCEPTION, "Unexpected registers count in {}", insn_str);
 		}
 	}
@@ -101,6 +99,14 @@ pub struct ArithNode {
 impl ArithNode {
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a ArithNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::ArithNode(a) => a,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to ArithNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a ArithNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::ArithNode(a) => a,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to ArithNode"),
 		}
@@ -157,6 +163,44 @@ impl ArithNode {
 		let this_lit = LiteralArg::get_literal(cx, this_second);
 		let other_lit = LiteralArg::get_literal(cx, other_second);
 		this_lit == other_lit
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`).
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::ArithNode(_))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let other = obj;
+		Self::data_of(cx, this_mth, this).op == Self::data_of(cx, other_mth, other).op
+			&& Self::is_same_literal_cross_body(cx, this_mth, this, other_mth, other)
+	}
+
+	/// Java `private boolean isSameLiteral(ArithNode other)`, each side read from its own body.
+	fn is_same_literal_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, other: InsnId) -> bool {
+		let this_body = cx.body_of(this_mth);
+		let other_body = cx.body_of(other_mth);
+		// Java `getArg(1)`: ArithNode does not override getArg (base `arguments.get(1)`).
+		let this_second = this_body.insns[this].arguments[1];
+		let other_second = other_body.insns[other].arguments[1];
+		// Java `isLiteral()`: only LiteralArg overrides it (with true).
+		let this_is_lit = matches!(this_body.args[this_second].kind, InsnArgKind::LiteralArg(_));
+		let other_is_lit = matches!(other_body.args[other_second].kind, InsnArgKind::LiteralArg(_));
+		if this_is_lit != other_is_lit {
+			return false;
+		}
+		if !this_is_lit {
+			// both not literals
+			return true;
+		}
+		// both literals
+		// JAVA: ((LiteralArg) thisSecond).getLiteral() == ((LiteralArg) otherSecond).getLiteral()
+		todo!("needs LiteralArg::literal(&self) -> i64 (payload getter usable on a non-current body)")
 	}
 
 	/// Java `@Override public InsnNode copy()`:

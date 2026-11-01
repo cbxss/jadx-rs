@@ -7,7 +7,10 @@ use jadx_java::java::{JList, JStr, JStrBuilder};
 
 use crate::cli::commands::i_command::ICommand;
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
-use crate::ext::jcommander::{JCommander, JCommanderBuilder};
+use crate::ext::jcommander::{
+    FieldType, JCommander, JCommanderObject, Parameter, ParameterAnnotation, ParameterField, Parameters,
+};
+use jadx_java::java::reflect::JValue;
 use crate::cli::log_helper;
 use crate::cli::log_helper::LogLevelEnum;
 
@@ -62,6 +65,183 @@ pub struct CommandPlugins {
     pub(crate) print_help: bool,
 }
 
+/// JCommander's reflective view of the `@Parameter` fields (declaration order) and of
+/// `@Parameters(commandDescription = "manage jadx plugins")`.
+static COMMAND_PLUGINS_FIELDS: [ParameterField; 11] = [
+    ParameterField {
+        name: "install",
+        field_type: FieldType::String,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["-i", "--install"],
+            description: "install plugin with locationId",
+            default_value_description: "<locationId>",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "installJar",
+        field_type: FieldType::String,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["-j", "--install-jar"],
+            description: "install plugin from jar file",
+            default_value_description: "<path-to.jar>",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "list",
+        field_type: FieldType::Boolean,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["-l", "--list"],
+            description: "list installed plugins",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "available",
+        field_type: FieldType::Boolean,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["-a", "--available"],
+            description: "list available plugins from jadx-plugins-list (aka marketplace)",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "update",
+        field_type: FieldType::Boolean,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["-u", "--update"],
+            description: "update installed plugins",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "uninstall",
+        field_type: FieldType::String,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["--uninstall"],
+            description: "uninstall plugin with pluginId",
+            default_value_description: "<pluginId>",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "disable",
+        field_type: FieldType::String,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["--disable"],
+            description: "disable plugin with pluginId",
+            default_value_description: "<pluginId>",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "enable",
+        field_type: FieldType::String,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["--enable"],
+            description: "enable plugin with pluginId",
+            default_value_description: "<pluginId>",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "listAll",
+        field_type: FieldType::Boolean,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["--list-all"],
+            description: "list all plugins including bundled and dropins",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "listVersions",
+        field_type: FieldType::String,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["--list-versions"],
+            description: "fetch latest versions of plugin from locationId (will download all artefacts, limited to 10)",
+            default_value_description: "<locationId>",
+            ..Parameter::DEFAULT
+        }),
+    },
+    ParameterField {
+        name: "printHelp",
+        field_type: FieldType::Boolean,
+        annotation: ParameterAnnotation::Parameter(Parameter {
+            names: &["-h", "--help"],
+            description: "print this help",
+            help: true,
+            ..Parameter::DEFAULT
+        }),
+    },
+];
+
+fn opt_str_jvalue(v: &Option<JStr>) -> JValue {
+    match v {
+        Some(s) => JValue::Str(s.clone()),
+        None => JValue::Null,
+    }
+}
+
+fn jvalue_opt_str(v: JValue) -> Option<JStr> {
+    match v {
+        JValue::Str(s) => Some(s),
+        JValue::Null => None,
+        other => unreachable!("String field set to {:?}", other),
+    }
+}
+
+fn jvalue_bool(v: JValue) -> bool {
+    match v {
+        JValue::Bool(b) => b,
+        other => unreachable!("boolean field set to {:?}", other),
+    }
+}
+
+impl JCommanderObject for CommandPlugins {
+    fn parameter_fields(&self) -> &'static [ParameterField] {
+        &COMMAND_PLUGINS_FIELDS
+    }
+
+    fn jc_get(&self, name: &str) -> JValue {
+        match name {
+            "install" => opt_str_jvalue(&self.install),
+            "installJar" => opt_str_jvalue(&self.install_jar),
+            "list" => JValue::Bool(self.list),
+            "available" => JValue::Bool(self.available),
+            "update" => JValue::Bool(self.update),
+            "uninstall" => opt_str_jvalue(&self.uninstall),
+            "disable" => opt_str_jvalue(&self.disable),
+            "enable" => opt_str_jvalue(&self.enable),
+            "listAll" => JValue::Bool(self.list_all),
+            "listVersions" => opt_str_jvalue(&self.list_versions),
+            "printHelp" => JValue::Bool(self.print_help),
+            _ => unreachable!("CommandPlugins has no field {}", name),
+        }
+    }
+
+    fn jc_set(&mut self, name: &str, v: JValue) {
+        match name {
+            "install" => self.install = jvalue_opt_str(v),
+            "installJar" => self.install_jar = jvalue_opt_str(v),
+            "list" => self.list = jvalue_bool(v),
+            "available" => self.available = jvalue_bool(v),
+            "update" => self.update = jvalue_bool(v),
+            "uninstall" => self.uninstall = jvalue_opt_str(v),
+            "disable" => self.disable = jvalue_opt_str(v),
+            "enable" => self.enable = jvalue_opt_str(v),
+            "listAll" => self.list_all = jvalue_bool(v),
+            "listVersions" => self.list_versions = jvalue_opt_str(v),
+            "printHelp" => self.print_help = jvalue_bool(v),
+            _ => unreachable!("CommandPlugins has no field {}", name),
+        }
+    }
+
+    fn parameters_annotation(&self) -> Option<Parameters> {
+        Some(Parameters { command_description: "manage jadx plugins" })
+    }
+}
+
 impl ICommand for CommandPlugins {
     fn name(&self) -> JStr {
         JStr::from("plugins")
@@ -77,8 +257,14 @@ impl ICommand for CommandPlugins {
         // iteration order printed below. When resolved: `HashSet::with_capacity(max((n as f32 / 0.75)
         // as usize + 1, 16))`, then `add` each element in the source collection's order.
         let mut unknown_options: HashSet<JStr> = {
-            let _ = sub_commander;
-            todo!("CommandPlugins.java:76: JCommander.getUnknownOptions() needs a Rust JCommander type (no TYPES.tsv row)")
+            // JAVA: `new HashSet<>(coll)` presizes to `max((int) (n / .75f) + 1, 16)`.
+            let coll = sub_commander.get_unknown_options();
+            let cap = std::cmp::max((coll.len() as f32 / 0.75f32) as usize + 1, 16);
+            let mut set = HashSet::with_capacity(cap);
+            for o in coll {
+                set.add(o);
+            }
+            set
         };
         let verbose = unknown_options.remove(&JStr::from("-v")) || unknown_options.remove(&JStr::from("--verbose"));
         log_helper::set_log_level(if verbose { LogLevelEnum::DEBUG } else { LogLevelEnum::INFO });

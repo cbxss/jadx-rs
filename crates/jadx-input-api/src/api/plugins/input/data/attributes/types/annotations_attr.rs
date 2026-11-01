@@ -41,7 +41,9 @@ impl AnnotationsAttr {
 		let mut ann_map: HashMap<JStr, Shared<dyn IAnnotation>> =
 			HashMap::with_capacity(annotation_list.len());
 		for ann in annotation_list {
-			if ann.get().get_visibility() != AnnotationVisibility::SYSTEM {
+			// JAVA: `ann.getVisibility() != AnnotationVisibility.SYSTEM`; a null visibility
+			// (`None`) is not SYSTEM, so it is kept (OWNERSHIP.tsv, resolved question 14c).
+			if ann.get().get_visibility() != Some(AnnotationVisibility::SYSTEM) {
 				let class = ann.get().get_annotation_class();
 				ann_map.insert(class, ann.clone());
 			}
@@ -104,20 +106,17 @@ impl AnnotationsAttr {
 	///
 	/// Each value is `String.valueOf(value)`, a virtual call to the implementor's `toString()`
 	/// (`JadxAnnotation.toString()` renders `Annotation{visibility, type=…, values=…}`). The
-	/// `IAnnotation` trait has no `to_jstring` member yet, so the value text is a `todo!`. The
-	/// panic is reached only when the map is non-empty, as the Java call would be.
+	/// call is `IAnnotation::to_jstring`, dispatched dynamically through the `dyn IAnnotation`.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_char('{' as u16);
-		for (i, (key, _value)) in self.map.iter().enumerate() {
+		for (i, (key, value)) in self.map.iter().enumerate() {
 			if i > 0 {
 				sb.append_str(", ");
 			}
 			sb.append(key);
 			sb.append_char('=' as u16);
-			let value_text: JStr = todo!(
-				"AnnotationsAttr.java:67-68: AbstractMap.toString() calls the virtual IAnnotation.toString() (JadxAnnotation.toString); the IAnnotation trait has no to_jstring member"
-			);
+			let value_text: JStr = value.get().to_jstring();
 			sb.append(&value_text);
 		}
 		sb.append_char('}' as u16);

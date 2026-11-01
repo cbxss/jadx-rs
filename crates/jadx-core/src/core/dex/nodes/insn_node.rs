@@ -710,6 +710,109 @@ impl InsnNode {
 			&& objects_equals_arg(cx, cx.body().insns[this].result, cx.body().insns[other].result)
 			&& list_equals_args(cx, &cx.body().insns[this].arguments, &cx.body().insns[other].arguments)
 	}
+
+	/// Java `isSame(InsnNode other)` where `this` and `other` live in two different method bodies
+	/// (Java has one heap; here each insn is read from its own `MethodBody`). Used by
+	/// `ExtractFieldInit.compareFieldInits` (`baseInsn.isSame(otherInsn)` across constructors).
+	/// The identity shortcut `this == other` holds only when both ids index the same body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, other: InsnId) -> bool {
+		if this_mth == other_mth && cx.mth == Some(this_mth) {
+			// Both insns in the current body: exactly the virtual `isSame`.
+			return Self::is_same(cx, this, other);
+		}
+		match &cx.body_of(this_mth).insns[this].kind {
+			InsnNodeKind::ArithNode(_) => ArithNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::ConstClassNode(_) => ConstClassNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::ConstStringNode(_) => ConstStringNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::FillArrayData(_) => FillArrayData::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::FillArrayInsn(_) => FillArrayInsn::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::FilledNewArrayNode(_) => FilledNewArrayNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::IfNode(_) => IfNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::IndexInsnNode(_) => IndexInsnNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::InvokeCustomNode(_) => InvokeCustomNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::InvokeCustomRawNode(_) => InvokeCustomRawNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::InvokeNode(_) => InvokeNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::InvokePolymorphicNode(_) => InvokePolymorphicNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::NewArrayNode(_) => NewArrayNode::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::SwitchInsn(_) => SwitchInsn::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::ConstructorInsn(_) => ConstructorInsn::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::TernaryInsn(_) => TernaryInsn::is_same_cross_body(cx, this_mth, this, other_mth, other),
+			InsnNodeKind::InsnNode
+			| InsnNodeKind::GotoNode(_)
+			| InsnNodeKind::PhiInsn(_)
+			| InsnNodeKind::SwitchData(_)
+			| InsnNodeKind::JsrNode(_) => Self::is_same_base_cross_body(cx, this_mth, this, other_mth, other),
+		}
+	}
+
+	/// Base `InsnNode.isSame` body (`super.isSame(other)`) for two insns in different bodies
+	/// (see `is_same_cross_body`).
+	pub fn is_same_base_cross_body(
+		cx: &Ctx<'_>,
+		this_mth: MethodId,
+		this: InsnId,
+		other_mth: MethodId,
+		other: InsnId,
+	) -> bool {
+		if this_mth == other_mth && this == other {
+			return true;
+		}
+		let this_body = cx.body_of(this_mth);
+		let other_body = cx.body_of(other_mth);
+		let this_insn = &this_body.insns[this];
+		let other_insn = &other_body.insns[other];
+		if this_insn.insn_type != other_insn.insn_type {
+			return false;
+		}
+		let size = this_insn.arguments.len();
+		if size != other_insn.arguments.len() {
+			return false;
+		}
+		// check wrapped instructions
+		for i in 0..size {
+			let arg = this_insn.arguments[i];
+			let other_arg = other_insn.arguments[i];
+			// Java `arg.isInsnWrap()`: only InsnWrapArg overrides it (with true).
+			if let InsnArgKind::InsnWrapArg(wrap) = &this_body.args[arg].kind {
+				let other_wrap = match &other_body.args[other_arg].kind {
+					InsnArgKind::InsnWrapArg(other_wrap) => other_wrap,
+					_ => return false,
+				};
+				let wrap_insn = wrapped_insn_of(wrap);
+				let other_wrap_insn = wrapped_insn_of(other_wrap);
+				if !Self::is_same_cross_body(cx, this_mth, wrap_insn, other_mth, other_wrap_insn) {
+					return false;
+				}
+			}
+		}
+		true
+	}
+}
+
+/// `InsnWrapArg.getWrapInsn()` on a payload read from an explicit body (the field is private to
+/// `insn_wrap_arg.rs` and `InsnWrapArg::get_wrap_insn` reads `cx.body()`): read through the
+/// shared-core `DetachedCopy` id translation, recording the owned insn id unchanged.
+fn wrapped_insn_of(wrap: &InsnWrapArg) -> InsnId {
+	struct Recorder(Option<InsnId>);
+	impl IdMap for Recorder {
+		fn insn(&mut self, id: InsnId) -> InsnId {
+			self.0 = Some(id);
+			id
+		}
+		fn arg(&mut self, id: ArgId) -> ArgId {
+			id
+		}
+		fn parent_insn(&mut self, id: InsnId) -> InsnId {
+			id
+		}
+		fn ssa_var(&mut self, id: crate::ir::SsaVarId) -> crate::ir::SsaVarId {
+			id
+		}
+		fn body_ref(&mut self, _what: &'static str) {}
+	}
+	let mut rec = Recorder(None);
+	let _ = wrap.detached_copy(&mut rec);
+	rec.0.expect("InsnWrapArg.wrappedInsn is non-null")
 }
 
 /// Java `public static <T extends InsnArg> @Nullable T duplicateArg(@Nullable T arg)`.

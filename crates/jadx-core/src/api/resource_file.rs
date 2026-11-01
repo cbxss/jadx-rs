@@ -133,8 +133,8 @@ impl ResourceFile {
 				// JAVA: jadxRef.getResourcesLoader() / jadxRef.getRoot() are both reached inside
 				// ResourcesLoader.loadContent; split-borrowed from one exclusive guard (rule 13e).
 				let mut guard = decompiler.get();
-				let (res_loader, root) = guard.get_resources_loader_and_root_mut();
-				resources_loader::load_content_jadx_decompiler_resource_file(res_loader, root, self)
+				let (mut res_loader, root) = guard.get_resources_loader_and_root_mut();
+				resources_loader::load_content_jadx_decompiler_resource_file(&mut res_loader, root, self)
 			}
 			ResourceFileKind::ResourceFileContainer(_) => ResourceFileContainer::load_content(self),
 			ResourceFileKind::ResourceFileContent(_) => ResourceFileContent::load_content(self),

@@ -33,11 +33,9 @@ impl GotoNode {
 	fn target_of(cx: &Ctx<'_>, this: InsnId) -> i32 {
 		match &cx.body().insns[this].kind {
 			InsnNodeKind::GotoNode(g) => g.target,
-			// Java: IfNode extends GotoNode and inherits `target`. The IfNode kind has to carry the
-			// GotoNode base data; decided by the IfNode.java port (guide_gaps).
-			InsnNodeKind::IfNode(_) => {
-				todo!("GotoNode.java:25: IfNode extends GotoNode; inherited target needs IfNode kind to embed GotoNode data")
-			}
+			// Java: IfNode extends GotoNode and inherits `target`; the IfNode kind embeds the
+			// GotoNode base data as `goto_node`.
+			InsnNodeKind::IfNode(i) => i.goto_node.target,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to GotoNode"),
 		}
 	}

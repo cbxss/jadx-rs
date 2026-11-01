@@ -74,9 +74,8 @@ pub trait BaseOptionsParserSubclass {
 			None => return def_value,
 			Some(v) => v.clone(),
 		};
-		let val_lower: JStr = todo!(
-			"BaseOptionsParser.java:30: needs crate::java::JStr lowercase with Locale.ROOT (toLowerCase(Locale.ROOT))"
-		);
+		// JAVA: `val.toLowerCase(Locale.ROOT)`
+		let val_lower: JStr = val.to_lower_case_root();
 		if val_lower == "yes" || val_lower == "true" {
 			return true;
 		}

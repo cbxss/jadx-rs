@@ -22,9 +22,18 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "MoveInlineVisitor", desc = "Inline redundant move instructions",
 /// runAfter = SSATransform.class, runBefore = CodeShrinkVisitor.class)`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+	];
+	// JAVA: runBefore = { CodeShrinkVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+	];
 	JadxVisitor::new(JStr::from("MoveInlineVisitor"), JStr::from("Inline redundant move instructions"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class MoveInlineVisitor extends AbstractVisitor` (stateless).

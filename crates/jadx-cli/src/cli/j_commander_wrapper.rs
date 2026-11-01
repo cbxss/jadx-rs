@@ -10,8 +10,9 @@ use jadx_core::api::plugins::options::jadx_plugin_options::JadxPluginOptions;
 use jadx_core::api::plugins::options::option_description::OptionDescription;
 use jadx_java::java::exceptions;
 use jadx_java::java::exceptions::java_try;
-use jadx_java::java::lang::JClass;
-use jadx_java::java::reflect::{JField, JValue, Reflect};
+use jadx_core::core::utils::utils;
+use jadx_java::java::reflect::JValue;
+use jadx_java::java::util::HashMap;
 use jadx_java::java::{JList, JStr, JStrBuilder};
 use jadx_java::shared::Shared;
 
@@ -19,12 +20,13 @@ use crate::cli::jadx_cli_args::JadxCLIArgs;
 use crate::cli::jadx_cli_commands;
 use crate::cli::log_helper;
 use crate::cli::log_helper::LogLevelEnum;
-// JAVA: com.beust.jcommander.{JCommander, JCommander.Builder, ParameterDescription}: PORTING.md
-// "External libraries" maps JCommander to `jadx_cli::ext::jcommander` (hand-written shared core,
-// not written yet). `JCommander.Builder` uses the name `JCommanderBuilder`, as in
-// `jadx_cli_commands.rs`. The library calls themselves stay `todo!` until that module exists
-// (see guide_gaps). Java reflection (`Field`) is `jadx_java::java::reflect`.
-use crate::ext::jcommander::{JCommander, JCommanderBuilder, ParameterDescription};
+// JAVA: com.beust.jcommander.{JCommander, JCommander.Builder, ParameterDescription,
+// ParameterException}: PORTING.md "External libraries" maps JCommander to
+// `jadx_cli::ext::jcommander`. `JCommander.Builder` is `JCommanderBuilder`. Java reflection over
+// the args class (`Field`, `getDeclaredFields`) is the `JCommanderObject` view of that module.
+use crate::ext::jcommander::{
+	FieldType, JCommander, JCommanderBuilder, JCommanderObject, ParameterDescription, ParameterField, PARAMETER_EXCEPTION,
+};
 
 /// Java `public class JCommanderWrapper`. TYPES.tsv: scope `value`, equality `identity`.
 pub struct JCommanderWrapper {
@@ -39,26 +41,26 @@ pub struct JCommanderWrapper {
 impl JCommanderWrapper {
 	/// Java `public JCommanderWrapper(JadxCLIArgs argsObj)`.
 	pub fn new(args_obj: Shared<JadxCLIArgs>) -> JCommanderWrapper {
-		let mut builder: JCommanderBuilder =
-			todo!("JCommanderWrapper.java:34: JCommander.newBuilder().addObject(argsObj) (com.beust.jcommander not in TYPES.tsv)");
-		todo!("JCommanderWrapper.java:35: builder.acceptUnknownOptions(true) (com.beust.jcommander not in TYPES.tsv)"); // workaround for "default" command
+		let mut builder: JCommanderBuilder = JCommander::new_builder();
+		builder.add_object(args_obj.clone().upcast(|a| a as _));
+		builder.accept_unknown_options(true); // workaround for "default" command
 		jadx_cli_commands::append(&mut builder);
-		let jc: JCommander = todo!("JCommanderWrapper.java:37: builder.build() (com.beust.jcommander not in TYPES.tsv)");
+		let jc: JCommander = builder.build();
 		JCommanderWrapper { jc, args_obj }
 	}
 
-	/// Java `public boolean parse(String[] args)`.
-	pub fn parse(&self, args: &[JStr]) -> bool {
+	/// Java `public boolean parse(String[] args)`. `&mut self`: `jc.parse` fills the commander's
+	/// parse state (parsed command, unknown options, assigned flags).
+	pub fn parse(&mut self, args: &[JStr]) -> bool {
 		let result = java_try(|| {
 			let fixed_args = self.fix_args_for_empty_save_config(args);
-			let _ = &fixed_args;
-			todo!("JCommanderWrapper.java:44: jc.parse(fixedArgs) (com.beust.jcommander not in TYPES.tsv)");
+			self.jc.parse(&fixed_args);
 			Self::apply_files(&self.jc, &mut self.args_obj.get());
 			Ok(true)
 		});
 		match result {
 			Ok(v) => v,
-			Err(e) if todo!("JCommanderWrapper.java:47: catch (ParameterException e) needs a ThrowableClass for com.beust.jcommander.ParameterException (not in TYPES.tsv)") => {
+			Err(e) if e.is_instance_of(&PARAMETER_EXCEPTION) => {
 				// JAVA: System.err.println("Arguments parse error: " + e.getMessage())
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Arguments parse error: ");
@@ -73,15 +75,16 @@ impl JCommanderWrapper {
 	/// Java `public void overrideProvided(JadxCLIArgs obj)`.
 	pub fn override_provided(&self, obj: &mut JadxCLIArgs) {
 		Self::apply_files(&self.jc, obj);
-		todo!(
-			"JCommanderWrapper.java:55: for (ParameterDescription parameter : jc.getParameters()) {{ if (parameter.isAssigned()) overrideProperty(obj, parameter); }} (com.beust.jcommander not in TYPES.tsv)"
-		);
+		for parameter in self.jc.get_parameters() {
+			if parameter.is_assigned() {
+				override_property(obj, parameter);
+			}
+		}
 	}
 
 	/// Java `public boolean processCommands()`.
 	pub fn process_commands(&self) -> bool {
-		let parsed_command: Option<JStr> =
-			todo!("JCommanderWrapper.java:63: jc.getParsedCommand() (com.beust.jcommander not in TYPES.tsv)");
+		let parsed_command: Option<JStr> = self.jc.get_parsed_command();
 		let parsed_command = match parsed_command {
 			None => return false,
 			Some(c) => c,
@@ -94,9 +97,7 @@ impl JCommanderWrapper {
 	/// Java instance method `applyFiles(JadxCLIArgs argsObj)`; it only reads `this.jc`, so `jc` is
 	/// passed explicitly: `parse` calls it with `self.args_obj`, a mutable borrow of `self`.
 	fn apply_files(jc: &JCommander, args_obj: &mut JadxCLIArgs) {
-		let _ = jc;
-		let unknown_options: Vec<JStr> =
-			todo!("JCommanderWrapper.java:74: jc.getUnknownOptions() (com.beust.jcommander not in TYPES.tsv)");
+		let unknown_options: Vec<JStr> = jc.get_unknown_options();
 		args_obj.set_files(unknown_options);
 	}
 
@@ -125,8 +126,9 @@ impl JCommanderWrapper {
 		args.to_vec()
 	}
 
-	/// Java `public void printUsage()`.
-	pub fn print_usage(&self) {
+	/// Java `public void printUsage()`. `&mut self`: `jc.getMainParameterDescription()` may create
+	/// the descriptions.
+	pub fn print_usage(&mut self) {
 		log_helper::set_log_level(LogLevelEnum::ERROR); // mute logger while printing help
 
 		// print usage in not sorted fields order (by default sorted by description)
@@ -140,18 +142,22 @@ impl JCommanderWrapper {
 		}
 		println!();
 		{
-			let main_parameter_description: JStr =
-				todo!("JCommanderWrapper.java:141: jc.getMainParameterDescription() (com.beust.jcommander not in TYPES.tsv)");
+			let main_parameter_description: Option<JStr> = self.jc.get_main_parameter_description();
 			let mut line = JStrBuilder::new();
 			line.append_str("usage: jadx [command] [options] ");
-			line.append(&main_parameter_description);
+			append_nullable(&mut line, main_parameter_description.as_ref());
 			println!("{}", line.build());
 		}
 
 		println!("commands (use '<command> --help' for command options):");
-		todo!(
-			"JCommanderWrapper.java:144: for (String command : jc.getCommands().keySet()) out.println(\"  \" + command + \"\\t  - \" + jc.getUsageFormatter().getCommandDescription(command)) (com.beust.jcommander not in TYPES.tsv)"
-		);
+		for (command, _) in self.jc.get_commands() {
+			let mut line = JStrBuilder::new();
+			line.append_str("  ");
+			line.append(command);
+			line.append_str("\t  - ");
+			append_nullable(&mut line, self.jc.get_usage_formatter().get_command_description(command).as_ref());
+			println!("{}", line.build());
+		}
 		println!();
 
 		let max_names_len = print_options(&self.jc, true);
@@ -176,11 +182,10 @@ impl JCommanderWrapper {
 	/// Java `public void printUsage(JCommander subCommander)`.
 	pub fn print_usage_j_commander(&self, sub_commander: &JCommander) {
 		// JAVA: PrintStream out = System.out;
-		let program_name: JStr =
-			todo!("JCommanderWrapper.java:170: subCommander.getProgramName() (com.beust.jcommander not in TYPES.tsv)");
+		let program_name: Option<JStr> = sub_commander.get_program_name();
 		let mut line = JStrBuilder::new();
 		line.append_str("usage: ");
-		line.append(&program_name);
+		append_nullable(&mut line, program_name.as_ref());
 		line.append_str(" [options]");
 		println!("{}", line.build());
 		print_options(sub_commander, false);
@@ -276,22 +281,46 @@ impl JCommanderWrapper {
 
 /// Override assigned field value to obj
 fn override_property(obj: &mut JadxCLIArgs, parameter: &ParameterDescription) {
-	let _ = (obj, parameter);
-	todo!(
-		"JCommanderWrapper.java:81: Parameterized parameterized = parameter.getParameterized(); providedValue = parameterized.get(parameter.getObject()); newValue = mergeValues(parameterized.getType(), providedValue, () -> parameterized.get(obj)); parameterized.set(obj, newValue) (JCommander reflection, not in TYPES.tsv)"
-	);
+	let parameterized = parameter.get_parameterized();
+	let provided_value: JValue = parameterized.get(&*parameter.get_object().get_ref());
+	let new_value: JValue = {
+		let obj_ref: &JadxCLIArgs = obj;
+		merge_values(parameterized.get_type(), provided_value, &|| parameterized.get(obj_ref))
+	};
+	parameterized.set(obj, new_value);
 }
 
 /// Java `private static Object mergeValues(Class<?> type, Object value, Supplier<Object>
-/// prevValueProvider)`. `Object` is the reflective field value (`JValue`); `Class<?>` is
-/// `JClass` (what `Parameterized.getType()` yields is up to `ext::jcommander`).
-///
-/// JAVA: `type.isAssignableFrom(Map.class)` — merge maps instead replacing whole map
-/// (`Utils.mergeMaps(prevMap, (Map) value)`, value map overrides keys in prevMap); otherwise simple
-/// override (`return value`).
-fn merge_values(r#type: JClass, value: JValue, prev_value_provider: &dyn Fn() -> JValue) -> JValue {
-	let _ = (r#type, value, prev_value_provider);
-	todo!("JCommanderWrapper.java:89: needs Class.isAssignableFrom(Map.class) (JClass has no isAssignableFrom) and Utils.mergeMaps over JValue::Map")
+/// prevValueProvider)`. `Object` is the reflective field value (`JValue`); `Class<?>` is the
+/// declared field type as `ext::jcommander` records it (`Parameterized.getType()`).
+fn merge_values(r#type: FieldType, value: JValue, prev_value_provider: &dyn Fn() -> JValue) -> JValue {
+	// JAVA: type.isAssignableFrom(Map.class)
+	if r#type.is_map() {
+		// merge maps instead replacing whole map
+		let prev_map = jvalue_to_map(prev_value_provider());
+		let merged = utils::merge_maps(prev_map, jvalue_to_map(value)); // value map will override keys in prevMap
+		return JValue::Map(merged.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+	}
+	// simple override
+	value
+}
+
+/// `(Map) value` in the boxed view (a `Map` field is never null in jadx: `new HashMap<>()`).
+fn jvalue_to_map(v: JValue) -> HashMap<JStr, JValue> {
+	let mut map = HashMap::new();
+	match v {
+		JValue::Map(entries) => {
+			for (k, v) in entries {
+				map.insert(k, v);
+			}
+		}
+		JValue::Null => exceptions::throw(jadx_java::java::JavaThrowable::new(
+			&exceptions::NULL_POINTER_EXCEPTION,
+			"Utils.mergeMaps: map is null",
+		)),
+		other => unreachable!("map field holds {:?}", other),
+	}
+	map
 }
 
 /// Java `private static String[] insertEmptyArg(String[] args, int i, boolean add)`.
@@ -310,40 +339,104 @@ fn insert_empty_arg(args: &[JStr], i: i32, add: bool) -> Vec<JStr> {
 fn print_options(jc: &JCommander, add_defaults: bool) -> i32 {
 	println!("options:");
 
-	let _ = (jc, add_defaults);
-	todo!(
-		"JCommanderWrapper.java:177: iterate jc.getParameters() (ParameterDescription: getParameterized().getName(), getNames(), getParameter().hidden(), getDescription()) and getFields(jc.getObjects().get(0)) (needs jadx_cli::ext::jcommander, not written yet)"
-	)
+	let params: Vec<&ParameterDescription> = jc.get_parameters();
+	// JAVA: HashMap<String, ParameterDescription> keyed by field name (lookup only)
+	let mut params_map: HashMap<JStr, &ParameterDescription> = HashMap::with_capacity(params.len());
+	let mut max_names_len: i32 = 0;
+	for p in &params {
+		params_map.insert(JStr::from(p.get_parameterized().get_name()), *p);
+		let mut len = p.get_names().len_utf16() as i32;
+		let value_desc = get_value_desc(p);
+		if let Some(value_desc) = value_desc {
+			len += 1 + value_desc.len_utf16() as i32;
+		}
+		max_names_len = max_names_len.max(len);
+	}
+	max_names_len += 3;
+
+	let args = &jc.get_objects()[0];
+	let args_ref = args.get_ref();
+	for f in get_fields(&*args_ref) {
+		let name = JStr::from(f.name);
+		let Some(p) = params_map.get(&name).copied() else {
+			continue;
+		};
+		if p.get_parameter().hidden() {
+			continue;
+		}
+		let mut opt = JStrBuilder::new();
+		opt.append_str("  ").append(&p.get_names());
+		let value_desc = get_value_desc(p);
+		if let Some(value_desc) = &value_desc {
+			opt.append_char(b' ' as u16).append(value_desc);
+		}
+		let opt_len = opt.len_utf16() as i32;
+		add_spaces(&mut opt, max_names_len - opt_len);
+		let description: &JStr = p.get_description();
+		let newline = JStr::from("\n");
+		if description.contains(&newline) {
+			let lines: Vec<JStr> = description.split(&newline);
+			opt.append_str("- ").append(&lines[0]);
+			for line in lines.iter().skip(1) {
+				opt.append_char(b'\n' as u16);
+				add_spaces(&mut opt, max_names_len + 2);
+				opt.append(line);
+			}
+		} else {
+			opt.append_str("- ").append(description);
+		}
+		if add_defaults {
+			let default_value = get_default_value(&*args_ref, f);
+			if let Some(default_value) = default_value {
+				if !default_value.is_empty() && !description.contains(&JStr::from("(default)")) {
+					opt.append_str(", default: ").append(&default_value);
+				}
+			}
+		}
+		println!("{}", opt.build());
+	}
+	max_names_len
 }
 
 /// Java `private static @Nullable String getValueDesc(ParameterDescription p)`.
 fn get_value_desc(p: &ParameterDescription) -> Option<JStr> {
-	let _ = p;
-	todo!(
-		"JCommanderWrapper.java:231: p.getParameterAnnotation() == null ? null : parameterAnnotation.defaultValueDescription() (needs jadx_cli::ext::jcommander, not written yet)"
-	)
+	let parameter_annotation = p.get_parameter_annotation();
+	parameter_annotation.map(|a| JStr::from(a.default_value_description))
 }
 
 /// Get all declared fields of the specified class and all super classes
 ///
-/// Java takes `args.getClass()`; `Reflect::get_fields` is called on the object itself (PORTING.md
-/// "External libraries": `JCommanderWrapper` field loops -> `Reflect::get_fields`) and already
-/// lists own declared fields first, then the superclass chain. The reflected object is the
-/// commander's first added object: the `JadxCLIArgs` (any subclass) for the main commander, or the
-/// `ICommand` (e.g. `CommandPlugins`) for a sub-commander.
-fn get_fields(args: &dyn Reflect) -> Vec<JField> {
-	args.get_fields()
+/// Java takes `args.getClass()` and walks `getDeclaredFields()` up the superclass chain. The
+/// `JCommanderObject` view lists the annotated fields in that order (own declared fields first,
+/// then the superclass's); fields without `@Parameter` / `@DynamicParameter` are not listed, and
+/// the only caller skips them anyway (they are not in `paramsMap`). The object is the commander's
+/// first added object: the `JadxCLIArgs` for the main commander, or the `ICommand` (e.g.
+/// `CommandPlugins`) for a sub-commander.
+fn get_fields(args: &dyn JCommanderObject) -> &'static [ParameterField] {
+	args.parameter_fields()
 }
 
 /// Java `@Nullable private static String getDefaultValue(Object args, Field f)`.
-///
-/// JAVA: int field -> `Integer.toString`, String field -> value, Enum field -> non-null
-/// `name().toLowerCase(Locale.ROOT)`; any exception ignored -> null.
-fn get_default_value(args: &dyn Reflect, f: &JField) -> Option<JStr> {
-	let _ = (args, f);
-	todo!(
-		"JCommanderWrapper.java:250: needs the declared field type (f.getType() == int.class / String.class / Enum): JField has only the boxed JValue (JValue::Int is int or Integer, JValue::Enum may be a @SerializedName); args is the commander's first object (JadxCLIArgs or the ICommand)"
-	)
+fn get_default_value(args: &dyn JCommanderObject, f: &ParameterField) -> Option<JStr> {
+	// JAVA: try { .. } catch (Exception e) { /* ignore */ } -- nothing below throws.
+	let field_type = f.field_type;
+	if matches!(field_type, FieldType::Int) {
+		if let JValue::Int(v) = args.jc_get(f.name) {
+			return Some(JStr::from(v.to_string()));
+		}
+	}
+	if matches!(field_type, FieldType::String) {
+		return match args.jc_get(f.name) {
+			JValue::Str(s) => Some(s),
+			_ => None,
+		};
+	}
+	if field_type.is_enum() {
+		if let JValue::Enum(val) = args.jc_get(f.name) {
+			return Some(JStr::from(val).to_lower_case_root());
+		}
+	}
+	None
 }
 
 /// Java `private static void addSpaces(StringBuilder str, int count)`.

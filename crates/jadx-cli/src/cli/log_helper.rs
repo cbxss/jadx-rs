@@ -2,9 +2,10 @@
 //!
 //! slf4j `LOG` calls are `tracing` macros (PORTING.md). logback's `ch.qos.logback.classic.Level`
 //! is `tracing::level_filters::LevelFilter` (same constants: OFF, ERROR, WARN, INFO, DEBUG).
-//! Changing a logger's level at runtime (logback `Logger.setLevel`) needs a logging backend that
-//! the shared core does not provide yet, so those bodies are `todo!`.
-//! `Class<?>` logger keys are the Java fully-qualified class name (the logback logger name).
+//! Changing a logger's level at runtime (logback `Logger.setLevel`) is
+//! `crate::ext::logging::set_level_for_target` (PORTING.md "External libraries"); a logger is the
+//! `tracing` target of the Rust module the Java class / package is ported to (`port-map.tsv`), so
+//! `Class<?>` arguments are passed as that module path.
 
 use std::sync::Mutex;
 
@@ -14,6 +15,7 @@ use jadx_java::java::JStr;
 use tracing::level_filters::LevelFilter;
 
 use crate::cli::jadx_cli_args::JadxCLIArgs;
+use crate::ext::logging;
 
 /// logback `Level` stand-in (see module doc).
 pub type Level = LevelFilter;
@@ -127,40 +129,44 @@ pub fn apply_log_levels() {
 
 /// Show progress: change to 'INFO' for control classes
 fn fix_for_show_progress() {
-	set_level_for_class("jadx.cli.JadxCLI", LevelFilter::INFO);
-	set_level_for_class("jadx.api.JadxDecompiler", LevelFilter::INFO);
-	set_level_for_class("jadx.cli.SingleClassMode", LevelFilter::INFO);
+	// JAVA: JadxCLI.class, JadxDecompiler.class, SingleClassMode.class (port-map.tsv modules)
+	set_level_for_class("jadx_cli::cli::jadx_cli", LevelFilter::INFO);
+	set_level_for_class("jadx_core::api::jadx_decompiler", LevelFilter::INFO);
+	set_level_for_class("jadx_cli::cli::single_class_mode", LevelFilter::INFO);
 
 	// show warnings and errors from input plugins
-	set_level_for_package(&JStr::from("jadx.plugins.input"), LevelFilter::WARN);
+	// JAVA: package "jadx.plugins.input": its only ported crate is jadx-dex-input
+	// (`jadx.plugins.input.dex` -> `jadx_dex_input::plugins::input::dex`).
+	set_level_for_package("jadx_dex_input::plugins::input", LevelFilter::WARN);
 }
 
 fn apply_log_level(log_level: LogLevelEnum) {
-	let _level = log_level.get_level();
-	todo!("LogHelper.java:82: ((Logger) LoggerFactory.getLogger(ROOT_LOGGER_NAME)).setLevel(..) needs a runtime-reloadable logging backend (logback root logger)")
+	// Logger rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+	logging::set_level_for_target(logging::ROOT, log_level.get_level());
 }
 
 pub fn get_log_level() -> Option<LogLevelEnum> {
 	log_level_value()
 }
 
-/// `setLevelForClass(Class<?> cls, Level level)`: `cls` is the Java fully-qualified class name.
-pub fn set_level_for_class(cls: &str, level: Level) {
-	let _ = (cls, level);
-	todo!("LogHelper.java:91: ((Logger) LoggerFactory.getLogger(cls)).setLevel(level) needs a runtime-reloadable per-logger logging backend")
+/// `setLevelForClass(Class<?> cls, Level level)`: `cls` is the logger of the class, i.e. the Rust
+/// module path the class is ported to (see module doc).
+pub fn set_level_for_class(cls: &'static str, level: Level) {
+	logging::set_level_for_target(cls, level);
 }
 
-pub fn set_level_for_package(pkg_name: &JStr, level: Level) {
-	let _ = (pkg_name, level);
-	todo!("LogHelper.java:95: ((Logger) LoggerFactory.getLogger(pkgName)).setLevel(level) needs a runtime-reloadable per-logger logging backend")
+/// `setLevelForPackage(String pkgName, Level level)`: `pkg_name` is the Rust module path of the
+/// package (see module doc).
+pub fn set_level_for_package(pkg_name: &'static str, level: Level) {
+	logging::set_level_for_target(pkg_name, level);
 }
 
 /// Try to detect if user provide custom logback config via -Dlogback.configurationFile=
 fn is_custom_log_config() -> bool {
 	match java_try(|| {
-		let logback_config: Option<JStr> = todo!(
-			"LogHelper.java:103: System.getProperty(\"logback.configurationFile\") needs crate::java::<System>: JVM system properties"
-		);
+		// System.getProperty("logback.configurationFile"): always null (PORTING.md "External
+		// libraries"); Java's branch is kept.
+		let logback_config: Option<JStr> = None;
 		let Some(logback_config) = logback_config else {
 			return Ok(false);
 		};

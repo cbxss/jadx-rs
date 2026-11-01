@@ -32,12 +32,17 @@ use crate::jthrow;
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "OverrideMethodVisitor", desc = "Mark override methods and revert type
 /// erasure", runBefore = { TypeInferenceVisitor.class, RenameVisitor.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { TypeInferenceVisitor.class, RenameVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.rename.RenameVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("OverrideMethodVisitor"),
 		JStr::from("Mark override methods and revert type erasure"),
 	)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java:

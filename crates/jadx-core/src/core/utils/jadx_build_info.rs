@@ -2,16 +2,15 @@
 
 //! Build information (version and bundle type) read from the bundled
 //! `/jadx-build-info.properties` resource.
-//!
-//! GUIDE GAP: the shared core has no classpath-resource lookup (`Class.getResourceAsStream`) and no
-//! `java.util.Properties`. Both are `todo!`s in `load()`; the rest of the flow is ported as written.
 
 use std::sync::LazyLock;
 
+use crate::core::jadx::VERSION_DEV;
 use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_STATE_EXCEPTION};
 use crate::java::io::InputStream;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::util::Properties;
+use crate::java::{JResult, JStr, JStrBuilder};
 use crate::jthrow;
 
 /// `private static class BuildData`
@@ -56,26 +55,32 @@ crate::java_to_string_no_cx!(BuildData);
 static BUILD_DATA: LazyLock<BuildData> = LazyLock::new(load);
 
 /// `private static BuildData load()`
-#[allow(unreachable_code)]
 fn load() -> BuildData {
 	match java_try(|| {
 		// JAVA: try (InputStream in = JadxBuildInfo.class.getResourceAsStream("/jadx-build-info.properties")) {
-		let in_: Option<Box<dyn InputStream>> = todo!(
-			"JadxBuildInfo.java:35: JadxBuildInfo.class.getResourceAsStream(\"/jadx-build-info.properties\") needs a classpath resource lookup API (jadx-core/src/main/resources/jadx-build-info.properties)"
-		);
-		let Some(_in) = in_ else {
+		let in_: Option<Box<dyn InputStream>> =
+			crate::resources::get_resource_as_stream("jadx.core.utils.JadxBuildInfo", "/jadx-build-info.properties");
+		let Some(mut in_) = in_ else {
 			// JAVA: throw new IllegalStateException("jadx-build-info.properties not found");
 			jthrow!(ILLEGAL_STATE_EXCEPTION, "jadx-build-info.properties not found");
 		};
-		// JAVA: Properties props = new Properties();
-		// JAVA: props.load(in);
-		let _props = todo!("JadxBuildInfo.java:41: new Properties() + props.load(in): java.util.Properties is not in TYPES.tsv / crate::java");
-		// JAVA: String version = props.getProperty("jadx-version", Jadx.VERSION_DEV);
-		let version: JStr = todo!("JadxBuildInfo.java:42: props.getProperty(\"jadx-version\", Jadx.VERSION_DEV) (crate::core::jadx::VERSION_DEV)");
-		// JAVA: String bundleType = props.getProperty("jadx-bundle-type", "");
-		let bundle_type: JStr = todo!("JadxBuildInfo.java:43: props.getProperty(\"jadx-bundle-type\", \"\")");
-		// JAVA: return new BuildData(version, bundleType);
-		Ok(BuildData::new(version, bundle_type))
+		let body = (|| -> JResult<BuildData> {
+			// JAVA: Properties props = new Properties();
+			let mut props = Properties::new();
+			// JAVA: props.load(in);
+			props.load(&mut *in_)?;
+			// JAVA: String version = props.getProperty("jadx-version", Jadx.VERSION_DEV);
+			let version: JStr = props.get_property_or(&JStr::from("jadx-version"), &JStr::from(VERSION_DEV));
+			// JAVA: String bundleType = props.getProperty("jadx-bundle-type", "");
+			let bundle_type: JStr = props.get_property_or(&JStr::from("jadx-bundle-type"), &JStr::from(""));
+			// JAVA: return new BuildData(version, bundleType);
+			Ok(BuildData::new(version, bundle_type))
+		})();
+		// try-with-resources: close `in`; a close failure is suppressed if the body already threw
+		let close_res = in_.close();
+		let data = body?;
+		close_res?;
+		Ok(data)
 	}) {
 		Ok(data) => data,
 		// JAVA: catch (Exception e) { throw new JadxRuntimeException("Failed to load build properties", e); }

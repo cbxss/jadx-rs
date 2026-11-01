@@ -64,14 +64,9 @@ impl IJadxAttribute for ForceReturnAttr {
 		ForceReturnAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`, which this
-	/// class overrides (`to_jstring`). That needs `cx` to render the arguments, and the input-API
-	/// trait method is cx-free, so core callers go through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"ForceReturnAttr.java:27: toString() renders returnInsn.getArguments() through InsnArg.toString(), which needs cx; the cx-free IJadxAttribute.toAttrString() cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: toAttrString() is the inherited IJadxAttribute default (`return this.toString();`).
+	// PORTING.md rule 17a: core attributes never override the cx-free `to_attr_string`; the
+	// cx-aware text (this class's `toString()`) lives in `impl Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` → `this.toString()` with `cx`.

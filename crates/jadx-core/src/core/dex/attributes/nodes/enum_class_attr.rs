@@ -60,6 +60,11 @@ impl EnumField {
 		self.constr_insn
 	}
 
+	/// Not a Java member: the method whose body holds the constructor insn (no epoch check; used to pick the unit before calling get_constr_insn).
+	pub fn get_constr_insn_mth(&self) -> MethodId {
+		self.constr_insn.mth
+	}
+
 	/// Java `public ClassNode getCls()` (nullable: default null until `setCls`).
 	pub fn get_cls(&self) -> Option<ClassId> {
 		self.cls
@@ -197,14 +202,9 @@ impl IJadxAttribute for EnumClassAttr {
 		EnumClassAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default: `this.toString()`, which needs `cx` to
-	/// render the enum fields; the input-API trait is cx-free, so core callers use
-	/// `Attr::to_attr_string_cx`.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"EnumClassAttr.java:79: toString() renders FieldNode/ConstructorInsn/ClassNode, which needs cx; the cx-free IJadxAttribute.toAttrString() cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// Inherited `IJadxAttribute.toAttrString()` (`this.toString()`) lives in `impl Attr`
+	// (`to_attr_string_cx`), per PORTING.md resolved question 17a: core attributes never
+	// override the cx-free `to_attr_string`.
 }
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.

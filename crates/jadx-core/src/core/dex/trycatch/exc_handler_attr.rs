@@ -63,14 +63,8 @@ impl IJadxAttribute for ExcHandlerAttr {
 		ExcHandlerAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `toString()` (ExcHandlerAttr.java:
-	/// `toString` needs `cx` to render the handler's class names). The input-API trait is cx-free, so
-	/// core callers must use `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java: toAttrString() delegates to toString() (ExcHandlerAttr.java:30), which needs cx to render the ExceptionHandler; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: inherited IJadxAttribute.toAttrString() -> toString(); per PORTING rule 17a the text
+	// lives in `impl Attr::to_attr_string_cx` (needs cx), so the cx-free trait default is kept.
 }
 
 /// Core attribute view (context.rs `Attr`): `toAttrString()` -> `this.toString()` with cx.

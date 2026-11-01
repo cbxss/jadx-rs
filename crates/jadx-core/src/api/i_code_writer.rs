@@ -24,8 +24,12 @@ use crate::java::{JStr, JStrBuilder};
 /// `Any` supertrait: Java casts `(AnnotatedCodeWriter) cw`, i.e. `Shared::downcast` with
 /// `|w| w as &dyn Any`.
 ///
+/// `JavaObject` supertrait: PORTING.md "Erased values" lists `ICodeWriter` (its `dyn` values have
+/// `getClass()` / un-overridden `toString()` read at Java sites); every implementor writes its own
+/// `JavaObject` impl.
+///
 /// `char` parameters are Java `char` (UTF-16 code units), so they are `u16`.
-pub trait ICodeWriter: Any {
+pub trait ICodeWriter: Any + crate::java::object::JavaObject {
 	/// Java `boolean isMetadataSupported()`.
 	fn is_metadata_supported(&self) -> bool;
 

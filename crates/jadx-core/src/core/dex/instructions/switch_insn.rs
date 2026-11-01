@@ -23,7 +23,7 @@ use crate::core::utils::block_utils::get_block_by_offset;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, BlockId, InsnId};
+use crate::ir::{ArgId, BlockId, InsnId, MethodId};
 use crate::java::{JStr, JStrBuilder};
 use crate::jthrow;
 
@@ -62,6 +62,14 @@ pub struct SwitchInsn {
 impl SwitchInsn {
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a SwitchInsn {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::SwitchInsn(s) => s,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to SwitchInsn"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a SwitchInsn {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::SwitchInsn(s) => s,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to SwitchInsn"),
 		}
@@ -162,6 +170,22 @@ impl SwitchInsn {
 		}
 		let me = Self::data(cx, this);
 		let other = Self::data(cx, obj);
+		me.data_target == other.data_target && me.packed == other.packed
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::SwitchInsn(_))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let me = Self::data_of(cx, this_mth, this);
+		let other = Self::data_of(cx, other_mth, obj);
 		me.data_target == other.data_target && me.packed == other.packed
 	}
 

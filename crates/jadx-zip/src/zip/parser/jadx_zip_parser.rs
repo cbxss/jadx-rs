@@ -8,8 +8,8 @@
 //   the JDK `ByteBuffer` methods are named by the OVERLOADS.tsv convention (no-arg overload keeps the
 //   plain name, others get the parameter suffix): `position()` / `position_int(i32)`,
 //   `limit()` / `limit_int(i32)`, `get()` / `get_byte_arr(&mut [i8])`, `get_int()`, `get_short()`,
-//   `slice()`, `order(ByteOrder)`, `ByteBuffer::wrap(Box<[i8]>)`. `RandomAccessFile.getChannel()`
-//   has no shim yet and is `todo!`.
+//   `slice()`, `order(ByteOrder)`, `ByteBuffer::wrap(Box<[i8]>)`, and
+//   `RandomAccessFile::get_channel()`.
 //
 // `LOG` (slf4j) is `tracing`, per PORTING.md.
 use jadx_java::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, IO_EXCEPTION, RUNTIME_EXCEPTION};
@@ -190,15 +190,11 @@ impl JadxZipParser {
 			// JAVA: byteBuffer = fileChannel.map(FileChannel.MapMode.READ_ONLY, 0, fileChannel.size());
 			// JAVA: byteBuffer.order(ByteOrder.LITTLE_ENDIAN);
 			self.file = Some(ra_file);
-			let file_channel: FileChannel =
-				todo!("JadxZipParser.java:150: needs RandomAccessFile.getChannel() in jadx_java::java::io");
-			#[allow(unreachable_code)]
-			{
-				let fc_size = file_channel.size()?;
-				let buf = file_channel.map(jadx_java::java::nio::channels::MapMode::READ_ONLY, 0, fc_size)?;
-				self.file_channel = Some(file_channel);
-				self.byte_buffer = Some(buf.order(jadx_java::java::nio::ByteOrder::LITTLE_ENDIAN));
-			}
+			let file_channel: FileChannel = self.file.as_mut().expect("file just set").get_channel()?;
+			let fc_size = file_channel.size()?;
+			let buf = file_channel.map(jadx_java::java::nio::channels::MapMode::READ_ONLY, 0, fc_size)?;
+			self.file_channel = Some(file_channel);
+			self.byte_buffer = Some(buf.order(jadx_java::java::nio::ByteOrder::LITTLE_ENDIAN));
 		}
 		Ok(())
 	}
@@ -587,16 +583,11 @@ impl IZipParser for JadxZipParser {
 	fn open(&mut self, this: Shared<dyn IZipParser>) -> JResult<ZipContent> {
 		self.load()?;
 		// `new JadxZipEntry(this, ..)` needs the concrete `Shared<JadxZipParser>` of `this`;
-		// `Shared::downcast` locks the object, whose guard the caller already holds.
-		// NOTE (guide gap): same hazard below: `ZipContent::new(this.clone(), ..)` runs
-		// `build_name_map`, which needs the parser's `toString()` for the duplicate-entry warning;
-		// reaching it through `this.get()` would re-lock the guard held by the caller
-		// (zip_reader.rs `detected_parser.get().open(this)`). zip_content.rs should take the text
-		// up front or use a non-locking accessor.
-		let this_parser: Shared<JadxZipParser> = todo!(
-			"JadxZipParser.java:84: needs Shared<JadxZipParser> for `this` while its guard is held (downcast would re-lock)"
-		);
-		#[allow(unreachable_code)]
+		// `Shared::downcast` never borrows the object, so it is safe while the caller holds the
+		// guard it used to reach `open`.
+		let this_parser: Shared<JadxZipParser> = this
+			.downcast::<JadxZipParser>(|_| unreachable!("Shared::downcast does not call as_any"))
+			.expect("JadxZipParser.open: `this` is not this JadxZipParser");
 		let r = java_try(|| {
 			let mut max_entries_count = self.zip_security.get().get_max_entries_count();
 			if max_entries_count == -1 {
@@ -608,7 +599,10 @@ impl IZipParser for JadxZipParser {
 			} else {
 				entries = self.load_from_central_dirs(&this_parser, max_entries_count)?;
 			}
-			Ok(ZipContent::new(this.clone(), entries))
+			// JAVA: new ZipContent(this, entries): the caller holds this parser's guard, so the
+			// parser's `toString()` (duplicate-entry warning) is taken from `self`.
+			let this_ref: &JadxZipParser = self;
+			Ok(ZipContent::new_with_parser_text(this.clone(), entries, || JadxZipParser::to_jstring(this_ref)))
 		});
 		match r {
 			Ok(v) => Ok(v),
@@ -628,8 +622,8 @@ impl IZipParser for JadxZipParser {
 				tracing::warn!(error = %e, "Zip open failed, switching to fallback parser, zip: {}", self.zip_file.to_jstring());
 				// JAVA: return initFallbackParser(); — returns the same object kept in
 				// `fallbackZipContent` (also closed by `close()`); OWNERSHIP.tsv holds it by value.
-				let _ = self.init_fallback_parser();
-				todo!("JadxZipParser.java:91: return aliased ZipContent held in fallbackZipContent (OWNERSHIP.tsv Option<ZipContent> by value)")
+				let fallback: &mut ZipContent = self.init_fallback_parser();
+				Ok(fallback.alias())
 			}
 			Err(e) => e.rethrow(),
 		}

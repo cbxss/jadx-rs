@@ -3,6 +3,7 @@
 use crate::ir::Shared;
 
 use crate::api::data::i_code_data::ICodeData;
+use crate::core::dex::nodes::root_node::RootNode;
 
 /// Java `public interface ICodeDataUpdateListener`. Open implementors (GUI lambdas) -> `trait`.
 ///
@@ -20,13 +21,12 @@ use crate::api::data::i_code_data::ICodeData;
 /// implementors `AttachCommentsVisitor.updateCommentsData` and `CodeRenameVisitor.updateRenamesMap`
 /// branch on `data == null`.
 ///
-/// GUESS / OPEN (guide_gap): Java lambdas capture `root` (RenameVisitor.java:40 calls
-/// `process(root)`; ApplyMappingsPass.java:39; RenameMappingsGui.java:96; CodeMappingsPass.java:41).
-/// This signature gives the implementor no `RootNode`, and the listener is stored inside that same
-/// `RootNode`, so `&mut self` cannot reach it while `notify` iterates the Vec. Passing
-/// `root: &mut RootNode` into `updated` would fix this but changes the Java-visible signature. That
-/// is a decision for the guide before the batch proceeds, so it is not applied here.
+/// Extra `root` parameter (Rust-only, not in the Java signature): Java lambdas capture `root`
+/// (RenameVisitor.java:40 calls `process(root)`; ApplyMappingsPass.java:39; RenameMappingsGui.java:96;
+/// CodeMappingsPass.java:41). The listeners are stored inside that same `RootNode`, so a captured
+/// handle cannot be used while `RootNode.notifyCodeDataListeners()` iterates them. `RootNode`
+/// takes the listener Vec out of itself while notifying and passes `&mut RootNode` here instead.
 pub trait ICodeDataUpdateListener {
-	/// Java `void updated(ICodeData codeData)`.
-	fn updated(&mut self, code_data: Option<Shared<dyn ICodeData>>);
+	/// Java `void updated(ICodeData codeData)`; `root` replaces the lambda's captured `root`.
+	fn updated(&mut self, root: &mut RootNode, code_data: Option<Shared<dyn ICodeData>>);
 }

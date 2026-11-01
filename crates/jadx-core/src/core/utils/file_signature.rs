@@ -3,6 +3,7 @@
 use crate::ir::Shared;
 use crate::java::exceptions::{throw, JavaThrowable, RUNTIME_EXCEPTION};
 use crate::java::jstr::JStr;
+use crate::java::lang::Integer;
 
 /// `public class FileSignature`. TYPES.tsv equality is `identity` (Java `==`), so the class is a
 /// `Shared`-backed handle like `AccessInfo` and `PackageInfo`; Java never overrides `equals`/`hashCode`.
@@ -19,11 +20,7 @@ impl FileSignature {
 	/// `public FileSignature(String fileType, String signatureHex)`
 	pub fn new(file_type: JStr, signature_hex: JStr) -> FileSignature {
 		// JAVA: String[] parts = signatureHex.split(" ");
-		// Semantics needed: String.split(" ") drops trailing empty fields, keeps a leading empty
-		// field, and "" -> [""].
-		let parts: Vec<JStr> = todo!(
-			"FileSignature.java:9: needs crate::java::JStr::split(\" \") (String.split with a literal single-space regex; trailing empty strings removed, leading empty kept, \"\" -> [\"\"])"
-		);
+		let parts: Vec<JStr> = signature_hex.split(&JStr::from(" "));
 		// JAVA: this.signatureBytes = new byte[parts.length];
 		let mut signature_bytes: Vec<i8> = vec![0; parts.len()];
 		for i in 0..parts.len() {
@@ -33,11 +30,7 @@ impl FileSignature {
 			}
 			// JAVA: if (!parts[i].equals("??")) { this.signatureBytes[i] = (byte) Integer.parseInt(parts[i], 16); }
 			if parts[i] != JStr::from("??") {
-				// Semantics needed: Integer.parseInt(s, 16) accepts an optional leading '+' or '-';
-				// NumberFormatException message is `For input string: "<s>" under radix 16`.
-				let parsed: i32 = todo!(
-					"FileSignature.java:16: needs crate::java::Integer::parse_int(s, 16) (Integer.parseInt with radix 16; optional leading sign; NumberFormatException \"For input string: \\\"<s>\\\" under radix 16\")"
-				);
+				let parsed: i32 = Integer::parse_int_radix(&parts[i], 16);
 				signature_bytes[i] = parsed as i8;
 			}
 		}

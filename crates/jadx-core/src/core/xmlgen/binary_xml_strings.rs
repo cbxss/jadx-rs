@@ -1,10 +1,10 @@
 // Ported from jadx-core/src/main/java/jadx/core/xmlgen/BinaryXMLStrings.java
 
-// NOTE (guide gap): `crate::java` has no `java.nio.ByteBuffer`, `java.util.Arrays.copyOfRange` or
-// `new String(byte[], Charset)` yet; their use sites are `todo!("needs crate::java::<X>: ..")`.
-// The `buffer` field keeps the Rust type `OWNERSHIP.tsv` gives it (`ByteBuffer`).
+use crate::core::xmlgen::parser_stream::{STRING_CHARSET_UTF16, STRING_CHARSET_UTF8};
 use crate::java::exceptions::ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION;
-use crate::java::nio::ByteBuffer;
+use crate::java::io::new_string;
+use crate::java::nio::{ByteBuffer, ByteOrder};
+use crate::java::util::Arrays;
 use crate::java::util::HashMap;
 use crate::java::JStr;
 use crate::jthrow;
@@ -29,9 +29,7 @@ impl BinaryXMLStrings {
 	pub fn new() -> BinaryXMLStrings {
 		let string_count = 0;
 		let strings_start = 0;
-		let buffer: ByteBuffer = todo!(
-			"needs crate::java::nio::ByteBuffer: BinaryXMLStrings.java:25-26 ByteBuffer.allocate(0) + order(LITTLE_ENDIAN)"
-		);
+		let buffer: ByteBuffer = ByteBuffer::allocate(0).order(ByteOrder::LITTLE_ENDIAN);
 		let is_utf8 = false;
 		BinaryXMLStrings { string_count, strings_start, buffer, is_utf8, cache: HashMap::new() }
 	}
@@ -42,10 +40,7 @@ impl BinaryXMLStrings {
 		buffer: Vec<i8>,
 		is_utf8: bool,
 	) -> BinaryXMLStrings {
-		let _ = &buffer;
-		let buffer: ByteBuffer = todo!(
-			"needs crate::java::nio::ByteBuffer: BinaryXMLStrings.java:33-34 ByteBuffer.wrap(byte[]) + order(LITTLE_ENDIAN)"
-		);
+		let buffer: ByteBuffer = ByteBuffer::wrap(buffer).order(ByteOrder::LITTLE_ENDIAN);
 		BinaryXMLStrings { string_count, strings_start, buffer, is_utf8, cache: HashMap::new() }
 	}
 
@@ -55,22 +50,20 @@ impl BinaryXMLStrings {
 			return cached;
 		}
 
-		let limit: i32 = todo!("needs crate::java::nio::ByteBuffer: BinaryXMLStrings.java:43 buffer.limit()");
+		let limit: i32 = self.buffer.limit();
 		if id.wrapping_mul(4) >= limit.wrapping_sub(3) {
 			return JStr::from(INVALID_STRING_PLACEHOLDER);
 		}
 
 		// Java: a negative index (id < 0) throws IndexOutOfBoundsException from getInt.
-		let off: i32 = todo!(
-			"needs crate::java::nio::ByteBuffer: BinaryXMLStrings.java:47 buffer.getInt(id * 4) (LE, IOOBE on negative/out-of-range index)"
-		);
+		let off: i32 = self.buffer.get_int_int(id.wrapping_mul(4));
 		if off < 0 {
 			// read unsigned offset value is larger than Integer.MAX_VALUE
 			// In reality this should only happen in obfuscated APKs with invalid offsets
 			return JStr::from(INVALID_STRING_PLACEHOLDER);
 		}
 		let offset: i64 = self.strings_start.wrapping_add(off as i64);
-		let str_array: &[i8] = todo!("needs crate::java::nio::ByteBuffer: BinaryXMLStrings.java:56,60 this.buffer.array()");
+		let str_array: &[i8] = self.buffer.array();
 		let extracted: JStr;
 		if self.is_utf8 {
 			extracted = extract_string8(str_array, offset as i32);
@@ -106,11 +99,8 @@ fn extract_string8(str_array: &[i8], offset: i32) -> JStr {
 		len = ((len & 0x7F) << 8) | (aget(str_array, start) as i32 & 0xFF);
 		start = start.wrapping_add(1);
 	}
-	let _ = len;
-	let _arr: Vec<i8> = todo!(
-		"needs crate::java::util::Arrays::copy_of_range: BinaryXMLStrings.java:89 Arrays.copyOfRange(strArray, start, start + len)"
-	);
-	todo!("needs crate::java::io::new_string: BinaryXMLStrings.java:90 new String(arr, ParserStream.STRING_CHARSET_UTF8)")
+	let arr: Vec<i8> = Arrays::copy_of_range(str_array, start, start.wrapping_add(len));
+	new_string(&arr, STRING_CHARSET_UTF8)
 }
 
 fn extract_string16(str_array: &[i8], offset: i32) -> JStr {
@@ -130,11 +120,8 @@ fn extract_string16(str_array: &[i8], offset: i32) -> JStr {
 		}
 		end = end.wrapping_add(2);
 	}
-	let _ = end;
-	let _arr: Vec<i8> = todo!(
-		"needs crate::java::util::Arrays::copy_of_range: BinaryXMLStrings.java:109 Arrays.copyOfRange(strArray, start, end)"
-	);
-	todo!("needs crate::java::io::new_string: BinaryXMLStrings.java:110 new String(arr, ParserStream.STRING_CHARSET_UTF16)")
+	let arr: Vec<i8> = Arrays::copy_of_range(str_array, start, end);
+	new_string(&arr, STRING_CHARSET_UTF16)
 }
 
 fn skip_str_len8(str_array: &[i8], offset: i32) -> i32 {

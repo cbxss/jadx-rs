@@ -23,10 +23,14 @@ use crate::java::{JList, JResult, JStr};
 use crate::jthrow;
 
 /// Java `@JadxVisitor(name = "AttachComments", desc = "Attach user code comments",
-/// runBefore = {ProcessInstructionsVisitor.class})` on the class. `runBefore` has no Rust
-/// representation yet (see `JadxVisitor`), so only `name` and `desc` are carried.
+/// runBefore = {ProcessInstructionsVisitor.class})` on the class.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { ProcessInstructionsVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ProcessInstructionsVisitor"),
+	];
 	JadxVisitor::new(JStr::from("AttachComments"), JStr::from("Attach user code comments"))
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `Map<String, List<ICodeComment>>` built by `Collectors.groupingBy` (a `HashMap` of
@@ -141,7 +145,9 @@ impl IDexTreeVisitor for AttachCommentsVisitor {
 struct UpdateCommentsDataListener(AttachCommentsVisitor);
 
 impl ICodeDataUpdateListener for UpdateCommentsDataListener {
-	fn updated(&mut self, code_data: Option<Shared<dyn ICodeData>>) {
+	// The Java method reference `this::updateCommentsData` does not use the root; the `_root`
+	// parameter only matches the trait signature.
+	fn updated(&mut self, _root: &mut RootNode, code_data: Option<Shared<dyn ICodeData>>) {
 		self.0.update_comments_data(code_data);
 	}
 }

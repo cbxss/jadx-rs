@@ -36,9 +36,14 @@ use crate::java::{JResult, JStr, JavaBoxed};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "FixSwitchOverEnum", desc = "Simplify synthetic code in switch over enum",
 /// runAfter = { CodeShrinkVisitor.class, EnumVisitor.class })`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { CodeShrinkVisitor.class, EnumVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.EnumVisitor"),
+	];
 	JadxVisitor::new(JStr::from("FixSwitchOverEnum"), JStr::from("Simplify synthetic code in switch over enum"))
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `public class FixSwitchOverEnum extends AbstractVisitor` (stateless).

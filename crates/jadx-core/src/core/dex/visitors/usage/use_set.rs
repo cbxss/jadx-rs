@@ -1,5 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/usage/UseSet.java
 
+use std::any::Any;
+
 use crate::java::JavaHash;
 use crate::java::util::{HashMap, HashSet};
 
@@ -9,7 +11,7 @@ pub struct UseSet<K, V> {
 	use_map: HashMap<K, HashSet<V>>,
 }
 
-impl<K: JavaHash + Eq, V: JavaHash + Eq> UseSet<K, V> {
+impl<K: JavaHash + Eq + 'static, V: JavaHash + Eq + 'static> UseSet<K, V> {
 	// JAVA: implicit default constructor
 	pub fn new() -> Self {
 		UseSet { use_map: HashMap::new() }
@@ -18,15 +20,14 @@ impl<K: JavaHash + Eq, V: JavaHash + Eq> UseSet<K, V> {
 	// JAVA: public void add(K obj, V use)
 	pub fn add(&mut self, obj: K, use_: V) {
 		// JAVA: if (obj == use) { return; }  — Java reference identity between two type variables.
-		// K and V are the same ID type in 4 of 7 instantiations (clsDeps, clsUsage, mthUsage,
-		// mthUses: ClassId/ClassId, MethodId/MethodId), so the self-exclusion is live behavior there.
-		// The other 3 (clsUseInMth, fieldUsage, unresolvedMthUsage) have distinct ID types.
-		// No guide rule covers == between generic type parameters that are arena IDs; blocking
-		// guide gap for phase 4/5 (needs a same-object rule for K/V, e.g. an ID-equality trait bound).
-		if todo!(
-			"UseSet.java:13: needs same-object (==) rule for generic K/V arena IDs; \
-			 same type in 4 of 7 instantiations (clsDeps, clsUsage, mthUsage, mthUses)"
-		) {
+		// K and V are the same key type in 4 of 7 instantiations (clsDeps, clsUsage, mthUsage,
+		// mthUses: ClassNodeKey/ClassNodeKey, MethodNodeKey/MethodNodeKey), so the self-exclusion
+		// is live there; with distinct types (clsUseInMth, fieldUsage, unresolvedMthUsage) the
+		// references can never be the same object. Same type is detected via `Any`, and the keys'
+		// `==` (ClassNode/MethodNode equals: same info or equal type/shortId) stands in for
+		// reference identity: within one RootNode each ClassInfo/MethodInfo maps to one node.
+		let same_object = (&obj as &dyn Any).downcast_ref::<V>().is_some_and(|o| *o == use_);
+		if same_object {
 			// self excluded
 			return;
 		}

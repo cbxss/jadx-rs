@@ -157,10 +157,11 @@ fn build_method_call(
 			InvokeCustomNode::get_call_insn(cx, invoke_custom_node).expect("NPE: invokeCustomNode.getCallInsn() is null");
 		// JAVA: invokeCustomNode.getCallInsn().addAttr(callMth);
 		let _ = call_insn;
+		// (resolved question 17g) once MethodDetailsAttr exists:
+		// cx.body_mut().insns[call_insn].add_attr_i_jadx_attribute(MethodDetails::Mth(call_mth).into_attr());
 		todo!(
-			"CustomLambdaCall.java:97: getCallInsn().addAttr(callMth) attaches a MethodNode as the \
-			 METHOD_DETAILS attribute; MethodNode is a root arena node (MethodDetails::Mth(MethodId)), \
-			 not an AttrRef, and AttributeStorage has no way to store it"
+			"needs i_method_details.rs::MethodDetailsAttr + MethodDetails::into_attr (PORTING 17g; \
+			 CustomLambdaCall.java:97: invokeCustomNode.getCallInsn().addAttr(callMth))"
 		);
 		#[allow(unreachable_code)]
 		{

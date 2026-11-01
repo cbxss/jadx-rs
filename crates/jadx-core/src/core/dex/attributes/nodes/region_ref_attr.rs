@@ -58,17 +58,12 @@ impl IJadxAttribute for RegionRefAttr {
 		RegionRefAttr::get_attr_type(self)
 	}
 
-	/// Inherited `default boolean keepLoaded()` (IJadxAttribute.java): not overridden by
-	/// `RegionRefAttr`, so the trait default `false` applies.
-	///
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to `RegionRefAttr.toString()`,
-	/// which needs `cx` to render the region's `baseString()`. The input-API trait is cx-free, so
-	/// core rendering goes through `Attr::to_attr_string_cx` below (context.rs v2.2 contract).
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (RegionRefAttr.java:34), which needs cx to render region.baseString(); the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// Inherited `default boolean keepLoaded()` (IJadxAttribute.java): not overridden by
+	// `RegionRefAttr`, so the trait default `false` applies.
+	//
+	// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to `RegionRefAttr.toString()`,
+	// which needs `cx`; per PORTING v2.3 resolved question 17a core attributes never implement the
+	// cx-free `to_attr_string`; the text lives in `impl Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`

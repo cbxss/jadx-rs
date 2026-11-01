@@ -25,7 +25,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::block_utils::{get_block_by_offset, select_other};
 use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, BlockId, InsnId};
+use crate::ir::{ArgId, BlockId, InsnId, MethodId};
 use crate::java::{JStr, JStrBuilder};
 
 /// Subclass fields of the `InsnNodeKind::IfNode` arena object.
@@ -71,6 +71,14 @@ impl IfNode {
 	/// `(IfNode) this` field access.
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a IfNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::IfNode(d) => d,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to IfNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a IfNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::IfNode(d) => d,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to IfNode"),
 		}
@@ -225,6 +233,20 @@ impl IfNode {
 			return false;
 		}
 		Self::data(cx, this).op == Self::data(cx, obj).op
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::IfNode(_))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		Self::data_of(cx, this_mth, this).op == Self::data_of(cx, other_mth, obj).op
 	}
 
 	/// Java `@Override public InsnNode copy()`.

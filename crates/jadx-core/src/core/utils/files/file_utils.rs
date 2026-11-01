@@ -1,16 +1,13 @@
 // Ported from jadx-core/src/main/java/jadx/core/utils/files/FileUtils.java
 
-// GUIDE GAP (reported): the shared core has no `java::io` (File, InputStream, OutputStream,
-// Closeable, FileInputStream, BufferedInputStream, ByteArrayOutputStream, DataOutputStream,
-// `new String(byte[], UTF_8)`, `String.getBytes(UTF_8)`), no `java::nio::file` (Files, Path
-// operations, FileVisitor, exception classes), no `java::security::MessageDigest` and no
-// `java::util::jar`. Per PORTING.md every operation on those is a `todo!("needs crate::java::<X>")`.
-// Each missing JDK operation is isolated in one private function at the end of this file (section
-// "Missing shared-core JDK operations"), so the ported control flow, catch arms and messages stay
-// in place and phase 4 swaps in the shared-core call. Signatures keep the Java shapes (as in
-// `core/export/out_dirs.rs`): `java.io.File` -> `crate::java::io::File`, streams ->
+// JDK operations go through the shared core (`crate::java::io`, `crate::java::nio::{file, files}`,
+// `crate::java::security`). Each JDK operation stays isolated in one private function at the end of
+// this file (section "JDK operations"), so the ported control flow, catch arms and messages stay in
+// place. Signatures keep the Java shapes: `java.io.File` -> `crate::java::io::File`, streams ->
 // `&mut dyn InputStream` / `&mut dyn OutputStream`, `java.nio.file.Path` -> `PathBuf` / `&Path`
 // (as in `IJadxFiles`), `byte[]` -> `[i8]`.
+// The shared core has no `java.util.jar` (JarOutputStream / JarEntry), so `addFileToJar` stays a
+// `todo!`.
 // JAVA: try-with-resources attaches a close() failure after a body failure via `addSuppressed`;
 // `JavaThrowable` has no suppressed list (guide gap).
 
@@ -20,7 +17,13 @@ use std::sync::{LazyLock, Mutex};
 use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_EXCEPTION};
 use crate::core::utils::list_utils;
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION, IO_EXCEPTION};
-use crate::java::io::{Closeable, File, InputStream, OutputStream};
+use crate::java::io::{
+	get_bytes, new_string, ByteArrayOutputStream, Charset, Closeable, DataOutputStream, File, FileInputStream,
+	InputStream, OutputStream,
+};
+use crate::java::nio::file::{FileVisitResult, FileVisitor, JPath, FILE_ALREADY_EXISTS_EXCEPTION, NO_SUCH_FILE_EXCEPTION};
+use crate::java::nio::files;
+use crate::java::security::MessageDigest;
 use crate::java::{JList, JStr, JavaThrowable};
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(FileUtils.class);`
@@ -262,21 +265,21 @@ struct DeleteDirVisitor<'a> {
 	directories: &'a mut JList<PathBuf>,
 }
 
-impl DeleteDirVisitor<'_> {
+impl FileVisitor for DeleteDirVisitor<'_> {
 	/// Java `public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)` -> CONTINUE.
-	fn visit_file(&mut self, file: &Path) {
+	fn visit_file(&mut self, file: &Path) -> JResult<FileVisitResult> {
 		self.files.add(file.to_path_buf());
+		Ok(FileVisitResult::CONTINUE)
 	}
 
 	/// Java `public FileVisitResult postVisitDirectory(Path directory, IOException exc)` -> CONTINUE.
-	fn post_visit_directory(&mut self, directory: &Path, _exc: Option<JavaThrowable>) {
+	fn post_visit_directory(&mut self, directory: &Path, _exc: Option<JavaThrowable>) -> JResult<FileVisitResult> {
 		self.directories.add(directory.to_path_buf());
+		Ok(FileVisitResult::CONTINUE)
 	}
 
-	/// `SimpleFileVisitor.visitFileFailed` default: `throw exc`.
-	fn visit_file_failed(&mut self, _file: &Path, exc: JavaThrowable) -> JResult<()> {
-		Err(exc)
-	}
+	// `SimpleFileVisitor` defaults kept from the trait: `preVisitDirectory` -> CONTINUE,
+	// `visitFileFailed` -> `throw exc`.
 }
 
 /// Java `private static void deleteDir(Path dir, boolean keepRootDir)`
@@ -432,25 +435,26 @@ pub fn create_temp_file_non_prefixed(file_name: &JStr) -> PathBuf {
 
 /// Java `public static void copyStream(InputStream input, OutputStream output) throws IOException`
 pub fn copy_stream(input: &mut dyn InputStream, output: &mut dyn OutputStream) -> JResult<()> {
-	todo!(
-		"FileUtils.java:299: needs crate::java::io::{{InputStream, OutputStream}}: buffer = new \
-		 byte[READ_BUFFER_SIZE]; loop {{ count = input.read(buffer); if count == -1 break; \
-		 output.write(buffer, 0, count); }}"
-	)
+	let mut buffer: Vec<i8> = vec![0i8; READ_BUFFER_SIZE as usize];
+	loop {
+		let count = input.read_byte_arr(&mut buffer)?;
+		if count == -1 {
+			break;
+		}
+		output.write_byte_arr_int_int(&buffer, 0, count)?;
+	}
+	Ok(())
 }
 
 /// Java `public static byte[] streamToByteArray(InputStream input) throws IOException`
 pub fn stream_to_byte_array(input: &mut dyn InputStream) -> JResult<Vec<i8>> {
-	todo!("FileUtils.java:311: needs crate::java::io::InputStream: input.readAllBytes()")
+	input.read_all_bytes()
 }
 
 /// Java `public static String streamToString(InputStream input) throws IOException`
 pub fn stream_to_string(input: &mut dyn InputStream) -> JResult<JStr> {
 	let bytes = stream_to_byte_array(input)?;
-	todo!(
-		"FileUtils.java:315: needs crate::java::io::new_string: new String(bytes, UTF_8) (malformed input \
-		 -> U+FFFD, as the JDK decoder does)"
-	)
+	Ok(new_string(&bytes, Charset::UTF_8))
 }
 
 /// Java `public static void close(Closeable c)`
@@ -459,51 +463,61 @@ pub fn close(c: Option<&mut dyn Closeable>) {
 		None => return,
 		Some(c) => c,
 	};
-	todo!(
-		"FileUtils.java:322: needs crate::java::io::Closeable: try {{ c.close() }} catch (IOException e) \
-		 {{ LOG.error(\"Close exception for {{}}\", c, e) }}; other throwables rethrown via e.rethrow(). \
-		 `c` logs Object.toString (class@identityHash for most streams: nondeterministic, DIVERGENCES.md)"
-	)
+	match c.close() {
+		Ok(()) => {}
+		Err(e) if e.is_instance_of(&IO_EXCEPTION) => {
+			// JAVA: `c` logs Object.toString (class@identityHash for most streams: nondeterministic,
+			// DIVERGENCES.md "identity hash")
+			tracing::error!(error = %e, "Close exception for {}", c.to_jstring());
+		}
+		Err(e) => e.rethrow::<()>().unwrap_or_else(|e| throw(e)),
+	}
 }
 
 /// Java `public static void writeFile(Path file, String data) throws IOException`
 pub fn write_file_path_string(file: &Path, data: &JStr) -> JResult<()> {
 	make_dirs_for_file_path(file);
-	todo!(
-		"FileUtils.java:331: needs crate::java::nio::files: Files.writeString(file, data, UTF_8, WRITE, \
-		 CREATE, TRUNCATE_EXISTING) (throws IOException; unmappable lone surrogate -> exception)"
-	)
+	// JAVA: Files.writeString(file, data, UTF_8, WRITE, CREATE, TRUNCATE_EXISTING)
+	files::write_string(file, data)
 }
 
 /// Java `public static void writeFile(Path file, byte[] data) throws IOException`
 pub fn write_file_path_byte_arr(file: &Path, data: &[i8]) -> JResult<()> {
 	make_dirs_for_file_path(file);
-	todo!("FileUtils.java:337: needs crate::java::nio::files: Files.write(file, data, WRITE, CREATE, TRUNCATE_EXISTING)")
+	// JAVA: Files.write(file, data, WRITE, CREATE, TRUNCATE_EXISTING)
+	files::write(file, data)
 }
 
 /// Java `public static void writeFile(Path file, InputStream is) throws IOException`
 pub fn write_file_path_input_stream(file: &Path, is: &mut dyn InputStream) -> JResult<()> {
 	make_dirs_for_file_path(file);
-	todo!("FileUtils.java:342: needs crate::java::nio::files: Files.copy(InputStream, Path, REPLACE_EXISTING)")
+	// JAVA: Files.copy(is, file, StandardCopyOption.REPLACE_EXISTING)
+	files::copy(&mut |b: &mut [i8]| is.read_byte_arr(b), file, true)?;
+	Ok(())
 }
 
 /// Java `public static String readFile(Path textFile) throws IOException`
 pub fn read_file(text_file: &Path) -> JResult<JStr> {
-	todo!(
-		"FileUtils.java:346: needs crate::java::nio::files: Files.readString(Path) (UTF-8; malformed input \
-		 -> MalformedInputException, an IOException)"
-	)
+	files::read_string(text_file)
 }
 
 /// Java `public static boolean renameFile(Path sourcePath, Path targetPath)`
 pub fn rename_file(source_path: &Path, target_path: &Path) -> bool {
-	todo!(
-		"FileUtils.java:350: needs crate::java::nio::files::move + crate::java::nio::file::{{NO_SUCH_FILE_EXCEPTION, \
-		 FILE_ALREADY_EXISTS_EXCEPTION}}: try {{ Files.move(source, target, REPLACE_EXISTING); return true }} \
-		 catch NoSuchFileException -> LOG.error(\"File to rename not found {{}}\", sourcePath, e); \
-		 catch FileAlreadyExistsException -> LOG.error(\"File with that name already exists {{}}\", targetPath, e); \
-		 catch IOException -> LOG.error(\"Error renaming file {{}}\", e.getMessage(), e); then return false"
-	)
+	match java_try(|| files::move_(source_path, target_path, true)) {
+		Ok(_) => return true,
+		Err(e) if e.is_instance_of(&NO_SUCH_FILE_EXCEPTION) => {
+			tracing::error!(error = %e, "File to rename not found {}", path_to_jstr(source_path));
+		}
+		Err(e) if e.is_instance_of(&FILE_ALREADY_EXISTS_EXCEPTION) => {
+			tracing::error!(error = %e, "File with that name already exists {}", path_to_jstr(target_path));
+		}
+		Err(e) if e.is_instance_of(&IO_EXCEPTION) => {
+			let msg = e.get_message().map(|m| m.to_string()).unwrap_or_else(|| "null".to_string());
+			tracing::error!(error = %e, "Error renaming file {}", msg);
+		}
+		Err(e) => e.rethrow::<()>().unwrap_or_else(|e| throw(e)),
+	}
+	false
 }
 
 /// Java `@NotNull public static File prepareFile(File file)`
@@ -587,12 +601,29 @@ const ZIP_FILE_MAGIC: [i8; 4] = [0x50, 0x4B, 0x03, 0x04];
 
 /// Java `public static boolean isZipFile(File file)`
 pub fn is_zip_file(file: &File) -> bool {
-	todo!(
-		"FileUtils.java:431: needs crate::java::io::{{FileInputStream, InputStream}}: try (is = new \
-		 FileInputStream(file)) {{ headers = new byte[ZIP_FILE_MAGIC.length]; read = is.read(headers); \
-		 return read == len && headers == ZIP_FILE_MAGIC }} catch (Exception e) {{ LOG.error(\"Failed to read \
-		 zip file: {{}}\", file.getAbsolutePath(), e); return false }}"
-	)
+	// try (InputStream is = new FileInputStream(file)) { .. } catch (Exception e) { .. }
+	let r = java_try(|| {
+		let mut is = FileInputStream::new(file)?;
+		let body = java_try(|| {
+			let len = ZIP_FILE_MAGIC.len();
+			let mut headers: Vec<i8> = vec![0i8; len];
+			let read = is.read_byte_arr(&mut headers)?;
+			Ok(read == len as i32 && headers[..] == ZIP_FILE_MAGIC[..])
+		});
+		// JAVA: resource closed after the body (a close failure after a body failure is suppressed)
+		let closed = java_try(|| Closeable::close(&mut is));
+		let v = body?;
+		closed?;
+		Ok(v)
+	});
+	match r {
+		Ok(v) => v,
+		Err(e) if e.is_instance_of(&EXCEPTION) => {
+			tracing::error!(error = %e, "Failed to read zip file: {}", file.get_absolute_path());
+			false
+		}
+		Err(e) => e.rethrow::<bool>().unwrap_or_else(|e| throw(e)),
+	}
 }
 
 /// Java `public static String getPathBaseName(Path file)`
@@ -660,10 +691,9 @@ pub fn md5_sum_string(str: &JStr) -> JStr {
 /// Java `public static String md5Sum(byte[] data)`
 pub fn md5_sum_byte_arr(data: &[i8]) -> JStr {
 	match java_try(|| {
-		let digest: Vec<i8> = todo!(
-			"FileUtils.java:497: needs crate::java::security::MessageDigest: md = \
-			 MessageDigest.getInstance(\"MD5\"); md.update(data); md.digest()"
-		);
+		let mut md = MessageDigest::get_instance(&JStr::from("MD5"))?;
+		md.update(data);
+		let digest: Vec<i8> = md.digest();
 		Ok(bytes_to_hex(&digest))
 	}) {
 		Ok(s) => s,
@@ -679,54 +709,68 @@ pub fn md5_sum_byte_arr(data: &[i8]) -> JStr {
 ///
 /// Hash timestamps of input files
 pub fn build_inputs_hash(input_paths: &[PathBuf]) -> JStr {
-	todo!(
-		"FileUtils.java:509: needs crate::java::io::{{ByteArrayOutputStream, DataOutputStream}}, \
-		 crate::java::nio::files::get_last_modified_time and Path.compareTo (UnixPath: unsigned byte order of \
-		 the normalized path, redundant/trailing slashes removed): try (bout; data = new DataOutputStream(bout)) \
-		 {{ inputFiles = expandDirs(inputPaths); Collections.sort(inputFiles) (stable); \
-		 data.write(inputPaths.size()) (low byte); data.write(inputFiles.size()); for f: \
-		 data.writeLong(Files.getLastModifiedTime(f).toMillis()); return md5Sum(bout.toByteArray()) \
-		 (before data and bout close) }} catch (Exception e) {{ throw new JadxRuntimeException(\"Failed to \
-		 build hash for inputs\", e) }}"
-	)
+	// try (ByteArrayOutputStream bout = ..; DataOutputStream data = new DataOutputStream(bout)) { .. }
+	// catch (Exception e) { .. }
+	match java_try(|| {
+		let mut data = DataOutputStream::new(ByteArrayOutputStream::new());
+		let body = java_try(|| {
+			let mut input_files = expand_dirs(input_paths);
+			// JAVA: Collections.sort(inputFiles) — Path.compareTo, stable sort
+			input_files.sort_by(|a, b| JPath::compare_to(a.as_path(), b.as_path()));
+			data.write(input_paths.len() as i32)?;
+			data.write(input_files.len() as i32)?;
+			for input_file in input_files.iter() {
+				let modified_time = files::get_last_modified_time(input_file)?;
+				data.write_long(modified_time.to_millis())?;
+			}
+			// JAVA: computed before `data` and `bout` are closed
+			Ok(md5_sum_byte_arr(&data.get_ref().to_byte_array()))
+		});
+		// JAVA: `data.close()` (flush + bout.close()) then `bout.close()` (no-op), after the body
+		let closed = java_try(|| data.close());
+		let v = body?;
+		closed?;
+		Ok(v)
+	}) {
+		Ok(s) => s,
+		Err(e) if e.is_instance_of(&EXCEPTION) => throw(jadx_runtime_exception::new_string_throwable(
+			Some(JStr::from("Failed to build hash for inputs")),
+			Some(e),
+		)),
+		Err(e) => e.rethrow::<JStr>().unwrap_or_else(|e| throw(e)),
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
-// Missing shared-core JDK operations (guide gap). One function per JDK operation this file calls;
-// each body is the `todo!` the guide requires until `crate::java::{io, nio, security}` exist.
+// JDK operations. One function per JDK operation this file calls, each delegating to the shared
+// core (`crate::java::{io, nio, security}`).
 // ---------------------------------------------------------------------------------------------
 
 /// `Files.isDirectory(path)` (follows links; false on any error).
 fn files_is_directory(path: &Path) -> bool {
-	todo!("FileUtils.java:102,228: needs crate::java::nio::files::is_directory: Files.isDirectory(Path)")
+	files::is_directory(path)
 }
 
 /// `Files.isRegularFile(path)` (follows links; false on any error).
 fn files_is_regular_file(path: &Path) -> bool {
-	todo!("FileUtils.java:113: needs crate::java::nio::files::is_regular_file: Files.isRegularFile(Path)")
+	files::is_regular_file(path)
 }
 
 /// `Files.exists(path)`.
 fn files_exists(path: &Path) -> bool {
-	todo!("FileUtils.java:174: needs crate::java::nio::files::exists: Files.exists(Path)")
+	files::exists(path)
 }
 
 /// `Files.list(dir)`: opening fails with an IOException (`Err`); each item that fails while
 /// iterating is an `Err` holding an UncheckedIOException (unchecked, not an IOException subclass).
 fn files_list(dir: &Path) -> JResult<Box<dyn Iterator<Item = JResult<PathBuf>>>> {
-	todo!(
-		"FileUtils.java:84,92: needs crate::java::nio::files::list: Files.list(Path) as a lazy stream whose \
-		 iteration errors are UncheckedIOException (unchecked)"
-	)
+	files::list(dir)
 }
 
 /// `Files.walk(dir, FileVisitOption.FOLLOW_LINKS)`: lazy, depth-first, `dir` first; an error while
 /// walking (AccessDenied, FileSystemLoopException) is an `Err` item holding an UncheckedIOException.
 fn files_walk_follow_links(dir: &Path) -> JResult<Box<dyn Iterator<Item = JResult<PathBuf>>>> {
-	todo!(
-		"FileUtils.java:112: needs crate::java::nio::files::walk: Files.walk(Path, FOLLOW_LINKS) as a lazy \
-		 stream whose iteration errors are UncheckedIOException (unchecked)"
-	)
+	files::walk_follow_links(dir)
 }
 
 /// `Files.walkFileTree(dir, Collections.emptySet(), Integer.MAX_VALUE, visitor)` with the
@@ -734,152 +778,143 @@ fn files_walk_follow_links(dir: &Path) -> JResult<Box<dyn Iterator<Item = JResul
 /// `post_visit_directory` after each directory's entries, `visit_file_failed` on a failure (its
 /// `Err` aborts the walk and is returned).
 fn files_walk_file_tree(dir: &Path, visitor: &mut DeleteDirVisitor<'_>) -> JResult<()> {
-	todo!(
-		"FileUtils.java:187: needs crate::java::nio::files::walk_file_tree + crate::java::nio::file::FileVisitor \
-		 (SimpleFileVisitor defaults: preVisitDirectory CONTINUE, visitFileFailed rethrows); drive \
-		 DeleteDirVisitor::{{visit_file, post_visit_directory, visit_file_failed}}"
-	)
+	// JAVA: walkFileTree(dir, Collections.emptySet(), Integer.MAX_VALUE, visitor) = walkFileTree(dir, visitor)
+	files::walk_file_tree(dir, visitor)?;
+	Ok(())
 }
 
 /// `Files.delete(path)` (throws IOException, e.g. NoSuchFileException, DirectoryNotEmptyException).
 fn files_delete(path: &Path) -> JResult<()> {
-	todo!("FileUtils.java:204,217: needs crate::java::nio::files::delete: Files.delete(Path)")
+	files::delete(path)
 }
 
 /// `Files.deleteIfExists(path)` (throws IOException).
 fn files_delete_if_exists(path: &Path) -> JResult<bool> {
-	todo!("FileUtils.java:161: needs crate::java::nio::files::delete_if_exists: Files.deleteIfExists(Path)")
+	files::delete_if_exists(path)
 }
 
 /// `Files.createTempDirectory(prefix)` (throws IOException).
 fn files_create_temp_directory(prefix: &JStr) -> JResult<PathBuf> {
-	todo!("FileUtils.java:75,278: needs crate::java::nio::files::create_temp_directory: Files.createTempDirectory(String)")
+	files::create_temp_directory(prefix)
 }
 
 /// `Files.createTempDirectory(dir, prefix)` (throws IOException).
 fn files_create_temp_directory_in(dir: &Path, prefix: &JStr) -> JResult<PathBuf> {
-	todo!(
-		"FileUtils.java:64,248: needs crate::java::nio::files::create_temp_directory_in: \
-		 Files.createTempDirectory(Path, String)"
-	)
+	files::create_temp_directory_in(dir, prefix)
 }
 
 /// `Files.createTempFile(dir, prefix, suffix)` (throws IOException).
 fn files_create_temp_file_in(dir: &Path, prefix: &JStr, suffix: &JStr) -> JResult<PathBuf> {
-	todo!(
-		"FileUtils.java:263,278: needs crate::java::nio::files::create_temp_file_in: \
-		 Files.createTempFile(Path, String, String)"
-	)
+	files::create_temp_file_in(dir, prefix, suffix)
 }
 
 /// `Files.createFile(path)` (throws IOException, FileAlreadyExistsException if present).
 fn files_create_file(path: &Path) -> JResult<PathBuf> {
-	todo!("FileUtils.java:291: needs crate::java::nio::files::create_file: Files.createFile(Path)")
+	files::create_file(path)
 }
 
 /// `path.toFile().deleteOnExit()`.
 fn delete_on_exit(path: &Path) {
-	todo!("FileUtils.java:66,76,249,264,292: needs crate::java::io::File: path.toFile().deleteOnExit()")
+	JPath::to_file(path).delete_on_exit();
 }
 
 /// `path.toAbsolutePath()` (unchecked IOError when the cwd can't be resolved).
 fn path_to_absolute_path(path: &Path) -> PathBuf {
-	todo!(
-		"FileUtils.java:132,178,206,219: needs crate::java::nio::file::Path: toAbsolutePath() (throws IOError, \
-		 unchecked, never falls back to the relative path)"
-	)
+	JPath::to_absolute_path(path)
 }
 
 /// `path.getParent()` (null for a root / single-name path), computed on the path text as UnixPath
 /// does (a trailing `.` name is kept: `/x/a/.` -> `/x/a`).
 fn path_get_parent(path: &Path) -> Option<PathBuf> {
-	todo!("FileUtils.java:132: needs crate::java::nio::file::Path: getParent() on the raw path text")
+	JPath::get_parent(path)
 }
 
 /// `path.toFile()`.
 fn path_to_file(path: &Path) -> File {
-	todo!("FileUtils.java:132,156,488: needs crate::java::io::File: Path.toFile()")
+	JPath::to_file(path)
 }
 
 /// `path.toString()` (as in `"..." + dir`).
 fn path_to_jstr(path: &Path) -> JStr {
-	todo!("FileUtils.java:87,95,115,178,206,219,223,237: needs crate::java::nio::file::Path: toString() as JStr")
+	JPath::to_jstring(path)
 }
 
 /// `path.getFileName().toString()` (NPE when `getFileName()` is null).
 fn path_get_file_name_string(path: &Path) -> JStr {
-	todo!(
-		"FileUtils.java:443,452: needs crate::java::nio::file::Path: getFileName().toString() (UnixPath \
-		 semantics: `a/..` -> `..`; null -> NPE)"
-	)
+	let name = JPath::get_file_name(path).expect("NPE: Path.getFileName() returned null");
+	JPath::to_jstring(name.as_path())
 }
 
 /// `dir.resolve(other)`.
 fn path_resolve(dir: &Path, other: &JStr) -> PathBuf {
-	todo!("FileUtils.java:291: needs crate::java::nio::file::Path: resolve(String) (InvalidPathException on NUL)")
+	JPath::resolve(dir, other)
 }
 
 /// `Path.of(s)` / `Paths.get(s)` (unchecked InvalidPathException on NUL).
 fn path_of(s: &JStr) -> PathBuf {
-	todo!("FileUtils.java:480,484: needs crate::java::nio::file::Path: Path.of(String) (InvalidPathException on NUL)")
+	crate::java::nio::file::path_of(s)
 }
 
 /// `dir.mkdirs()`.
 fn file_mkdirs(dir: &File) -> bool {
-	todo!("FileUtils.java:147: needs crate::java::io::File: mkdirs()")
+	dir.mkdirs()
 }
 
 /// `dir.isDirectory()`.
 fn file_is_directory(dir: &File) -> bool {
-	todo!("FileUtils.java:147: needs crate::java::io::File: isDirectory()")
+	dir.is_directory()
 }
 
 /// `File.toString()` (its path).
 fn file_to_jstring(file: &File) -> JStr {
-	todo!("FileUtils.java:148: needs crate::java::io::File: toString()")
+	file.to_jstring()
 }
 
 /// `file.getParentFile()`.
 fn file_get_parent_file(file: &File) -> Option<File> {
-	todo!("FileUtils.java:138,388: needs crate::java::io::File: getParentFile()")
+	file.get_parent_file()
 }
 
 /// `file.getName()`.
 fn file_get_name(file: &File) -> JStr {
-	todo!("FileUtils.java:371: needs crate::java::io::File: getName()")
+	file.get_name()
 }
 
 /// `new File(parent, child)` (parent may be null).
 fn file_new_file_string(parent: Option<&File>, child: &JStr) -> File {
-	todo!("FileUtils.java:388: needs crate::java::io::File: new File(File, String)")
+	match parent {
+		Some(parent) => File::new_file_string(parent, child),
+		// JAVA: `new File((File) null, child)` = `new File(child)`
+		None => File::new(child),
+	}
 }
 
 /// `new File(path)`.
 fn file_new_string(path: &JStr) -> File {
-	todo!("FileUtils.java:460: needs crate::java::io::File: new File(String)")
+	File::new(path)
 }
 
 /// `file.toPath()` (unchecked InvalidPathException).
 fn file_to_path(file: &File) -> PathBuf {
-	todo!("FileUtils.java:165,464,468: needs crate::java::io::File: toPath()")
+	file.to_path()
 }
 
 /// `file.getPath()`.
 fn file_get_path(file: &File) -> JStr {
-	todo!("FileUtils.java:476: needs crate::java::io::File: getPath()")
+	file.get_path()
 }
 
 /// `s.toLowerCase()` (default locale, on UTF-16 text; lone surrogates kept).
 fn jstr_to_lower_case(s: &JStr) -> JStr {
-	todo!("FileUtils.java:453: needs crate::java::JStr::to_lower_case: String.toLowerCase()")
+	s.to_lower_case()
 }
 
 /// `s.trim()` (strips leading/trailing chars <= ' ').
 fn jstr_trim(s: &JStr) -> JStr {
-	todo!("FileUtils.java:480: needs crate::java::JStr::trim: String.trim()")
+	s.trim()
 }
 
 /// `s.getBytes(StandardCharsets.UTF_8)` (lone surrogate -> '?').
 fn jstr_get_bytes_utf8(s: &JStr) -> Vec<i8> {
-	todo!("FileUtils.java:492: needs crate::java::io::get_bytes: String.getBytes(UTF_8)")
+	get_bytes(s, Charset::UTF_8)
 }

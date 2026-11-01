@@ -11,15 +11,17 @@ use crate::api::plugins::input::data::annotations::i_annotation::IAnnotation;
 
 /// Java `public class JadxAnnotation implements IAnnotation`.
 ///
-/// Fields (OWNERSHIP.tsv): `visibility: AnnotationVisibility`, `type: String` -> `JStr`
-/// (Rust name `type_`, `type` is a keyword), `values: Map<String, EncodedValue>` ->
-/// `java::util::HashMap<JStr, EncodedValue>`. All `final`, never null.
+/// Fields (OWNERSHIP.tsv): `visibility: AnnotationVisibility` -> `Option<AnnotationVisibility>`
+/// (real null: nested annotations parsed with `readVisibility=false`, AnnotationsParser.java:140-153),
+/// `type: String` -> `JStr` (Rust name `type_`, `type` is a keyword),
+/// `values: Map<String, EncodedValue>` -> `java::util::HashMap<JStr, EncodedValue>`. All `final`;
+/// `type` and `values` never null.
 ///
 /// Equality is identity (TYPES.tsv `identity`): no `PartialEq`, no `JavaHash`.
 /// Single constructor, so `new`. No overloads in OVERLOADS.tsv.
 /// No `cx`/`root`: this is an input-API data class.
 pub struct JadxAnnotation {
-	visibility: AnnotationVisibility,
+	visibility: Option<AnnotationVisibility>,
 	type_: JStr,
 	values: HashMap<JStr, EncodedValue>,
 }
@@ -30,7 +32,7 @@ impl JadxAnnotation {
 	/// The map is stored by reference in Java; the dex input hands over ownership, so it is taken
 	/// by value (PORTING.md: caller-supplied list stored by reference -> take ownership).
 	pub fn new(
-		visibility: AnnotationVisibility,
+		visibility: Option<AnnotationVisibility>,
 		type_: JStr,
 		values: HashMap<JStr, EncodedValue>,
 	) -> JadxAnnotation {
@@ -44,7 +46,11 @@ impl JadxAnnotation {
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Annotation{");
-		sb.append(&self.visibility.to_jstring());
+		// JAVA: string concatenation of a nullable enum renders "null" for null.
+		match &self.visibility {
+			Some(v) => sb.append(&v.to_jstring()),
+			None => sb.append_str("null"),
+		};
 		sb.append_str(", type=");
 		sb.append(&self.type_);
 		sb.append_str(", values=");
@@ -63,6 +69,8 @@ impl JadxAnnotation {
 	}
 }
 
+jadx_java::java_object!(JadxAnnotation, "jadx.api.plugins.input.data.annotations.JadxAnnotation");
+
 impl IAnnotation for JadxAnnotation {
 	/// Java `public String getAnnotationClass() { return type; }`.
 	fn get_annotation_class(&self) -> JStr {
@@ -70,7 +78,8 @@ impl IAnnotation for JadxAnnotation {
 	}
 
 	/// Java `public AnnotationVisibility getVisibility() { return visibility; }`.
-	fn get_visibility(&self) -> AnnotationVisibility {
+	/// `None` is Java's `null` (OWNERSHIP.tsv `JadxAnnotation.visibility`).
+	fn get_visibility(&self) -> Option<AnnotationVisibility> {
 		self.visibility
 	}
 

@@ -30,7 +30,10 @@ impl JadxPluginLoader for JadxBasePluginLoader {
 	fn load(&mut self) -> JList<Shared<dyn JadxPlugin>> {
 		let mut list: JList<Shared<dyn JadxPlugin>> = JList::new();
 		// JAVA: ServiceLoader<JadxPlugin> plugins = ServiceLoader.load(JadxPlugin.class);
-		todo!("JadxBasePluginLoader.java:18: needs crate::java::util::ServiceLoader: ServiceLoader.load(JadxPlugin.class) classpath SPI lookup, not in shared core");
+		// Once the shim exists (PORTING "External libraries"):
+		//   let plugins = crate::java::util::ServiceLoader::<dyn JadxPlugin>::load();
+		//   for plugin in plugins { list.add(plugin); }
+		todo!("needs crate::java::util::ServiceLoader::<dyn S>::load() -> Vec<Shared<dyn S>> (PORTING External libraries row; not yet in jadx-java): JadxBasePluginLoader.java:18");
 		// JAVA: for (JadxPlugin plugin : plugins) { list.add(plugin); }
 		list
 	}

@@ -118,14 +118,9 @@ impl IJadxAttribute for SpecialEdgeAttr {
 		SpecialEdgeAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`, which this
-	/// class overrides (`to_jstring`). That needs `cx` to render the blocks, and the input-API trait
-	/// method is cx-free, so core callers go through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"SpecialEdgeAttr.java:43: toString() renders start/end BlockNodes through BlockNode.toString(), which needs cx; the cx-free IJadxAttribute.toAttrString() cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`;
+	// per PORTING rule 17a core attributes do not override the cx-free `to_attr_string`, the text
+	// lives in `impl Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.

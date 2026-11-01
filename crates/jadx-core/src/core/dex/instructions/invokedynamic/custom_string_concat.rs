@@ -139,7 +139,7 @@ fn process_recipe(cx: &mut Ctx<'_>, recipe: &JStr, concat: InsnId, values: &[Enc
 		let const_tag = cp == 2;
 		if arg_tag || const_tag {
 			if sb.len_utf16() != 0 {
-				let str_insn = ConstStringNode::new(cx, sb.build());
+				let str_insn = ConstStringNode::new(cx, Some(sb.build()));
 				let arg = insn_arg::wrap_arg(cx, str_insn);
 				InsnNode::add_arg(cx, concat, arg);
 				sb.set_length(0);
@@ -160,7 +160,7 @@ fn process_recipe(cx: &mut Ctx<'_>, recipe: &JStr, concat: InsnId, values: &[Enc
 		}
 	}
 	if sb.len_utf16() != 0 {
-		let str_insn = ConstStringNode::new(cx, sb.build());
+		let str_insn = ConstStringNode::new(cx, Some(sb.build()));
 		let arg = insn_arg::wrap_arg(cx, str_insn);
 		InsnNode::add_arg(cx, concat, arg);
 	}
@@ -181,7 +181,7 @@ fn build_insn_arg_from_encoded_value(cx: &mut Ctx<'_>, encoded_value: &EncodedVa
 			insn_arg::wrap_arg(cx, cls_insn)
 		}
 		ConstValue::Str(s) => {
-			let str_insn = ConstStringNode::new(cx, s);
+			let str_insn = ConstStringNode::new(cx, Some(s));
 			insn_arg::wrap_arg(cx, str_insn)
 		}
 		// JAVA: convertToConstValue documents "LiteralArg, String, ArgType or null"; kept for any

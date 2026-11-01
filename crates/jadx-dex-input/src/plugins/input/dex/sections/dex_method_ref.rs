@@ -2,12 +2,14 @@
 
 use std::fmt;
 
+use jadx_core::api::plugins::utils::utils;
 use jadx_input_api::api::plugins::input::data::i_method_proto::IMethodProto;
 use jadx_input_api::api::plugins::input::data::i_method_ref::IMethodRef;
 use jadx_input_api::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 use jadx_java::java::fmt::int_to_hex_string;
 use jadx_java::java::hash::identity_hash_stand_in;
 use jadx_java::java::{JStr, JStrBuilder};
+use jadx_java::shared::Shared;
 
 use crate::plugins::input::dex::dex_reader::DexReader;
 use crate::plugins::input::dex::sections::section_reader::SectionReader;
@@ -28,6 +30,8 @@ pub struct DexMethodRef {
 	dex_idx: i32,
 	section_reader: Option<SectionReader>,
 }
+
+jadx_java::java_object!(DexMethodRef, "jadx.plugins.input.dex.sections.DexMethodRef");
 
 impl DexMethodRef {
 	/// Java implicit default constructor `new DexMethodRef()`.
@@ -142,12 +146,8 @@ impl DexMethodRef {
 			None => sb.append_str("null"),
 		};
 		sb.append_char('(' as u16);
-		// Utils.listToStr lives in jadx-core (`jadx.api.plugins.utils.Utils`,
-		// `crate::api::plugins::utils::utils::list_to_str(Option<&[JStr]>)` there); jadx-dex-input
-		// cannot depend on jadx-core (same gap as DexMethodProto.java:48).
-		let arg_list: JStr = todo!(
-			"DexMethodRef.java:95: needs Utils.listToStr(getArgTypes()) from jadx-core; jadx-dex-input cannot depend on jadx-core"
-		);
+		// JAVA: Utils.listToStr(getArgTypes())
+		let arg_list: JStr = utils::list_to_str(self.get_arg_types());
 		sb.append(&arg_list);
 		sb.append_str(")");
 		match self.get_return_type() {
@@ -194,7 +194,13 @@ impl IMethodProto for DexMethodRef {
 	}
 }
 
-impl ICustomPayload for DexMethodRef {}
+impl ICustomPayload for DexMethodRef {
+	/// Rust-only interface-cast hook for Java `(IMethodRef) payload`: `DexMethodRef implements
+	/// IMethodRef`, so the cast succeeds by upcasting the handle to `self`.
+	fn as_method_ref(&self, this: &Shared<dyn ICustomPayload>) -> Option<Shared<dyn IMethodRef>> {
+		this.downcast::<DexMethodRef>(|a| a as &dyn std::any::Any).map(|s| s.upcast::<dyn IMethodRef>(|a| a as _))
+	}
+}
 
 impl IMethodRef for DexMethodRef {
 	/// Java `@Override public int getUniqId()`.

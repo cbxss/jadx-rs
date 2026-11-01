@@ -489,7 +489,7 @@ impl ClassNode {
 			root.arenas.classes[this].get::<InnerClassesAttr>(&jadx_attr_type::INNER_CLASSES);
 		if let Some(inner_classes_attr) = inner_classes_attr {
 			let attr = inner_classes_attr.get();
-			let inner_cls_info = attr.get_map().get(&cls.get_type());
+			let inner_cls_info = attr.get_map().get(&Some(cls.get_type()));
 			if let Some(inner_cls_info) = inner_cls_info {
 				return inner_cls_info.get_access_flags();
 			}

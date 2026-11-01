@@ -29,7 +29,7 @@ use crate::ir::Shared;
 pub fn get_factory(
 	centrality_state: CentralityState,
 	roots: Vec<BlockId>,
-	scope_terminator: BlockId,
+	scope_terminator: Option<BlockId>,
 ) -> Box<dyn TraverserStateFactory<State = TraverserState>> {
 	Box::new(IdentifiedScopeWithTerminatorStateFactory::new(centrality_state, roots, scope_terminator))
 }
@@ -41,8 +41,9 @@ struct IdentifiedScopeWithTerminatorStateFactory {
 	centrality_state: CentralityState,
 	/// Java `private final List<BlockNode> roots;`
 	roots: Vec<BlockId>,
-	/// Java `private final BlockNode scopeTerminator;`
-	scope_terminator: BlockId,
+	/// Java `private final BlockNode scopeTerminator;` (nullable: built from the @Nullable result of
+	/// `BlockUtils.getBottomCommonPredecessor`).
+	scope_terminator: Option<BlockId>,
 }
 
 impl IdentifiedScopeWithTerminatorStateFactory {
@@ -51,7 +52,7 @@ impl IdentifiedScopeWithTerminatorStateFactory {
 	pub fn new(
 		centrality_state: CentralityState,
 		roots: Vec<BlockId>,
-		scope_terminator: BlockId,
+		scope_terminator: Option<BlockId>,
 	) -> IdentifiedScopeWithTerminatorStateFactory {
 		IdentifiedScopeWithTerminatorStateFactory { centrality_state, roots, scope_terminator }
 	}
@@ -81,8 +82,8 @@ pub struct IdentifiedScopeWithTerminatorTraverserState {
 	pub(crate) centrality_state: Option<CentralityState>,
 	/// Java `private final List<BlockNode> roots;`
 	pub(crate) roots: Vec<BlockId>,
-	/// Java `private final BlockNode scopeTerminator;`
-	pub(crate) scope_terminator: BlockId,
+	/// Java `private final BlockNode scopeTerminator;` (nullable, see the factory field).
+	pub(crate) scope_terminator: Option<BlockId>,
 }
 
 impl IdentifiedScopeWithTerminatorTraverserState {
@@ -92,7 +93,7 @@ impl IdentifiedScopeWithTerminatorTraverserState {
 		state: Shared<TraverserActivePathState>,
 		centrality_state: CentralityState,
 		roots: Vec<BlockId>,
-		scope_terminator: BlockId,
+		scope_terminator: Option<BlockId>,
 	) -> TraverserState {
 		// Java: super(state); this.roots = roots; this.scopeTerminator = scopeTerminator;
 		// this.centralityState = centralityState;
@@ -180,8 +181,8 @@ impl IdentifiedScopeWithTerminatorTraverserState {
 		)
 	}
 
-	/// Java `public BlockNode getTerminus()`.
-	pub fn get_terminus(this: &TraverserState) -> BlockId {
+	/// Java `public BlockNode getTerminus()` (may return null).
+	pub fn get_terminus(this: &TraverserState) -> Option<BlockId> {
 		Self::data(this).scope_terminator
 	}
 

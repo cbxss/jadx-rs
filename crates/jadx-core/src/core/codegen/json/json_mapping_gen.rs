@@ -2,11 +2,9 @@
 
 //! Java `public class JsonMappingGen` (static helpers only; private constructor).
 //!
-//! The Gson items (`Gson`, `GsonBuilder`, `FieldNamingPolicy`) come from the external
-//! `com.google.gson` library and have no binding in `crate::java` nor a row in `TYPES.tsv`
-//! (see `core/utils/gson_utils.rs`). `java.io.File` is `crate::java::io::File` and `FileWriter` /
-//! `Writer` have no binding yet: the Gson write is isolated in one private function at the end of
-//! this file so the try/catch shape, messages and logging of `dump` stay in place.
+//! Gson comes from `crate::java::ext::gson` (PORTING.md "External libraries"). `FileWriter` /
+//! `Writer` are folded into one private function at the end of this file (`gson_to_json`) so the
+//! try/catch shape, messages and logging of `dump` stay in place.
 //!
 //! Gson output contract the binding must reproduce for `GSON.toJson(mapping, writer)`:
 //! `GsonUtils.defaultGsonBuilder()` (pretty printing, strict) +
@@ -14,6 +12,8 @@
 //! Keys: `classes`; per class `name`, `alias`, `json`, `inner`, `top-class`, `fields`, `methods`
 //! (declaration order of `JsonClsMapping`); per field `name`, `alias`; per method `signature`,
 //! `name`, `alias`, `offset`.
+
+use std::sync::LazyLock;
 
 use crate::core::codegen::json::mapping::json_cls_mapping::JsonClsMapping;
 use crate::core::codegen::json::mapping::json_field_mapping::JsonFieldMapping;
@@ -27,21 +27,21 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::files::file_utils;
+use crate::core::utils::gson_utils;
 use crate::ir::ids::{ClassId, FieldId, MethodId};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use crate::java::fmt::long_to_hex_string;
+use crate::java::ext::gson::{FieldNamingPolicy, Gson};
 use crate::java::io::File;
+use crate::java::nio::files;
+use crate::java::reflect::{JField, JValue, ToJValue};
 use crate::java::{JStr, JStrBuilder};
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(JsonMappingGen.class);
 //   -> `tracing::info!` at the call site.
 
-// JAVA: private static final Gson GSON = GsonUtils.defaultGsonBuilder()
-//           .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_DASHES)
-//           .disableHtmlEscaping()
-//           .create();
-//   Needs the Gson binding (`Gson`, `GsonBuilder`, `FieldNamingPolicy`): not declared yet; used
-//   only by `gson_to_json` below.
+// JAVA: private static final Gson GSON = ... -> `static GSON` at the end of this file, next to
+//   its only user `gson_to_json`.
 
 /// Java `public static void dump(RootNode root)`.
 pub fn dump(root: &mut RootNode) {
@@ -139,10 +139,87 @@ fn add_fields(root: &RootNode, cls: ClassId, json_cls: &mut JsonClsMapping) {
 
 // JAVA: private JsonMappingGen() {} -- no instances; module of free functions.
 
-// ---- Missing bindings ----
+// ---- Gson write ----
+
+/// Java `private static final Gson GSON = GsonUtils.defaultGsonBuilder()
+///     .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_DASHES).disableHtmlEscaping().create();`
+static GSON: LazyLock<Gson> = LazyLock::new(|| {
+	let mut b = gson_utils::default_gson_builder();
+	b.set_field_naming_policy(FieldNamingPolicy::LOWER_CASE_WITH_DASHES).disable_html_escaping();
+	b.create()
+});
 
 /// `try (Writer writer = new FileWriter(mappingFile)) { GSON.toJson(mapping, writer); }`
-/// (open, serialize, close; `IOException`/`JsonIOException` surface as the caught exception).
-fn gson_to_json(_mapping: &JsonMapping, _mapping_file: &File) -> JResult<()> {
-	todo!("JsonMappingGen.java:46: needs Gson binding (GSON.toJson) and crate::java::io::FileWriter")
+/// (open, serialize, close; `IOException` surfaces as the caught exception).
+///
+/// `FileWriter` uses the default charset (UTF-8); its encoder replaces an unmappable lone
+/// surrogate with `?`. `Files.write` has the same CREATE/TRUNCATE_EXISTING/WRITE open semantics.
+fn gson_to_json(mapping: &JsonMapping, mapping_file: &File) -> JResult<()> {
+	let json: JStr = GSON.to_json_value(&mapping_to_jvalue(mapping));
+	let text: String =
+		char::decode_utf16(json.as_utf16().iter().copied()).map(|r| r.unwrap_or('?')).collect();
+	let bytes: Vec<i8> = text.into_bytes().into_iter().map(|b| b as i8).collect();
+	files::write(&mapping_file.to_path(), &bytes)
+}
+
+// Gson's reflective walk (`ReflectiveTypeAdapterFactory`) over the mapping classes: fields in Java
+// declaration order with their Java names; `GSON` applies `LOWER_CASE_WITH_DASHES` and drops
+// null-valued fields. Built from the public getters because the mapping classes do not implement
+// `Reflect`.
+
+/// `JsonMapping`: `classes`.
+fn mapping_to_jvalue(mapping: &JsonMapping) -> JValue {
+	JValue::Object(vec![JField {
+		name: "classes",
+		annotations: &[],
+		value: match mapping.get_classes() {
+			Some(list) => JValue::List(list.iter().map(cls_mapping_to_jvalue).collect()),
+			None => JValue::Null,
+		},
+	}])
+}
+
+/// `JsonClsMapping`: `name`, `alias`, `json`, `inner`, `topClass`, `fields`, `methods`.
+fn cls_mapping_to_jvalue(cls: &JsonClsMapping) -> JValue {
+	JValue::Object(vec![
+		JField { name: "name", annotations: &[], value: cls.get_name().cloned().to_jvalue() },
+		JField { name: "alias", annotations: &[], value: cls.get_alias().cloned().to_jvalue() },
+		JField { name: "json", annotations: &[], value: cls.get_json().cloned().to_jvalue() },
+		JField { name: "inner", annotations: &[], value: cls.is_inner().to_jvalue() },
+		JField { name: "topClass", annotations: &[], value: cls.get_top_class().cloned().to_jvalue() },
+		JField {
+			name: "fields",
+			annotations: &[],
+			value: match cls.get_fields() {
+				Some(list) => JValue::List(list.iter().map(field_mapping_to_jvalue).collect()),
+				None => JValue::Null,
+			},
+		},
+		JField {
+			name: "methods",
+			annotations: &[],
+			value: match cls.get_methods() {
+				Some(list) => JValue::List(list.iter().map(mth_mapping_to_jvalue).collect()),
+				None => JValue::Null,
+			},
+		},
+	])
+}
+
+/// `JsonFieldMapping`: `name`, `alias`.
+fn field_mapping_to_jvalue(fld: &JsonFieldMapping) -> JValue {
+	JValue::Object(vec![
+		JField { name: "name", annotations: &[], value: fld.get_name().cloned().to_jvalue() },
+		JField { name: "alias", annotations: &[], value: fld.get_alias().cloned().to_jvalue() },
+	])
+}
+
+/// `JsonMthMapping`: `signature`, `name`, `alias`, `offset`.
+fn mth_mapping_to_jvalue(mth: &JsonMthMapping) -> JValue {
+	JValue::Object(vec![
+		JField { name: "signature", annotations: &[], value: mth.get_signature().cloned().to_jvalue() },
+		JField { name: "name", annotations: &[], value: mth.get_name().cloned().to_jvalue() },
+		JField { name: "alias", annotations: &[], value: mth.get_alias().cloned().to_jvalue() },
+		JField { name: "offset", annotations: &[], value: mth.get_offset().cloned().to_jvalue() },
+	])
 }

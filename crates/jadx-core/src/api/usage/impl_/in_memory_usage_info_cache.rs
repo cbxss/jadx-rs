@@ -1,14 +1,14 @@
 // Ported from jadx-core/src/main/java/jadx/api/usage/impl/InMemoryUsageInfoCache.java
 
-// NOTE (guide gap): `RootNode.hashCode()` is `Object`'s identity hash (RootNode does not override
-// it). PORTING.md has no deterministic stand-in for a root-scope object with no index, and any
-// stand-in would change which root a cache entry matches. `root_identity_hash` is a `todo!` until
-// a root identity convention exists.
+// NOTE: `RootNode.hashCode()` is `Object`'s identity hash (RootNode does not override it).
+// PORTING.md "Identity hash and class names": `root.hashCode()` -> `root.java_identity_hash()`
+// (RootNode holds an `ObjectIdentity`).
 use crate::api::usage::i_usage_info_cache::IUsageInfoCache;
 use crate::api::usage::i_usage_info_data::IUsageInfoData;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::Shared;
 use crate::java::io::Closeable;
+use crate::java::object::JavaObject;
 use crate::java::JResult;
 
 /// Java `public class InMemoryUsageInfoCache implements IUsageInfoCache`.
@@ -25,10 +25,9 @@ pub struct InMemoryUsageInfoCache {
 	root_node_hash: i32,
 }
 
-/// Java `RootNode.hashCode()` (identity hash, not overridden). See the guide-gap note above.
+/// Java `RootNode.hashCode()` (identity hash, not overridden). See the note above.
 fn root_identity_hash(root: &RootNode) -> i32 {
-	let _ = root;
-	todo!("InMemoryUsageInfoCache.java:20: RootNode.hashCode() is Object identity hash; no deterministic stand-in for a root-scope object yet")
+	root.java_identity_hash()
 }
 
 impl InMemoryUsageInfoCache {

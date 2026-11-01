@@ -38,6 +38,11 @@ impl JadxPass for SimpleAfterLoadPass {
 	fn get_pass_type(&self) -> JadxPassType {
 		TYPE.clone()
 	}
+
+	/// Java `instanceof JadxAfterLoadPass` downcast hook.
+	fn as_after_load_pass(&self) -> Option<&dyn JadxAfterLoadPass> {
+		Some(self)
+	}
 }
 
 impl JadxAfterLoadPass for SimpleAfterLoadPass {

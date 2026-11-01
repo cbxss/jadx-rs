@@ -1,8 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/export/gen/AndroidGradleGenerator.java
 
-// GUIDE GAP (reported): the shared core has no `java.io.FileOutputStream` (jadx-java io.rs says
-// so explicitly; `template_file.rs` has the same gap), so `saveGradleProperties` writes through
-// `todo!("needs crate::java::io::FileOutputStream: ...")`.
+// The shared core has no `java.io.FileOutputStream`; `saveGradleProperties` writes through
+// `java::nio::files::write`, which has the same create/truncate/write semantics.
 //
 // GUIDE GAP (reported): `i_export_gradle_generator.rs` declares `init(&mut self)` and
 // `generate_files(&mut self)` without `root`, but both methods here read `RootNode` (field
@@ -30,6 +29,7 @@ use crate::core::xmlgen::res_container::ResContainer;
 use crate::ir::Shared;
 use crate::java::exceptions::{self, java_try, JResult, JavaThrowable, EXCEPTION};
 use crate::java::io::File;
+use crate::java::nio::files;
 use crate::java::util::EnumSet;
 use crate::java::{JList, JStr, JStrBuilder, JavaBoxed};
 
@@ -174,10 +174,14 @@ impl AndroidGradleGenerator {
 		 * "gradle.properties" when resource identifiers are used as constant expressions.
 		 */
 		if gradle_info.is_non_final_res_ids() {
-			let _gradle_properties_file = File::new_file_string(&self.project_dir, &JStr::from("gradle.properties"));
+			let gradle_properties_file = File::new_file_string(&self.project_dir, &JStr::from("gradle.properties"));
 			// JAVA: try (FileOutputStream fos = new FileOutputStream(gradlePropertiesFile)) {
 			//     fos.write("android.nonFinalResIds=false".getBytes(StandardCharsets.UTF_8)); }
-			todo!("needs crate::java::io::FileOutputStream: AndroidGradleGenerator.java:130: write gradle.properties")
+			// FileOutputStream(File) opens with create+truncate and writes the bytes, which is exactly
+			// `Files.write(path, bytes)` (CREATE, TRUNCATE_EXISTING, WRITE); only the IOException
+			// subclass on open failure differs, and the caller wraps any Exception anyway.
+			let bytes: Vec<i8> = "android.nonFinalResIds=false".bytes().map(|b| b as i8).collect();
+			files::write(&gradle_properties_file.to_path(), &bytes)?;
 		}
 		Ok(())
 	}

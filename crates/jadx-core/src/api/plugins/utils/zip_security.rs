@@ -1,15 +1,13 @@
 // Ported from jadx-core/src/main/java/jadx/api/plugins/utils/ZipSecurity.java
 
-// NOTE (guide gap): `crate::java` has no `io` module (`java.io.File`, `InputStream`,
-// `BufferedInputStream`) and no `util::zip` (`java.util.zip.ZipFile` / `ZipEntry`). Same shapes as
-// the jadx-zip files: `File` as an owned value borrowed as `&File`, `InputStream` as
-// `Box<dyn InputStream>`, `ZipFile` / `ZipEntry` from `java::util::zip`.
+// Shapes: `File` borrowed as `&File`, `InputStream` as `Box<dyn InputStream>`, `ZipFile` /
+// `ZipEntry` from `java::util::zip`.
 #![allow(deprecated)]
 
 use std::sync::LazyLock;
 
 use crate::java::exceptions::JResult;
-use crate::java::io::{File, InputStream};
+use crate::java::io::{BufferedInputStream, File, InputStream};
 use crate::java::util::zip::{ZipEntry, ZipFile};
 use crate::java::JStr;
 use crate::ir::Shared;
@@ -85,24 +83,14 @@ pub fn is_valid_zip_entry(entry: &dyn IZipEntry) -> bool {
 pub fn get_input_stream_for_entry(zip_file: &ZipFile, entry: &ZipEntry) -> JResult<Box<dyn InputStream>> {
 	if *DISABLE_CHECKS {
 		// JAVA: return new BufferedInputStream(zipFile.getInputStream(entry));
-		let _ = (zip_file, entry);
-		todo!(
-			"ZipSecurity.java:74: needs crate::java::util::zip::ZipFile::get_input_stream and \
-			 crate::java::io::BufferedInputStream"
-		);
+		return Ok(Box::new(BufferedInputStream::new(zip_file.get_input_stream(entry)?)));
 	}
 	// JAVA: InputStream in = zipFile.getInputStream(entry);
-	let in_: Box<dyn InputStream> =
-		todo!("ZipSecurity.java:76: needs crate::java::util::zip::ZipFile::get_input_stream(ZipEntry) -> JResult<Box<dyn InputStream>>");
-	#[allow(unreachable_code)]
-	{
-		// JAVA: entry.getSize()
-		let size: i64 = todo!("ZipSecurity.java:77: needs crate::java::util::zip::ZipEntry::get_size");
-		let limited = LimitedInputStream::new(in_, size);
-		// JAVA: return new BufferedInputStream(limited);
-		let _ = limited;
-		todo!("ZipSecurity.java:78: needs crate::java::io::BufferedInputStream(InputStream)")
-	}
+	let in_: Box<dyn InputStream> = zip_file.get_input_stream(entry)?;
+	// JAVA: LimitedInputStream limited = new LimitedInputStream(in, entry.getSize());
+	let limited = LimitedInputStream::new(in_, entry.get_size());
+	// JAVA: return new BufferedInputStream(limited);
+	Ok(Box::new(BufferedInputStream::new(Box::new(limited))))
 }
 
 /// Visit valid entries in a zip file.

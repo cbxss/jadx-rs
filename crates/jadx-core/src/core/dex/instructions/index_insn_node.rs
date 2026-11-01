@@ -21,7 +21,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::insn_utils;
 use crate::core::utils::utils;
 use crate::ir::context::{Ctx, JavaToString};
-use crate::ir::{FieldInfoId, InsnId};
+use crate::ir::{FieldInfoId, InsnId, MethodId};
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `Object index` stored by `IndexInsnNode`: the value types the decoder and visitors store.
@@ -68,6 +68,14 @@ pub struct IndexInsnNode {
 impl IndexInsnNode {
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a IndexInsnNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::IndexInsnNode(i) => i,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to IndexInsnNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a IndexInsnNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::IndexInsnNode(i) => i,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to IndexInsnNode"),
 		}
@@ -126,6 +134,23 @@ impl IndexInsnNode {
 		let other = Self::data(cx, obj);
 		// Java `Objects.equals(index, other.index)`
 		InsnIndex::java_equals(cx, &Self::data(cx, this).index, &other.index)
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::IndexInsnNode(_))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let other = Self::data_of(cx, other_mth, obj);
+		// Java `Objects.equals(index, other.index)`: the index values are root-scope (`ArgType`,
+		// interned `FieldInfoId`), so they compare the same from either body.
+		InsnIndex::java_equals(cx, &Self::data_of(cx, this_mth, this).index, &other.index)
 	}
 
 	/// Java `@Override public String toString()`.

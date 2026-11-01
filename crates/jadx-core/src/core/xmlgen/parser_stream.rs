@@ -7,7 +7,9 @@
 // `close`, `mark_supported() -> false`, `reset` throwing IOException "mark/reset not supported"),
 // `read_byte_arr_int_int` bounds-checking off/len like `Objects.checkFromIndexSize` (IOOBE);
 // `new_string(&[i8], Charset)` replacing malformed input with U+FFFD like the JDK.
-use crate::java::exceptions::{throw, INDEX_OUT_OF_BOUNDS_EXCEPTION, IO_EXCEPTION};
+use crate::java::exceptions::{
+	throw, EOF_EXCEPTION, INDEX_OUT_OF_BOUNDS_EXCEPTION, IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION, RUNTIME_EXCEPTION,
+};
 use crate::java::fmt::{int_to_hex_string, long_to_hex_string};
 use crate::java::io::{new_string, BufferedInputStream, Charset, InputStream};
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
@@ -66,8 +68,7 @@ impl<'a> ParserStream<'a> {
 
 	pub fn read_string16_fixed(&mut self, len: i32) -> JResult<JStr> {
 		let str = new_string(&self.read_int8_array(len.wrapping_mul(2))?, STRING_CHARSET_UTF16);
-		let _ = str;
-		todo!("ParserStream.java:60: needs crate::java::JStr::trim (String.trim semantics)")
+		Ok(str.trim())
 	}
 
 	pub fn read_int32_array(&mut self, count: i32) -> JResult<Vec<i32>> {
@@ -76,7 +77,7 @@ impl<'a> ParserStream<'a> {
 		}
 		if count < 0 {
 			// JAVA: `new int[count]` throws NegativeArraySizeException(message: decimal count)
-			todo!("ParserStream.java:67: needs crate::java::exceptions::NEGATIVE_ARRAY_SIZE_EXCEPTION");
+			throw(JavaThrowable::new(&NEGATIVE_ARRAY_SIZE_EXCEPTION, count.to_string()));
 		}
 		let mut arr = vec![0i32; count as usize];
 		let mut i = 0;
@@ -94,7 +95,7 @@ impl<'a> ParserStream<'a> {
 		self.read_pos = self.read_pos.wrapping_add(count as i64);
 		if count < 0 {
 			// JAVA: `new byte[count]` throws NegativeArraySizeException(message: decimal count), after readPos += count
-			todo!("ParserStream.java:79: needs crate::java::exceptions::NEGATIVE_ARRAY_SIZE_EXCEPTION");
+			throw(JavaThrowable::new(&NEGATIVE_ARRAY_SIZE_EXCEPTION, count.to_string()));
 		}
 		let mut arr = vec![0i8; count as usize];
 		let mut pos = self.input.read_byte_arr_int_int(&mut arr, 0, count)?;
@@ -187,7 +188,9 @@ impl<'a> ParserStream<'a> {
 		if !self.input.mark_supported() {
 			// JAVA: depends on the delegate's own markSupported(); message uses Class.toString(),
 			// i.e. "class <fqcn>" (e.g. "class java.io.BufferedInputStream").
-			todo!("ParserStream.java:148: RuntimeException(\"Mark not supported for input stream \" + input.getClass()) needs a class-name API on crate::java::io::InputStream");
+			let mut sb = JStrBuilder::new();
+			sb.append_str("Mark not supported for input stream ").append_str("class ").append_str(self.input.class_name());
+			throw(JavaThrowable::new(&RUNTIME_EXCEPTION, sb.build()));
 		}
 		self.input.mark(len);
 		self.mark_pos = self.read_pos;
@@ -214,7 +217,7 @@ impl<'a> ParserStream<'a> {
 			let count = self.input.read_byte_arr_int_int(b, off.wrapping_add(n), len.wrapping_sub(n))?;
 			if count < 0 {
 				// JAVA: checked `throw new EOFException()` (parent IOException) -> Err(..) once it exists
-				todo!("ParserStream.java:173: needs crate::java::exceptions::EOF_EXCEPTION (java.io.EOFException, parent IO_EXCEPTION)");
+				return Err(JavaThrowable::without_message(&EOF_EXCEPTION));
 			}
 			n = n.wrapping_add(count);
 		}
@@ -263,5 +266,9 @@ impl<'a> InputStream for ParserStream<'a> {
 
 	fn reset(&mut self) -> JResult<()> {
 		ParserStream::reset(self)
+	}
+
+	fn class_name(&self) -> &'static str {
+		"jadx.core.xmlgen.ParserStream"
 	}
 }

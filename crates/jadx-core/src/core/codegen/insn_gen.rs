@@ -93,7 +93,7 @@ use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
-use crate::core::dex::nodes::i_method_details::MethodDetails;
+use crate::core::dex::nodes::i_method_details::{MethodDetails, MethodDetailsAttr};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::android::android_resources_utils::handle_app_res_field;
@@ -556,7 +556,7 @@ impl<'a> InsnGen<'a> {
 	fn make_insn_body(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>, insn: InsnId, state: EnumSet<Flags>) -> JResult<()> {
 		match InsnNode::get_type(cx, insn) {
 			InsnType::CONST_STR => {
-				let str = ConstStringNode::get_string(cx, insn);
+				let str = ConstStringNode::get_string(cx, insn).expect("NPE: StringUtils.unescapeString(null)");
 				let unescaped = cx.root.get_string_utils().unescape_string(&str);
 				code.get().add_string(&unescaped);
 			}
@@ -1370,15 +1370,9 @@ impl<'a> InsnGen<'a> {
 		let call_insn = InvokeCustomNode::get_call_insn(cx, custom_node).expect("NPE: customNode.getCallInsn() is null");
 		// Java: MethodNode callMth = (MethodNode) customNode.getCallInsn().get(AType.METHOD_DETAILS);
 		// (resolved question 17g)
-		let md: Option<MethodDetails> = {
-			let _ = (&cx.body().insns[call_insn], &*a_type::METHOD_DETAILS);
-			todo!(
-				"needs typed AttributeStorage get for AType.METHOD_DETAILS returning MethodDetails \
-				 (InsnGen.java:962: customNode.getCallInsn().get(AType.METHOD_DETAILS); MethodNode is a root \
-				 arena node, not an AttrRef; same gap as MethodUtils.java:35 / CustomLambdaCall.java:97)"
-			)
-		};
-		#[allow(unreachable_code)]
+		let md: Option<MethodDetails> = cx.body().insns[call_insn]
+			.get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS)
+			.map(|a| a.get_ref().0.clone());
 		let call_mth: MethodId = match md {
 			Some(MethodDetails::Mth(id)) => id,
 			Some(MethodDetails::Clsp(_)) => panic!("ClassCastException: ClspMethod cannot be cast to MethodNode"),

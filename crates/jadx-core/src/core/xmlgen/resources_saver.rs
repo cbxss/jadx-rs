@@ -4,9 +4,8 @@
 //!
 //! - `implements Runnable` follows the `ITaskExecutor` mapping (`Box<dyn FnOnce()>`): callers wrap
 //!   `move || saver.run()`; `run` is a plain method here.
-//! - `java.io.File` is `crate::java::io::File`; `java.nio.file.Files` / `Path` have no shared core
-//!   type yet: each JDK call used here is a private helper below whose body is a `todo!` (same
-//!   pattern as `file_utils.rs`).
+//! - `java.io.File` is `crate::java::io::File`; `java.nio.file.Files` is `crate::java::file::files`
+//!   and `Path` is `PathBuf`: each JDK call used here is a thin private helper below.
 //! - `IJadxSecurity` field: `Shared<dyn IJadxSecurity>` (aliases `JadxArgs.security`, as in
 //!   `android_manifest_parser.rs` / `resource_storage.rs`).
 
@@ -22,6 +21,7 @@ use crate::core::utils::files::file_utils;
 use crate::core::xmlgen::res_container::{DataType, ResContainer};
 use crate::ir::Shared;
 use crate::java::exceptions::{java_try, throw, EXCEPTION, STACK_OVERFLOW_ERROR};
+use crate::java::file::files;
 use crate::java::io::{File, InputStream};
 use crate::java::{JResult, JStr};
 
@@ -138,30 +138,32 @@ impl ResourcesSaver {
 
 /// `new File(parent, child)`.
 fn file_new_file_string(parent: &File, child: &JStr) -> File {
-	todo!("ResourcesSaver.java:47,57: needs crate::java::io::File: new File(File, String)")
+	File::new_file_string(parent, child)
 }
 
 /// `file.getPath()`.
 fn file_get_path(file: &File) -> JStr {
-	todo!("ResourcesSaver.java:59: needs crate::java::io::File: getPath()")
+	file.get_path()
 }
 
 /// `file.toPath()` (unchecked InvalidPathException).
 fn file_to_path(file: &File) -> PathBuf {
-	todo!("ResourcesSaver.java:76,100: needs crate::java::io::File: toPath()")
+	file.to_path()
 }
 
 /// `Files.write(path, data)` (throws IOException).
 fn files_write(path: &PathBuf, data: &[i8]) -> JResult<()> {
-	todo!("ResourcesSaver.java:76: needs crate::java::nio::files: Files.write(Path, byte[])")
+	files::write(path, data)
 }
 
 /// `Files.copy(is, target, StandardCopyOption.REPLACE_EXISTING)` (throws IOException).
 fn files_copy_replace_existing(is: &mut dyn InputStream, target: &PathBuf) -> JResult<()> {
-	todo!("ResourcesSaver.java:102: needs crate::java::nio::files: Files.copy(InputStream, Path, REPLACE_EXISTING)")
+	files::copy(&mut |buf: &mut [i8]| is.read_byte_arr(buf), target, true)?;
+	Ok(())
 }
 
 /// `Files.deleteIfExists(path)` (throws IOException; result ignored by the caller).
 fn files_delete_if_exists(path: &PathBuf) -> JResult<()> {
-	todo!("ResourcesSaver.java:104: needs crate::java::nio::files: Files.deleteIfExists(Path)")
+	files::delete_if_exists(path)?;
+	Ok(())
 }

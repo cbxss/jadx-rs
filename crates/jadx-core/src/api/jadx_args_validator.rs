@@ -13,10 +13,10 @@ use crate::java::{JStr, JStrBuilder};
 /// `public static void validate(JadxDecompiler jadx)`.
 pub fn validate(jadx: &mut JadxDecompiler) {
 	{
-		let args: &JadxArgs = jadx.get_args();
-		check_input_files(jadx, args);
+		let args = jadx.get_args();
+		check_input_files(jadx, &args);
 	}
-	validate_out_dirs(jadx.get_args_mut());
+	validate_out_dirs(&mut jadx.get_args_mut());
 
 	if tracing::enabled!(tracing::Level::DEBUG) {
 		tracing::debug!("Effective jadx args: {}", jadx.get_args().to_jstring());

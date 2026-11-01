@@ -6,7 +6,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::regions::conditions::if_condition::{self, IfCondition, Mode};
 use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, CondId, InsnId};
+use crate::ir::{ArgId, CondId, InsnId, MethodId};
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// Subclass data in `InsnNodeKind::TernaryInsn`; inherited fields live in `InsnNode`.
@@ -110,6 +110,23 @@ impl TernaryInsn {
 		IfCondition::java_equals(cx, this_condition, that_condition)
 	}
 
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::TernaryInsn(_))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let _this_condition = Self::data_of(cx, this_mth, this).condition.expect("NPE: TernaryInsn.condition");
+		let _that_condition = Self::data_of(cx, other_mth, obj).condition.expect("NPE: TernaryInsn.condition");
+		// JAVA: return condition.equals(that.condition);
+		todo!("needs IfCondition::java_equals_cross_body(cx, this_mth, this_condition, other_mth, that_condition)")
+	}
+
 	/// Java `@Override public InsnNode copy()`.
 	pub fn copy(cx: &mut Ctx<'_>, this: InsnId) -> InsnId {
 		let copy = Self::new(cx);
@@ -159,6 +176,14 @@ impl TernaryInsn {
 
 	fn data<'c>(cx: &'c Ctx<'_>, this: InsnId) -> &'c TernaryInsn {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::TernaryInsn(data) => data,
+			_ => panic!("ClassCastException: InsnNode is not TernaryInsn"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a TernaryInsn {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::TernaryInsn(data) => data,
 			_ => panic!("ClassCastException: InsnNode is not TernaryInsn"),
 		}

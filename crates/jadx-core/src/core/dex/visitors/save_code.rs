@@ -1,9 +1,8 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/SaveCode.java
 
-// GUIDE GAP (reported): the shared core has no `java::io::PrintWriter` (with
-// `StandardCharsets.UTF_8`). The missing JDK operation is isolated in a private helper at the end
-// of this file ("Missing shared-core JDK operations"), so the ported control flow, catch arms and
-// messages stay in place. Phase 4 swaps in the shared-core call.
+// The shared core has no `java::io::PrintWriter`; `new PrintWriter(file, UTF_8).println(s)` is
+// reproduced in a private helper at the end of this file with `io::get_bytes(.., UTF_8)` (unmappable
+// chars -> '?', as the PrintWriter encoder does) + `System.lineSeparator()` + `Files.write`.
 
 use crate::api::i_code_info::{self, ICodeInfo};
 use crate::api::jadx_args::OutputFormatEnum;
@@ -16,7 +15,8 @@ use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_
 use crate::core::utils::files::file_utils::prepare_file;
 use crate::ir::{ClassId, Shared};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
-use crate::java::io::File;
+use crate::java::io::{self as jio, Charset, File};
+use crate::java::nio::files;
 use crate::java::{JStr, JStrBuilder};
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(SaveCode.class);` -> `tracing`
@@ -113,13 +113,19 @@ pub fn get_file_extension(root: &RootNode) -> JStr {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Missing shared-core JDK operations (isolated; see the GUIDE GAP note at the top)
+// PrintWriter emulation (the shared core has no java::io::PrintWriter)
 // ---------------------------------------------------------------------------------------------
 
 /// `try (PrintWriter out = new PrintWriter(file, StandardCharsets.UTF_8)) { out.println(s); }`:
-/// the constructor throws `FileNotFoundException`; `println` and `close` swallow write errors
-/// (PrintWriter only records them for `checkError`); unmappable chars encode as `?`.
+/// unmappable chars (lone surrogates) encode as `?`; `println` appends `System.lineSeparator()`.
+/// JAVA: the constructor throws FileNotFoundException on open failure and PrintWriter swallows
+/// write errors; here `Files.write` reports both as an IOException. Either way the only caller
+/// catches `Exception` and logs "Save file error", so the observable difference is only the
+/// logged exception class/message.
 fn print_writer_file_utf8_println(file: &File, s: &JStr) -> JResult<()> {
-	let _ = (file, s);
-	todo!("SaveCode.java:55-56: needs crate::java::io::PrintWriter::new_file_charset(&File, UTF_8) (throws FileNotFoundException) + PrintWriter::println(&JStr)")
+	let mut bytes = jio::get_bytes(s, Charset::UTF_8);
+	// JAVA: System.lineSeparator()
+	let line_separator: &[u8] = if cfg!(windows) { b"\r\n" } else { b"\n" };
+	bytes.extend(line_separator.iter().map(|&b| b as i8));
+	files::write(&file.to_path(), &bytes)
 }

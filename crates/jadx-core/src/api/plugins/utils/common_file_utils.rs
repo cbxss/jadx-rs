@@ -1,13 +1,10 @@
 // Ported from jadx-core/src/main/java/jadx/api/plugins/utils/CommonFileUtils.java
 
-// NOTE (guide gap): `crate::java` has no `io` / `nio` modules yet. This file uses the shapes the
-// rest of the port already assumes: `crate::java::io::{File, InputStream}` (`File` as an owned
-// value, `InputStream` as `Box<dyn InputStream>` / `&mut dyn InputStream`), plus
-// `crate::java::io::{OutputStream, ByteArrayOutputStream}` and
-// `crate::java::nio::files::{create_temp_file, new_output_stream}` mirroring the JDK. Java
-// `java.nio.file.Path` is `std::path::PathBuf` (as in `IJadxFiles`, `file_utils.rs`; note
-// `jadx-zip/.../jadx_zip_security.rs` uses `java::nio::file::Path` instead -- guide gap, one
-// representation must be picked in phase 4); Java `byte[]` is `[i8]`.
+// NOTE: `crate::java::io::{InputStream, OutputStream, ByteArrayOutputStream}` and
+// `crate::java::nio::files` (re-export of `java::file::files`) are the JDK shims. Java
+// `java.nio.file.Path` is `std::path::PathBuf`; Java `byte[]` is `[i8]`.
+// `Files.newOutputStream(Path)` has no shim yet (no file-backed `OutputStream` in jadx-java), so
+// `saveToTempFile` keeps a `todo!` for it.
 // JAVA: try-with-resources below drops a close() exception thrown after a body exception (Java
 // attaches it via `addSuppressed`); `JavaThrowable` has no suppressed list -- guide gap.
 

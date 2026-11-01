@@ -44,10 +44,13 @@ impl MethodUtils {
 		// Java: IMethodDetails methodDetails = invokeNode.get(AType.METHOD_DETAILS);
 		let method_details: Option<MethodDetails> = {
 			let _ = (&cx.body().insns[invoke_node], &*a_type::METHOD_DETAILS);
+			// PORTING 17g, once i_method_details.rs defines MethodDetailsAttr(MethodDetails):
+			// cx.body().insns[invoke_node]
+			//     .get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS)
+			//     .map(|a| a.get_ref().0.clone())
 			todo!(
-				"MethodUtils.java:35: invokeNode.get(AType.METHOD_DETAILS) typed as IMethodDetails: TYPES.tsv makes \
-				 IMethodDetails the ref-enum MethodDetails (MethodNode/ClspMethod are root arena nodes, not AttrRef), \
-				 and AttributeStorage has no typed get returning MethodDetails (same gap as InlineMethods.java:57)"
+				"needs i_method_details.rs::MethodDetailsAttr (PORTING 17g; MethodUtils.java:35: \
+				 invokeNode.get(AType.METHOD_DETAILS))"
 			)
 		};
 		#[allow(unreachable_code)]

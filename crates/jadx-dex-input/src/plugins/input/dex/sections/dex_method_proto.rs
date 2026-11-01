@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use jadx_core::api::plugins::utils::utils;
 use jadx_input_api::api::plugins::input::data::i_method_proto::IMethodProto;
 use jadx_java::java::hash::list_hash;
 use jadx_java::java::{JStr, JStrBuilder, JavaHash};
@@ -15,6 +16,8 @@ pub struct DexMethodProto {
 	arg_types: Vec<JStr>,
 	return_type: JStr,
 }
+
+jadx_java::java_object!(DexMethodProto, "jadx.plugins.input.dex.sections.DexMethodProto");
 
 impl DexMethodProto {
 	/// Java `public DexMethodProto(List<String> argTypes, String returnType)`.
@@ -50,11 +53,8 @@ impl DexMethodProto {
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("(");
-		// Utils.listToStr lives in jadx-core (`jadx.api.plugins.utils.Utils`); jadx-dex-input cannot
-		// depend on jadx-core, so this stays unported until the shared core provides it.
-		let arg_list: JStr = todo!(
-			"DexMethodProto.java:48: needs Utils.listToStr(argTypes) from jadx-core; jadx-dex-input cannot depend on jadx-core"
-		);
+		// JAVA: Utils.listToStr(argTypes)
+		let arg_list: JStr = utils::list_to_str(Some(&self.arg_types));
 		sb.append(&arg_list);
 		sb.append_str(")");
 		sb.append(&self.return_type);

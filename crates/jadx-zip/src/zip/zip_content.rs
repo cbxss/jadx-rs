@@ -35,11 +35,41 @@ pub struct ZipContent {
 impl ZipContent {
 	/// Java `public ZipContent(IZipParser zipParser, List<IZipEntry> entries)`.
 	/// Single constructor, not overloaded in OVERLOADS.tsv, so `new`.
+	///
+	/// The parser's `toString()` (only needed by the duplicate-entry warning) is read through
+	/// `zip_parser.get_ref()`. Callers that construct a `ZipContent` while holding the parser's
+	/// exclusive guard (inside `IZipParser::open`) must use `new_with_parser_text` instead, or the
+	/// warning path panics with a re-entrant `Shared` access.
 	pub fn new(zip_parser: Shared<dyn IZipParser>, entries: Vec<Shared<dyn IZipEntry>>) -> ZipContent {
+		let parser = zip_parser.clone();
+		ZipContent::new_with_parser_text(zip_parser, entries, move || parser.get_ref().to_jstring())
+	}
+
+	/// Same as Java `public ZipContent(IZipParser zipParser, List<IZipEntry> entries)`, with the
+	/// parser's `toString()` supplied by the caller. `parser_text` is evaluated lazily, only when
+	/// a duplicate entry is logged (as Java calls `toString()` only then). Used from
+	/// `IZipParser::open`, where the caller already holds the parser's guard and passes
+	/// `|| Closeable::to_jstring(self)`.
+	pub fn new_with_parser_text(
+		zip_parser: Shared<dyn IZipParser>,
+		entries: Vec<Shared<dyn IZipEntry>>,
+		parser_text: impl FnOnce() -> JStr,
+	) -> ZipContent {
 		// JAVA: this.zipParser = zipParser; this.entries = entries;
 		// JAVA: this.entriesMap = buildNameMap(zipParser, entries);
-		let entries_map = build_name_map(&zip_parser, &entries);
+		let entries_map = build_name_map(parser_text, &entries);
 		ZipContent { zip_parser, entries, entries_map }
+	}
+
+	/// Same Java object seen through another holder (Java returns the stored reference): copies the
+	/// parser handle, the entry handles and the name map, and does not rebuild the map, so no
+	/// warnings are logged again.
+	pub(crate) fn alias(&self) -> ZipContent {
+		ZipContent {
+			zip_parser: self.zip_parser.clone(),
+			entries: self.entries.clone(),
+			entries_map: self.entries_map.clone(),
+		}
 	}
 
 	/// Java `public List<IZipEntry> getEntries()`: returns the internal list (live view).
@@ -81,25 +111,28 @@ impl Closeable for ZipContent {
 }
 
 /// Java `private static Map<String, IZipEntry> buildNameMap(IZipParser zipParser, List<IZipEntry> entries)`.
-fn build_name_map(zip_parser: &Shared<dyn IZipParser>, entries: &[Shared<dyn IZipEntry>]) -> HashMap<JStr, Shared<dyn IZipEntry>> {
+/// `zipParser` is only used for its `toString()` in the warning, so it is passed as a lazy
+/// text supplier (see `ZipContent::new_with_parser_text`).
+fn build_name_map(
+	zip_parser_text: impl FnOnce() -> JStr,
+	entries: &[Shared<dyn IZipEntry>],
+) -> HashMap<JStr, Shared<dyn IZipEntry>> {
+	let mut zip_parser_text = Some(zip_parser_text);
+	let mut zip_parser_str: Option<JStr> = None;
 	// JAVA: new HashMap<>(entries.size())
 	let mut map: HashMap<JStr, Shared<dyn IZipEntry>> = HashMap::with_capacity(entries.len());
 	for entry in entries {
 		// JAVA: String name = entry.getName();
-		let name = entry.get().get_name();
+		let name = entry.get_ref().get_name();
 		// JAVA: IZipEntry prevEntry = map.put(name, entry);
 		let prev_entry = map.insert(name.clone(), entry.clone());
 		if prev_entry.is_some() {
 			// JAVA: LOG.warn("Found duplicate entry: {} in {}", name, zipParser);
-			// `{}` on the parser is its `toString()` (`Closeable::to_jstring` of the implementor):
-			//   tracing::warn!("Found duplicate entry: {} in {}", name, zip_parser.get().to_jstring());
-			// NOTE (design gap): every caller of `ZipContent::new` runs inside `IZipParser::open`,
-			// whose caller holds the parser's guard (`detected_parser.get().open(this)` in
-			// zip_reader.rs, `parser.get().open(..)` in jadx_zip_parser.rs). `zip_parser.get()` here
-			// would re-lock that non-reentrant mutex and deadlock. Needs either a non-locking
-			// accessor on `Shared` or the parser text passed into `new` by the implementor.
-			let _ = zip_parser;
-			todo!("ZipContent.java:32: parser toString() for LOG.warn(\"Found duplicate entry\") would re-lock the IZipParser guard held by the open() caller (needs Shared::try_get or parser text passed in)")
+			if zip_parser_str.is_none() {
+				zip_parser_str = zip_parser_text.take().map(|f| f());
+			}
+			let parser_str = zip_parser_str.as_ref().expect("parser text");
+			tracing::warn!("Found duplicate entry: {} in {}", name, parser_str);
 		}
 	}
 	map

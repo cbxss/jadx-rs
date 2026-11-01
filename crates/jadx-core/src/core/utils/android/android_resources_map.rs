@@ -6,9 +6,11 @@ use std::sync::LazyLock;
 
 use crate::core::utils::android::text_res_map_file::read_input_stream;
 use crate::core::utils::exceptions::jadx_runtime_exception::new_string_throwable;
-use crate::java::exceptions::{java_try, throw, EXCEPTION};
+use crate::java::exceptions::{java_try, throw, JavaThrowable, EXCEPTION, NULL_POINTER_EXCEPTION};
+use crate::java::io::InputStream;
 use crate::java::util::HashMap;
 use crate::java::JStr;
+use crate::resources;
 
 /// `private static final Map<Integer, String> RES_MAP = loadBundled();`
 static RES_MAP: LazyLock<HashMap<i32, JStr>> = LazyLock::new(load_bundled);
@@ -30,13 +32,18 @@ pub fn get_map() -> &'static HashMap<i32, JStr> {
 fn load_bundled() -> HashMap<i32, JStr> {
 	match java_try(|| {
 		// JAVA: try (InputStream is = AndroidResourcesMap.class.getResourceAsStream("/android/res-map.txt")) {
-		// The bundled resource is jadx-core/src/main/resources/android/res-map.txt. No Rust
-		// resource-loading convention exists yet, so the bytes are not provided here.
-		let is: &[u8] = todo!(
-			"AndroidResourcesMap.java:25: needs the bundled classpath resource /android/res-map.txt (jadx-core/src/main/resources/android/res-map.txt); no Rust resource-loading convention yet"
-		);
+		// JAVA: a null stream makes TextResMapFile.read fail with NullPointerException (from the
+		// InputStreamReader constructor), which reaches the `catch (Exception e)` below.
+		let Some(mut is) =
+			resources::get_resource_as_stream("jadx.core.utils.android.AndroidResourcesMap", "/android/res-map.txt")
+		else {
+			return Err(JavaThrowable::without_message(&NULL_POINTER_EXCEPTION));
+		};
+		// TextResMapFile.read_input_stream takes a std::io::Read: hand it the stream's bytes.
+		let bytes: Vec<u8> = is.read_all_bytes()?.into_iter().map(|b| b as u8).collect();
+		// try-with-resources: `is` is closed (dropped) at the end of this scope.
 		// JAVA: return TextResMapFile.read(is);
-		Ok(read_input_stream(is))
+		Ok(read_input_stream(bytes.as_slice()))
 	}) {
 		Ok(res_map) => res_map,
 		// JAVA: catch (Exception e) { throw new JadxRuntimeException("Failed to load android resource file (res-map.txt)", e); }

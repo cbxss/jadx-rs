@@ -38,6 +38,11 @@ impl InsnWrapArg {
 		Self::data(cx, this).wrapped_insn
 	}
 
+	/// Body-agnostic accessor for the wrapped insn id (for callers holding an explicit body).
+	pub fn wrapped_insn(&self) -> InsnId {
+		self.wrapped_insn
+	}
+
 	pub fn un_wrap_with_copy(cx: &mut Ctx, this: ArgId) -> InsnId {
 		let wrapped_insn = Self::data(cx, this).wrapped_insn;
 		let copy = InsnNode::copy_without_result(cx, wrapped_insn);
@@ -114,7 +119,7 @@ impl InsnWrapArg {
 		if InsnNode::get_type(cx, wrapped_insn) == InsnType::CONST_STR {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("(\"");
-			sb.append(&ConstStringNode::get_string(cx, wrapped_insn));
+			sb.append(&ConstStringNode::get_string(cx, wrapped_insn).unwrap_or_else(|| JStr::from("null")));
 			sb.append_str("\")");
 			return sb.build();
 		}
@@ -133,7 +138,7 @@ impl InsnWrapArg {
 		if InsnNode::get_type(cx, wrapped_insn) == InsnType::CONST_STR {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("(\"");
-			sb.append(&ConstStringNode::get_string(cx, wrapped_insn));
+			sb.append(&ConstStringNode::get_string(cx, wrapped_insn).unwrap_or_else(|| JStr::from("null")));
 			sb.append_str("\")");
 			return sb.build();
 		}

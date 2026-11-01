@@ -1,8 +1,9 @@
 // Ported from jadx-core/src/main/java/jadx/core/xmlgen/entry/EntryConfig.java
 
 use std::fmt;
+use std::sync::atomic::{AtomicI32, Ordering};
 
-use crate::java::{JStr, JStrBuilder, JavaHash};
+use crate::java::{Character, JStr, JStrBuilder, JavaHash};
 
 /// Original source code can be found
 /// <a href=
@@ -426,8 +427,7 @@ impl EntryConfig {
 		}
 		if self.is_invalid {
 			// Java: ret.append("-ERR").append(sErrCounter++); (static int, post-increment)
-			ret.append_str("-ERR");
-			todo!("EntryConfig.java:408: static sErrCounter needs a RootNode field (no OWNERSHIP.tsv row) or a process static");
+			ret.append_str("-ERR").append_str(&S_ERR_COUNTER.fetch_add(1, Ordering::Relaxed).to_string());
 		}
 
 		ret.build()
@@ -504,8 +504,7 @@ impl EntryConfig {
 	fn to_upper(&self, character: &[u16]) -> JStr {
 		let mut sb = JStrBuilder::new();
 		for &ch in character {
-			let _ = ch;
-			todo!("EntryConfig.java:473: needs crate::java::Character::to_upper_case(u16): Character.toUpperCase(char) simple case mapping");
+			sb.append_char(Character::to_upper_case(ch));
 		}
 		sb.build()
 	}
@@ -546,7 +545,8 @@ impl JavaHash for EntryConfig {
 
 // TODO: Dirty static hack. This counter should be a part of ResPackage,
 // but it would be hard right now and this feature is very rarely used.
-// JAVA: private static int sErrCounter = 0; → unported (see todo! in generate_qualifiers; guide gap)
+// JAVA: private static int sErrCounter = 0; → process-wide static (resolved question 16)
+static S_ERR_COUNTER: AtomicI32 = AtomicI32::new(0);
 
 pub const SDK_BASE: i8 = 1;
 pub const SDK_BASE_1_1: i8 = 2;

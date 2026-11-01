@@ -46,6 +46,7 @@ use crate::core::utils::block_utils;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::list_utils;
 use crate::core::utils::pair::Pair;
+use crate::core::process_class::ProcessClass;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, ClassId, HandlerId, InsnId, MethodId, Shared, TryBlockId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
@@ -56,12 +57,21 @@ use crate::java::{JList, JResult, JStr, JStrBuilder, JavaThrowable};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "MarkFinallyVisitor", desc = "Search and mark duplicate code generated for
 /// finally block", runAfter = SSATransform.class, runBefore = ConstInlineVisitor.class)`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+	];
+	// JAVA: runBefore = { ConstInlineVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ConstInlineVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("MarkFinallyVisitor"),
 		JStr::from("Search and mark duplicate code generated for finally block"),
 	)
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 // Java: private static final Logger LOG = LoggerFactory.getLogger(MarkFinallyVisitor.class);
@@ -674,14 +684,20 @@ fn undo_finally_visitor(cx: &mut Ctx<'_>, mth: MethodId) {
 	// } catch (Exception e) {
 	//     mth.addError("Undo finally extract failed", e);
 	// }
-	let _ = (cx, mth);
-	todo!(
-		"MarkFinallyVisitor.java:474: ProcessClass.processMethodUntilVisitor(mth, \"MarkFinallyVisitor\", false) \
-		 re-runs the passes on this method; ProcessClass is a value field of RootNode (RootNode.processClasses) \
-		 holding the passes, and needs `cx` to run them, so `cx.root.get_process_classes().process_method_until_visitor(cx, ..)` \
-		 cannot borrow both; needs the pass re-entry design (same open point as InlineMethods.java:68). \
-		 On catch(Exception e): MethodNode::add_error(cx.root, mth, \"Undo finally extract failed\", e)"
-	)
+	// `ProcessClass::process_method_until_visitor` runs on `mth.root().getProcessClasses()`.
+	// Runtime caveat (pass re-entry, see process_class.rs struct doc): this runs while the outer
+	// `process()` holds this pass's exclusive guard.
+	match java_try(|| {
+		ProcessClass::process_method_until_visitor(cx, mth, &JStr::from("MarkFinallyVisitor"), false);
+		Ok(())
+	}) {
+		Ok(()) => {}
+		Err(e) if e.is_instance_of(&EXCEPTION) => {
+			MethodNode::add_error(&mut *cx.root, mth, JStr::from("Undo finally extract failed"), e);
+		}
+		// not an Exception (an Error): unchecked, propagate
+		Err(e) => throw(e),
+	}
 }
 
 /// Java `private static @Nullable BlockNode getTerminusForHandler(ExceptionHandler handler,

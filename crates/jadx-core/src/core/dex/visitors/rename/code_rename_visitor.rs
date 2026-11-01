@@ -21,13 +21,18 @@ use crate::java::util::HashMap;
 use crate::java::{JList, JResult, JStr};
 
 /// Java `@JadxVisitor(name = "ApplyCodeRename", desc = "...", runAfter = {InitCodeVariables.class,
-/// DebugInfoApplyVisitor.class})` on the class. `runAfter` has no Rust representation yet
-/// (see `JadxVisitor::run_after`), so only `name` and `desc` are carried.
+/// DebugInfoApplyVisitor.class})` on the class.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { InitCodeVariables.class, DebugInfoApplyVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.InitCodeVariables"),
+		crate::java::JClass::of("jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("ApplyCodeRename"),
 		JStr::from("Rename variables and other entities in methods"),
 	)
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `Map<String, List<ICodeRename>>` built by `Collectors.groupingBy` (a `HashMap` of
@@ -144,7 +149,9 @@ impl IDexTreeVisitor for CodeRenameVisitor {
 struct UpdateRenamesMapListener(CodeRenameVisitor);
 
 impl ICodeDataUpdateListener for UpdateRenamesMapListener {
-	fn updated(&mut self, code_data: Option<Shared<dyn ICodeData>>) {
+	// JAVA: the lambda `this::updateRenamesMap` ignores the root; the `_root` parameter comes from
+	// the Rust trait signature (listeners are handed the root because they live inside it).
+	fn updated(&mut self, _root: &mut RootNode, code_data: Option<Shared<dyn ICodeData>>) {
 		self.0.update_renames_map(code_data);
 	}
 }

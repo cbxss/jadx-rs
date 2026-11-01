@@ -20,12 +20,16 @@ const R_INNER_CLS: &str = "android.R$";
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "AddAndroidConstants", desc = "Insert Android constants from resource mapping file",
 /// runBefore = { CollectConstValues.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { CollectConstValues.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.prepare.CollectConstValues"),
+	];
 	JadxVisitor::new(
 		JStr::from("AddAndroidConstants"),
 		JStr::from("Insert Android constants from resource mapping file"),
 	)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class AddAndroidConstants extends AbstractVisitor` (stateless; TYPES.tsv scope

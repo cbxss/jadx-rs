@@ -7,6 +7,8 @@ use crate::api::plugins::jadx_plugin_info::JadxPluginInfo;
 use crate::core::plugins::files::i_jadx_files_getter::IJadxFilesGetter;
 use crate::core::utils::files::file_utils::make_dirs_path;
 use crate::ir::Shared;
+use crate::java::jstr::JStr;
+use crate::java::nio::file::JPath;
 
 /// Java `private static final String PLUGINS_DATA_DIR = "plugins-data";`
 const PLUGINS_DATA_DIR: &str = "plugins-data";
@@ -35,45 +37,14 @@ impl JadxFilesData {
 
 	/// Java `private Path toPluginPath(Path dir)`.
 	fn to_plugin_path(&self, dir: &Path) -> PathBuf {
-		// Java line 36: `dir.resolve(PLUGINS_DATA_DIR).resolve(pluginInfo.getPluginId())`.
-		let base = dir.join(PLUGINS_DATA_DIR);
-		// Java `UnixPath.resolve` throws InvalidPathException (unchecked) for an id that cannot be
-		// encoded as a path: a lone surrogate or NUL. The exception class (java.nio.file, extends
-		// IllegalArgumentException) is not ported yet, so that case is a todo, not a lossy path.
-		let id = match String::from_utf16(self.plugin_info.get_plugin_id().as_utf16()) {
-			Ok(id) if !id.contains('\0') => id,
-			_ => todo!(
-				"JadxFilesData.java:36: Path.resolve throws InvalidPathException for lone surrogates or NUL in plugin id; java.nio.file.InvalidPathException not ported"
-			),
-		};
-		let segment = unix_path_normalize(&id);
-		// Java `Path.resolve("")` returns the base unchanged; `PathBuf::join("")` would add a
-		// trailing separator, so the empty case skips the join.
-		let dir_path = if segment.is_empty() {
-			base
-		} else {
-			base.join(segment)
-		};
+		// JAVA: Path dirPath = dir.resolve(PLUGINS_DATA_DIR).resolve(pluginInfo.getPluginId());
+		// `JPath::resolve` applies UnixPath normalization and throws the unchecked
+		// InvalidPathException for NUL or a lone surrogate in the plugin id, as Java does.
+		let dir_path = dir.resolve(&JStr::from(PLUGINS_DATA_DIR)).resolve(self.plugin_info.get_plugin_id());
+		// JAVA: FileUtils.makeDirs(dirPath);
 		make_dirs_path(Some(dir_path.as_path()));
 		dir_path
 	}
-}
-
-/// Java `UnixPath` normalization applied by `resolve(String)`: redundant and trailing slashes are
-/// removed, a leading slash is kept (an absolute id replaces the base, as in `resolve`).
-/// `.` and `..` are not removed (Java keeps them too).
-fn unix_path_normalize(s: &str) -> String {
-	let mut out = String::new();
-	if s.starts_with('/') {
-		out.push('/');
-	}
-	for seg in s.split('/').filter(|seg| !seg.is_empty()) {
-		if !out.is_empty() && !out.ends_with('/') {
-			out.push('/');
-		}
-		out.push_str(seg);
-	}
-	out
 }
 
 impl IJadxFiles for JadxFilesData {

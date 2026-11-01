@@ -48,9 +48,10 @@ pub trait InsnData {
 	/// Java `String getOpcodeMnemonic()`.
 	fn get_opcode_mnemonic(&self) -> JStr;
 
-	/// Java `byte[] getByteCode()`: the raw code units of the instruction (live view of the
-	/// implementor's array, so it maps to a slice; `byte[]` is `Box<[i8]>` in the tables).
-	fn get_byte_code(&self) -> &[i8];
+	/// Java `byte[] getByteCode()`: the raw code units of the instruction. The in-scope
+	/// implementor `DexInsnData` returns a freshly allocated array
+	/// (`SectionReader.getByteCode` -> `Vec<i8>`), so this returns an owned `Vec<i8>`.
+	fn get_byte_code(&self) -> Vec<i8>;
 
 	/// Java `InsnIndexType getIndexType()`.
 	fn get_index_type(&self) -> InsnIndexType;

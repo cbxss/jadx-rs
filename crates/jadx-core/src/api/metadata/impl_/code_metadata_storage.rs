@@ -2,14 +2,21 @@
 
 use std::collections::BTreeMap;
 
+use crate::api::metadata::annotations::insn_code_offset::InsnCodeOffset;
 use crate::api::metadata::annotations::node_declare_ref::NodeDeclareRef;
+use crate::api::metadata::annotations::node_end::NodeEnd;
+use crate::api::metadata::annotations::var_node::VarNodeData;
+use crate::api::metadata::annotations::var_ref::VarRef;
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_metadata::{self, ICodeMetadata};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
-use crate::ir::context::Ctx;
+use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::utils::utils;
+use crate::ir::context::JavaToStringNoCx;
 use crate::ir::Shared;
 use crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION;
 use crate::java::util::HashMap;
+use crate::java::fmt::map_to_string;
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class CodeMetadataStorage implements ICodeMetadata`.
@@ -79,39 +86,55 @@ impl CodeMetadataStorage {
 
 	/// Java `public String toString()`:
 	/// `"CodeMetadata{\nlines=" + lines + "\nannotations=\n " + Utils.listToString(navMap.descendingMap().entrySet(), "\n ") + "\n}"`.
-	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+	/// Takes `root`: the annotation values render at the `JavaToStringRoot` tier (PORTING.md
+	/// resolved question 11, `CodeMetadataStorage::to_jstring(&self, root)`).
+	pub fn to_jstring(&self, root: &RootNode) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("CodeMetadata{\nlines=");
 		// AbstractMap.toString(): "{k=v, k=v}" in HashMap iteration order
-		sb.append_char('{' as u16);
-		let mut first = true;
-		for (k, v) in self.lines.iter() {
-			if !first {
-				sb.append_str(", ");
-			}
-			first = false;
-			sb.append_str(&k.to_string());
-			sb.append_char('=' as u16);
-			sb.append_str(&v.to_string());
-		}
-		sb.append_char('}' as u16);
+		sb.append(&map_to_string(self.lines.iter(), |k| k.java_to_string_no_cx(), |v| v.java_to_string_no_cx()));
 		sb.append_str("\nannotations=\n ");
 		// navMap.descendingMap() of the reversed map = natural ascending order; Map.Entry.toString()
 		// is `key + "=" + value`.
-		let mut first = true;
-		for (k, v) in self.nav_map.iter() {
-			if !first {
-				sb.append_str("\n ");
-			}
-			first = false;
-			sb.append_str(&k.to_string());
-			sb.append_char('=' as u16);
-			let _ = (v, cx);
-			todo!("CodeMetadataStorage.java:152: ICodeAnnotation.toString() of a Shared<dyn ICodeAnnotation> value; the trait has no to-string method (implementors need root/cx)")
-		}
+		sb.append(&utils::list_to_string_iterable_string_function(
+			self.nav_map.iter(),
+			&JStr::from("\n "),
+			|(k, v)| {
+				let mut e = JStrBuilder::new();
+				e.append(&k.java_to_string_no_cx());
+				e.append_char('=' as u16);
+				e.append(&annotation_to_jstring(root, v));
+				e.build()
+			},
+		));
 		sb.append_str("\n}");
 		sb.build()
 	}
+}
+
+/// `String.valueOf(ann)` for a `Shared<dyn ICodeAnnotation>`: virtual `toString()` of the
+/// implementor. `ICodeAnnotation` does not yet carry its `JavaToStringRoot` supertrait (PORTING.md
+/// resolved question 11), so dispatch over the closed set of ported implementors here.
+fn annotation_to_jstring(root: &RootNode, ann: &Shared<dyn ICodeAnnotation>) -> JStr {
+	if let Some(a) = ann.downcast::<NodeDeclareRef>(|a| a) {
+		return a.get().to_jstring(root);
+	}
+	if let Some(a) = ann.downcast::<VarRef>(|a| a) {
+		return a.get().to_jstring(root);
+	}
+	if let Some(a) = ann.downcast::<CodeNodeRef>(|a| a) {
+		return a.get().to_jstring(root);
+	}
+	if let Some(a) = ann.downcast::<VarNodeData>(|a| a) {
+		return a.get().to_jstring();
+	}
+	if let Some(a) = ann.downcast::<NodeEnd>(|a| a) {
+		return a.get().to_jstring();
+	}
+	if let Some(a) = ann.downcast::<InsnCodeOffset>(|a| a) {
+		return a.get().to_jstring();
+	}
+	panic!("ICodeAnnotation implementor without toString dispatch: {}", ann.get().java_class_name())
 }
 
 impl ICodeMetadata for CodeMetadataStorage {

@@ -52,7 +52,7 @@ fn append_annotations(
 	}
 	for annotation in annotations.iter() {
 		let visibility = annotation.get().get_visibility();
-		if visibility == AnnotationVisibility::SYSTEM {
+		if visibility == Some(AnnotationVisibility::SYSTEM) {
 			convert_system_annotations(cls.as_ref(), attributes, annotation);
 		}
 	}
@@ -96,13 +96,8 @@ fn convert_system_annotations(
 				if name.is_some() || acc_flags != 0 {
 					let inner_cls_info = InnerClsInfo::new(cls.cloned(), None, name, acc_flags);
 					// JAVA: Collections.singletonMap(cls, innerClsInfo) — the key is `cls`, which is
-					// null on the method/field paths; InnerClassesAttr's map has non-null keys.
-					let key = match cls {
-						Some(c) => c.clone(),
-						None => todo!(
-							"DexAnnotationsConvert.java:67: singletonMap with null key (cls == null on method/field path)"
-						),
-					};
+					// null on the method/field paths (None key).
+					let key: Option<JStr> = cls.cloned();
 					let mut map = HashMap::new();
 					map.insert(key, inner_cls_info);
 					let attr: AttrRef<InnerClassesAttr> = Shared::new(InnerClassesAttr::new(map));

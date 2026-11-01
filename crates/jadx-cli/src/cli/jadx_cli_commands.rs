@@ -1,20 +1,20 @@
 // Ported from jadx-cli/src/main/java/jadx/cli/JadxCLICommands.java
 
 use std::cell::RefCell;
-use std::rc::Rc;
 
 use jadx_core::core::utils::exceptions::jadx_args_validate_exception::new_string;
 use jadx_java::java::exceptions;
 use jadx_java::java::util::LinkedHashMap;
 use jadx_java::java::{JStr, JStrBuilder};
+use jadx_java::shared::Shared;
 
 use crate::cli::commands::command_plugins::CommandPlugins;
 use crate::cli::commands::i_command::ICommand;
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
 use crate::ext::jcommander::{JCommander, JCommanderBuilder};
 
-// JAVA: `JCommander` / `JCommander.Builder` (com.beust.jcommander) have no TYPES.tsv row; the names
-// are left unresolved, like in `i_command.rs` and `command_plugins.rs` (see guide_gaps).
+// JAVA: `JCommander` / `JCommander.Builder` (com.beust.jcommander) are `crate::ext::jcommander`
+// (PORTING.md "External libraries").
 
 // Java `public class JadxCLICommands` has only static members (implicit default constructor, never
 // instantiated), so they are free functions in this module.
@@ -23,15 +23,17 @@ thread_local! {
 	/// Java `private static final Map<String, ICommand> COMMANDS_MAP = new LinkedHashMap<>()`, filled
 	/// by the static block (see `static_init`). `ICommand` is not `Sync` (open trait objects) and
 	/// jadx runs single-threaded, so the map lives in a `thread_local!` (same as `i_code_info.rs`).
-	/// Values are `Rc` so `process` can hold a command without borrowing the map.
-	static COMMANDS_MAP: RefCell<LinkedHashMap<JStr, Rc<dyn ICommand>>> = RefCell::new(static_init());
+	/// Values are `Shared` handles: the same command object is handed to JCommander
+	/// (`addCommand`), which writes the parsed options into it, and `process` holds a command
+	/// without borrowing the map.
+	static COMMANDS_MAP: RefCell<LinkedHashMap<JStr, Shared<dyn ICommand>>> = RefCell::new(static_init());
 }
 
 /// Java `static { JadxCLICommands.register(new CommandPlugins()); }`.
 ///
 /// Runs on first use of the map, after the map itself exists (Java runs the field initializer
 /// before the static block). `register_into` does not touch the thread-local, so no re-entrance.
-fn static_init() -> LinkedHashMap<JStr, Rc<dyn ICommand>> {
+fn static_init() -> LinkedHashMap<JStr, Shared<dyn ICommand>> {
 	let mut commands_map = LinkedHashMap::new();
 	register_into(&mut commands_map, CommandPlugins::default());
 	commands_map
@@ -44,8 +46,8 @@ pub fn register(command: impl ICommand + 'static) {
 }
 
 /// `COMMANDS_MAP.put(command.name(), command)` on an explicit map (used by the static block).
-fn register_into(commands_map: &mut LinkedHashMap<JStr, Rc<dyn ICommand>>, command: impl ICommand + 'static) {
-	commands_map.insert(command.name(), Rc::new(command));
+fn register_into(commands_map: &mut LinkedHashMap<JStr, Shared<dyn ICommand>>, command: impl ICommand + 'static) {
+	commands_map.insert(command.name(), Shared::new(command).upcast(|a| a as _));
 }
 
 /// Java `public static void append(JCommander.Builder builder)`:
@@ -53,7 +55,7 @@ fn register_into(commands_map: &mut LinkedHashMap<JStr, Rc<dyn ICommand>>, comma
 pub fn append(builder: &mut JCommanderBuilder) {
 	COMMANDS_MAP.with(|commands_map| {
 		for (name, command) in commands_map.borrow().iter() {
-			todo!("JadxCLICommands.java:24: needs JCommander.Builder.addCommand(String, Object) (com.beust.jcommander not in TYPES.tsv)")
+			builder.add_command(name, command.clone().upcast(|a| a as _));
 		}
 	});
 }
@@ -84,9 +86,10 @@ pub fn process(jcw: &JCommanderWrapper, jc: &JCommander, parsed_command: &JStr) 
 			exceptions::throw(new_string(Some(message.build())));
 		}
 		Some(command) => {
-			let sub_commander: &JCommander =
-				todo!("JadxCLICommands.java:32: needs JCommander.getCommands().get(parsedCommand) (com.beust.jcommander not in TYPES.tsv)");
-			command.process(jcw, sub_commander);
+			// JAVA: jc.getCommands().get(parsedCommand): always present (parsedCommand is the name
+			// of one of jc's commands).
+			let sub_commander: &JCommander = jc.get_command(parsed_command).expect("NPE: subCommander");
+			command.get_ref().process(jcw, sub_commander);
 			true
 		}
 	}

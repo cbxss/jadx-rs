@@ -2,6 +2,11 @@
 
 use std::any::Any;
 
+use jadx_java::shared::Shared;
+
+use crate::api::plugins::input::data::i_method_ref::IMethodRef;
+use crate::api::plugins::input::insns::custom::i_array_payload::IArrayPayload;
+
 /// Java `public interface ICustomPayload`.
 ///
 /// The Java interface declares no members (no methods, fields or constants).
@@ -18,4 +23,19 @@ use std::any::Any;
 ///
 /// `Send + Sync` because `Shared<dyn ICustomPayload>` is held on its own (insn data, decoders,
 /// visitors), matching the `Send + Sync` bounds on `IMethodProto` and `IMethodRef`.
-pub trait ICustomPayload: Any + Send + Sync {}
+pub trait ICustomPayload: Any + Send + Sync {
+    /// Interface-cast hook for Java `(IArrayPayload) payload`. Not a Java member: Rust cannot cast a
+    /// `dyn ICustomPayload` to another trait object, so implementors of `IArrayPayload` override
+    /// this to return `Some(self)`. `None` means the Java cast would throw `ClassCastException`.
+    fn as_array_payload(&self) -> Option<&dyn IArrayPayload> {
+        None
+    }
+
+    /// Interface-cast hook for Java `(IMethodRef) payload`. Not a Java member: implementors of
+    /// `IMethodRef` override this to upcast `this` (the handle to `self`) to
+    /// `Shared<dyn IMethodRef>`. `None` means the Java cast would throw `ClassCastException`.
+    fn as_method_ref(&self, this: &Shared<dyn ICustomPayload>) -> Option<Shared<dyn IMethodRef>> {
+        let _ = this;
+        None
+    }
+}

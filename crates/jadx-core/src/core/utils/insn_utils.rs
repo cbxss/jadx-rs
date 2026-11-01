@@ -107,7 +107,7 @@ pub fn get_const_value_by_arg(cx: &mut Ctx<'_>, arg: ArgId) -> Option<ConstValue
 pub fn get_const_value_by_insn(cx: &mut Ctx<'_>, insn: InsnId) -> Option<ConstValue> {
 	match InsnNode::get_type(cx, insn) {
 		InsnType::CONST => Some(ConstValue::Literal(InsnNode::get_arg(cx, insn, 0))),
-		InsnType::CONST_STR => Some(ConstValue::Str(ConstStringNode::get_string(cx, insn))),
+		InsnType::CONST_STR => ConstStringNode::get_string(cx, insn).map(ConstValue::Str),
 		InsnType::CONST_CLASS => Some(ConstValue::Type(ConstClassNode::get_cls_type(cx, insn))),
 		InsnType::SGET => {
 			let f = match IndexInsnNode::get_index(cx, insn) {

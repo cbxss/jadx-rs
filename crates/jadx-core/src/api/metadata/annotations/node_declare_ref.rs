@@ -3,7 +3,6 @@
 use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::core::dex::nodes::root_node::RootNode;
-use crate::ir::context::{Ctx, JavaToString};
 use crate::java::{JStr, JStrBuilder};
 
 /// Java `public class NodeDeclareRef implements ICodeAnnotation`.
@@ -80,9 +79,5 @@ impl ICodeAnnotation for NodeDeclareRef {
 	}
 }
 
-impl JavaToString for NodeDeclareRef {
-	/// `"" + obj` on a `NodeDeclareRef` → `toString()`.
-	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
-		self.to_jstring(&*cx.root)
-	}
-}
+// `"" + obj` on a `NodeDeclareRef` -> `toString()`.
+crate::java_to_string_root!(NodeDeclareRef);

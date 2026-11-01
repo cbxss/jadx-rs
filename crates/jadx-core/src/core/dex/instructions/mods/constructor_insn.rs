@@ -90,6 +90,14 @@ impl ConstructorInsn {
 		}
 	}
 
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a ConstructorInsn {
+		match &cx.body_of(mth).insns[this].kind {
+			InsnNodeKind::ConstructorInsn(d) => d,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to ConstructorInsn"),
+		}
+	}
+
 	/// Java `public ConstructorInsn(MethodNode mth, InvokeNode invoke)`:
 	/// `this(mth, invoke, invoke.getCallMth())`.
 	pub fn new_method_node_invoke_node(cx: &mut Ctx<'_>, mth: MethodId, invoke: InsnId) -> InsnId {
@@ -228,6 +236,23 @@ impl ConstructorInsn {
 		}
 		let this_data = Self::data(cx, this);
 		let other = Self::data(cx, obj);
+		MethodInfo::java_equals(&*cx.root, this_data.call_mth, Some(other.call_mth))
+			&& this_data.call_type == other.call_type
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if !matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::ConstructorInsn(..))
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let this_data = Self::data_of(cx, this_mth, this);
+		let other = Self::data_of(cx, other_mth, obj);
 		MethodInfo::java_equals(&*cx.root, this_data.call_mth, Some(other.call_mth))
 			&& this_data.call_type == other.call_type
 	}

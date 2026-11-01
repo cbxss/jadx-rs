@@ -82,10 +82,9 @@ pub struct TemplateFile {
 impl TemplateFile {
 	/// `throws FileNotFoundException` (an `IOException`).
 	pub fn from_resources(path: JStr) -> JResult<TemplateFile> {
-		let res: Option<Box<dyn InputStream>> = todo!(
-			"TemplateFile.java:44: TemplateFile.class.getResourceAsStream(path) needs a resource lookup API in crate::java::io (jadx-core/src/main/resources/export/*)"
-		);
-		#[allow(unreachable_code)]
+		// JAVA: TemplateFile.class.getResourceAsStream(path)
+		let res: Option<Box<dyn InputStream>> =
+			crate::resources::get_resource_as_stream("jadx.core.export.TemplateFile", &path.to_string_lossy());
 		match res {
 			None => {
 				let mut msg = JStrBuilder::new();

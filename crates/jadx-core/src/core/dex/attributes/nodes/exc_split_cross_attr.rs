@@ -60,14 +60,8 @@ impl IJadxAttribute for ExcSplitCrossAttr {
 		ExcSplitCrossAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`, which this
-	/// class overrides (`to_jstring`). That needs `cx` to render the block, and the input-API trait
-	/// method is cx-free, so core callers go through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"ExcSplitCrossAttr.java:32: toString() renders originalPathCross through BlockNode.toString(), which needs cx; the cx-free IJadxAttribute.toAttrString() cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: toAttrString() is inherited (default -> toString()); per PORTING rule 17a core
+	// attributes never override the cx-free `to_attr_string`; the text lives in `impl Attr` below.
 }
 
 /// Java `Object.getClass()` for `ExcSplitCrossAttr` (required by the core `Attr` view).

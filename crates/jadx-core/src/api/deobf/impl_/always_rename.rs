@@ -35,7 +35,7 @@ impl IRenameCondition for AlwaysRename {
 	}
 
 	/// Java `public boolean shouldRename(ClassNode cls) { return true; }`.
-	fn should_rename_class_node(&self, _root: &RootNode, _cls: ClassId) -> bool {
+	fn should_rename_class_node(&self, _root: &mut RootNode, _cls: ClassId) -> bool {
 		true
 	}
 

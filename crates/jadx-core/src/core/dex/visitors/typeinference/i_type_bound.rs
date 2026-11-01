@@ -48,6 +48,15 @@ pub trait ITypeBound: JavaToString {
 	/// Java `@Nullable RegisterArg getArg()`.
 	fn get_arg(&self) -> Option<ArgId>;
 
+	/// Java `@Nullable RegisterArg getArg()` with the context the dynamic implementors need to read
+	/// body IR (e.g. `invokeNode.getResult()`). The default forwards to the cx-free `get_arg`
+	/// (correct for `TypeBoundConst`); the dynamic bounds (`TypeBoundCheckCastAssign`,
+	/// `TypeBoundFieldGetAssign`, `TypeBoundInvokeAssign`, `TypeBoundInvokeUse`) override it.
+	/// Same pattern as `get_type_cx`; callers holding a `Ctx` use this.
+	fn get_arg_cx(&self, _cx: &Ctx<'_>) -> Option<ArgId> {
+		self.get_arg()
+	}
+
 	/// Java `bound instanceof ITypeBoundDynamic` + cast. Default `None` (`TypeBoundConst`); the four
 	/// `ITypeBoundDynamic` implementors override it with `Some(self)`.
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {

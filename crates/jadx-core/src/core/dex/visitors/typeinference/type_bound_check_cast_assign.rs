@@ -114,6 +114,11 @@ impl ITypeBound for TypeBoundCheckCastAssign {
 		Some(TypeBoundCheckCastAssign::get_type_cx(self, cx))
 	}
 
+	/// Java `public @Nullable RegisterArg getArg()` with `cx` (see `get_arg_cx` above).
+	fn get_arg_cx(&self, cx: &Ctx<'_>) -> Option<ArgId> {
+		TypeBoundCheckCastAssign::get_arg_cx(self, cx)
+	}
+
 	/// Java `bound instanceof ITypeBoundDynamic`: true.
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
 		Some(self)

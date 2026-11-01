@@ -7,10 +7,11 @@ use crate::api::plugins::options::jadx_plugin_options::JadxPluginOptions;
 use crate::api::plugins::options::option_description::OptionDescription;
 use crate::api::plugins::options::option_flag::OptionFlag;
 use crate::api::plugins::options::option_type::OptionType;
+use crate::ir::context::JavaToStringNoCx;
 use crate::ir::Shared;
 use crate::java::exceptions::{self, java_try, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, RUNTIME_EXCEPTION};
 use crate::java::util::{EnumSet, HashMap, JavaEnum};
-use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
+use crate::java::{Integer, JList, JStr, JStrBuilder, JavaThrowable};
 use crate::jthrow;
 
 /// Java `public abstract class BasePluginOptionsBuilder implements JadxPluginOptions`.
@@ -40,7 +41,9 @@ trait ErasedOptionData {
 	fn erased_parse_option(&self, value: Option<&JStr>);
 }
 
-impl<T: Clone + 'static> ErasedOptionData for OptionData<T> {
+/// `T: JavaToStringNoCx` is the Rust stand-in for `String.valueOf(T)` in `parseOption`'s setter
+/// error message (PORTING.md resolved question 11: `JStr`, primitives and every enum implement it).
+impl<T: Clone + JavaToStringNoCx + 'static> ErasedOptionData for OptionData<T> {
 	fn erased_name(&self) -> JStr {
 		self.name.clone()
 	}
@@ -84,13 +87,13 @@ impl BasePluginOptionsBuilder {
 	}
 
 	/// Java `public <T> OptionBuilder<T> option(String name)`.
-	pub fn option_string<T: Clone + 'static>(&mut self, name: JStr) -> Shared<OptionData<T>> {
+	pub fn option_string<T: Clone + JavaToStringNoCx + 'static>(&mut self, name: JStr) -> Shared<OptionData<T>> {
 		self.add_option(OptionData::new(name))
 	}
 
 	/// Java `public <T> OptionBuilder<T> option(String name, Class<T> optionType)`.
 	/// `Class<T>` only fixes the type parameter: `PhantomData<T>`.
-	pub fn option_string_class<T: Clone + 'static>(
+	pub fn option_string_class<T: Clone + JavaToStringNoCx + 'static>(
 		&mut self,
 		name: JStr,
 		_option_type: PhantomData<T>,
@@ -124,31 +127,32 @@ impl BasePluginOptionsBuilder {
 		data.r#type(OptionType::NUMBER)
 			// Java `Object::toString` on `Integer`: decimal, same as Rust's `i32` display.
 			.formatter(Box::new(|v: i32| JStr::from(v.to_string().as_str())))
-			.parser(Box::new(|_v: JStr| -> i32 {
-				todo!("BasePluginOptionsBuilder.java:73: needs crate::java::Integer::parse_int (NumberFormatException semantics)")
-			}));
+			// Java `Integer::parseInt` (throws NumberFormatException).
+			.parser(Box::new(|v: JStr| -> i32 { Integer::parse_int(&v) }));
 		self.add_option(data)
 	}
 
 	/// Java `public <E extends Enum<?>> OptionBuilder<E> enumOption(String name, E[] values,
 	/// Function<String, E> valueOf)`.
-	pub fn enum_option<E: JavaEnum>(
+	///
+	/// `enum_name` is the Rust stand-in for the implicit virtual `Enum.name()` called on `E`:
+	/// ported enums have an inherent `fn name(self) -> &'static str` (PORTING.md resolved
+	/// question 8) that `JavaEnum` does not expose, so callers pass `E::name`.
+	pub fn enum_option<E: JavaEnum + JavaToStringNoCx>(
 		&mut self,
 		name: JStr,
 		values: &[E],
 		value_of: Box<dyn Fn(JStr) -> E>,
+		enum_name: fn(E) -> &'static str,
 	) -> Shared<OptionData<E>> {
 		let mut data = OptionData::<E>::new(name);
 		data.r#type(OptionType::STRING)
 			// JAVA: Arrays.asList(values) (fixed-size list; never mutated)
 			.values_list(JList::from(values.to_vec()))
-			.formatter(Box::new(|_v: E| -> JStr {
-				todo!("BasePluginOptionsBuilder.java:81: needs crate::java::util::JavaEnum::name() (PORTING.md rule 8; not in the trait yet) and crate::java::JStr::to_lower_case(Locale.ROOT)")
-			}))
-			.parser(Box::new(move |_v: JStr| -> E {
-				let _ = &value_of;
-				todo!("BasePluginOptionsBuilder.java:82: needs crate::java::JStr::to_upper_case(Locale.ROOT) before valueOf.apply")
-			}));
+			// JAVA: v -> v.name().toLowerCase(Locale.ROOT)
+			.formatter(Box::new(move |v: E| -> JStr { JStr::from(enum_name(v)).to_lower_case_root() }))
+			// JAVA: v -> valueOf.apply(v.toUpperCase(Locale.ROOT))
+			.parser(Box::new(move |v: JStr| -> E { value_of(v.to_upper_case_root()) }));
 		self.add_option(data)
 	}
 
@@ -180,7 +184,7 @@ impl JadxPluginOptions for BasePluginOptionsBuilder {
 }
 
 /// Java `private static <T> void parseOption(OptionData<T> option, @Nullable String value)`.
-fn parse_option<T: Clone + 'static>(option: &OptionData<T>, value: Option<&JStr>) {
+fn parse_option<T: Clone + JavaToStringNoCx + 'static>(option: &OptionData<T>, value: Option<&JStr>) {
 	let parsed_value: Option<T>;
 	match value {
 		None => {
@@ -222,8 +226,8 @@ fn parse_option<T: Clone + 'static>(option: &OptionData<T>, value: Option<&JStr>
 				None => {
 					msg.append_str("null");
 				}
-				Some(_v) => {
-					todo!("BasePluginOptionsBuilder.java:113: String.valueOf(T) on a generic option value needs a cx-free toString trait (ir::context::JavaToString needs a Ctx, and bool/i32/JStr don't implement it)")
+				Some(v) => {
+					msg.append(&v.java_to_string_no_cx());
 				}
 			}
 			exceptions::throw(JavaThrowable::new(&RUNTIME_EXCEPTION, msg.build()).with_cause(e));
@@ -234,31 +238,27 @@ fn parse_option<T: Clone + 'static>(option: &OptionData<T>, value: Option<&JStr>
 
 /// Java `private static boolean parseBoolOption(String name, String val)`.
 fn parse_bool_option(name: &JStr, val: &JStr) -> bool {
-	let val_lower: JStr =
-		todo!("BasePluginOptionsBuilder.java:118: needs crate::java::JStr::trim and to_lower_case(Locale.ROOT)");
-	#[allow(unreachable_code)]
-	{
-		if val_lower == "yes" || val_lower == "true" {
-			return true;
-		}
-		if val_lower == "no" || val_lower == "false" {
-			return false;
-		}
-		let mut msg = JStrBuilder::new();
-		msg.append_str("Unknown value '")
-			.append(val)
-			.append_str("' for option '")
-			.append(name)
-			.append_str("', expect: 'yes' or 'no'");
-		exceptions::throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, msg.build()));
+	let val_lower: JStr = val.trim().to_lower_case_root();
+	if val_lower == "yes" || val_lower == "true" {
+		return true;
 	}
+	if val_lower == "no" || val_lower == "false" {
+		return false;
+	}
+	let mut msg = JStrBuilder::new();
+	msg.append_str("Unknown value '")
+		.append(val)
+		.append_str("' for option '")
+		.append(name)
+		.append_str("', expect: 'yes' or 'no'");
+	exceptions::throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, msg.build()));
 }
 
 impl BasePluginOptionsBuilder {
 	/// Java `private <T> OptionBuilder<T> addOption(OptionBuilder<T> optionData)`.
 	/// Java casts the argument to `OptionData<?>`; every caller passes an `OptionData`, so the
 	/// parameter is typed `OptionData<T>`. Returns the handle the caller chains on.
-	fn add_option<T: Clone + 'static>(&mut self, option_data: OptionData<T>) -> Shared<OptionData<T>> {
+	fn add_option<T: Clone + JavaToStringNoCx + 'static>(&mut self, option_data: OptionData<T>) -> Shared<OptionData<T>> {
 		let handle = Shared::new(option_data);
 		let data: Shared<dyn ErasedOptionData> = handle.clone().upcast(|a| a as _);
 		let description: Shared<dyn OptionDescription> = handle.clone().upcast(|a| a as _);

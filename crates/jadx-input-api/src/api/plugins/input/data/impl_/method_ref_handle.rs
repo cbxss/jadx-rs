@@ -25,6 +25,8 @@ pub struct MethodRefHandle {
 	method_ref: Option<Shared<dyn IMethodRef>>,
 }
 
+jadx_java::java_object!(MethodRefHandle, "jadx.api.plugins.input.data.impl.MethodRefHandle");
+
 impl MethodRefHandle {
 	/// Java `public MethodRefHandle(MethodHandleType type, IMethodRef methodRef)`.
 	/// The reference is stored as passed (Java assigns without a null check), so the parameter is

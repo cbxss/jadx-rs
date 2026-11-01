@@ -122,14 +122,9 @@ impl IJadxAttribute for AnonymousClassAttr {
 		PinnedAttribute::keep_loaded()
 	}
 
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to AnonymousClassAttr.toString()
-	/// (AnonymousClassAttr.java:61-63), which needs cx to render the outer ClassNode. The input-API
-	/// trait is cx-free, so core rendering goes through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (AnonymousClassAttr.java:62), which needs cx to render the outer ClassNode; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: inherited IJadxAttribute.toAttrString() delegates to toString() (AnonymousClassAttr.java:61-63).
+	// PORTING rule 17a: core attributes never override the cx-free `to_attr_string`; the text lives in
+	// `impl Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`

@@ -240,15 +240,8 @@ impl PredecessorMergeActivePathTraverserHandler {
 			finally_centrality_state,
 			finally_blocks.to_vec(),
 			// JAVA: @Nullable result is passed straight through (Java does not NPE here; a null terminus
-			// is only read later by MergePathActivePathTraverserHandler). The Rust factory takes a
-			// non-null BlockId, so the null case is a todo! until scopeTerminator becomes Option<BlockId>.
-			match finally_terminator {
-				Some(b) => b,
-				None => todo!(
-					"PredecessorMergeActivePathTraverserHandler.java:137: getBottomCommonPredecessor returned \
-					 null; IdentifiedScopeWithTerminatorTraverserState.scopeTerminator must become Option<BlockId>"
-				),
-			},
+			// is only read later by MergePathActivePathTraverserHandler).
+			finally_terminator,
 		);
 
 		let candidate_global_state = comparator.get().get_global_state_for(&candidate_state);
@@ -263,13 +256,7 @@ impl PredecessorMergeActivePathTraverserHandler {
 			candidate_centrality_state,
 			candidate_blocks.to_vec(),
 			// JAVA: @Nullable passed straight through; see finally_terminator above.
-			match candidate_terminator {
-				Some(b) => b,
-				None => todo!(
-					"PredecessorMergeActivePathTraverserHandler.java:144: getBottomCommonPredecessor returned \
-					 null; IdentifiedScopeWithTerminatorTraverserState.scopeTerminator must become Option<BlockId>"
-				),
-			},
+			candidate_terminator,
 		);
 
 		traverser_active_path_state::produce_from_factories(&comparator, &*finally_state_factory, &*candidate_state_factory)

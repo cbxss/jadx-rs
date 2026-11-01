@@ -28,7 +28,7 @@ use crate::core::dex::instructions::invoke_type::InvokeType;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::{insn_utils, utils};
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId, MethodInfoId};
+use crate::ir::{ArgId, InsnId, MethodId, MethodInfoId};
 use crate::java::{JList, JStr, JStrBuilder};
 
 /// Subclass fields of the `InsnNodeKind::InvokeCustomRawNode` arena object.
@@ -47,6 +47,14 @@ impl InvokeCustomRawNode {
 	/// ClassCastException.
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a InvokeCustomRawNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::InvokeCustomRawNode(d) => d,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokeCustomRawNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a InvokeCustomRawNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::InvokeCustomRawNode(d) => d,
 			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokeCustomRawNode"),
 		}
@@ -149,6 +157,27 @@ impl InvokeCustomRawNode {
 			// `resolve.isSame(other.resolve)` is a virtual call on the resolve insn.
 			return InvokeNode::is_same(cx, this, obj)
 				&& InsnNode::is_same(cx, Self::data(cx, this).resolve, Self::data(cx, obj).resolve);
+		}
+		false
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		if matches!(&cx.body_of(other_mth).insns[obj].kind, InsnNodeKind::InvokeCustomRawNode(_)) {
+			// Java `super.isSame(obj)` is `InvokeNode.isSame` (no re-dispatch); `resolve.isSame(other.resolve)`
+			// is a virtual call on the resolve insn, each read from its own body.
+			return InvokeNode::is_same_cross_body(cx, this_mth, this, other_mth, obj)
+				&& InsnNode::is_same_cross_body(
+					cx,
+					this_mth,
+					Self::data_of(cx, this_mth, this).resolve,
+					other_mth,
+					Self::data_of(cx, other_mth, obj).resolve,
+				);
 		}
 		false
 	}

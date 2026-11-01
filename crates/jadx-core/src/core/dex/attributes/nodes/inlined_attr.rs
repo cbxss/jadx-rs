@@ -55,14 +55,9 @@ impl IJadxAttribute for InlinedAttr {
 		InlinedAttr::get_attr_type(self)
 	}
 
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to InlinedAttr.toString()
-	/// (InlinedAttr.java:33-35), which needs cx to render the ClassNode. The input-API trait is
-	/// cx-free, so core rendering goes through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (InlinedAttr.java:34), which needs cx to render the ClassNode; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: toAttrString() (IJadxAttribute.java:17-19) -> toString() is rendered with cx in
+	// `impl Attr` below (PORTING resolved question 17a: core attributes never implement the
+	// cx-free `to_attr_string`).
 }
 
 /// Java `Object.getClass()` for `InlinedAttr` (required by the core `Attr` view).

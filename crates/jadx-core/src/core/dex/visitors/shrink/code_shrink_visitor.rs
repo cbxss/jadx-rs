@@ -27,6 +27,7 @@ use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, ClassId, InsnId, MethodId, Shared, SsaVarId};
 use crate::java::exceptions::throw;
+use crate::java::util::BitSet;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaThrowable};
 
 /// Java `@JadxVisitor(name = "CodeShrinkVisitor", desc = "Inline variables to make code smaller",
@@ -356,10 +357,10 @@ fn can_move_between_blocks(
 
 	let args_list = ArgsInfo::get_args_insn_node(cx, assign_insn);
 	// JAVA: BitSet args = new BitSet(); for (RegisterArg arg : argsList) args.set(arg.getRegNum());
-	let _ = &args_list;
-	let args = todo!(
-		"CodeShrinkVisitor.java:232: needs crate::java::util::BitSet (new BitSet()/set(int)); use JDK name `set` when it lands"
-	);
+	let mut args = BitSet::new();
+	for arg in args_list.iter() {
+		args.set_int(RegisterArg::get_reg_num(cx, *arg));
+	}
 	let mut start_check = false;
 	// JAVA: for-each over assignBlock.getInstructions(); the body doesn't modify the list.
 	let assign_block_insns: Vec<InsnId> = BlockNode::get_instructions(cx, assign_block).to_vec();

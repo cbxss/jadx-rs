@@ -8,6 +8,7 @@
 // `FallbackZipParser::get_input_stream(&self, &FallbackZipEntry) -> Box<dyn InputStream>` and
 // `FallbackZipParser::get_zip_file(&self) -> File`.
 use jadx_java::java::io::{File, InputStream};
+use jadx_java::java::object::{object_to_string, ObjectIdentity};
 use jadx_java::java::util::zip::ZipEntry;
 use jadx_java::java::JStr;
 use jadx_java::shared::Shared;
@@ -28,12 +29,17 @@ use crate::zip::i_zip_entry::IZipEntry;
 pub struct FallbackZipEntry {
 	parser: Shared<FallbackZipParser>,
 	zip_entry: ZipEntry,
+	/// Not a Java field: stand-in for the JVM identity hash read by the un-overridden
+	/// `Object.toString()` (PORTING.md "Identity hash and class names").
+	java_identity: ObjectIdentity,
 }
+
+jadx_java::java_object!(FallbackZipEntry, "jadx.zip.fallback.FallbackZipEntry", identity = java_identity);
 
 impl FallbackZipEntry {
 	/// Java `public FallbackZipEntry(FallbackZipParser parser, ZipEntry zipEntry)`.
 	pub fn new(parser: Shared<FallbackZipParser>, zip_entry: ZipEntry) -> FallbackZipEntry {
-		FallbackZipEntry { parser, zip_entry }
+		FallbackZipEntry { parser, zip_entry, java_identity: ObjectIdentity::new() }
 	}
 
 	/// Java `public ZipEntry getZipEntry()`: returns the internal field.
@@ -84,10 +90,9 @@ impl IZipEntry for FallbackZipEntry {
 	}
 
 	/// Java `toString()`: not overridden by `FallbackZipEntry`, so it is `Object.toString()`:
-	/// `jadx.zip.fallback.FallbackZipEntry@<hex identity hash>`. The identity hash has no stand-in
-	/// for this non-arena object yet (`hash::identity_hash_stand_in` needs an ordinal or index), so
-	/// it is left unported. Reached by the `Failed to process zip entry` and invalid-entry warnings.
+	/// `jadx.zip.fallback.FallbackZipEntry@<hex identity hash>`. Reached by the `Failed to process
+	/// zip entry` and invalid-entry warnings.
 	fn to_jstring(&self) -> JStr {
-		todo!("FallbackZipEntry.java:9: Object.toString() identity hash: no stand-in index for a non-arena object (DIVERGENCES.md identity hash)")
+		object_to_string(self)
 	}
 }

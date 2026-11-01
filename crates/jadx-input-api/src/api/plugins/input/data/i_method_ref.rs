@@ -1,6 +1,7 @@
 // Ported from jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodRef.java
 
 use jadx_java::java::JStr;
+use jadx_java::java::object::JavaObject;
 
 use crate::api::plugins::input::data::i_method_proto::IMethodProto;
 use crate::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
@@ -33,7 +34,11 @@ use crate::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 /// Equality: `IMethodRef` has identity equality, which lives in the implementor (`DexMethodRef`
 /// does not override `equals`/`hashCode`). No in-scope caller keys on `IMethodRef`
 /// (`UsageFileAdapter` is jadx-gui, out of scope).
-pub trait IMethodRef: IMethodProto + ICustomPayload + Send + Sync {
+/// Supertrait `JavaObject` per PORTING.md "Identity hash and class names" (erased values, rule 17a
+/// pattern as in `IJadxAttribute`): `AnnotationGen.java:194` prints `value.getClass()` of an
+/// `EncodedValue` holding this object, so the concrete Java class name must be reachable. Each
+/// implementor writes its own `java_object!` line.
+pub trait IMethodRef: JavaObject + IMethodProto + ICustomPayload + Send + Sync {
 	/// Java `int getUniqId()`: method unique id (used for caching).
 	///
 	/// Returns 0 if a good unique identifier cannot be calculated (caching disabled).

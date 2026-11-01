@@ -27,12 +27,28 @@ mod temp_root_holder {
 	use std::path::PathBuf;
 	use std::sync::LazyLock;
 
+	use crate::java::exceptions::{java_try, throw, EXCEPTION, RUNTIME_EXCEPTION};
+	use crate::java::file::{files, File};
+	use crate::java::{JStr, JavaThrowable};
+
 	/// Java `public static final Path TEMP_ROOT_DIR;` (assigned in the `static {}` block).
 	pub static TEMP_ROOT_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
 		// JAVA: try { TEMP_ROOT_DIR = Files.createTempDirectory("jadx-temp-");
 		//             TEMP_ROOT_DIR.toFile().deleteOnExit(); }
 		//       catch (Exception e) { throw new RuntimeException("Failed to create temp directory", e); }
-		todo!("TempFilesGetter.java:17: needs crate::java::nio::files::create_temp_directory(&JStr::from(\"jadx-temp-\")) (JResult<PathBuf>) and File::from_path(&dir).delete_on_exit() (spelled as in file_utils.rs; not in shared core yet). Java catch (Exception e) -> throw RuntimeException with message \"Failed to create temp directory\" and cause e: java_try, Err(e) if e.is_instance_of(&EXCEPTION) => throw, Err(e) => e.rethrow()")
+		// JAVA: in a static initializer the RuntimeException surfaces as ExceptionInInitializerError;
+		// here it unwinds out of the LazyLock initializer (same as file_utils.rs TEMP_ROOT_DIR).
+		match java_try(|| {
+			let dir: PathBuf = files::create_temp_directory(&JStr::from("jadx-temp-"))?;
+			File::from_path(&dir).delete_on_exit();
+			Ok(dir)
+		}) {
+			Ok(dir) => dir,
+			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				throw(JavaThrowable::new(&RUNTIME_EXCEPTION, "Failed to create temp directory").with_cause(e))
+			}
+			Err(e) => e.rethrow::<PathBuf>().unwrap_or_else(|e| throw(e)),
+		}
 	});
 }
 

@@ -30,6 +30,7 @@ use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_arg::{self, InsnArg};
 use crate::core::dex::instructions::const_class_node::ConstClassNode;
 use crate::core::dex::instructions::const_string_node::ConstStringNode;
+use crate::core::dex::instructions::fill_array_data::FillArrayData;
 use crate::core::dex::instructions::fill_array_insn::FillArrayInsn;
 use crate::core::dex::instructions::filled_new_array_node::FilledNewArrayNode;
 use crate::core::dex::instructions::goto_node::GotoNode;
@@ -106,10 +107,7 @@ impl InsnDecoder {
 					let mth_with_errors =
 						cx.root.arenas.methods[self.method].contains_i_jadx_attr_type(&a_type::JADX_ERROR);
 					// JAVA: "Failed to decode insn: " + rawInsn
-					let raw_insn_str: JStr = todo!(
-						"InsnDecoder.java:54: `\"\" + rawInsn` needs InsnData.toString(), but the InsnData trait \
-						 declares no to_jstring (only DexInsnData has an inherent one)"
-					);
+					let raw_insn_str: JStr = raw_insn.to_jstring();
 					let mut msg = JStrBuilder::new();
 					msg.append_str("Failed to decode insn: ").append(&raw_insn_str);
 					NotificationAttrNode::add_error(cx.root, self.method, msg.build(), e.clone());
@@ -171,7 +169,7 @@ impl InsnDecoder {
 			}
 
 			Opcode::CONST_STRING => {
-				let const_str_insn = ConstStringNode::new(cx, insn.get_index_as_string());
+				let const_str_insn = ConstStringNode::new(cx, Some(insn.get_index_as_string()));
 				let res = insn_arg::reg_insn_data_int_arg_type(cx, insn, 0, Some(arg_type::STRING.clone()));
 				InsnNode::set_result(cx, const_str_insn, Some(res));
 				Ok(const_str_insn)
@@ -524,14 +522,13 @@ impl InsnDecoder {
 			}
 			Opcode::FILL_ARRAY_DATA_PAYLOAD => {
 				// JAVA: Objects.requireNonNull(insn.getPayload())
-				let _payload = insn.get_payload().expect("NPE: Objects.requireNonNull(insn.getPayload())");
+				let payload = insn.get_payload().expect("NPE: Objects.requireNonNull(insn.getPayload())");
 				// JAVA: return new FillArrayData((IArrayPayload) payload);
-				todo!(
-					"InsnDecoder.java:454: (IArrayPayload) payload needs a checked cast from Shared<dyn ICustomPayload> \
-					 to an IArrayPayload; Shared::downcast takes a concrete type and the only implementor \
-					 DexArrayPayload lives in jadx-dex-input (not a jadx-core dependency); then \
-					 FillArrayData::new_i_array_payload(cx, payload)"
-				)
+				let guard = payload.get();
+				let array_payload = guard
+					.as_array_payload()
+					.expect("ClassCastException: ICustomPayload cannot be cast to IArrayPayload");
+				Ok(FillArrayData::new_i_array_payload(cx, array_payload))
 			}
 
 			Opcode::FILLED_NEW_ARRAY => Ok(self.filled_new_array(cx, insn, false)),
@@ -562,10 +559,7 @@ impl InsnDecoder {
 			#[allow(unreachable_patterns)]
 			_ => {
 				// JAVA: throw new DecodeException("Unknown instruction: '" + insn + '\'');
-				let insn_str: JStr = todo!(
-					"InsnDecoder.java:479: `\"\" + insn` needs InsnData.toString(), but the InsnData trait \
-					 declares no to_jstring (only DexInsnData has an inherent one)"
-				);
+				let insn_str: JStr = insn.to_jstring();
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Unknown instruction: '").append(&insn_str).append_char('\'' as u16);
 				Err(decode_exception::new_string(msg.build()))
@@ -686,10 +680,7 @@ impl InsnDecoder {
 		let mth_ref = insn_data_utils::get_method_ref(insn);
 		let Some(mth_ref) = mth_ref else {
 			// JAVA: "Failed to load method reference for insn: " + insn
-			let insn_str: JStr = todo!(
-				"InsnDecoder.java:586: `\"\" + insn` needs InsnData.toString(), but the InsnData trait \
-				 declares no to_jstring (only DexInsnData has an inherent one)"
-			);
+			let insn_str: JStr = insn.to_jstring();
 			let mut msg = JStrBuilder::new();
 			msg.append_str("Failed to load method reference for insn: ").append(&insn_str);
 			throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()));
@@ -718,10 +709,7 @@ impl InsnDecoder {
 		let mth_ref = insn_data_utils::get_method_ref(insn);
 		let Some(mth_ref) = mth_ref else {
 			// JAVA: "Failed to load method reference for insn: " + insn
-			let insn_str: JStr = todo!(
-				"InsnDecoder.java:603: `\"\" + insn` needs InsnData.toString(), but the InsnData trait \
-				 declares no to_jstring (only DexInsnData has an inherent one)"
-			);
+			let insn_str: JStr = insn.to_jstring();
 			let mut msg = JStrBuilder::new();
 			msg.append_str("Failed to load method reference for insn: ").append(&insn_str);
 			throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()));
@@ -750,10 +738,7 @@ impl InsnDecoder {
 		let mth_ref = insn_data_utils::get_method_ref(insn);
 		let Some(mth_ref) = mth_ref else {
 			// JAVA: "Failed to load method reference for insn: " + insn
-			let insn_str: JStr = todo!(
-				"InsnDecoder.java:619: `\"\" + insn` needs InsnData.toString(), but the InsnData trait \
-				 declares no to_jstring (only DexInsnData has an inherent one)"
-			);
+			let insn_str: JStr = insn.to_jstring();
 			let mut msg = JStrBuilder::new();
 			msg.append_str("Failed to load method reference for insn: ").append(&insn_str);
 			throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()));

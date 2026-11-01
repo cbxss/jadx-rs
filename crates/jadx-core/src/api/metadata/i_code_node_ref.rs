@@ -215,6 +215,8 @@ impl CodeNodeRef {
 	}
 }
 
+crate::java_to_string_root!(CodeNodeRef);
+
 /// Java `MethodNode.equals(Object obj)`: `this == obj`, then `mthInfo.equals(other.mthInfo)`.
 /// Also the `mth.equals(other.mth)` step of `VarNode.equals`.
 fn method_node_java_equals(root: &RootNode, a: MethodId, b: MethodId) -> bool {

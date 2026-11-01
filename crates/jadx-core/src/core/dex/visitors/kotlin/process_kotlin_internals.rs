@@ -35,14 +35,24 @@ use crate::java::{JavaHash, JList, JResult, JStr};
 
 /// Java `@JadxVisitor(name = "ProcessKotlinInternals", desc = "Use variable names from Kotlin
 /// intrinsic1 methods", runAfter = {InitCodeVariables.class, DebugInfoApplyVisitor.class},
-/// runBefore = {CodeRenameVisitor.class})`. `runAfter`/`runBefore` have no Rust representation yet
-/// (see `jadx_visitor.rs`), so only `name` and `desc` are carried. Java reads them only in
-/// JadxVisitorsOrderTest; `jadx_visitor.rs` needs `run_after`/`run_before` before that test is ported.
+/// runBefore = {CodeRenameVisitor.class})`. Java reads `runAfter`/`runBefore` only in
+/// JadxVisitorsOrderTest.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { InitCodeVariables.class, DebugInfoApplyVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.InitCodeVariables"),
+		crate::java::JClass::of("jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor"),
+	];
+	// JAVA: runBefore = { CodeRenameVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.rename.CodeRenameVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("ProcessKotlinInternals"),
 		JStr::from("Use variable names from Kotlin intrinsic1 methods"),
 	)
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 const KOTLIN_INTERNAL_PKG: &str = "kotlin.jvm.internal.";
@@ -225,7 +235,7 @@ impl ProcessKotlinInternals {
 		let const_insn: InsnId = InsnWrapArg::get_wrap_insn(cx, str_arg);
 		let insn_type = InsnNode::get_type(cx, const_insn);
 		if insn_type == InsnType::CONST_STR {
-			return Some(ConstStringNode::get_string(cx, const_insn));
+			return ConstStringNode::get_string(cx, const_insn);
 		}
 		if insn_type == InsnType::SGET {
 			// revert const field inline :(
@@ -239,24 +249,18 @@ impl ProcessKotlinInternals {
 				let const_value = cx.root.arenas.fields[field_node]
 					.get::<EncodedValue>(&jadx_attr_type::CONSTANT_VALUE)
 					.expect("NPE: FieldNode.get(CONSTANT_VALUE) is null");
-				let str: JStr = match const_value.get().get_value() {
+				let str: Option<JStr> = match const_value.get().get_value() {
 					// Java holds both ENCODED_STRING and ENCODED_TYPE values as java.lang.String, so the
 					// `(String)` cast succeeds for either.
-					EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
-					// NOTE: this todo runs inside processMth's `catch (Exception)` and would surface as a
-					// "Failed to extract var names" warning instead of a visible failure. OWNERSHIP already
-					// overrides `ConstStringNode.str` to `Option<JStr>` for this site; once
-					// const_string_node.rs adopts it this arm becomes
-					// `ConstStringNode::new(cx, None)` + replace_arg + `return None`.
-					EncodedVal::Null => todo!(
-						"ProcessKotlinInternals.java:166: (String) null constant value; const_string_node.rs has not adopted the OWNERSHIP override ConstStringNode.str: Option<JStr>"
-					),
+					EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
+					// `(String) null` is a real null (OWNERSHIP: ConstStringNode.str is Option<JStr>).
+					EncodedVal::Null => None,
 					_ => panic!("ClassCastException: constant value is not a java.lang.String"),
 				};
 				let const_str_insn = ConstStringNode::new(cx, str.clone());
 				let new_arg = insn_arg::wrap_arg(cx, const_str_insn);
 				InsnNode::replace_arg(cx, insn, str_arg, new_arg);
-				return Some(str);
+				return str;
 			}
 		}
 		None

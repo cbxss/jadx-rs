@@ -25,6 +25,8 @@ pub struct FieldRefHandle {
 	type_: MethodHandleType,
 }
 
+jadx_java::java_object!(FieldRefHandle, "jadx.api.plugins.input.data.impl.FieldRefHandle");
+
 impl FieldRefHandle {
 	/// Java `public FieldRefHandle(MethodHandleType type, IFieldRef fieldRef)`.
 	/// Both real callers pass a non-null reference (`getFieldRef()` never returns null), so the

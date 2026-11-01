@@ -26,13 +26,14 @@ use crate::api::plugins::data::jadx_plugin_runtime_data::JadxPluginRuntimeData;
 use crate::api::plugins::events::i_jadx_events::IJadxEvents;
 use crate::api::plugins::jadx_plugin::JadxPlugin;
 use crate::api::plugins::jadx_plugin_context::JadxPluginContext;
+use crate::api::plugins::resources::i_resources_loader::IResourcesLoader;
 use crate::api::plugins::pass::jadx_pass::JadxPass;
 use crate::api::plugins::pass::types::jadx_after_load_pass;
 use crate::api::plugins::pass::types::jadx_pass_type::JadxPassType;
 use crate::api::resource_file::ResourceFile;
 use crate::api::resource_type::ResourceType;
 use crate::api::resources_loader::{ResourcesLoadCx, ResourcesLoader};
-use crate::api::utils::tasks::i_task_executor::ITaskExecutor;
+use crate::api::utils::tasks::i_task_executor::{ExecutorService, ITaskExecutor};
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::info::class_info::ClassInfo;
@@ -54,13 +55,12 @@ use crate::core::utils::tasks::task_executor::TaskExecutor;
 use crate::core::utils::utils;
 use crate::core::xmlgen::resources_saver::ResourcesSaver;
 use crate::ir::context::Ctx;
-use crate::ir::shared::WeakShared;
+use crate::ir::shared::{SharedMut, SharedRef, WeakShared};
 use crate::ir::{ClassId, FieldId, MethodId, PackageId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, INTERRUPTED_EXCEPTION};
 use crate::java::fmt::collection_to_string;
 use crate::java::io::{Closeable, File};
 use crate::java::object::class_to_string;
-// needs crate::java::util::concurrent::ExecutorService (handle type); get_save_executor returns `!` until it exists
 use crate::java::util::{HashMap, HashSet};
 use crate::java::{JList, JResult, JStr};
 use crate::jthrow;
@@ -104,10 +104,13 @@ pub trait ProgressListener {
 pub struct JadxDecompiler {
 	/// JAVA: this
 	this_ref: WeakShared<JadxDecompiler>,
-	args: JadxArgs,
+	/// Java hands this same object out through `getArgs()` (RootNode, PluginContext keep it), so it
+	/// is aliased: `Shared` (rule 13h).
+	args: Shared<JadxArgs>,
 	plugin_manager: Shared<JadxPluginManager>,
 	loaded_inputs: JList<Shared<dyn ICodeLoader>>,
-	zip_reader: ZipReader,
+	/// Aliased through `getZipReader()` (PluginContext): `Shared` (rule 13h).
+zip_reader: Shared<ZipReader>,
 
 	root: Option<RootNode>,
 	classes: Option<JList<JavaClass>>,
@@ -116,7 +119,8 @@ pub struct JadxDecompiler {
 	resources: Option<Vec<ResourceFile>>,
 
 	decompile_scheduler: Box<dyn IDecompileScheduler>,
-	resources_loader: ResourcesLoader,
+	/// Aliased through `getResourcesLoader()` (PluginContext, as `IResourcesLoader`): `Shared` (rule 13h).
+resources_loader: Shared<ResourcesLoader>,
 
 	custom_code_loaders: JList<Shared<dyn ICodeLoader>>,
 	custom_resources_loaders: JList<Shared<dyn CustomResourcesLoader>>,
@@ -143,11 +147,11 @@ impl JadxDecompiler {
 			// JAVA: new JadxPluginManager(this) reads decompiler.getArgs().getDisabledPlugins();
 			// the decompiler is not constructed yet, so the set comes from `args` (JadxPluginManager::new).
 			let plugin_manager = JadxPluginManager::new(this.clone(), args.get_disabled_plugins().clone());
-			let resources_loader = ResourcesLoader::new(this.clone());
-			let zip_reader = ZipReader::new_i_jadx_zip_security(args.get_security().upcast(|a| a as _));
+			let resources_loader = Shared::new(ResourcesLoader::new(this.clone()));
+			let zip_reader = Shared::new(ZipReader::new_i_jadx_zip_security(args.get_security().upcast(|a| a as _)));
 			JadxDecompiler {
 				this_ref: this.clone(),
-				args,
+				args: Shared::new(args),
 				plugin_manager,
 				loaded_inputs: JList::new(),
 				zip_reader,
@@ -175,7 +179,8 @@ impl JadxDecompiler {
 		self.reset();
 		jadx_args_validator::validate(self);
 		tracing::info!("loading ...");
-		let temp_dir: PathBuf = self.args.get_files_getter().get().get_temp_dir();
+		let files_getter = self.args.get_ref().get_files_getter();
+let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 		file_utils::update_temp_root_dir(&temp_dir);
 		self.load_plugins();
 		self.load_input_files();
@@ -188,7 +193,7 @@ impl JadxDecompiler {
 		{
 			let root = self.root.as_mut().expect("NPE: root");
 			let resources: &mut [ResourceFile] = self.resources.as_deref_mut().unwrap_or(&mut []);
-			root.load_resources(&self.resources_loader, resources);
+			root.load_resources(&self.resources_loader.get_ref(), resources);
 		}
 		let root = self.root.as_mut().expect("NPE: root");
 		root.finish_class_load();
@@ -218,12 +223,12 @@ impl JadxDecompiler {
 	}
 
 	/// Java `private void loadInputFiles()`.
-	#[allow(unreachable_code)]
 	fn load_input_files(&mut self) {
 		self.loaded_inputs.clear();
-		let input_paths: JList<PathBuf> = utils::collection_map(self.args.get_input_files(), |f: &File| f.to_path());
+		let input_paths: JList<PathBuf> =
+	utils::collection_map(self.args.get_ref().get_input_files(), |f: &File| f.to_path());
 		let input_files: JList<PathBuf> = file_utils::expand_dirs(&input_paths);
-		let start: i64 = todo!("needs crate::java::lang::System::current_time_millis: JadxDecompiler.java:162 System.currentTimeMillis()");
+		let start: i64 = current_time_millis();
 		let plugin_manager: Shared<JadxPluginManager> = self.plugin_manager.clone();
 		let plugin_manager = plugin_manager.get_ref();
 		for plugin in plugin_manager.get_resolved_plugin_contexts().iter() {
@@ -247,8 +252,7 @@ impl JadxDecompiler {
 		drop(plugin_manager);
 		self.loaded_inputs.add_all(self.custom_code_loaders.iter().cloned());
 		if tracing::enabled!(tracing::Level::DEBUG) {
-			let now: i64 =
-				todo!("needs crate::java::lang::System::current_time_millis: JadxDecompiler.java:177 System.currentTimeMillis()");
+			let now: i64 = current_time_millis();
 			tracing::debug!("Loaded using {} inputs plugin in {} ms", self.loaded_inputs.len(), now.wrapping_sub(start));
 		}
 	}
@@ -269,8 +273,9 @@ impl JadxDecompiler {
 		close_all(&mut self.custom_code_loaders, |c| c.get().close(), |c| c.get_ref().to_jstring());
 		close_all(&mut self.custom_resources_loaders, |c| c.get().close(), |c| c.get_ref().to_jstring());
 		close_all(&mut self.closeable_list, |c| c.close(), |c| c.to_jstring());
-		file_utils::delete_dir_if_exists(&self.args.get_files_getter().get().get_temp_dir());
-		self.args.close();
+		let files_getter = self.args.get_ref().get_files_getter();
+		file_utils::delete_dir_if_exists(&files_getter.get().get_temp_dir());
+		self.args.get().close();
 		file_utils::clear_temp_root_dir();
 	}
 
@@ -279,9 +284,10 @@ impl JadxDecompiler {
 		let plugin_manager: Shared<JadxPluginManager> = self.plugin_manager.clone();
 		plugin_manager.get().provides_suggestion(
 			JStr::from("java-input"),
-			JStr::from(if self.args.is_use_dx_input() { "java-convert" } else { "java-input" }),
+			JStr::from(if self.args.get_ref().is_use_dx_input() { "java-convert" } else { "java-input" }),
 		);
-		plugin_manager.get().load(&mut *self.args.get_plugin_loader().get());
+		let plugin_loader = self.args.get_ref().get_plugin_loader();
+		plugin_manager.get().load(&mut *plugin_loader.get());
 		if tracing::enabled!(tracing::Level::DEBUG) {
 			let resolved: JStr = collection_to_string(plugin_manager.get_ref().get_resolved_plugin_contexts().iter(), |ctx| {
 				ctx.context().get_ref().to_jstring()
@@ -314,11 +320,12 @@ impl JadxDecompiler {
 			self.custom_passes.get(&*jadx_after_load_pass::TYPE).map(|l| l.iter().cloned().collect());
 		if let Some(list) = list {
 			for pass in list.iter() {
-				let _ = pass;
 				// JAVA: ((JadxAfterLoadPass) pass).init(this);
-				todo!(
-					"JadxDecompiler.java:238: cast of Shared<dyn JadxPass> to the sub-trait JadxAfterLoadPass (dyn sub-trait downcast; needs e.g. JadxPass::as_after_load_pass) for init(this)"
-				);
+				let pass_ref = pass.get_ref();
+				let after_load = pass_ref
+					.as_after_load_pass()
+					.unwrap_or_else(|| panic!("ClassCastException: pass is not a JadxAfterLoadPass"));
+				after_load.init(self);
 			}
 		}
 	}
@@ -330,7 +337,9 @@ impl JadxDecompiler {
 
 	/// Java `public void save()`.
 	pub fn save(&mut self) {
-		self.save_boolean_boolean(!self.args.is_skip_sources(), !self.args.is_skip_resources());
+		let save_sources: bool = !self.args.get_ref().is_skip_sources();
+		let save_resources: bool = !self.args.get_ref().is_skip_resources();
+		self.save_boolean_boolean(save_sources, save_resources);
 	}
 
 	/// Java `public void save(int intervalInMillis, ProgressListener listener)`.
@@ -379,18 +388,18 @@ impl JadxDecompiler {
 
 	/// Java `public ITaskExecutor getSaveTaskExecutor()`.
 	pub fn get_save_task_executor(&mut self) -> TaskExecutor<'static> {
-		self.get_save_tasks_boolean_boolean(!self.args.is_skip_sources(), !self.args.is_skip_resources())
+		let save_sources: bool = !self.args.get_ref().is_skip_sources();
+		let save_resources: bool = !self.args.get_ref().is_skip_resources();
+		self.get_save_tasks_boolean_boolean(save_sources, save_resources)
 	}
 
 	/// Java `@Deprecated(forRemoval = true) public ExecutorService getSaveExecutor()`.
-	/// JAVA: return type ExecutorService (no shim yet; `!` placeholder, body ends in todo!).
-	pub fn get_save_executor(&mut self) -> ! {
+	/// Java's `@Nullable` `getInternalExecutor()` result → `Option`; `ExecutorService` is a reference
+	/// type (clones share one pool), so the handle is cloned out of the local executor.
+	pub fn get_save_executor(&mut self) -> Option<ExecutorService> {
 		let mut executor: TaskExecutor<'static> = self.get_save_task_executor();
 		executor.execute();
-		let _ = executor.get_internal_executor();
-		todo!(
-			"JadxDecompiler.java:288: executor.getInternalExecutor() borrows the local TaskExecutor (Option<&ExecutorService>); returning it needs an owned ExecutorService handle"
-		)
+		executor.get_internal_executor().cloned()
 	}
 
 	/// Java `@Deprecated(forRemoval = true) public List<Runnable> getSaveTasks()`.
@@ -407,8 +416,8 @@ impl JadxDecompiler {
 		}
 		let out_dirs: OutDirs;
 		let gradle_export: Option<ExportGradle>;
-		if self.args.get_export_gradle_type().is_some() {
-			let out_dir: File = self.args.get_out_dir().expect("NPE: JadxArgs.outDir").clone();
+		if self.args.get_ref().get_export_gradle_type().is_some() {
+			let out_dir: File = self.args.get_ref().get_out_dir().expect("NPE: JadxArgs.outDir").clone();
 			let resources: Vec<ResourceFile> = self.get_resources().to_vec();
 			let mut export = ExportGradle::new(out_dir, resources);
 			{
@@ -421,14 +430,14 @@ impl JadxDecompiler {
 		} else {
 			gradle_export = None;
 			out_dirs = OutDirs::new(
-				self.args.get_out_dir_src().expect("NPE: JadxArgs.outDirSrc").clone(),
-				self.args.get_out_dir_res().expect("NPE: JadxArgs.outDirRes").clone(),
+				self.args.get_ref().get_out_dir_src().expect("NPE: JadxArgs.outDirSrc").clone(),
+				self.args.get_ref().get_out_dir_res().expect("NPE: JadxArgs.outDirRes").clone(),
 			);
 			out_dirs.make_dirs();
 		}
 
 		let mut executor: TaskExecutor<'static> = TaskExecutor::new();
-		executor.set_threads_count(self.args.get_threads_count());
+		executor.set_threads_count(self.args.get_ref().get_threads_count());
 		if save_resources {
 			// save resources first because decompilation can stop or fail
 			self.append_resources_save_tasks(&mut executor, out_dirs.get_res_out_dir());
@@ -451,7 +460,7 @@ impl JadxDecompiler {
 
 	/// Java `private void appendResourcesSaveTasks(ITaskExecutor executor, File outDir)`.
 	fn append_resources_save_tasks(&mut self, executor: &mut TaskExecutor<'static>, out_dir: &File) {
-		if self.args.is_skip_files_save() {
+		if self.args.get_ref().is_skip_files_save() {
 			return;
 		}
 		// process AndroidManifest.xml first to load complete resource ids table
@@ -463,7 +472,7 @@ impl JadxDecompiler {
 			}
 		}
 		let mut input_file_names: HashSet<JStr> = HashSet::new();
-		for f in self.args.get_input_files().iter() {
+		for f in self.args.get_ref().get_input_files().iter() {
 			input_file_names.add(f.get_absolute_path());
 		}
 		let code_sources: HashSet<JStr> = self.collect_code_sources();
@@ -523,9 +532,9 @@ impl JadxDecompiler {
 	fn append_sources_save(&mut self, executor: &mut TaskExecutor<'static>, out_dir: &File) {
 		let classes: Vec<JavaClass> = self.get_classes().to_vec();
 		let process_queue: JList<JavaClass> = {
-			let args = &self.args;
+			let args = self.args.get_ref();
 			let root = self.root.as_mut().expect("NPE: root");
-			filter_classes(args, root, &classes)
+			filter_classes(&args, root, &classes)
 		};
 		let batches: JList<JList<JavaClass>>;
 		{
@@ -610,13 +619,20 @@ impl JadxDecompiler {
 				Some(root) => root,
 			};
 			// JAVA: resourcesLoader.load(root) — the loader reads decompiler state through `cx` (rule 13e)
-			let mut cx = ResourcesLoadCx {
-				args: &self.args,
-				zip_reader: &self.zip_reader,
-				closeable_list: &mut self.closeable_list,
-				custom_resources_loaders: &self.custom_resources_loaders,
+			// `args` / `zipReader` are read through short shared guards held for the load only.
+			let loaded: Vec<ResourceFile> = {
+				let args = self.args.get_ref();
+				let zip_reader = self.zip_reader.get_ref();
+				let mut cx = ResourcesLoadCx {
+					args: &args,
+					zip_reader: &zip_reader,
+					closeable_list: &mut self.closeable_list,
+					custom_resources_loaders: &self.custom_resources_loaders,
+				};
+				let resources_loader = self.resources_loader.get_ref();
+				resources_loader.load(&mut cx, root).into_items()
 			};
-			self.resources = Some(self.resources_loader.load(&mut cx, root).into_items());
+			self.resources = Some(loaded);
 		}
 		self.resources.as_ref().map(|r| &r[..]).unwrap_or(&[])
 	}
@@ -962,14 +978,20 @@ impl JadxDecompiler {
 		self.root.as_mut().expect("NPE: root").notify_code_data_listeners();
 	}
 
-	/// Java `public JadxArgs getArgs()`.
-	pub fn get_args(&self) -> &JadxArgs {
-		&self.args
+	/// Java `public JadxArgs getArgs()`: a short read guard on the shared args (hold it for one
+	/// statement; use `get_args_handle` to keep the object).
+	pub fn get_args(&self) -> SharedRef<'_, JadxArgs> {
+		self.args.get_ref()
 	}
 
-	/// `&mut` twin of `get_args` (Java callers mutate the returned JadxArgs).
-	pub fn get_args_mut(&mut self) -> &mut JadxArgs {
-		&mut self.args
+	/// Write-guard twin of `get_args` (Java callers mutate the returned JadxArgs).
+	pub fn get_args_mut(&self) -> SharedMut<'_, JadxArgs> {
+		self.args.get()
+	}
+
+	/// Java `public JadxArgs getArgs()` as the handle (the same object, rule 13g).
+	pub fn get_args_handle(&self) -> Shared<JadxArgs> {
+		self.args.clone()
 	}
 
 	/// Java `public JadxPluginManager getPluginManager()` (handle clone, resolved question 13g).
@@ -1027,24 +1049,36 @@ impl JadxDecompiler {
 		self.custom_passes.compute_if_absent(pass_type, |_l| Vec::new()).push(pass);
 	}
 
-	/// Java `public ResourcesLoader getResourcesLoader()`.
-	pub fn get_resources_loader(&self) -> &ResourcesLoader {
-		&self.resources_loader
+	/// Java `public ResourcesLoader getResourcesLoader()`: a short read guard.
+	pub fn get_resources_loader(&self) -> SharedRef<'_, ResourcesLoader> {
+		self.resources_loader.get_ref()
 	}
 
-	/// `&mut` twin of `get_resources_loader`.
-	pub fn get_resources_loader_mut(&mut self) -> &mut ResourcesLoader {
-		&mut self.resources_loader
+	/// Write-guard twin of `get_resources_loader`.
+	pub fn get_resources_loader_mut(&self) -> SharedMut<'_, ResourcesLoader> {
+		self.resources_loader.get()
 	}
 
-	/// Split-borrow of `getResourcesLoader()` + `getRoot()` (rule 13e).
-	pub(crate) fn get_resources_loader_and_root_mut(&mut self) -> (&mut ResourcesLoader, &mut RootNode) {
-		(&mut self.resources_loader, self.root.as_mut().expect("NPE: JadxDecompiler.root"))
+	/// Java `public ResourcesLoader getResourcesLoader()` as the handle, upcast to the interface
+	/// view plugins see (`IResourcesLoader`, rule 13g).
+	pub fn get_resources_loader_handle(&self) -> Shared<dyn IResourcesLoader> {
+		self.resources_loader.clone().upcast(|a| a as _)
 	}
 
-	/// Java `public ZipReader getZipReader()`.
-	pub fn get_zip_reader(&self) -> &ZipReader {
-		&self.zip_reader
+	/// Split-borrow of `getResourcesLoader()` + `getRoot()` (rule 13e): a write guard on the loader
+	/// next to the decompiler-owned root.
+	pub(crate) fn get_resources_loader_and_root_mut(&mut self) -> (SharedMut<'_, ResourcesLoader>, &mut RootNode) {
+		(self.resources_loader.get(), self.root.as_mut().expect("NPE: JadxDecompiler.root"))
+	}
+
+	/// Java `public ZipReader getZipReader()`: a short read guard.
+	pub fn get_zip_reader(&self) -> SharedRef<'_, ZipReader> {
+		self.zip_reader.get_ref()
+	}
+
+	/// Java `public ZipReader getZipReader()` as the handle (the same object, rule 13g).
+	pub fn get_zip_reader_handle(&self) -> Shared<ZipReader> {
+		self.zip_reader.clone()
 	}
 
 	/// Java `public void addCloseable(Closeable closeable)`.
@@ -1140,4 +1174,14 @@ fn node_ref_of(ann: &Shared<dyn ICodeAnnotation>) -> CodeNodeRef {
 		.expect("ClassCastException: annotation is not an ICodeNodeRef");
 	let r = node_ref.get_ref().clone();
 	r
+}
+
+/// Java `System.currentTimeMillis()`.
+///
+/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has it.
+fn current_time_millis() -> i64 {
+	std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map(|d| d.as_millis() as i64)
+		.unwrap_or(0)
 }

@@ -33,7 +33,7 @@ use crate::core::dex::instructions::invoke_custom_raw_node::InvokeCustomRawNode;
 use crate::core::dex::instructions::invoke_type::InvokeType;
 use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId, MethodInfoId};
+use crate::ir::{ArgId, InsnId, MethodId, MethodInfoId};
 use crate::java::{JStr, JStrBuilder};
 
 /// Fields declared by Java `InvokeNode` (also embedded in the subclass kinds as `invoke`).
@@ -50,6 +50,17 @@ impl InvokeNode {
 	/// (Java `(InvokeNode) insn`).
 	fn data<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a InvokeNode {
 		match &cx.body().insns[this].kind {
+			InsnNodeKind::InvokeNode(d) => d,
+			InsnNodeKind::InvokeCustomNode(d) => &d.invoke,
+			InsnNodeKind::InvokeCustomRawNode(d) => &d.invoke,
+			InsnNodeKind::InvokePolymorphicNode(d) => &d.invoke,
+			_ => panic!("ClassCastException: InsnNode cannot be cast to InvokeNode"),
+		}
+	}
+
+	/// `data` for an insn of the body of `mth` (cross-body `isSame`).
+	fn data_of<'a>(cx: &'a Ctx<'_>, mth: MethodId, this: InsnId) -> &'a InvokeNode {
+		match &cx.body_of(mth).insns[this].kind {
 			InsnNodeKind::InvokeNode(d) => d,
 			InsnNodeKind::InvokeCustomNode(d) => &d.invoke,
 			InsnNodeKind::InvokeCustomRawNode(d) => &d.invoke,
@@ -253,6 +264,23 @@ impl InvokeNode {
 		}
 		let this_data = Self::data(cx, this);
 		let other = Self::data(cx, obj);
+		this_data.type_ == other.type_ && MethodInfo::java_equals(&*cx.root, this_data.mth, Some(other.mth))
+	}
+
+	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
+	/// `other_mth` (see `InsnNode::is_same_cross_body`); each side is read from its own body.
+	pub fn is_same_cross_body(cx: &Ctx<'_>, this_mth: MethodId, this: InsnId, other_mth: MethodId, obj: InsnId) -> bool {
+		if this_mth == other_mth && this == obj {
+			return true;
+		}
+		// Java `super.isSame(obj)`: base `InsnNode.isSame` body.
+		if !Self::is_invoke_node_kind(&cx.body_of(other_mth).insns[obj].kind)
+			|| !InsnNode::is_same_base_cross_body(cx, this_mth, this, other_mth, obj)
+		{
+			return false;
+		}
+		let this_data = Self::data_of(cx, this_mth, this);
+		let other = Self::data_of(cx, other_mth, obj);
 		this_data.type_ == other.type_ && MethodInfo::java_equals(&*cx.root, this_data.mth, Some(other.mth))
 	}
 

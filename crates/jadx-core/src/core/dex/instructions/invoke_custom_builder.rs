@@ -39,10 +39,7 @@ pub fn build(cx: &mut Ctx<'_>, mth: MethodId, insn: &dyn InsnData, is_range: boo
 			Some(call_site) => call_site,
 			None => {
 				// JAVA: "Failed to get call site for insn: " + insn
-				let insn_str: JStr = todo!(
-					"InvokeCustomBuilder.java:26: `\"...\" + insn` needs InsnData.toString(), but the InsnData \
-					 trait declares no to_jstring (only DexInsnData has an inherent one)"
-				);
+				let insn_str: JStr = insn.to_jstring();
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Failed to get call site for insn: ").append(&insn_str);
 				throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()))

@@ -13,7 +13,9 @@ use crate::api::plugins::events::i_jadx_event::IJadxEvent;
 use crate::api::plugins::events::i_jadx_events::IJadxEvents;
 use crate::api::plugins::events::jadx_event_type::JadxEventType;
 use crate::core::consts;
+use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::plugins::events::jadx_events_manager::JadxEventsManager;
+use crate::ir::context::JavaToStringRoot;
 use crate::ir::Shared;
 
 /// Java `public class JadxEventsImpl implements IJadxEvents`.
@@ -37,12 +39,13 @@ impl JadxEventsImpl {
 
 impl IJadxEvents for JadxEventsImpl {
 	/// Java `@Override public void send(IJadxEvent event)`.
-	fn send(&self, event: Shared<dyn IJadxEvent>) {
+	///
+	/// `root` is the context for rendering `event.toString()` in the debug log (PORTING.md
+	/// resolved question 11: `IJadxEvent: JavaToStringRoot`).
+	fn send(&self, root: &RootNode, event: Shared<dyn IJadxEvent>) {
 		if *consts::DEBUG_EVENTS {
 			// Java: LOG.debug("Sending event: {}", event); -> event.toString()
-			// `IJadxEvent: JavaToString` needs a `&Ctx` to render, and the `IJadxEvents::send`
-			// signature (fixed by `i_jadx_events.rs`) carries no `cx`.
-			todo!("JadxEventsImpl.java:24: needs event toString (JavaToString needs cx; IJadxEvents::send has none)");
+			tracing::debug!("Sending event: {}", event.get_ref().java_to_string_root(root));
 		}
 		self.manager.send(event);
 	}

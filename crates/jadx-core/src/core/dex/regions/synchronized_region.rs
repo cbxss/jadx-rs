@@ -16,7 +16,7 @@ use crate::api::i_code_writer::ICodeWriter;
 use crate::core::codegen::region_gen::RegionGen;
 use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::nodes::insn_node::InsnNode;
-use crate::core::dex::regions::abstract_region::AbstractRegionKind;
+use crate::core::dex::regions::abstract_region::{AbstractRegion, AbstractRegionKind};
 use crate::core::dex::regions::region::Region;
 use crate::ir::context::Ctx;
 use crate::ir::{InsnId, RegionId, Shared};
@@ -54,13 +54,24 @@ impl SynchronizedRegion {
 	/// Java `public SynchronizedRegion(IRegion parent, InsnNode insn)`.
 	///
 	/// Java: `super(parent); this.enterInsn = insn; this.region = new Region(this);`.
-	/// The child `Region` takes `this` as its parent, and `this` is only known once the
-	/// `SynchronizedRegion` is allocated, while the field `region` must be set at that allocation.
-	/// Unresolved: needs a way to allocate the child `Region` with its parent set to the not yet
-	/// allocated `SynchronizedRegion` (`Region::new` shape is in `region.rs`, not yet ported).
+	/// The child `Region` needs `this` as its parent while the `region` field must be set when
+	/// `this` is allocated, so the child is allocated first with a null parent, then `this`, then
+	/// the child's parent is set to `this`. Same object graph as Java (regions are identity-equal
+	/// arena IDs; allocation order is not observable).
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId, insn: InsnId) -> RegionId {
-		let _ = (cx, parent, insn);
-		todo!("SynchronizedRegion.java:22:new Region(this) needs this region's ID before it is allocated; no placeholder RegionId exists")
+		// JAVA: this.region = new Region(this);
+		let region = Region::new_opt(cx, None);
+		// JAVA: super(parent); this.enterInsn = insn;
+		let this = cx.body_mut().regions.alloc(AbstractRegion::new_kind(
+			AbstractRegionKind::SynchronizedRegion(SynchronizedRegion {
+				enter_insn: insn,
+				exit_insns: Vec::new(),
+				region,
+			}),
+			Some(parent),
+		));
+		AbstractRegion::set_parent(cx, region, Some(this));
+		this
 	}
 
 	/// Java `public InsnNode getEnterInsn()`.

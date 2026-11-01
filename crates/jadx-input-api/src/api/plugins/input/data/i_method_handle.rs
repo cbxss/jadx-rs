@@ -1,6 +1,7 @@
 // Ported from jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodHandle.java
 
 use jadx_java::java::JStr;
+use jadx_java::java::object::JavaObject;
 use jadx_java::shared::Shared;
 
 use crate::api::plugins::input::data::i_field_ref::IFieldRef;
@@ -35,7 +36,11 @@ use crate::api::plugins::input::data::method_handle_type::MethodHandleType;
 /// interface, but the text reaches output through `EncodedValue.toString` (the `Object value`
 /// branch in `InsnGen` fallback mode), so the trait exposes it. cx-free: the implementors' text
 /// reads only getters.
-pub trait IMethodHandle: Send + Sync {
+/// Supertrait `JavaObject` per PORTING.md "Identity hash and class names" (erased values, rule 17a
+/// pattern as in `IJadxAttribute`): `AnnotationGen.java:194` prints `value.getClass()` of an
+/// `EncodedValue` holding this object, so the concrete Java class name must be reachable. Each
+/// implementor writes its own `java_object!` line.
+pub trait IMethodHandle: JavaObject + Send + Sync {
 	/// Java `MethodHandleType getType()`: kind of this method handle.
 	fn get_type(&self) -> MethodHandleType;
 

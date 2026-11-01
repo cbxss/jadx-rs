@@ -4,6 +4,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, MethodId};
+use crate::java::object::JavaObject;
 use crate::java::{JResult, JStr};
 
 /// Java:
@@ -43,17 +44,15 @@ pub fn visit_method_node(_cx: &mut Ctx<'_>, _mth: MethodId) -> JResult<()> {
 }
 
 /// Java `@Override public String getName()`: `return this.getClass().getSimpleName();`.
-/// `getClass()` is only defined on a concrete visitor, so there is no inherited body in Rust.
-/// Each concrete visitor returns its literal Java simple name from `IDexTreeVisitor::get_name`.
-pub fn get_name() -> JStr {
-	todo!(
-		"AbstractVisitor.java:27: this.getClass().getSimpleName() has no inherited Rust equivalent; \
-		 each concrete visitor returns its literal simple name from IDexTreeVisitor::get_name"
-	)
+/// `this` is the concrete visitor, so the inherited body takes the implementing value.
+/// PORTING "Identity hash and class names": `getClass().getSimpleName()` →
+/// `JavaObject::java_simple_name()` (IDexTreeVisitor has `JavaObject` as a supertrait).
+pub fn get_name<V: JavaObject + ?Sized>(visitor: &V) -> JStr {
+	JStr::from(visitor.java_simple_name())
 }
 
 /// Java `@Override public String toString() { return getName(); }`.
 /// Virtual dispatch of `getName()` on the concrete visitor, so it takes the implementing value.
-pub fn to_jstring<V: IDexTreeVisitor>(visitor: &V) -> JStr {
+pub fn to_jstring<V: IDexTreeVisitor + ?Sized>(visitor: &V) -> JStr {
 	visitor.get_name()
 }

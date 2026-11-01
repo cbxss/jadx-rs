@@ -62,10 +62,19 @@ use crate::java::util::{HashMap, JavaEnum, LinkedHashMap};
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaThrowable};
 
 /// Java `@JadxVisitor(name = "SwitchOverStringVisitor", desc = "Restore switch over string",
-/// runAfter = IfRegionVisitor.class, runBefore = ReturnVisitor.class)`. `runAfter`/`runBefore`
-/// have no Rust representation yet (see `jadx_visitor.rs`), so only `name` and `desc` are carried.
+/// runAfter = IfRegionVisitor.class, runBefore = ReturnVisitor.class)`.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { IfRegionVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.IfRegionVisitor"),
+	];
+	// JAVA: runBefore = { ReturnVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.ReturnVisitor"),
+	];
 	JadxVisitor::new(JStr::from("SwitchOverStringVisitor"), JStr::from("Restore switch over string"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `private static final Integer DEFAULT_NUM_VALUE = -1;`
@@ -401,8 +410,8 @@ impl JavaHash for NumKey {
 
 /// Java `String.valueOf(Object)` of a `SwitchKey` element (`StringBuilder.append(Object)`).
 /// No `JavaToString for SwitchKey` exists in `switch_insn.rs`; this reproduces each case's Java
-/// `toString`. Only `Str` and `Default` reach it from this file.
-fn switch_key_to_string(_cx: &Ctx<'_>, key: &SwitchKey) -> JStr {
+/// `toString`.
+fn switch_key_to_string(cx: &Ctx<'_>, key: &SwitchKey) -> JStr {
 	match key {
 		// String.toString(): the raw value
 		SwitchKey::Str(s) => s.clone(),
@@ -414,9 +423,9 @@ fn switch_key_to_string(_cx: &Ctx<'_>, key: &SwitchKey) -> JStr {
 		}
 		// SwitchRegion.DEFAULT_CASE_KEY anonymous toString()
 		SwitchKey::Default => JStr::from("default"),
-		SwitchKey::Field(_) => todo!(
-			"SwitchOverStringVisitor.java:267: toString of an IFieldInfoRef key needs a FieldInfoRef toString (FieldInfo/FieldNode)"
-		),
+		// IFieldInfoRef.toString(): FieldInfo.toString() or FieldNode.toString()
+		SwitchKey::Field(FieldInfoRef::FieldInfo(id)) => crate::core::dex::info::field_info::FieldInfo::to_jstring(&*cx.root, *id),
+		SwitchKey::Field(FieldInfoRef::FieldNode(id)) => crate::core::dex::nodes::field_node::FieldNode::to_jstring(&*cx.root, *id),
 	}
 }
 

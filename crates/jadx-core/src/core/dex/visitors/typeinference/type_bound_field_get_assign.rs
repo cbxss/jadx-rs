@@ -139,6 +139,11 @@ impl ITypeBound for TypeBoundFieldGetAssign {
 		Some(TypeBoundFieldGetAssign::get_type_cx(self, cx))
 	}
 
+	/// Java `public RegisterArg getArg()`: `getNode.getResult()`.
+	fn get_arg_cx(&self, cx: &Ctx<'_>) -> Option<ArgId> {
+		TypeBoundFieldGetAssign::get_arg_cx(self, cx)
+	}
+
 	/// Java `bound instanceof ITypeBoundDynamic`: true.
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
 		Some(self)

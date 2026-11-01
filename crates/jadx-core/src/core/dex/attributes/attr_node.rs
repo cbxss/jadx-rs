@@ -77,9 +77,9 @@ impl AttrNode {
 	pub fn add_attr_i_jadx_attribute(&mut self, attr: AttrRef<dyn Attr>) {
 		self.init_storage().add_i_jadx_attribute(attr);
 		if consts::DEBUG_ATTRIBUTES {
-			// Java: "Add attribute " + attr.getClass().getSimpleName()
-			//       + ": " + attr + " at " + Utils.currentStackTrace(2)
-			todo!("AttrNode.java:31-32: getClass().getSimpleName() of an erased dyn Attr has no literal (the concrete class is only known at runtime; ir::context::Attr exposes no simple name), and `\"\" + attr` needs JavaToString::java_to_string(cx) but IAttributeNode.addAttr takes no cx (Consts.DEBUG_ATTRIBUTES is false)");
+			// JAVA: addDebugComment("Add attribute " + attr.getClass().getSimpleName()
+			// JAVA:         + ": " + attr + " at " + Utils.currentStackTrace(2));
+			unreachable!("DEBUG-only (DEBUG_ATTRIBUTES = false): AttrNode.java:31");
 		}
 	}
 
@@ -101,10 +101,8 @@ impl AttrNode {
 	{
 		self.init_storage().add_i_jadx_attr_type_t(type_, obj);
 		if consts::DEBUG_ATTRIBUTES {
-			// Java: "Add attribute " + obj + " at " + Utils.currentStackTrace(2)
-			// Java string concatenation on T -> obj.java_to_string(cx), but
-			// IAttributeNode.addAttr(type, obj) takes no cx (Consts.DEBUG_ATTRIBUTES is false).
-			todo!("AttrNode.java:47-48: `\"\" + obj` needs JavaToString::java_to_string(cx) but IAttributeNode.addAttr(type, obj) has no cx parameter");
+			// JAVA: addDebugComment("Add attribute " + obj + " at " + Utils.currentStackTrace(2));
+			unreachable!("DEBUG-only (DEBUG_ATTRIBUTES = false): AttrNode.java:47");
 		}
 	}
 

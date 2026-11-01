@@ -65,22 +65,16 @@ impl IDeobfCondition for AbstractDeobfCondition {
 	}
 
 	/// `@Override public Action check(ClassNode cls) { return Action.NO_ACTION; }`
-	fn check_class_node(&self, root: &RootNode, cls: ClassId) -> Action {
+	fn check_class_node(&self, root: &mut RootNode, cls: ClassId) -> Action {
 		match self.kind {
 			AbstractDeobfConditionKind::AvoidClsAndPkgNamesCollision(_) => {
 				AvoidClsAndPkgNamesCollision::check_class_node(self, root, cls)
 			}
 			AbstractDeobfConditionKind::BaseDeobfCondition(_) => BaseDeobfCondition::check_class_node(self, root, cls),
 			AbstractDeobfConditionKind::DeobfWhitelist(_) => DeobfWhitelist::check_class_node(self, root, cls),
-			// JAVA: AbstractDeobfCondition.java:22 `ExcludeAndroidRClass.check(ClassNode)` is dispatched here, but
-			// `ExcludeAndroidRClass::check_class_node` takes `&mut RootNode` (its `is_r` mutates the root) and the
-			// `IDeobfCondition::check_class_node` signature gives `&RootNode`.
-			AbstractDeobfConditionKind::ExcludeAndroidRClass => {
-				todo!(
-					"AbstractDeobfCondition.java:22: ExcludeAndroidRClass.check(ClassNode) needs &mut RootNode, \
-					 IDeobfCondition::check_class_node gives &RootNode; resolve in the trait or the sibling"
-				)
-			}
+			// JAVA: AbstractDeobfCondition.java:22 `ExcludeAndroidRClass.check(ClassNode)` is dispatched here; it takes
+			// `&mut RootNode` because its `isR` adds `AFlag.ANDROID_R_CLASS` to the class.
+			AbstractDeobfConditionKind::ExcludeAndroidRClass => ExcludeAndroidRClass::check_class_node(self, root, cls),
 			AbstractDeobfConditionKind::ExcludePackageWithTLDNames => Action::NO_ACTION,
 		}
 	}

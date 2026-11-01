@@ -7,7 +7,10 @@ use crate::core::dex::attributes::a_type;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::FieldId;
 use crate::java::util::HashMap;
-use crate::java::{JStr, JavaBoxed};
+use crate::core::dex::nodes::field_node::FieldNode;
+use crate::java::fmt::map_to_string;
+use crate::java::object::object_to_string;
+use crate::java::{JStr, JStrBuilder, JavaBoxed, ObjectIdentity};
 
 /// Java `public static class KeyValueMap`.
 ///
@@ -15,12 +18,15 @@ use crate::java::{JStr, JavaBoxed};
 /// (overrides.tsv: keys are the `int` literals from `add`, values are `FieldNode` roots).
 pub struct KeyValueMap {
 	map: HashMap<i32, FieldId>,
+	/// Not a Java field: identity hash stand-in for the inherited `Object.toString()` (rendered by
+	/// `EnumMapAttr.toString()`).
+	java_identity: ObjectIdentity,
 }
 
 impl KeyValueMap {
 	/// Java implicit constructor with field initializer `new HashMap<>()`.
 	pub fn new() -> KeyValueMap {
-		KeyValueMap { map: HashMap::new() }
+		KeyValueMap { map: HashMap::new(), java_identity: ObjectIdentity::new() }
 	}
 
 	/// Java `public Object get(Object key)`: `return map.get(key);`.
@@ -63,9 +69,9 @@ impl EnumMapAttr {
 	///
 	/// Returns `None` when `fieldsMap` is null or has no entry for `field`.
 	pub fn get_map(&self, field: FieldId) -> Option<&KeyValueMap> {
-		todo!(
-			"EnumMapAttr.java:30-35: getMap needs HashMap<FieldId, KeyValueMap>::get, which requires FieldId: JavaHash; FieldNode.hashCode() is fieldInfo.hashCode() (FieldNode.java:143-144), root-derived, so no root-free JavaHash impl exists for FieldId"
-		)
+		// JAVA: if (fieldsMap == null) { return null; }
+		// JAVA: return fieldsMap.get(field);
+		self.fields_map.as_ref()?.get(&field)
 	}
 
 	/// Java `public void add(FieldNode field, Object key, Object value)`.
@@ -73,16 +79,22 @@ impl EnumMapAttr {
 	/// `key` narrowed to `i32` per overrides.tsv (`KeyValueMap.put(int literal, FieldNode)`); the only
 	/// Java caller (`FixSwitchOverEnum.addToEnumMap`) passes an `int` literal.
 	pub fn add(&mut self, field: FieldId, key: i32, value: FieldId) {
-		todo!(
-			"EnumMapAttr.java:37-47: add needs HashMap<FieldId, KeyValueMap>::get_mut/insert, which requires FieldId: JavaHash (see get_map)"
-		)
+		// JAVA: KeyValueMap map = getMap(field);
+		// JAVA: if (map == null) { map = new KeyValueMap(); if (fieldsMap == null) { fieldsMap = new HashMap<>(); } fieldsMap.put(field, map); }
+		let fields_map = self.fields_map.get_or_insert_with(HashMap::new);
+		if !fields_map.contains_key(&field) {
+			fields_map.insert(field, KeyValueMap::new());
+		}
+		// JAVA: map.put(key, value);
+		fields_map.get_mut(&field).expect("just inserted").put(key, value);
 	}
 
 	/// Java `public boolean isEmpty()`: `return fieldsMap == null || fieldsMap.isEmpty();`.
 	pub fn is_empty(&self) -> bool {
-		todo!(
-			"EnumMapAttr.java:49-51: isEmpty needs HashMap::is_empty, which requires FieldId: JavaHash (see get_map)"
-		)
+		match &self.fields_map {
+			None => true,
+			Some(m) => m.is_empty(),
+		}
 	}
 
 	/// Java `@Override public AType<EnumMapAttr> getAttrType()`: `return AType.ENUM_MAP;`.
@@ -96,9 +108,17 @@ impl EnumMapAttr {
 	/// rendered by `FieldNode.toString()` (`FieldNode::to_jstring(&*cx.root, field)`) and each value
 	/// rendered by `Object.toString()` (`EnumMapAttr$KeyValueMap@<identity hash>`, JAVA-NONDET).
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
-		todo!(
-			"EnumMapAttr.java:59-61: toString iterates HashMap<FieldId, KeyValueMap>, which requires FieldId: JavaHash (see get_map); KeyValueMap uses Object.toString (identity hash, JAVA-NONDET)"
-		)
+		// JAVA: return "Enum fields map: " + fieldsMap;
+		// JAVA-NONDET: KeyValueMap renders Object.toString() (identity hash). Entry order follows
+		// FieldId's identity-hash stand-in, not FieldNode.hashCode() (fieldInfo.hashCode()).
+		let map_str = match &self.fields_map {
+			None => JStr::from("null"),
+			Some(m) => map_to_string(m.iter(), |f| FieldNode::to_jstring(&*cx.root, *f), |v| object_to_string(v)),
+		};
+		let mut sb = JStrBuilder::new();
+		sb.append_str("Enum fields map: ");
+		sb.append(&map_str);
+		sb.build()
 	}
 }
 
@@ -107,15 +127,9 @@ impl IJadxAttribute for EnumMapAttr {
 	fn get_attr_type(&self) -> AttrTypeKey {
 		EnumMapAttr::get_attr_type(self)
 	}
-
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to EnumMapAttr.toString()
-	/// (EnumMapAttr.java:59-61), which needs cx to render the FieldNode keys. The input-API trait is
-	/// cx-free, so core rendering goes through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (EnumMapAttr.java:60), which needs cx to render FieldNode keys; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// Inherited IJadxAttribute.toAttrString() -> toString() needs cx (FieldNode keys); per PORTING
+	// rule 17a core attributes leave the cx-free `to_attr_string` at its default and render via
+	// `Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
@@ -133,10 +147,14 @@ impl crate::java::JavaObject for EnumMapAttr {
 	}
 }
 
-/// Java `Object.getClass()` for `EnumMapAttr$KeyValueMap`. Its `Object.toString()` needs the
-/// identity hash, which is not tracked (JAVA-NONDET), so the default `java_identity_hash` applies.
+/// Java `Object.getClass()` / identity hash for `EnumMapAttr$KeyValueMap` (its inherited
+/// `Object.toString()` is rendered by `EnumMapAttr.toString()`, JAVA-NONDET).
 impl crate::java::JavaObject for KeyValueMap {
 	fn java_class_name(&self) -> &'static str {
 		"jadx.core.dex.attributes.nodes.EnumMapAttr$KeyValueMap"
+	}
+
+	fn java_identity_hash(&self) -> i32 {
+		self.java_identity.hash()
 	}
 }

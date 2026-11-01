@@ -209,8 +209,9 @@ pub fn convert_to_insn_arg(cx: &mut Ctx<'_>, value: &EncodedValue) -> ArgId {
 		}
 		EncodedType::ENCODED_STRING => {
 			let s = match obj {
-				EncodedVal::String(s) => s.clone(),
-				EncodedVal::Null => todo!("EncodedValueUtils.java:83: new ConstStringNode(null) for a null String payload"),
+				EncodedVal::String(s) => Some(s.clone()),
+				// JAVA: new ConstStringNode((String) null)
+				EncodedVal::Null => None,
 				_ => panic!("ClassCastException: EncodedValue value is not a String"),
 			};
 			let insn = ConstStringNode::new(cx, s);
@@ -299,7 +300,7 @@ fn build_method_handle(cx: &mut Ctx<'_>, method_handle: &Shared<dyn IMethodHandl
 			Some(field_ref) => sb.append(&field_ref.get().to_jstring()),
 			None => sb.append_str("null"),
 		};
-		return ConstStringNode::new(cx, sb.build());
+		return ConstStringNode::new(cx, Some(sb.build()));
 	}
 	let method_ref = method_handle.get().get_method_ref().expect("NPE: IMethodHandle.getMethodRef() is null");
 	method_ref.get().load();
@@ -322,7 +323,7 @@ fn build_method_handle(cx: &mut Ctx<'_>, method_handle: &Shared<dyn IMethodHandl
 	let cls_arg = insn_arg::wrap_arg(cx, cls_insn);
 	InsnNode::add_arg(cx, invoke, cls_arg);
 	let name = method_ref.get().get_name();
-	let name_insn = ConstStringNode::new(cx, name);
+	let name_insn = ConstStringNode::new(cx, Some(name));
 	let name_arg = insn_arg::wrap_arg(cx, name_insn);
 	InsnNode::add_arg(cx, invoke, name_arg);
 	let mth_type_insn = {

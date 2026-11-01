@@ -58,9 +58,22 @@ use crate::jthrow;
 /// `@JadxVisitor(name = "EnumVisitor", desc = "Restore enum classes",
 /// runAfter = { CodeShrinkVisitor.class, ModVisitor.class, ReplaceNewArray.class,
 /// IfRegionVisitor.class, CheckRegions.class }, runBefore = { ExtractFieldInit.class })`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { CodeShrinkVisitor.class, ModVisitor.class, ReplaceNewArray.class, IfRegionVisitor.class, CheckRegions.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ReplaceNewArray"),
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.IfRegionVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.CheckRegions"),
+	];
+	// JAVA: runBefore = { ExtractFieldInit.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ExtractFieldInit"),
+	];
 	JadxVisitor::new(JStr::from("EnumVisitor"), JStr::from("Restore enum classes"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `private static final String ENUM_SUPER_CONSTRUCTOR_ID`.
@@ -181,6 +194,19 @@ fn body_ref(cx: &Ctx<'_>, insn: InsnId) -> BodyRef<InsnId> {
 		epoch: cx.body().epoch,
 		id: insn,
 	}
+}
+
+/// Not a Java member: run `f` in the unit holding `mth`'s body (the current unit when the body is
+/// there or the method maps to the current unit, else re-entered via `Ctx::with_unit`).
+fn with_entry_unit<R>(cx: &mut Ctx<'_>, mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+	if !cx.unit.bodies.contains_key(&mth) {
+		let cls: ClassId = MethodNode::get_parent_class(cx.root, mth);
+		let u = cx.root.get_class_unit(cls);
+		if u != cx.unit.id {
+			return cx.with_unit(u, f);
+		}
+	}
+	f(cx)
 }
 
 /// Java `(FieldInfo) ((IndexInsnNode) insn).getIndex()` (both casts).
@@ -344,13 +370,19 @@ impl EnumVisitor {
 		// own body, so only that final sVars-list removal differs.
 		let to_remove: Vec<BodyRef<InsnId>> = data.to_remove.to_vec();
 		// remove all usage first so on result unbind we can remove unused ssa vars
+		// Entries of a values method in another unit (see extractEnumFieldsFromInvoke) are reached
+		// through Ctx::with_unit; Java touches them directly.
 		for r in to_remove.iter() {
-			insn_remover::unbind_all_args(&mut cx.for_mth(r.mth), Some(r.mth), r.id);
+			with_entry_unit(cx, r.mth, |rcx| {
+				insn_remover::unbind_all_args(&mut rcx.for_mth(r.mth), Some(r.mth), r.id);
+			});
 		}
 		for r in to_remove.iter() {
-			let rcx: &mut Ctx<'_> = &mut cx.for_mth(r.mth);
-			insn_remover::unbind_result(rcx, Some(r.mth), r.id);
-			rcx.body_mut().insns[r.id].add_a_flag(AFlag::DONT_GENERATE);
+			with_entry_unit(cx, r.mth, |ucx| {
+				let rcx: &mut Ctx<'_> = &mut ucx.for_mth(r.mth);
+				insn_remover::unbind_result(rcx, Some(r.mth), r.id);
+				rcx.body_mut().insns[r.id].add_a_flag(AFlag::DONT_GENERATE);
+			});
 		}
 		// Java `removeAll(block.getInstructions(), toRemove)`: values-method insns are never found in
 		// classInitMth's blocks (identity search); their IDs belong to another arena, so skip them.
@@ -454,6 +486,23 @@ impl EnumVisitor {
 			let g = attr.get();
 			g.get_fields()[enum_field_idx].get_constr_insn(&*cx)
 		};
+		// The constructor insn may sit in a values method of another unit (extractEnumFieldsFromInvoke);
+		// Java touches it directly, Rust re-enters that unit.
+		with_entry_unit(cx, co_ref.mth, |ucx| {
+			self.process_constructor_insn_in_unit(ucx, data, attr, enum_field_idx, class_init_mth, co_ref)
+		});
+	}
+
+	/// Rest of Java `processConstructorInsn`; `cx` is scoped to the unit holding `co_ref`'s body.
+	fn process_constructor_insn_in_unit(
+		&self,
+		cx: &mut Ctx<'_>,
+		data: &mut EnumData,
+		attr: &AttrRef<EnumClassAttr>,
+		enum_field_idx: usize,
+		class_init_mth: MethodId,
+		co_ref: BodyRef<InsnId>,
+	) {
 		let enum_field_node: FieldId = attr.get().get_fields()[enum_field_idx].get_field();
 		let cx: &mut Ctx<'_> = &mut cx.for_mth(co_ref.mth);
 		let co: InsnId = co_ref.id;
@@ -551,10 +600,28 @@ impl EnumVisitor {
 			_ => return None,
 		};
 		if !cx.unit.bodies.contains_key(&values_mth) {
-			// Should go through Ctx::with_unit(<unit of valuesMth's top class>, ..), but there is no
-			// ClassId -> UnitId lookup in ir/context.rs yet.
-			todo!("EnumVisitor.java:305: valuesMth.getPreExitBlocks() of a method in another decompilation unit: no ClassId -> UnitId lookup for Ctx::with_unit");
+			// valuesMth's body lives in another decompilation unit (Java reads it directly):
+			// re-enter that unit for the rest of this method.
+			let values_cls: ClassId = MethodNode::get_parent_class(cx.root, values_mth);
+			let u = cx.root.get_class_unit(values_cls);
+			if u != cx.unit.id {
+				return cx.with_unit(u, |ucx| self.extract_enum_fields_from_values_mth(ucx, enum_data, values_mth));
+			}
+			// JAVA: same unit but no body (not loaded / no code): fall through, the body read below
+			// fails like Java's NPE on a null exitBlock.
 		}
+		self.extract_enum_fields_from_values_mth(cx, enum_data, values_mth)
+	}
+
+	/// Tail of Java `extractEnumFieldsFromInvoke` after `valuesMth` is resolved (split so it can run
+	/// inside `Ctx::with_unit` when `valuesMth` is in another unit). `cx` is scoped to the unit
+	/// holding `values_mth`'s body.
+	fn extract_enum_fields_from_values_mth(
+		&self,
+		cx: &mut Ctx<'_>,
+		enum_data: &mut EnumData,
+		values_mth: MethodId,
+	) -> Option<Vec<EnumField>> {
 		let cx: &mut Ctx<'_> = &mut cx.for_mth(values_mth);
 		let return_block: Option<BlockId> =
 			utils::get_one_list(Some(MethodNode::get_pre_exit_blocks(cx, values_mth))).copied();
@@ -656,6 +723,11 @@ impl EnumVisitor {
 		let enum_field_node: Option<FieldId> = ClassNode::search_field(cx.root, data.cls, field_info);
 		let enum_field_node: FieldId = enum_field_node?;
 		let class_init_mth: MethodId = data.class_init_mth;
+		if !cx.unit.bodies.contains_key(&class_init_mth) {
+			// Reached from a values method in another unit (extractEnumFieldsFromInvoke re-entered
+			// that unit); Java reads both bodies at once, Ctx holds one unit at a time.
+			todo!("EnumVisitor.java:401: searchFieldPutInsn on classInitMth while the values method's (other) unit is checked out: needs Ctx access to two units at once");
+		}
 		let sput_insn: Option<InsnId> =
 			self.search_field_put_insn(&mut cx.for_mth(class_init_mth), data, enum_field_node);
 		let sput_insn: InsnId = sput_insn?;
@@ -771,20 +843,32 @@ impl EnumVisitor {
 		let mut name_str: Option<JStr> = None;
 		if InsnNode::get_args_count(cx, co) == 0 {
 			// ctrInsn and its args live in the ctrMth body
+			let read_name = |mcx: &mut Ctx<'_>| -> Option<JStr> {
+				let mcx: &mut Ctx<'_> = &mut mcx.for_mth(ctr_mth);
+				let ctr_insn: Option<InsnId> = self.search_enum_super_ctr_insn(mcx, ctr_mth);
+				if let Some(ctr_insn) = ctr_insn {
+					if InsnNode::get_args_count(mcx, ctr_insn) != 0 {
+						let arg0: ArgId = InsnNode::get_arg(mcx, ctr_insn, 0);
+						return self.get_const_string(mcx, arg0);
+					}
+				}
+				None
+			};
+			let mut other_unit = None;
 			if !cx.unit.bodies.contains_key(&ctr_mth) {
 				// e.g. an external (not inner) class already marked ANONYMOUS_CLASS: its constructor
-				// body is in another unit. Should go through Ctx::with_unit(<unit of ctrMth's top
-				// class>, ..), but there is no ClassId -> UnitId lookup in ir/context.rs yet.
-				todo!("EnumVisitor.java:473: searchEnumSuperCtrInsn(ctrMth) of a method in another decompilation unit: no ClassId -> UnitId lookup for Ctx::with_unit");
-			}
-			let mcx: &mut Ctx<'_> = &mut cx.for_mth(ctr_mth);
-			let ctr_insn: Option<InsnId> = self.search_enum_super_ctr_insn(mcx, ctr_mth);
-			if let Some(ctr_insn) = ctr_insn {
-				if InsnNode::get_args_count(mcx, ctr_insn) != 0 {
-					let arg0: ArgId = InsnNode::get_arg(mcx, ctr_insn, 0);
-					name_str = self.get_const_string(mcx, arg0);
+				// body is in another unit (Java reads it directly), so re-enter that unit.
+				let ctr_cls: ClassId = MethodNode::get_parent_class(cx.root, ctr_mth);
+				let u = cx.root.get_class_unit(ctr_cls);
+				if u != cx.unit.id {
+					other_unit = Some(u);
 				}
+				// JAVA: same unit but no body: the body read fails like Java's NPE on getBasicBlocks().
 			}
+			name_str = match other_unit {
+				Some(u) => cx.with_unit(u, read_name),
+				None => read_name(cx),
+			};
 		} else {
 			let arg0: ArgId = InsnNode::get_arg(cx, co, 0);
 			name_str = self.get_const_string(cx, arg0);

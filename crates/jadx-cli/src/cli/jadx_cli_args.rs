@@ -3,10 +3,10 @@
 //! `public class JadxCLIArgs implements IJadxConfig`: command line options of the jadx CLI.
 //!
 //! JCommander (`@Parameter`, `@DynamicParameter`, `IStringConverter`) is an external reflection
-//! library: the annotations carry no runtime behavior in this file (they are read by
-//! `JCommanderWrapper`), so each field keeps its annotation as a doc comment. The converter
-//! classes keep their `convert` bodies as inherent methods; binding them to JCommander is
-//! `JCommanderWrapper`'s job.
+//! library (PORTING.md "External libraries": `crate::ext::jcommander`): each field keeps its
+//! annotation as a doc comment, and the same data is the `JADX_CLI_ARGS_FIELDS` table at the end
+//! of this file (`impl JCommanderObject for JadxCLIArgs`: field table + `Field.get/set`). The
+//! converter classes keep their `convert` bodies as inherent methods; the table binds them.
 //!
 //! Java's generic `<T extends JadxCLIArgs>` static methods are ported for `T = JadxCLIArgs`: the
 //! only subclasses (`JadxGUIArgs`, `JadxSettingsData`) live in jadx-gui, outside the port scope.
@@ -43,6 +43,8 @@ use crate::cli::config::i_jadx_config::IJadxConfig;
 use crate::cli::config::jadx_config_adapter::JadxConfigAdapter;
 use crate::cli::j_commander_wrapper::JCommanderWrapper;
 use crate::cli::log_helper::{self, LogLevelEnum};
+use crate::ext::jcommander::{DynamicParameter, FieldType, JCommanderObject, Parameter, ParameterAnnotation, ParameterField};
+use jadx_java::java::reflect::JValue;
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(JadxCLIArgs.class);
 // -> `tracing` macros (PORTING.md).
@@ -332,7 +334,7 @@ impl JadxCLIArgs {
 			use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames::APPLY,
 			use_headers_for_detect_resource_extensions: false,
 			// EnumSet.allOf(RenameEnum.class)
-			rename_flags: todo!("JadxCLIArgs.java:262: needs crate::java::util::EnumSet::all_of: EnumSet.allOf(RenameEnum.class)"),
+			rename_flags: rename_enum_all_of(),
 			integer_format: IntegerFormat::AUTO,
 			type_updates_limit_count: 10,
 			fs_case_sensitive: false,
@@ -373,7 +375,7 @@ impl JadxCLIArgs {
 	}
 
 	/// Java `public boolean process(JCommanderWrapper jcw)`.
-	pub fn process(&self, jcw: &JCommanderWrapper) -> bool {
+	pub fn process(&self, jcw: &mut JCommanderWrapper) -> bool {
 		if jcw.process_commands() {
 			return false;
 		}
@@ -938,7 +940,7 @@ pub fn process_args_string_arr_t_jadx_config_adapter(
 	mut config_adapter: Option<&mut JadxConfigAdapter<JadxCLIArgs>>,
 ) -> Option<Shared<JadxCLIArgs>> {
 	let mut args_obj: Shared<JadxCLIArgs> = args_obj;
-	let jcw = JCommanderWrapper::new(args_obj.clone());
+	let mut jcw = JCommanderWrapper::new(args_obj.clone());
 	if !jcw.parse(args) {
 		return None;
 	}
@@ -946,7 +948,7 @@ pub fn process_args_string_arr_t_jadx_config_adapter(
 
 	// process commands and early exit flags
 	// JAVA: `process` re-enters `argsObj` through `jcw` (printUsage): read guard only.
-	if !args_obj.get_ref().process(&jcw) {
+	if !args_obj.get_ref().process(&mut jcw) {
 		return None;
 	}
 	if let Some(config_adapter) = config_adapter.as_deref_mut() {
@@ -1101,7 +1103,7 @@ impl RenameConverter {
 			return EnumSet::none_of();
 		}
 		if value.equals_ignore_case(&JStr::from("ALL")) {
-			todo!("JadxCLIArgs.java:971: needs crate::java::util::EnumSet::all_of: EnumSet.allOf(RenameEnum.class)");
+			return rename_enum_all_of();
 		}
 		let mut set: EnumSet<RenameEnum> = EnumSet::none_of();
 		for s in value.split(&JStr::from(",")) {
@@ -1373,4 +1375,872 @@ pub fn enum_values_string<E: Copy>(values: &[E], name: fn(E) -> &'static str) ->
 fn string_as_enum_name(value: &JStr) -> JStr {
 	// inverse of enumValuesString conversion
 	value.replace(&JStr::from("-"), &JStr::from("_")).to_upper_case_root()
+}
+
+// ---------------------------------------------------------------------------------------------
+// JCommander reflection (PORTING.md "External libraries": JCommander + reflection on the args
+// class). The `@Parameter` / `@DynamicParameter` annotations above, as data: one entry per field
+// in declaration order (`getDeclaredFields`), with `Field.get` / `Field.set` over the boxed view.
+// ---------------------------------------------------------------------------------------------
+
+/// `Enum.name()` of the ported enums used as option types (the shared `JavaEnum` has no `name()`).
+trait EnumName: JavaEnum {
+	fn enum_name(self) -> &'static str;
+	fn enum_value_of(name: JStr) -> Self;
+}
+
+macro_rules! enum_name_impl {
+	($($t:ty),*) => {$(
+		impl EnumName for $t {
+			fn enum_name(self) -> &'static str {
+				self.name()
+			}
+			fn enum_value_of(name: JStr) -> Self {
+				<$t>::value_of(name)
+			}
+		}
+	)*};
+}
+
+enum_name_impl!(
+	ExportGradleType,
+	DecompilationMode,
+	UserRenamesMappingsMode,
+	GeneratedRenamesMappingFileMode,
+	ResourceNameSource,
+	UseSourceNameAsClassNameAlias,
+	UseKotlinMethodsForVarNames,
+	RenameEnum,
+	IntegerFormat,
+	CallGraphSaveMode,
+	CommentsLevel,
+	LogLevelEnum
+);
+
+/// `EnumSet.allOf(E.class)` as constant names.
+fn enum_constants<E: EnumName>() -> Vec<&'static str> {
+	E::VALUES.iter().map(|e| e.enum_name()).collect()
+}
+
+fn enum_jvalue<E: EnumName>(e: E) -> JValue {
+	JValue::Enum(e.enum_name())
+}
+
+fn opt_enum_jvalue<E: EnumName>(e: Option<E>) -> JValue {
+	match e {
+		Some(e) => enum_jvalue(e),
+		None => JValue::Null,
+	}
+}
+
+fn jvalue_opt_enum<E: EnumName>(v: JValue) -> Option<E> {
+	match v {
+		JValue::Enum(name) => Some(E::enum_value_of(JStr::from(name))),
+		JValue::Null => None,
+		other => unreachable!("enum field set to {:?}", other),
+	}
+}
+
+fn jvalue_enum<E: EnumName>(v: JValue) -> E {
+	jvalue_opt_enum(v).expect("NPE: primitive-like enum field set to null")
+}
+
+fn opt_str_jvalue(v: &Option<JStr>) -> JValue {
+	match v {
+		Some(s) => JValue::Str(s.clone()),
+		None => JValue::Null,
+	}
+}
+
+fn jvalue_opt_str(v: JValue) -> Option<JStr> {
+	match v {
+		JValue::Str(s) => Some(s),
+		JValue::Null => None,
+		other => unreachable!("String field set to {:?}", other),
+	}
+}
+
+fn jvalue_bool(v: JValue) -> bool {
+	match v {
+		JValue::Bool(b) => b,
+		other => unreachable!("boolean field set to {:?}", other),
+	}
+}
+
+fn jvalue_opt_bool(v: JValue) -> Option<bool> {
+	match v {
+		JValue::Bool(b) => Some(b),
+		JValue::Null => None,
+		other => unreachable!("Boolean field set to {:?}", other),
+	}
+}
+
+fn jvalue_int(v: JValue) -> i32 {
+	match v {
+		JValue::Int(i) => i,
+		other => unreachable!("int field set to {:?}", other),
+	}
+}
+
+/// `EnumSet.allOf(RenameEnum.class)`.
+fn rename_enum_all_of() -> EnumSet<RenameEnum> {
+	let mut set = EnumSet::none_of();
+	for &e in RenameEnum::VALUES {
+		set.add(e);
+	}
+	set
+}
+
+/// JCommander instantiates `converter = XConverter.class` (no-arg constructor) per value.
+macro_rules! enum_converter_fn {
+	($fn_name:ident, $conv:ident) => {
+		fn $fn_name(_option_name: &JStr, value: &JStr) -> JValue {
+			enum_jvalue($conv::new().convert(value))
+		}
+	};
+}
+enum_converter_fn!(convert_call_graph_save_mode_converter, CallGraphSaveModeConverter);
+enum_converter_fn!(convert_comments_level_converter, CommentsLevelConverter);
+enum_converter_fn!(convert_decompilation_mode_converter, DecompilationModeConverter);
+enum_converter_fn!(convert_deobfuscation_map_file_mode_converter, DeobfuscationMapFileModeConverter);
+enum_converter_fn!(convert_export_gradle_type_converter, ExportGradleTypeConverter);
+enum_converter_fn!(convert_integer_format_converter, IntegerFormatConverter);
+enum_converter_fn!(convert_log_level_converter, LogLevelConverter);
+enum_converter_fn!(convert_resource_name_source_converter, ResourceNameSourceConverter);
+enum_converter_fn!(convert_use_kotlin_methods_for_var_names_converter, UseKotlinMethodsForVarNamesConverter);
+enum_converter_fn!(convert_use_source_name_as_class_name_converter, UseSourceNameAsClassNameConverter);
+
+/// `listConverter = RenameConverter.class`: instantiated with its `(String paramName)` constructor,
+/// so it receives the option name.
+fn rename_converter(option_name: &JStr, value: &JStr) -> JValue {
+	let set = RenameConverter::new(option_name.clone()).convert(value);
+	JValue::List(set.iter().map(enum_jvalue).collect())
+}
+
+static JADX_CLI_ARGS_FIELDS: [ParameterField; 61] = [
+	ParameterField {
+		name: "files",
+		field_type: FieldType::List,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			description: "<input files> (.apk, .dex, .jar, .class, .smali, .zip, .aar, .arsc, .aab, .xapk, .apkm, .jadx.kts)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "outDir",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-d", "--output-dir"],
+			description: "output directory",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "outDirSrc",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-ds", "--output-dir-src"],
+			description: "output directory for sources",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "outDirRes",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-dr", "--output-dir-res"],
+			description: "output directory for resources",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "skipResources",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-r", "--no-res"],
+			description: "do not decode resources",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "skipSources",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-s", "--no-src"],
+			description: "do not decompile source code",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "threadsCount",
+		field_type: FieldType::Int,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-j", "--threads-count"],
+			description: "processing threads count",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "singleClass",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--single-class"],
+			description: "decompile a single class, full name, raw or alias",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "singleClassOutput",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--single-class-output"],
+			description: "file or dir for write if decompile a single class",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "outputFormat",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--output-format"],
+			description: "can be 'java' or 'json'",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "exportAsGradleProject",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-e", "--export-gradle"],
+			description: "save as gradle project (set '--export-gradle-type' to 'auto')",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "exportGradleType",
+		field_type: FieldType::Enum(enum_constants::<ExportGradleType>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--export-gradle-type"],
+			description: "Gradle project template for export:\n 'auto' - detect automatically\n 'android-app' - Android Application (apk)\n 'android-library' - Android Library (aar)\n 'simple-java' - simple Java",
+			converter: Some(convert_export_gradle_type_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "decompilationMode",
+		field_type: FieldType::Enum(enum_constants::<DecompilationMode>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-m", "--decompilation-mode"],
+			description: "code output mode:\n 'auto' - trying best options (default)\n 'restructure' - restore code structure (normal java code)\n 'simple' - simplified instructions (linear, with goto's)\n 'fallback' - raw instructions without modifications",
+			converter: Some(convert_decompilation_mode_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "showInconsistentCode",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--show-bad-code"],
+			description: "show inconsistent code (incorrectly decompiled)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "skipXmlPrettyPrint",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-xml-pretty-print"],
+			description: "do not prettify XML",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "useImports",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-imports"],
+			description: "disable use of imports, always write entire package name",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "debugInfo",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-debug-info"],
+			description: "disable debug info parsing and processing",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "addDebugLines",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--add-debug-lines"],
+			description: "add comments with debug line numbers if available",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "inlineAnonymousClasses",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-inline-anonymous"],
+			description: "disable anonymous classes inline",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "inlineMethods",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-inline-methods"],
+			description: "disable methods inline",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "moveInnerClasses",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-move-inner-classes"],
+			description: "disable move inner classes into parent",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "allowInlineKotlinLambda",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-inline-kotlin-lambda"],
+			description: "disable inline for Kotlin lambdas",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "extractFinally",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-finally"],
+			description: "don't extract finally block",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "restoreSwitchOverString",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-restore-switch-over-string"],
+			description: "don't restore switch over string",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "replaceConsts",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--no-replace-consts"],
+			description: "don't replace constant value with matching constant field",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "escapeUnicode",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--escape-unicode"],
+			description: "escape non latin characters in strings (with \\u)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "respectBytecodeAccessModifiers",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--respect-bytecode-access-modifiers"],
+			description: "don't change original access modifiers",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "userRenamesMappingsPath",
+		field_type: FieldType::Path,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--mappings-path"],
+			description: "deobfuscation mappings file or directory. Allowed formats: Tiny and Tiny v2 (both '.tiny'), Enigma (.mapping) or Enigma directory",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "userRenamesMappingsMode",
+		field_type: FieldType::Enum(enum_constants::<UserRenamesMappingsMode>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--mappings-mode"],
+			description: "set mode for handling the deobfuscation mapping file:\n 'read' - just read, user can always save manually (default)\n 'read-and-autosave-every-change' - read and autosave after every change\n 'read-and-autosave-before-closing' - read and autosave before exiting the app or closing the project\n 'ignore' - don't read or save (can be used to skip loading mapping files referenced in the project file)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "deobfuscationOn",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf"],
+			description: "activate deobfuscation",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "deobfuscationMinLength",
+		field_type: FieldType::Int,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-min"],
+			description: "min length of name, renamed if shorter",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "deobfuscationMaxLength",
+		field_type: FieldType::Int,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-max"],
+			description: "max length of name, renamed if longer",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "deobfuscationWhitelistStr",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-whitelist"],
+			description: "space separated list of classes (full name) and packages (ends with '.*') to exclude from deobfuscation",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "generatedRenamesMappingFile",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-cfg-file"],
+			description: "deobfuscation mappings file used for JADX auto-generated names (in the JOBF file format), default: same dir and name as input file with '.jobf' extension",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "generatedRenamesMappingFileMode",
+		field_type: FieldType::Enum(enum_constants::<GeneratedRenamesMappingFileMode>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-cfg-file-mode"],
+			description: "set mode for handling the JADX auto-generated names' deobfuscation map file:\n 'read' - read if found, don't save (default)\n 'read-or-save' - read if found, save otherwise (don't overwrite)\n 'overwrite' - don't read, always save\n 'ignore' - don't read and don't save",
+			converter: Some(convert_deobfuscation_map_file_mode_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "deobfuscationUseSourceNameAsAlias",
+		field_type: FieldType::BooleanBoxed,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-use-sourcename"],
+			description: "use source file name as class name alias.\nDEPRECATED, use \"--use-source-name-as-class-name-alias\" instead",
+			hidden: true,
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "resourceNameSource",
+		field_type: FieldType::Enum(enum_constants::<ResourceNameSource>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--deobf-res-name-source"],
+			description: "better name source for resources:\n 'auto' - automatically select best name (default)\n 'resources' - use resources names\n 'code' - use R class fields names",
+			converter: Some(convert_resource_name_source_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "useSourceNameAsClassNameAlias",
+		field_type: FieldType::Enum(enum_constants::<UseSourceNameAsClassNameAlias>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--use-source-name-as-class-name-alias"],
+			description: "use source name as class name alias:\n 'always' - always use source name if it's available\n 'if-better' - use source name if it seems better than the current one\n 'never' - never use source name, even if it's available",
+			converter: Some(convert_use_source_name_as_class_name_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "sourceNameRepeatLimit",
+		field_type: FieldType::Int,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--source-name-repeat-limit"],
+			description: "allow using source name if it appears less than a limit number",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "useKotlinMethodsForVarNames",
+		field_type: FieldType::Enum(enum_constants::<UseKotlinMethodsForVarNames>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--use-kotlin-methods-for-var-names"],
+			description: "use kotlin intrinsic methods to rename variables, values: disable, apply, apply-and-hide",
+			converter: Some(convert_use_kotlin_methods_for_var_names_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "useHeadersForDetectResourceExtensions",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--use-headers-for-detect-resource-extensions"],
+			description: "Use headers for detect resource extensions if resource obfuscated",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "renameFlags",
+		field_type: FieldType::Set,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--rename-flags"],
+			description: "fix options (comma-separated list of):\n 'case' - fix case sensitivity issues (according to --fs-case-sensitive option),\n 'valid' - rename java identifiers to make them valid,\n 'printable' - remove non-printable chars from identifiers,\nor single 'none' - to disable all renames\nor single 'all' - to enable all (default)",
+			list_converter: Some(rename_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "integerFormat",
+		field_type: FieldType::Enum(enum_constants::<IntegerFormat>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--integer-format"],
+			description: "how integers are displayed:\n 'auto' - automatically select (default)\n 'decimal' - use decimal\n 'hexadecimal' - use hexadecimal",
+			converter: Some(convert_integer_format_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "typeUpdatesLimitCount",
+		field_type: FieldType::Int,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--type-update-limit"],
+			description: "type update limit count (per one instruction)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "fsCaseSensitive",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--fs-case-sensitive"],
+			description: "treat filesystem as case sensitive, false by default",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "cfgOutput",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--cfg"],
+			description: "save methods control flow graph to dot file",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "rawCfgOutput",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--raw-cfg"],
+			description: "save methods control flow graph (use raw instructions)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "callGraphSaveMode",
+		field_type: FieldType::Enum(enum_constants::<CallGraphSaveMode>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--call-graph"],
+			description: "save app call graph in format: 'dot' or 'json'",
+			converter: Some(convert_call_graph_save_mode_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "fallbackMode",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-f", "--fallback"],
+			description: "set '--decompilation-mode' to 'fallback' (deprecated)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "useDx",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--use-dx"],
+			description: "use dx/d8 to convert java bytecode",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "commentsLevel",
+		field_type: FieldType::Enum(enum_constants::<CommentsLevel>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--comments-level"],
+			description: "set code comments level, values: error, warn, info, debug, user-only, none",
+			converter: Some(convert_comments_level_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "logLevel",
+		field_type: FieldType::Enum(enum_constants::<LogLevelEnum>),
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--log-level"],
+			description: "set log level, values: quiet, progress, error, warn, info, debug",
+			converter: Some(convert_log_level_converter),
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "verbose",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-v", "--verbose"],
+			description: "verbose output (set --log-level to DEBUG)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "quiet",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-q", "--quiet"],
+			description: "turn off output (set --log-level to QUIET)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "disablePlugins",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--disable-plugins"],
+			description: "comma separated list of plugin ids to disable",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "config",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--config"],
+			description: "load configuration from file, <config-ref> can be:\n path to '.json' file\n short name - uses file with this name from config directory\n 'none' - to disable config loading",
+			default_value_description: "<config-ref>",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "saveConfig",
+		field_type: FieldType::String,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--save-config"],
+			description: "save current options into configuration file and exit, <config-ref> can be:\n empty - for default config\n path to '.json' file\n short name - file will be saved in config directory",
+			default_value_description: "<config-ref>",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "printFiles",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--print-files"],
+			description: "print files and directories used by jadx (config, cache, temp)",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "printVersion",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["--version"],
+			description: "print jadx version",
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "printHelp",
+		field_type: FieldType::Boolean,
+		annotation: ParameterAnnotation::Parameter(Parameter {
+			names: &["-h", "--help"],
+			description: "print this help",
+			help: true,
+			..Parameter::DEFAULT
+		}),
+	},
+	ParameterField {
+		name: "pluginOptions",
+		field_type: FieldType::Map,
+		annotation: ParameterAnnotation::DynamicParameter(DynamicParameter {
+			names: &["-P"],
+			description: "Plugin options",
+			hidden: true,
+			..DynamicParameter::DEFAULT
+		}),
+	},
+];
+
+impl JCommanderObject for JadxCLIArgs {
+	fn parameter_fields(&self) -> &'static [ParameterField] {
+		&JADX_CLI_ARGS_FIELDS
+	}
+
+	fn jc_get(&self, name: &str) -> JValue {
+		match name {
+			"files" => JValue::List(self.files.iter().map(|f| JValue::Str(f.clone())).collect()),
+			"outDir" => opt_str_jvalue(&self.out_dir),
+			"outDirSrc" => opt_str_jvalue(&self.out_dir_src),
+			"outDirRes" => opt_str_jvalue(&self.out_dir_res),
+			"skipResources" => JValue::Bool(self.skip_resources),
+			"skipSources" => JValue::Bool(self.skip_sources),
+			"threadsCount" => JValue::Int(self.threads_count),
+			"singleClass" => opt_str_jvalue(&self.single_class),
+			"singleClassOutput" => opt_str_jvalue(&self.single_class_output),
+			"outputFormat" => JValue::Str(self.output_format.clone()),
+			"exportAsGradleProject" => JValue::Bool(self.export_as_gradle_project),
+			"exportGradleType" => opt_enum_jvalue(self.export_gradle_type),
+			"decompilationMode" => enum_jvalue(self.decompilation_mode),
+			"showInconsistentCode" => JValue::Bool(self.show_inconsistent_code),
+			"skipXmlPrettyPrint" => JValue::Bool(self.skip_xml_pretty_print),
+			"useImports" => JValue::Bool(self.use_imports),
+			"debugInfo" => JValue::Bool(self.debug_info),
+			"addDebugLines" => JValue::Bool(self.add_debug_lines),
+			"inlineAnonymousClasses" => JValue::Bool(self.inline_anonymous_classes),
+			"inlineMethods" => JValue::Bool(self.inline_methods),
+			"moveInnerClasses" => JValue::Bool(self.move_inner_classes),
+			"allowInlineKotlinLambda" => JValue::Bool(self.allow_inline_kotlin_lambda),
+			"extractFinally" => JValue::Bool(self.extract_finally),
+			"restoreSwitchOverString" => JValue::Bool(self.restore_switch_over_string),
+			"replaceConsts" => JValue::Bool(self.replace_consts),
+			"escapeUnicode" => JValue::Bool(self.escape_unicode),
+			"respectBytecodeAccessModifiers" => JValue::Bool(self.respect_bytecode_access_modifiers),
+			"userRenamesMappingsPath" => self.user_renames_mappings_path.as_ref().map_or(JValue::Null, |p| JValue::Str(JStr::from(p.to_string_lossy().into_owned()))),
+			"userRenamesMappingsMode" => enum_jvalue(self.user_renames_mappings_mode),
+			"deobfuscationOn" => JValue::Bool(self.deobfuscation_on),
+			"deobfuscationMinLength" => JValue::Int(self.deobfuscation_min_length),
+			"deobfuscationMaxLength" => JValue::Int(self.deobfuscation_max_length),
+			"deobfuscationWhitelistStr" => JValue::Str(self.deobfuscation_whitelist_str.clone()),
+			"generatedRenamesMappingFile" => opt_str_jvalue(&self.generated_renames_mapping_file),
+			"generatedRenamesMappingFileMode" => enum_jvalue(self.generated_renames_mapping_file_mode),
+			"deobfuscationUseSourceNameAsAlias" => self.deobfuscation_use_source_name_as_alias.map_or(JValue::Null, JValue::Bool),
+			"resourceNameSource" => enum_jvalue(self.resource_name_source),
+			"useSourceNameAsClassNameAlias" => opt_enum_jvalue(self.use_source_name_as_class_name_alias),
+			"sourceNameRepeatLimit" => JValue::Int(self.source_name_repeat_limit),
+			"useKotlinMethodsForVarNames" => enum_jvalue(self.use_kotlin_methods_for_var_names),
+			"useHeadersForDetectResourceExtensions" => JValue::Bool(self.use_headers_for_detect_resource_extensions),
+			"renameFlags" => JValue::List(self.rename_flags.iter().map(enum_jvalue).collect()),
+			"integerFormat" => enum_jvalue(self.integer_format),
+			"typeUpdatesLimitCount" => JValue::Int(self.type_updates_limit_count),
+			"fsCaseSensitive" => JValue::Bool(self.fs_case_sensitive),
+			"cfgOutput" => JValue::Bool(self.cfg_output),
+			"rawCfgOutput" => JValue::Bool(self.raw_cfg_output),
+			"callGraphSaveMode" => enum_jvalue(self.call_graph_save_mode),
+			"fallbackMode" => JValue::Bool(self.fallback_mode),
+			"useDx" => JValue::Bool(self.use_dx),
+			"commentsLevel" => enum_jvalue(self.comments_level),
+			"logLevel" => enum_jvalue(self.log_level),
+			"verbose" => JValue::Bool(self.verbose),
+			"quiet" => JValue::Bool(self.quiet),
+			"disablePlugins" => JValue::Str(self.disable_plugins.clone()),
+			"config" => JValue::Str(self.config.clone()),
+			"saveConfig" => opt_str_jvalue(&self.save_config),
+			"printFiles" => JValue::Bool(self.print_files),
+			"printVersion" => JValue::Bool(self.print_version),
+			"printHelp" => JValue::Bool(self.print_help),
+			"pluginOptions" => JValue::Map(self.plugin_options.iter().map(|(k, v)| (k.clone(), JValue::Str(v.clone()))).collect()),
+			_ => unreachable!("JadxCLIArgs has no field {}", name),
+		}
+	}
+
+	fn jc_set(&mut self, name: &str, v: JValue) {
+		match name {
+			"files" => self.files = match v {
+				JValue::List(items) => items.into_iter().map(|i| jvalue_opt_str(i).expect("NPE: list element")).collect(),
+				other => unreachable!("List field set to {:?}", other),
+			},
+			"outDir" => self.out_dir = jvalue_opt_str(v),
+			"outDirSrc" => self.out_dir_src = jvalue_opt_str(v),
+			"outDirRes" => self.out_dir_res = jvalue_opt_str(v),
+			"skipResources" => self.skip_resources = jvalue_bool(v),
+			"skipSources" => self.skip_sources = jvalue_bool(v),
+			"threadsCount" => self.threads_count = jvalue_int(v),
+			"singleClass" => self.single_class = jvalue_opt_str(v),
+			"singleClassOutput" => self.single_class_output = jvalue_opt_str(v),
+			"outputFormat" => self.output_format = jvalue_opt_str(v).expect("NPE: String field set to null"),
+			"exportAsGradleProject" => self.export_as_gradle_project = jvalue_bool(v),
+			"exportGradleType" => self.export_gradle_type = jvalue_opt_enum(v),
+			"decompilationMode" => self.decompilation_mode = jvalue_enum(v),
+			"showInconsistentCode" => self.show_inconsistent_code = jvalue_bool(v),
+			"skipXmlPrettyPrint" => self.skip_xml_pretty_print = jvalue_bool(v),
+			"useImports" => self.use_imports = jvalue_bool(v),
+			"debugInfo" => self.debug_info = jvalue_bool(v),
+			"addDebugLines" => self.add_debug_lines = jvalue_bool(v),
+			"inlineAnonymousClasses" => self.inline_anonymous_classes = jvalue_bool(v),
+			"inlineMethods" => self.inline_methods = jvalue_bool(v),
+			"moveInnerClasses" => self.move_inner_classes = jvalue_bool(v),
+			"allowInlineKotlinLambda" => self.allow_inline_kotlin_lambda = jvalue_bool(v),
+			"extractFinally" => self.extract_finally = jvalue_bool(v),
+			"restoreSwitchOverString" => self.restore_switch_over_string = jvalue_bool(v),
+			"replaceConsts" => self.replace_consts = jvalue_bool(v),
+			"escapeUnicode" => self.escape_unicode = jvalue_bool(v),
+			"respectBytecodeAccessModifiers" => self.respect_bytecode_access_modifiers = jvalue_bool(v),
+			"userRenamesMappingsPath" => self.user_renames_mappings_path = jvalue_opt_str(v).map(|s| PathBuf::from(s.to_string_lossy())),
+			"userRenamesMappingsMode" => self.user_renames_mappings_mode = jvalue_enum(v),
+			"deobfuscationOn" => self.deobfuscation_on = jvalue_bool(v),
+			"deobfuscationMinLength" => self.deobfuscation_min_length = jvalue_int(v),
+			"deobfuscationMaxLength" => self.deobfuscation_max_length = jvalue_int(v),
+			"deobfuscationWhitelistStr" => self.deobfuscation_whitelist_str = jvalue_opt_str(v).expect("NPE: String field set to null"),
+			"generatedRenamesMappingFile" => self.generated_renames_mapping_file = jvalue_opt_str(v),
+			"generatedRenamesMappingFileMode" => self.generated_renames_mapping_file_mode = jvalue_enum(v),
+			"deobfuscationUseSourceNameAsAlias" => self.deobfuscation_use_source_name_as_alias = jvalue_opt_bool(v),
+			"resourceNameSource" => self.resource_name_source = jvalue_enum(v),
+			"useSourceNameAsClassNameAlias" => self.use_source_name_as_class_name_alias = jvalue_opt_enum(v),
+			"sourceNameRepeatLimit" => self.source_name_repeat_limit = jvalue_int(v),
+			"useKotlinMethodsForVarNames" => self.use_kotlin_methods_for_var_names = jvalue_enum(v),
+			"useHeadersForDetectResourceExtensions" => self.use_headers_for_detect_resource_extensions = jvalue_bool(v),
+			"renameFlags" => self.rename_flags = match v {
+				JValue::List(items) => {
+					let mut set = EnumSet::none_of();
+					for i in items {
+						set.add(jvalue_enum::<RenameEnum>(i));
+					}
+					set
+				}
+				other => unreachable!("Set field set to {:?}", other),
+			},
+			"integerFormat" => self.integer_format = jvalue_enum(v),
+			"typeUpdatesLimitCount" => self.type_updates_limit_count = jvalue_int(v),
+			"fsCaseSensitive" => self.fs_case_sensitive = jvalue_bool(v),
+			"cfgOutput" => self.cfg_output = jvalue_bool(v),
+			"rawCfgOutput" => self.raw_cfg_output = jvalue_bool(v),
+			"callGraphSaveMode" => self.call_graph_save_mode = jvalue_enum(v),
+			"fallbackMode" => self.fallback_mode = jvalue_bool(v),
+			"useDx" => self.use_dx = jvalue_bool(v),
+			"commentsLevel" => self.comments_level = jvalue_enum(v),
+			"logLevel" => self.log_level = jvalue_enum(v),
+			"verbose" => self.verbose = jvalue_bool(v),
+			"quiet" => self.quiet = jvalue_bool(v),
+			"disablePlugins" => self.disable_plugins = jvalue_opt_str(v).expect("NPE: String field set to null"),
+			"config" => self.config = jvalue_opt_str(v).expect("NPE: String field set to null"),
+			"saveConfig" => self.save_config = jvalue_opt_str(v),
+			"printFiles" => self.print_files = jvalue_bool(v),
+			"printVersion" => self.print_version = jvalue_bool(v),
+			"printHelp" => self.print_help = jvalue_bool(v),
+			"pluginOptions" => self.plugin_options = match v {
+				JValue::Map(entries) => {
+					let mut map = HashMap::new();
+					for (k, val) in entries {
+						map.insert(k, jvalue_opt_str(val).expect("NPE: map value"));
+					}
+					map
+				}
+				other => unreachable!("Map field set to {:?}", other),
+			},
+			_ => unreachable!("JadxCLIArgs has no field {}", name),
+		}
+	}
 }

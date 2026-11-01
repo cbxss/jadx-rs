@@ -31,7 +31,7 @@ use crate::core::xmlgen::res_xml_gen::ResXmlGen;
 use crate::core::xmlgen::resource_storage::ResourceStorage;
 use crate::core::xmlgen::xml_gen_utils;
 use crate::ir::Shared;
-use crate::java::exceptions::IO_EXCEPTION;
+use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION};
 use crate::java::fmt::long_to_hex_string;
 use crate::java::io::{ByteArrayInputStream, InputStream};
 use crate::java::util::HashSet;
@@ -353,7 +353,7 @@ impl<'a> ResTableBinaryParser<'a> {
 
 		// JAVA: new ArrayList<>(entryCount) — throws IllegalArgumentException for a negative capacity
 		if entry_count < 0 {
-			todo!("needs crate::java::JList::new_int: ArrayList(int) IllegalArgumentException(\"Illegal Capacity: \" + n) (ResTableBinaryParser.java:278)");
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal Capacity: {}", entry_count);
 		}
 		let mut offsets: JList<EntryOffset> = JList::new();
 		if is_sparse {
@@ -484,7 +484,7 @@ impl<'a> ResTableBinaryParser<'a> {
 			new_res_entry.get().set_parent_ref(parent_ref);
 			// JAVA: new ArrayList<>(count) — throws IllegalArgumentException for a negative capacity
 			if count < 0 {
-				todo!("needs crate::java::JList::new_int: ArrayList(int) IllegalArgumentException(\"Illegal Capacity: \" + n) (ResTableBinaryParser.java:416)");
+				jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal Capacity: {}", count);
 			}
 			let mut values: Vec<RawNamedValue> = Vec::new();
 			for _i in 0..count {
@@ -830,7 +830,7 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 	// GUIDE GAP: `root` must be `&mut RootNode` (getResName renames `FieldNode`s and adds
 	// `AFlag.DONT_RENAME`); i_res_table_parser.rs declares `&RootNode`.
 	fn decode(&mut self, root: &mut RootNode, input_stream: &mut dyn InputStream) -> JResult<()> {
-		let start: i64 = todo!("needs crate::java::System.currentTimeMillis (ResTableBinaryParser.java:91)");
+		let start: i64 = current_time_millis();
 		// JAVA: is = new ParserStream(new BufferedInputStream(inputStream, 32768));
 		// `input_stream` is borrowed only for this call (trait signature), but `is` is a field
 		// of type `ParserStream<'a>` that outlives it. The stream is drained into memory first
@@ -850,8 +850,7 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 				"Resource table parsed: size: {}, time: {}ms",
 				self.res_storage_ref().size(),
 				{
-					let now: i64 =
-						todo!("needs crate::java::System.currentTimeMillis (ResTableBinaryParser.java:98)");
+					let now: i64 = current_time_millis();
 					now.wrapping_sub(start)
 				}
 			);
@@ -886,4 +885,13 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 	fn get_strings(&self) -> Option<&BinaryXMLStrings> {
 		self.strings.as_ref()
 	}
+}
+
+/// JAVA: `System.currentTimeMillis()`. Shared-core gap (no `java::lang::System`); this private
+/// copy stands in until the core provides one (same as cls_set.rs / root_node.rs).
+fn current_time_millis() -> i64 {
+	std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map(|d| d.as_millis() as i64)
+		.unwrap_or(0)
 }

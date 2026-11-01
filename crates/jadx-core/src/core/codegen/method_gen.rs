@@ -868,7 +868,7 @@ fn is_comment_escape_needed(cx: &Ctx<'_>, insn: InsnId, option: FallbackOption) 
 			if !matches!(cx.body().insns[insn].kind, InsnNodeKind::ConstStringNode(..)) {
 				panic!("ClassCastException: InsnNode cannot be cast to ConstStringNode");
 			}
-			let str: JStr = ConstStringNode::get_string(cx, insn);
+			let str: JStr = ConstStringNode::get_string(cx, insn).expect("NPE: ConstStringNode.getString() is null");
 			return str.contains(&JStr::from("*/"));
 		}
 	}

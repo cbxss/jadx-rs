@@ -49,11 +49,16 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "PrepareForCodeGen", desc = "Prepare instructions for code generation pass",
 /// runAfter = { CodeShrinkVisitor.class, ClassModifier.class, ProcessVariables.class })`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`); guide gap: when
-/// `JadxVisitor` gains `run_after`, record `CodeShrinkVisitor`, `ClassModifier`, `ProcessVariables`
-/// here (pass ordering depends on it: this pass must run just before CodeGen).
+/// Pass ordering depends on `runAfter`: this pass must run just before CodeGen.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { CodeShrinkVisitor.class, ClassModifier.class, ProcessVariables.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ClassModifier"),
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.variables.ProcessVariables"),
+	];
 	JadxVisitor::new(JStr::from("PrepareForCodeGen"), JStr::from("Prepare instructions for code generation pass"))
+		.with_run_after(RUN_AFTER)
 }
 
 /// Prepare instructions for code generation pass,
@@ -510,7 +515,7 @@ impl PrepareForCodeGen {
 		let annotations_guard = annotations_list.get_ref();
 		for annotation in annotations_guard.get_all() {
 			let annotation = annotation.get_ref();
-			if annotation.get_visibility() == AnnotationVisibility::SYSTEM {
+			if annotation.get_visibility() == Some(AnnotationVisibility::SYSTEM) {
 				continue;
 			}
 			for (_key, value) in annotation.get_values().iter() {
@@ -532,11 +537,11 @@ impl PrepareForCodeGen {
 						field_info::from_ref(root, &*field_ref)
 					}
 					// JAVA: else fieldInfo = (FieldInfo) fieldData;
-					_ => todo!(
-						"PrepareForCodeGen.java:365: EncodedValue holding a core FieldInfo (ModVisitor.java:335 \
-						 stores one); input-api EncodedVal has no FieldInfoId variant (OWNERSHIP.tsv lists \
-						 Field(IFieldRef|FieldInfoId))"
-					),
+					// `ModVisitor.java:335` stores a core `FieldInfo`, carried as
+					// `EncodedVal::CoreFieldInfo` (raw `FieldInfoId` index; OWNERSHIP.tsv
+					// EncodedValue.value `IFieldRef|FieldInfoId`).
+					EncodedVal::CoreFieldInfo(idx) => crate::ir::FieldInfoId(*idx),
+					_ => panic!("ClassCastException: EncodedValue value cannot be cast to FieldInfo"),
 				};
 				let field_node = root.resolve_field(field_info);
 				if let Some(field_node) = field_node {

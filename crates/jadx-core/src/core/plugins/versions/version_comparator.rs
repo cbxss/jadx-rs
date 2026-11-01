@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/plugins/versions/VersionComparator.java
 
 use crate::java::jstr::JStr;
+use crate::java::lang::Integer;
 
 // JAVA: private VersionComparator() {} — static-only utility class, no instances, so no type is emitted.
 
@@ -15,9 +16,7 @@ fn clean(str: &JStr) -> JStr {
 	if str.is_empty() {
 		return JStr::new();
 	}
-	let mut result: JStr = todo!(
-		"VersionComparator.java:16: needs crate::java::jstr::JStr::trim() (String.trim(): strips chars <= U+0020 at both ends) and JStr::to_lower_case() (String.toLowerCase())"
-	);
+	let mut result: JStr = str.trim().to_lower_case();
 	if result.starts_with(&JStr::from("jadx-gui-")) {
 		result = result.substring_from(9);
 	}
@@ -35,19 +34,16 @@ fn clean(str: &JStr) -> JStr {
 		}
 	}
 	// treat a package version as part of version
+	// JAVA: result.replace('-', '.') — char replace; equivalent to the single-char string replace
 	result = result.replace(&JStr::from("-"), &JStr::from("."));
 	result
 }
 
 /// Java `private static int compare(String str1, String str2)`.
 fn compare(str1: &JStr, str2: &JStr) -> i32 {
-	let s1: Vec<JStr> = todo!(
-		"VersionComparator.java:39: needs crate::java::jstr::JStr::split(regex \"\\\\.\") returning Vec<JStr> with exact Java String.split semantics: delimiter is a literal '.'; no match returns [input] so \"\" gives [\"\"] (length 1, not empty); leading empty fields kept (\".5\" gives [\"\", \"5\"]); interior empty fields kept (\"a..b\" gives [\"a\", \"\", \"b\"]); trailing empty fields removed (\"1.0..\" gives [\"1\", \"0\"]) (String[] s1)"
-	);
+	let s1: Vec<JStr> = str1.split(&JStr::from("\\."));
 	let l1 = s1.len() as i32;
-	let s2: Vec<JStr> = todo!(
-		"VersionComparator.java:41: needs crate::java::jstr::JStr::split(regex \"\\\\.\") returning Vec<JStr> with exact Java String.split semantics: delimiter is a literal '.'; no match returns [input] so \"\" gives [\"\"] (length 1, not empty); leading empty fields kept (\".5\" gives [\"\", \"5\"]); interior empty fields kept (\"a..b\" gives [\"a\", \"\", \"b\"]); trailing empty fields removed (\"1.0..\" gives [\"1\", \"0\"]) (String[] s2)"
-	);
+	let s2: Vec<JStr> = str2.split(&JStr::from("\\."));
 	let l2 = s2.len() as i32;
 
 	let mut i: i32 = 0;
@@ -60,12 +56,8 @@ fn compare(str1: &JStr, str2: &JStr) -> i32 {
 	}
 	// compare first non-equal ordinal number
 	if i < l1 && i < l2 {
-		let a: i32 = todo!(
-			"VersionComparator.java:54: needs a new Integer helper in crate::java (none exists yet; see guide_gaps): Integer.valueOf(String) = Integer.parseInt(s, 10). Optional leading '+' or '-', then one or more Character.digit(c, 10) digits (Unicode decimal digits accepted); NumberFormatException with message `For input string: \"<s>\"` on empty, non-digit, or i32 overflow (e.g. \"99999999999\") (s1[i])"
-		);
-		let b: i32 = todo!(
-			"VersionComparator.java:54: needs a new Integer helper in crate::java (none exists yet; see guide_gaps): Integer.valueOf(String) = Integer.parseInt(s, 10). Optional leading '+' or '-', then one or more Character.digit(c, 10) digits (Unicode decimal digits accepted); NumberFormatException with message `For input string: \"<s>\"` on empty, non-digit, or i32 overflow (e.g. \"99999999999\") (s2[i])"
-		);
+		let a: i32 = Integer::value_of(&s1[i as usize]);
+		let b: i32 = Integer::value_of(&s2[i as usize]);
 		// Integer.compareTo -> Integer.compare: -1 / 0 / 1
 		return if a < b {
 			-1
@@ -91,9 +83,7 @@ fn compare(str1: &JStr, str2: &JStr) -> i32 {
 fn is_zero_tail(arr: &[JStr], pos: i32) -> bool {
 	let mut i = pos;
 	while i < arr.len() as i32 {
-		let v: i32 = todo!(
-			"VersionComparator.java:66: needs a new Integer helper in crate::java (none exists yet; see guide_gaps): Integer.parseInt(String) radix 10. Optional leading '+' or '-', then one or more Character.digit(c, 10) digits (Unicode decimal digits accepted); NumberFormatException with message `For input string: \"<s>\"` on empty, non-digit, or i32 overflow (e.g. \"99999999999\") (arr[i])"
-		);
+		let v: i32 = Integer::parse_int(&arr[i as usize]);
 		if v != 0 {
 			return false;
 		}

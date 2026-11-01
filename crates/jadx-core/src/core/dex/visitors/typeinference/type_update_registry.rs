@@ -18,21 +18,14 @@ pub struct TypeUpdateRegistry {
 impl TypeUpdateRegistry {
 	/// Java implicit default constructor (field initializer `new EnumMap<>(InsnType.class)`).
 	pub fn new() -> Self {
-		todo!(
-			"TypeUpdateRegistry.java:14: needs crate::java::util::EnumMap<E: JavaEnum, V> (ordinal-indexed \
-			 map, new(), compute_if_absent, get); not in the shared core yet"
-		)
+		// JAVA: private final Map<InsnType, List<ITypeListener>> listenersMap = new EnumMap<>(InsnType.class);
+		TypeUpdateRegistry { listeners_map: EnumMap::new() }
 	}
 
 	/// Java `public void add(InsnType insnType, ITypeListener listener)`.
 	pub fn add(&mut self, insn_type: InsnType, listener: Shared<dyn ITypeListener>) {
 		// JAVA: listenersMap.computeIfAbsent(insnType, k -> new ArrayList<>(3)).add(listener);
-		// The lambda creates JList::with_capacity(3) when absent.
-		let _ = (insn_type, listener);
-		todo!(
-			"TypeUpdateRegistry.java:17: needs crate::java::util::EnumMap::compute_if_absent \
-			 (see new()); then JList::add on the returned list"
-		)
+		self.listeners_map.compute_if_absent(insn_type, |_k| JList::with_capacity(3)).add(listener);
 	}
 
 	/// Java `@NotNull public List<ITypeListener> getListenersForInsn(InsnType insnType)`.
@@ -40,10 +33,7 @@ impl TypeUpdateRegistry {
 	/// question 6), and an internal list is a live `&[T]` view.
 	pub fn get_listeners_for_insn(&self, insn_type: InsnType) -> &[Shared<dyn ITypeListener>] {
 		// JAVA: List<ITypeListener> list = listenersMap.get(insnType);
-		let _ = insn_type;
-		let list: Option<&JList<Shared<dyn ITypeListener>>> = todo!(
-			"TypeUpdateRegistry.java:22: needs crate::java::util::EnumMap::get (see new())"
-		);
+		let list: Option<&JList<Shared<dyn ITypeListener>>> = self.listeners_map.get(insn_type);
 		match list {
 			// JAVA: if (list == null) return Collections.emptyList();
 			None => &[],

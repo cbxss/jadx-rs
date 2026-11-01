@@ -36,12 +36,21 @@ use crate::java::{JList, JResult, JStr};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "ExtractFieldInit", desc = "Move duplicated field initialization from constructors",
 /// runAfter = ModVisitor.class, runBefore = ClassModifier.class)`.
-/// `runAfter` / `runBefore` have no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { ModVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+	];
+	// JAVA: runBefore = { ClassModifier.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ClassModifier"),
+	];
 	JadxVisitor::new(
 		JStr::from("ExtractFieldInit"),
 		JStr::from("Move duplicated field initialization from constructors"),
 	)
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class ExtractFieldInit extends AbstractVisitor` (stateless).
@@ -553,8 +562,12 @@ fn compare_field_inits(
 	for i in 0..count {
 		let _base_insn: InsnId = base[i].put_insn;
 		let _other_insn: InsnId = other[i].put_insn;
+		// JAVA: `baseInsn.isSame(otherInsn)`; the two insns live in different constructor bodies.
+		// InsnNode::is_same (and every subclass is_same it dispatches to) reads both insns through
+		// cx.body(), and InsnTree::copy_into of the other insn into base's body hits
+		// todo!("cross-body attr copy: InsnTree sVar") for the RegisterArgs (`this`, value regs).
 		let same: bool = todo!(
-			"ExtractFieldInit.java:366: baseInsn.isSame(otherInsn) compares insns from two different constructor bodies (base_mth / other_mth); InsnNode::is_same(cx, this, other) reads both through one body (cx.body()) and its identity shortcut would match equal IDs across bodies; needs a cross-body is_same"
+			"needs core::dex::nodes::insn_node::InsnNode::is_same_cross_body(cx, base_mth, base_insn, other_mth, other_insn) (ExtractFieldInit.java:366 baseInsn.isSame(otherInsn) across two constructor bodies)"
 		);
 		if !same {
 			return false;

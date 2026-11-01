@@ -44,9 +44,15 @@ use crate::java::{JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Type Inference", desc = "Calculate best types for SSA variables",
 /// runAfter = { SSATransform.class, ConstInlineVisitor.class, AttachMethodDetails.class })`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class, ConstInlineVisitor.class, AttachMethodDetails.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ConstInlineVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.AttachMethodDetails"),
+	];
 	JadxVisitor::new(JStr::from("Type Inference"), JStr::from("Calculate best types for SSA variables"))
+		.with_run_after(RUN_AFTER)
 }
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(TypeInferenceVisitor.class);

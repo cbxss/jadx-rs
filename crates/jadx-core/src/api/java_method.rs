@@ -108,7 +108,8 @@ impl JavaMethod {
 		let decompiler: Shared<JadxDecompiler> =
 			self.get_declaring_class().expect("NPE: JavaMethod.getDeclaringClass").get_root_decompiler();
 		// Copy the IDs out so the attribute guard is not held across the conversion calls.
-		let related: Vec<MethodId> = ovrd_attr.get().get_related_mth_nodes().iter().copied().collect();
+		let related_shared: Shared<Vec<MethodId>> = ovrd_attr.get().get_related_mth_nodes();
+		let related: Vec<MethodId> = related_shared.get_ref().iter().copied().collect();
 		JList::from(
 			related
 				.into_iter()

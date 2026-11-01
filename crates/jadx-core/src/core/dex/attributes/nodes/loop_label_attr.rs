@@ -54,14 +54,9 @@ impl IJadxAttribute for LoopLabelAttr {
 		LoopLabelAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `this.toString()`, which this
-	/// class overrides (`to_jstring`). That needs `cx` to render the `LoopInfo`, and the input-API
-	/// trait method is cx-free, so core callers go through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"LoopLabelAttr.java:31: toString() renders LoopInfo.toString() (id, start, end), which needs cx; the cx-free IJadxAttribute.toAttrString() cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: inherited `IJadxAttribute.toAttrString()` delegates to the overridden `toString()`,
+	// which needs cx (LoopInfo); per PORTING resolved question 17a its text lives in `impl Attr`
+	// (`to_attr_string_cx`), not in the cx-free `to_attr_string`.
 }
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` → `this.toString()` with `cx`.

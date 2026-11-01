@@ -3,7 +3,7 @@
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::visitors::typeinference::i_type_constraint::ITypeConstraint;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{Shared, SsaVarId};
 use crate::java::{JList, JStr, JStrBuilder};
 
@@ -110,9 +110,16 @@ impl TypeSearchVarInfo {
 		} else {
 			sb.append_str(", currentType=").append(&arg_type_to_string(&self.current_type));
 			sb.append_str(", candidateTypes=").append(&candidate_types_to_string(&self.candidate_types));
-			sb.append_str(", constraints=").append(&constraints_to_string(&self.constraints));
+			sb.append_str(", constraints=").append(&constraints_to_string(cx, &self.constraints));
 		}
 		sb.build()
+	}
+}
+
+impl JavaToString for TypeSearchVarInfo {
+	/// Java `public String toString()`.
+	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
+		self.to_jstring(cx)
 	}
 }
 
@@ -142,12 +149,17 @@ fn candidate_types_to_string(list: &Option<JList<ArgType>>) -> JStr {
 }
 
 /// `AbstractCollection.toString()` of `List<ITypeConstraint>` (or "null").
-fn constraints_to_string(list: &Option<JList<Shared<dyn ITypeConstraint>>>) -> JStr {
+fn constraints_to_string(cx: &Ctx<'_>, list: &Option<JList<Shared<dyn ITypeConstraint>>>) -> JStr {
 	let Some(list) = list else {
 		return JStr::from("null");
 	};
 	if list.is_empty() {
 		return JStr::from("[]");
 	}
-	todo!("TypeSearchVarInfo.java:96: ITypeConstraint has no toString in its Rust trait (AbstractTypeConstraint.toString / anonymous constraints)")
+	// JAVA: each element's toString() (AbstractTypeConstraint.toString, inherited by the anonymous
+	// constraints in TypeSearch, whose Rust structs already `impl JavaToString`). Once
+	// ITypeConstraint has the PORTING 11 supertrait `JavaToString`, this becomes:
+	//   '[' + elements joined by ", " via `c.java_to_string(cx)` + ']'
+	let _ = cx;
+	todo!("needs i_type_constraint.rs::ITypeConstraint: JavaToString supertrait (TypeSearchVarInfo.java:96)")
 }

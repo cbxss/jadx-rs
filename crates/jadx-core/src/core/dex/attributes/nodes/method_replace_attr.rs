@@ -63,14 +63,10 @@ impl IJadxAttribute for MethodReplaceAttr {
 		PinnedAttribute::keep_loaded()
 	}
 
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to MethodReplaceAttr.toString()
-	/// (MethodReplaceAttr.java:33-35), which needs cx to render the replacing MethodNode. The
-	/// input-API trait is cx-free, so core rendering goes through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (MethodReplaceAttr.java:34), which needs cx to render the replacing MethodNode; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to MethodReplaceAttr.toString()
+	// (MethodReplaceAttr.java:33-35), which needs cx to render the replacing MethodNode. Per
+	// PORTING.md rule 17a core attributes never override the cx-free `to_attr_string`; the text
+	// lives in `impl Attr::to_attr_string_cx` below.
 }
 
 impl crate::java::JavaObject for MethodReplaceAttr {

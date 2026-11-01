@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/nodes/IMethodDetails.java
 
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
+use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
 use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::clsp::simple_method_details::SimpleMethodDetails;
@@ -12,9 +13,10 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::methods::mutable_method_details::MutableMethodDetails;
 use crate::core::utils::utils::{list_to_string_iterable_function, not_empty_collection};
 use crate::ir::arena::ArenaId;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{AttrRef, ClspMethodId, MethodId, MethodInfoId};
 use crate::java::hash::identity_hash_stand_in;
+use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder, JavaHash};
 
 /// Java `public interface IMethodDetails extends IJadxAttribute`.
@@ -269,4 +271,62 @@ pub fn to_attr_string_text(
         sb.append(&list_to_string_iterable_function(throws, arg_str));
     }
     sb.build()
+}
+
+/// Each implementor's own Java `toAttrString()` override, dispatched on the variant.
+///
+/// All four implementors override it as `IMethodDetails.super.toAttrString() + " (x)"`
+/// (`MethodNode` " (m)", `ClspMethod` " (c)", `SimpleMethodDetails` " (s)",
+/// `MutableMethodDetails` " (mut)"); each body lives in the implementor's file.
+pub fn implementor_to_attr_string(cx: &Ctx<'_>, this: &MethodDetails) -> JStr {
+	match this {
+		MethodDetails::Mth(id) => MethodNode::to_attr_string(cx, *id),
+		MethodDetails::Clsp(id) => ClspMethod::to_attr_string_cx(cx, *id),
+		MethodDetails::Simple(attr) => Attr::to_attr_string_cx(&*attr.get_ref(), cx),
+		MethodDetails::Mutable(attr) => Attr::to_attr_string_cx(&*attr.get_ref(), cx),
+	}
+}
+
+/// PORTING 17g: an `IMethodDetails` value stored as an attribute (`AType.METHOD_DETAILS`).
+///
+/// Java stores the implementor object itself in the attribute storage. `MethodNode` and
+/// `ClspMethod` are arena nodes, so the ref-enum is wrapped in this attribute object instead, and
+/// every `METHOD_DETAILS` attribute is a `MethodDetailsAttr` (readers use
+/// `n.get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS).map(|a| a.get_ref().0.clone())`).
+pub struct MethodDetailsAttr(pub MethodDetails);
+
+impl MethodDetails {
+	/// Java `n.addAttr(md)`: wraps the value for `add_attr_i_jadx_attribute` (PORTING 17g).
+	pub fn into_attr(self) -> AttrRef<dyn Attr> {
+		AttrRef::new(MethodDetailsAttr(self)).upcast(|a| a as _)
+	}
+}
+
+/// `getClass().getName()` of the stored implementor object.
+impl JavaObject for MethodDetailsAttr {
+	fn java_class_name(&self) -> &'static str {
+		match &self.0 {
+			MethodDetails::Mth(_) => "jadx.core.dex.nodes.MethodNode",
+			MethodDetails::Clsp(_) => "jadx.core.clsp.ClspMethod",
+			MethodDetails::Simple(_) => "jadx.core.clsp.SimpleMethodDetails",
+			MethodDetails::Mutable(_) => "jadx.core.dex.visitors.methods.MutableMethodDetails",
+		}
+	}
+}
+
+impl IJadxAttribute for MethodDetailsAttr {
+	/// Java `IMethodDetails.getAttrType()` default (no implementor overrides it).
+	fn get_attr_type(&self) -> AttrTypeKey {
+		get_attr_type()
+	}
+
+	// JAVA: toAttrString() needs root data for MethodNode / ClspMethod / SimpleMethodDetails, so
+	// it lives in `impl Attr` below (PORTING 17a).
+}
+
+/// Core attribute view (`ir/context.rs` `Attr`): the implementor's `toAttrString()`.
+impl Attr for MethodDetailsAttr {
+	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
+		implementor_to_attr_string(cx, &self.0)
+	}
 }

@@ -5,11 +5,45 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::ids::{ClassId, FieldId, MethodId, PackageId};
 use crate::java::jstr::JStr;
 
-/// Placeholder for Java `IDexNode` passed as a *value* to the predicate (`BiPredicate<String,
-/// IDexNode>`). Uninhabited on purpose: the value type is an open point in `i_dex_node.rs`
-/// (`IDexNode` has an associated `Id` and no `self`, so it is not dyn-compatible). Every
-/// construction site is a `todo!` until the guide decides the representation (guide gap).
-pub enum DexNodeValue {}
+/// Java `IDexNode` passed as a *value* to the predicate (`BiPredicate<String, IDexNode>`).
+///
+/// `IDexNode` has an associated `Id` and no `self` receiver, so it is not dyn-compatible (see the
+/// open point in `i_dex_node.rs`). Every value Java passes here is one of the four root arena
+/// implementors (`NotificationAttrNode` is abstract), so this is a closed enum over their IDs, the
+/// same shape as `ErrorNodeRef` in `errors_counter.rs`. Java identity on the node -> ID equality.
+/// A predicate that needs node data (Java `node.root()`, `node.typeName()`, ...) dispatches on the
+/// variant with `<XNode as IDexNode>::..(root, id)` using the root it captured.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DexNodeValue {
+	Pkg(PackageId),
+	Class(ClassId),
+	Field(FieldId),
+	Method(MethodId),
+}
+
+impl From<PackageId> for DexNodeValue {
+	fn from(id: PackageId) -> Self {
+		DexNodeValue::Pkg(id)
+	}
+}
+
+impl From<ClassId> for DexNodeValue {
+	fn from(id: ClassId) -> Self {
+		DexNodeValue::Class(id)
+	}
+}
+
+impl From<FieldId> for DexNodeValue {
+	fn from(id: FieldId) -> Self {
+		DexNodeValue::Field(id)
+	}
+}
+
+impl From<MethodId> for DexNodeValue {
+	fn from(id: MethodId) -> Self {
+		DexNodeValue::Method(id)
+	}
+}
 
 /// Java `BiPredicate<String, IDexNode>` held by `AnyRenameCondition.predicate`
 /// (OWNERSHIP.tsv: `Box<dyn Fn/*BiPredicate<JStr, IDexNode>*/>`).
@@ -40,17 +74,19 @@ impl IRenameCondition for AnyRenameCondition {
 		let name: JStr = root.arenas.packages[pkg].get_alias_pkg_info().get_name();
 		(self.predicate)(
 			name,
-			todo!("AnyRenameCondition.java:27: IDexNode value for PackageNode (open point in i_dex_node.rs)"),
+			DexNodeValue::Pkg(pkg),
 		)
 	}
 
 	/// Java `public boolean shouldRename(ClassNode cls)`.
-	fn should_rename_class_node(&self, root: &RootNode, cls: ClassId) -> bool {
+	/// Takes `&mut RootNode` to match the trait: `CombineDeobfConditions` forwards to
+	/// `IDeobfCondition::check_class_node`, which mutates the root.
+	fn should_rename_class_node(&self, root: &mut RootNode, cls: ClassId) -> bool {
 		// JAVA: predicate.test(cls.getAlias(), cls)
 		let name: JStr = crate::core::dex::nodes::class_node::ClassNode::get_alias(root, cls);
 		(self.predicate)(
 			name,
-			todo!("AnyRenameCondition.java:32: IDexNode value for ClassNode (open point in i_dex_node.rs)"),
+			DexNodeValue::Class(cls),
 		)
 	}
 
@@ -60,7 +96,7 @@ impl IRenameCondition for AnyRenameCondition {
 		let name: JStr = crate::core::dex::nodes::field_node::FieldNode::get_alias(root, fld);
 		(self.predicate)(
 			name,
-			todo!("AnyRenameCondition.java:37: IDexNode value for FieldNode (open point in i_dex_node.rs)"),
+			DexNodeValue::Field(fld),
 		)
 	}
 
@@ -70,7 +106,7 @@ impl IRenameCondition for AnyRenameCondition {
 		let name: JStr = crate::core::dex::nodes::method_node::MethodNode::get_alias(root, mth);
 		(self.predicate)(
 			name,
-			todo!("AnyRenameCondition.java:42: IDexNode value for MethodNode (open point in i_dex_node.rs)"),
+			DexNodeValue::Method(mth),
 		)
 	}
 }

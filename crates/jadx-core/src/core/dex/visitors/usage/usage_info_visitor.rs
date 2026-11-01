@@ -209,10 +209,7 @@ fn process_instructions(root: &mut RootNode, mth: MethodId, usage_info: &mut Usa
 						}
 					}
 					msg.append_str(" at insn: ");
-					let insn_str: JStr = todo!(
-						"UsageInfoVisitor.java:133: `\" at insn: \" + insnData` needs InsnData.toString(), but the \
-						 InsnData trait declares no to_jstring (only DexInsnData has an inherent one)"
-					);
+					let insn_str: JStr = insn_data.to_jstring();
 					msg.append(&insn_str);
 					throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, msg.build()).with_cause(e));
 				}
@@ -257,10 +254,10 @@ fn process_insn(root: &mut RootNode, mth: MethodId, insn_data: &mut dyn InsnData
 				// JAVA: mthRef = (IMethodRef) payload;
 				let _ = payload;
 				mth_ref = todo!(
-					"UsageInfoVisitor.java:161: (IMethodRef) payload needs a checked cast from \
-					 Shared<dyn ICustomPayload> to Shared<dyn IMethodRef>; Shared::downcast takes a concrete \
-					 type and the IMethodRef implementor DexMethodRef lives in jadx-dex-input (not a jadx-core \
-					 dependency)"
+					"needs ICustomPayload::as_method_ref (UsageInfoVisitor.java:161: (IMethodRef) payload needs a \
+					 checked cast from Shared<dyn ICustomPayload> to Shared<dyn IMethodRef>; Shared::downcast \
+					 takes a concrete type and the IMethodRef implementor DexMethodRef lives in jadx-dex-input, \
+					 not a jadx-core dependency)"
 				);
 			} else {
 				mth_ref = insn_data.get_index_as_method();
@@ -377,7 +374,10 @@ fn process_annotation_value(root: &mut RootNode, node: &CodeNodeRef, value: &Enc
 			} else {
 				// JAVA: else if (obj instanceof FieldInfo) { usageInfo.fieldUse(node, (FieldInfo) obj); }
 				// unreachable — EncodedVal has no variant holding a core FieldInfo (the only Java
-				// producer, ModVisitor.java:335, is a todo! in mod_visitor.rs).
+				// producer, ModVisitor.java:335, is a todo! in mod_visitor.rs). Once
+				// `EncodedVal::CoreFieldInfo(u32)` exists in jadx-input-api encoded_value.rs, add:
+				// `else if let EncodedVal::CoreFieldInfo(idx) = obj {
+				//     usage_info.field_use_i_code_node_field_info(root, node, FieldInfoId(*idx)); }`
 				// JAVA: "Unexpected field type class: " + value.getClass()
 				// `value.getClass()` is the `EncodedValue` class.
 				let mut msg = JStrBuilder::new();

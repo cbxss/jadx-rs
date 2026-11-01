@@ -4,7 +4,7 @@
 // Same shape as the rest of the port: `jadx_java::java::io::{Closeable, InputStream}`.
 // NOTE (guide gap): `JadxPluginContext` (jadx-core `api/plugins/jadx_plugin_context.rs`) is not
 // ported yet. Assumed trait shape: `fn register_options(&mut self, options: Shared<dyn JadxPluginOptions>)`,
-// `fn add_code_input(&mut self, code_input: Shared<dyn JadxCodeInput>)`, `fn get_zip_reader(&self) -> ZipReader`.
+// `fn add_code_input(&mut self, code_input: Shared<dyn JadxCodeInput>)`, `fn get_zip_reader(&self) -> Shared<ZipReader>`.
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -15,10 +15,11 @@ use jadx_core::api::plugins::jadx_plugin_info::JadxPluginInfo;
 use jadx_core::api::plugins::utils::common_file_utils::load_bytes_input_stream;
 use jadx_input_api::api::plugins::input::data::impl_::empty_code_loader::EmptyCodeLoader;
 use jadx_input_api::api::plugins::input::i_code_loader::ICodeLoader;
+use jadx_input_api::api::plugins::input::jadx_code_input::JadxCodeInput;
 use jadx_java::java::exceptions::{java_try, throw, EXCEPTION};
 use jadx_java::java::io::{Closeable, InputStream};
-use jadx_java::java::JStr;
-use jadx_java::shared::Shared;
+use jadx_java::java::{JList, JStr};
+use jadx_java::shared::{Shared, WeakShared};
 use jadx_zip::zip::zip_reader::ZipReader;
 use jadx_zip::zip::zip_reader_options::ZipReaderOptions;
 
@@ -39,19 +40,27 @@ pub static PLUGIN_ID: LazyLock<JStr> = LazyLock::new(|| JStr::from("dex-input"))
 ///   keeps the same object (`DexFileLoader::new(options)`) and the plugin context registers it;
 ///   Java aliases one object in three places (PORTING.md: caller-supplied object stored by reference).
 /// - `loader`: `DexFileLoader` (final), owned.
+/// - `this_ref`: Rust-only weak self handle (PORTING.md resolved question 13) for the Java
+///   method reference `this::loadFiles` passed to `context.addCodeInput` in `init`.
 pub struct DexInputPlugin {
 	options: Shared<DexInputOptions>,
 	loader: DexFileLoader,
+	// JAVA: this
+	this_ref: WeakShared<DexInputPlugin>,
 }
 
 jadx_java::java_object!(DexInputPlugin, "jadx.plugins.input.dex.DexInputPlugin");
 
 impl DexInputPlugin {
 	/// Java implicit `public DexInputPlugin()`: field initializers in declaration order.
-	pub fn new() -> DexInputPlugin {
-		let options = Shared::new(DexInputOptions::new());
-		let loader = DexFileLoader::new(options.clone());
-		DexInputPlugin { options, loader }
+	/// Built with `Shared::new_cyclic` so `init` can hand `this` out as a code input
+	/// (plugins are always held as `Shared<dyn JadxPlugin>`).
+	pub fn new() -> Shared<DexInputPlugin> {
+		Shared::new_cyclic(|this| {
+			let options = Shared::new(DexInputOptions::new());
+			let loader = DexFileLoader::new(options.clone());
+			DexInputPlugin { options, loader, this_ref: this.clone() }
+		})
 	}
 
 	/// Java `public ICodeLoader loadFiles(List<Path> input)`.
@@ -134,17 +143,18 @@ impl JadxPlugin for DexInputPlugin {
 	fn init(&mut self, context: &mut dyn JadxPluginContext) {
 		context.register_options(self.options.clone().upcast(|a| a as _));
 		// JAVA: context.addCodeInput(this::loadFiles);
-		// The lambda captures `this` and calls the one-argument `loadFiles`, which reads `loader`.
-		// `JadxCodeInput` needs a `Shared` handle to the plugin, and `init(&mut self)` runs under the
-		// `JadxPlugin` guard with no handle to `self`. Unresolved in phase 3.
-		context.add_code_input(todo!(
-			"DexInputPlugin.java:33: addCodeInput(this::loadFiles) needs a Shared<dyn JadxCodeInput> handle to self; init(&mut self) has none"
-		));
+		// The method reference captures `this` and calls the one-argument `loadFiles`; the plugin
+		// implements `JadxCodeInput` (below) and is passed through its weak self handle.
+		context.add_code_input(self.this_ref.upgrade().upcast(|a| a as _));
 		// JAVA: loader.setZipReader(context.getZipReader());
-		// Java shares the reader reference; `ZipReader` holds only immutable options (the security
-		// object stays shared through its `Shared` handle), so an equivalent reader is built here.
-		let opts = context.get_zip_reader().get_options();
-		let zip_reader = ZipReader::new_zip_reader_options(ZipReaderOptions::new(opts.get_zip_security(), opts.get_flags().clone()));
-		self.loader.set_zip_reader(zip_reader);
+		// The reader is shared: `DexFileLoader.zip_reader` holds the same `Shared<ZipReader>` handle.
+		self.loader.set_zip_reader(context.get_zip_reader());
+	}
+}
+
+/// Java `this::loadFiles` as a `JadxCodeInput` (the one-argument `loadFiles` overload).
+impl JadxCodeInput for DexInputPlugin {
+	fn load_files(&self, input: JList<PathBuf>) -> Shared<dyn ICodeLoader> {
+		self.load_files_list(&input)
 	}
 }

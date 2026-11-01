@@ -478,7 +478,29 @@ impl InsnArg {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => match type_ {
 				Some(type_) => RegisterArg::set_type(cx, this, type_),
-				None => todo!("InsnArg.java:139 / RegisterArg.java:48: RegisterArg.setType(null) -> SSAVar.setType(null); RegisterArg::set_type takes non-null ArgType per OWNERSHIP TypeInfo.type"),
+				None => {
+					// RegisterArg.setType(null): same checks as RegisterArg.setType / SSAVar.setType.
+					let s_var = match RegisterArg::get_s_var(cx, this) {
+						Some(s_var) => s_var,
+						None => {
+							let mut message = JStrBuilder::new();
+							message.append_str("Can't change type for register without SSA variable: ");
+							message.append(&RegisterArg::to_jstring(cx, this));
+							throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
+						}
+					};
+					// JAVA: `imType != null && !imType.equals(null)` always throws when imType is set.
+					if let Some(im_type) = SSAVar::get_immutable_type(cx, s_var) {
+						let mut message = JStrBuilder::new();
+						message.append_str("Can't change immutable type ");
+						message.append(&im_type.to_jstring());
+						message.append_str(" to null for ");
+						message.append(&SSAVar::to_jstring(cx, s_var));
+						throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
+					}
+					// JAVA: updateType(null) -> typeInfo.setType(null) / codeVar.setType(null).
+					todo!("InsnArg.java:139 / SSAVar.java:124: TypeInfo.type and CodeVar.type are non-null ArgType per OWNERSHIP; storing null type is unrepresentable")
+				}
 			},
 			InsnArgKind::LiteralArg(_) => LiteralArg::set_type(cx, this, type_),
 			_ => cx.body_mut().args[this].typed.set_type(type_),

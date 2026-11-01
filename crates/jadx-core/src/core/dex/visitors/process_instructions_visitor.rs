@@ -30,9 +30,13 @@ use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Process Instructions Visitor", desc = "Init instructions info",
 /// runBefore = { BlockSplitter.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { BlockSplitter.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.blocks.BlockSplitter"),
+	];
 	JadxVisitor::new(JStr::from("Process Instructions Visitor"), JStr::from("Init instructions info"))
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class ProcessInstructionsVisitor extends AbstractVisitor` (stateless).

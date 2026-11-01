@@ -70,9 +70,14 @@ use crate::java::{JList, JResult, JStr, JStrBuilder, JavaBoxed};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "ModVisitor", desc = "Modify method instructions",
 /// runBefore = { CodeShrinkVisitor.class, ProcessVariables.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { CodeShrinkVisitor.class, ProcessVariables.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.variables.ProcessVariables"),
+	];
 	JadxVisitor::new(JStr::from("ModVisitor"), JStr::from("Modify method instructions"))
+		.with_run_before(RUN_BEFORE)
 }
 
 // JAVA: private static final Logger LOG = LoggerFactory.getLogger(ModVisitor.class);
@@ -434,7 +439,7 @@ impl ModVisitor {
 		// modified by the body; the guard is not held across the calls.
 		let all: Vec<Shared<dyn IAnnotation>> = annotations_list.get().get_all().cloned().collect();
 		for annotation in all {
-			if annotation.get().get_visibility() == AnnotationVisibility::SYSTEM {
+			if annotation.get().get_visibility() == Some(AnnotationVisibility::SYSTEM) {
 				continue;
 			}
 			self.replace_annotation_values(root, parent_cls, &annotation);
@@ -545,8 +550,12 @@ fn replace_const(cx: &mut Ctx<'_>, mth: MethodId, parent_class: ClassId, block: 
 	let f: Option<FieldInfoRef>;
 	if InsnNode::get_type(cx, insn) == InsnType::CONST_STR {
 		// Java: String s = ((ConstStringNode) insn).getString();
-		let s: JStr = ConstStringNode::get_string(cx, insn);
-		f = ClassNode::get_const_field_object(&mut *cx.root, parent_class, &JavaBoxed::String(s));
+		let s: Option<JStr> = ConstStringNode::get_string(cx, insn);
+		// JAVA: parentClass.getConstField(null) finds no ConstStorage key -> null.
+		f = match s {
+			Some(s) => ClassNode::get_const_field_object(&mut *cx.root, parent_class, &JavaBoxed::String(s)),
+			None => None,
+		};
 	} else if InsnNode::get_type(cx, insn) == InsnType::CONST_CLASS {
 		// Java: ArgType t = ((ConstClassNode) insn).getClsType(); f = parentClass.getConstField(t);
 		let _t: ArgType = ConstClassNode::get_cls_type(cx, insn);

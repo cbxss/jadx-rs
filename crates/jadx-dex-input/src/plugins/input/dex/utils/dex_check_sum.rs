@@ -32,7 +32,7 @@ pub fn verify(file_name: &JStr, content: &[i8], offset: i32) {
 	// JAVA: `Adler32 adler32 = new Adler32(); adler32.update(content, offset + 12, len - 12);`
 	//       `int fileChecksum = (int) adler32.getValue();`
 	let file_checksum: i32 = todo!(
-		"DexCheckSum.java:18-20: needs crate::java::util::Adler32 (java.util.zip.Adler32: new, update(&[i8], off, len), getValue). Adler32.update(off, len) with len-12<0 throws IndexOutOfBoundsException (checkFromIndexSize), not DexException; getValue() is long, cast with `as i32`"
+		"DexCheckSum.java:18-20: needs jadx_java::java::zip::Adler32 (java.util.zip.Adler32: new, update(&[i8], off, len), getValue). Adler32.update(off, len) with len-12<0 throws IndexOutOfBoundsException (checkFromIndexSize), not DexException; getValue() is long, cast with `as i32`"
 	);
 	if checksum != file_checksum {
 		// JAVA: String.format("Bad dex file checksum: 0x%08x, expected: 0x%08x, file: %s", ...)

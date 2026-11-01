@@ -244,9 +244,8 @@ impl<'a> RegionGen<'a> {
 		let label_attr: Option<AttrRef<LoopLabelAttr>> = cx.body().blocks[loop_start].get::<LoopLabelAttr>(&a_type::LOOP_LABEL);
 		if let Some(label_attr) = label_attr {
 			// JAVA: code.add(mgen.getNameGen().getLoopLabel(labelAttr)).add(": ");
-			// -> `NameGen::get_loop_label(&mut self, cx, &label_attr)` (the AttrRef handle, no guard held)
-			let _ = label_attr;
-			todo!("RegionGen.java:168: InsnGen.mgen is &MethodGen but NameGen.getLoopLabel mutates varNames");
+			let label = self.insn_gen.mgen.get_name_gen().borrow_mut().get_loop_label(cx, &label_attr);
+			code.get().add_string(&label).add_string(&JStr::from(": "));
 		}
 
 		let condition: Option<_> = ConditionRegion::get_condition(cx, region);
@@ -605,13 +604,13 @@ impl<'a> RegionGen<'a> {
 				}
 				let code_var = SSAVar::get_code_var(cx, ssa_var);
 				// JAVA: code.add(mgen.getNameGen().assignArg(var));
-				let _ = code_var;
-				todo!("RegionGen.java:372: InsnGen.mgen is &MethodGen but NameGen.assignArg mutates varNames");
+				let name = self.insn_gen.mgen.get_name_gen().borrow_mut().assign_arg(cx, code_var);
+				code.get().add_string(&name);
 			}
 			Some(arg) if matches!(cx.body().args[arg].kind, InsnArgKind::NamedArg(..)) => {
 				// JAVA: code.add(mgen.getNameGen().assignNamedArg((NamedArg) arg));
-				let _ = arg;
-				todo!("RegionGen.java:374: InsnGen.mgen is &MethodGen but NameGen.assignNamedArg mutates varNames");
+				let name = self.insn_gen.mgen.get_name_gen().borrow_mut().assign_named_arg(cx, arg);
+				code.get().add_string(&name);
 			}
 			Some(arg) => {
 				let arg_str = InsnArg::to_jstring(cx, arg);

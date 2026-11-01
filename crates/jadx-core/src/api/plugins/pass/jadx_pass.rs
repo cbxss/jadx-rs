@@ -1,7 +1,10 @@
 // Ported from jadx-core/src/main/java/jadx/api/plugins/pass/JadxPass.java
 
 use crate::api::plugins::pass::jadx_pass_info::JadxPassInfo;
+use crate::api::plugins::pass::types::jadx_after_load_pass::JadxAfterLoadPass;
+use crate::api::plugins::pass::types::jadx_decompile_pass::JadxDecompilePass;
 use crate::api::plugins::pass::types::jadx_pass_type::JadxPassType;
+use crate::api::plugins::pass::types::jadx_prepare_pass::JadxPreparePass;
 use crate::ir::Shared;
 
 /// Java `public interface JadxPass`.
@@ -33,4 +36,32 @@ pub trait JadxPass {
 	/// `TYPE` explicitly from `get_pass_type`. A missed one would misroute the pass
 	/// (`JadxDecompiler.addCustomPass` and `RootNode.mergePasses` key on this value).
 	fn get_pass_type(&self) -> JadxPassType;
+
+	/// Java cast `(JadxAfterLoadPass) pass` (`JadxDecompiler.loadFinished`).
+	///
+	/// Rust has no cross-trait cast on a `dyn JadxPass`, so this default returns `None` (Java:
+	/// not an instance) and every `JadxAfterLoadPass` implementor overrides it with `Some(self)`.
+	/// `JadxAfterLoadPass::init` takes `&self`, so a borrow is enough here.
+	fn as_after_load_pass(&self) -> Option<&dyn JadxAfterLoadPass> {
+		None
+	}
+
+	/// Java cast `(JadxPreparePass) p` (`RootNode.mergePasses`).
+	///
+	/// `JadxPreparePass::init` takes `&mut self` and the caller keeps the pass in a
+	/// `Shared<dyn JadxPreparePass>` list, so the cast is on the handle: `this` is the handle that
+	/// holds `self`. Default `None` (Java: not an instance; the caller throws
+	/// `ClassCastException`). Implementors override with
+	/// `this.downcast::<Self>(|a| a as &dyn Any).map(|s| s.upcast(|a| a as _))`.
+	fn as_prepare_pass(&self, this: &Shared<dyn JadxPass>) -> Option<Shared<dyn JadxPreparePass>> {
+		let _ = this;
+		None
+	}
+
+	/// Java cast `(JadxDecompilePass) p` (`RootNode.mergePasses`). Same scheme as
+	/// `as_prepare_pass`: default `None`, implementors override with a handle downcast + upcast.
+	fn as_decompile_pass(&self, this: &Shared<dyn JadxPass>) -> Option<Shared<dyn JadxDecompilePass>> {
+		let _ = this;
+		None
+	}
 }

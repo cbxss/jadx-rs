@@ -107,6 +107,8 @@ pub struct RootNode {
 	pub arenas: RootArenas,
 	/// Not a Java field: decompilation units; `None` while checked out into a `Ctx`.
 	units: Arena<UnitId, Option<Unit>>,
+	/// Not a Java field: top-level `ClassNode` -> its decompilation unit (`get_class_unit`).
+	class_units: std::collections::HashMap<ClassId, UnitId>,
 
 	args: JadxArgs,
 	errors_counter: ErrorsCounter,
@@ -215,6 +217,7 @@ impl RootNode {
 				clsp_methods: Arena::new(),
 			},
 			units: Arena::new(),
+			class_units: std::collections::HashMap::new(),
 			args,
 			errors_counter,
 			string_utils,
@@ -262,20 +265,43 @@ impl RootNode {
 		self.units[id] = Some(unit);
 	}
 
+	/// Not a Java member: the decompilation unit of `cls` (PORTING.md "Object graph and
+	/// ownership": a unit is a top-level class with its inner/anonymous/lambda classes, Java's lock
+	/// unit `cls.getTopParentClass()`). The unit is allocated on first request for its top-level
+	/// class and reused afterwards; its bodies start empty (`MethodNode.load` fills them).
+	/// A class whose top parent changes after its unit was allocated keeps using the unit of the
+	/// top parent at lookup time (bodies loaded earlier stay in the old unit).
+	pub fn get_class_unit(&mut self, cls: ClassId) -> UnitId {
+		let top: ClassId = ClassNode::get_top_parent_class(self, cls);
+		if let Some(&id) = self.class_units.get(&top) {
+			return id;
+		}
+		let id: UnitId = self.units.alloc_with(|id| {
+			Some(Unit { id, top, bodies: crate::java::util::LinkedHashMap::new(), code_vars: Arena::new() })
+		});
+		self.class_units.insert(top, id);
+		id
+	}
+
+	/// Not a Java member: ClassId -> UnitId lookup (resolves the top-level parent class and maps it
+	/// to its Unit, allocating the unit on first request, see `get_class_unit`). Callers whose
+	/// method bodies live in another unit do
+	/// `let u = cx.root.unit_of_class(cls); cx.with_unit(u, |cx| ...)`.
+	pub fn unit_of_class(&mut self, cls: ClassId) -> UnitId {
+		self.get_class_unit(cls)
+	}
+
 	/// Not a Java member: run `f` with the unit holding `cls` checked out (Java calls class
-	/// methods that touch method bodies directly on the `ClassNode`).
+	/// methods that touch method bodies directly on the `ClassNode`). The unit is put back even
+	/// when `f` throws (the throw then continues unwinding).
 	pub fn with_class_unit<R>(&mut self, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-		let _ = cls;
-		let unit_id: UnitId = todo!(
-			"RootNode.java:384: guide gap: ir/context.rs specifies neither when Units are allocated into \
-			 RootNode.units nor the ClassNode -> UnitId lookup (no ClassNode field / RootNode map for it)"
-		);
-		#[allow(unreachable_code)]
-		{
-			let mut unit = self.take_unit(unit_id);
-			let r = f(&mut Ctx { root: &mut *self, unit: &mut unit, mth: None });
-			self.put_unit(unit);
-			r
+		let unit_id: UnitId = self.get_class_unit(cls);
+		let mut unit = self.take_unit(unit_id);
+		let r = java_try(|| Ok(f(&mut Ctx { root: &mut *self, unit: &mut unit, mth: None })));
+		self.put_unit(unit);
+		match r {
+			Ok(v) => v,
+			Err(e) => exceptions::throw(e),
 		}
 	}
 
@@ -543,7 +569,7 @@ impl RootNode {
 			return;
 		}
 		let use_headers = self.args.is_use_headers_for_detect_resource_extensions();
-		let start: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:285");
+		let start: i64 = current_time_millis();
 		let mut renamed_count: i32 = 0;
 		let res_storage: &ResourceStorage = parser.get_res_storage();
 		// JAVA: ValuesParser shares parser.getStrings(); BinaryXMLStrings is immutable here, so a clone is equivalent
@@ -570,7 +596,7 @@ impl RootNode {
 					"Renamed obfuscated resources: {}, duration: {}ms",
 					renamed_count,
 					{
-						let now: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:305");
+						let now: i64 = current_time_millis();
 						now.wrapping_sub(start)
 					}
 				);
@@ -636,24 +662,22 @@ impl RootNode {
 		PassMerge::new(&mut self.pre_decompile_passes).merge(
 			custom_passes.get(&*jadx_prepare_pass::TYPE).map(|v| v.as_slice()),
 			|p| {
-				let _ = &p;
-				let pass: Shared<dyn JadxPreparePass> = todo!(
-					"RootNode.java:347: cast (JadxPreparePass) p on a Shared<dyn JadxPass> handle: no cross-trait \
-					 downcast is specified for Shared"
-				);
-				#[allow(unreachable_code)]
+				// JAVA: (JadxPreparePass) p
+				let pass: Shared<dyn JadxPreparePass> = p
+					.get_ref()
+					.as_prepare_pass(&p)
+					.unwrap_or_else(|| panic!("ClassCastException: (JadxPreparePass) p"));
 				Shared::new(PreparePassWrapper::new(pass)).upcast(|a| a as _)
 			},
 		);
 		PassMerge::new(self.process_classes.get_passes_mut()).merge(
 			custom_passes.get(&*jadx_decompile_pass::TYPE).map(|v| v.as_slice()),
 			|p| {
-				let _ = &p;
-				let pass: Shared<dyn JadxDecompilePass> = todo!(
-					"RootNode.java:349: cast (JadxDecompilePass) p on a Shared<dyn JadxPass> handle: no cross-trait \
-					 downcast is specified for Shared"
-				);
-				#[allow(unreachable_code)]
+				// JAVA: (JadxDecompilePass) p
+				let pass: Shared<dyn JadxDecompilePass> = p
+					.get_ref()
+					.as_decompile_pass(&p)
+					.unwrap_or_else(|| panic!("ClassCastException: (JadxDecompilePass) p"));
 				Shared::new(DecompilePassWrapper::new(pass)).upcast(|a| a as _)
 			},
 		);
@@ -686,7 +710,7 @@ impl RootNode {
 		for pass in passes {
 			utils::check_thread_interrupt();
 			let start: i64 = if debug_enabled {
-				todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:374")
+				current_time_millis()
 			} else {
 				0
 			};
@@ -714,7 +738,7 @@ impl RootNode {
 					"Prepare pass: '{}' - {}ms",
 					pass.get().get_name(),
 					{
-						let now: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:387");
+						let now: i64 = current_time_millis();
 						now.wrapping_sub(start)
 					}
 				);
@@ -1095,11 +1119,15 @@ impl RootNode {
 
 	pub fn notify_code_data_listeners(&mut self) {
 		let code_data = self.args.get_code_data();
-		// Guide gap: listeners (RenameVisitor `codeData -> process(root)`) need the root, but
-		// ICodeDataUpdateListener::updated takes no root and the list lives in this RootNode.
-		for l in self.code_data_update_listeners.iter_mut() {
-			l.updated(code_data.clone());
+		// The list is taken out of the root while iterating so a listener can be handed the root
+		// (RenameVisitor `codeData -> process(root)`). Registration order is kept, and any
+		// listeners registered during the callbacks are appended after the existing ones.
+		let mut ls = std::mem::take(&mut self.code_data_update_listeners);
+		for l in ls.iter_mut() {
+			l.updated(self, code_data.clone());
 		}
+		ls.append(&mut self.code_data_update_listeners);
+		self.code_data_update_listeners = ls;
 	}
 
 	/// Real null before `initClassPath`, only dereferenced by readers (resolved question 14b):
@@ -1208,4 +1236,14 @@ impl RootNode {
 		};
 		attrs
 	}
+}
+
+/// Java `System.currentTimeMillis()`.
+///
+/// GUIDE GAP: needs crate::java::lang::System::current_time_millis; local until the shared core has it.
+fn current_time_millis() -> i64 {
+	std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map(|d| d.as_millis() as i64)
+		.unwrap_or(0)
 }

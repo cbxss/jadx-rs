@@ -28,9 +28,14 @@ use crate::java::{JList, JResult, JStr};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "DeboxingVisitor", desc = "Remove primitives boxing",
 /// runBefore = { CodeShrinkVisitor.class, ProcessVariables.class })`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { CodeShrinkVisitor.class, ProcessVariables.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.variables.ProcessVariables"),
+	];
 	JadxVisitor::new(JStr::from("DeboxingVisitor"), JStr::from("Remove primitives boxing"))
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Remove primitives boxing

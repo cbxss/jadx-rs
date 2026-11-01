@@ -1,8 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/api/ResourcesLoader.java
 
-// NOTE (guide gap): `crate::java` has no `io` module yet. This file uses `crate::java::io` with the
-// JDK shapes the other ported files already assume (`template_file.rs`, `parser_stream.rs`,
-// `resource_file.rs`):
+// NOTE: this file uses these `crate::java::io` JDK shims:
 // - `File`: `new_string(&JStr)` (`new File(String)`), `is_directory()`, `get_absolute_path() -> JStr`,
 //   `length() -> i64`
 // - `trait InputStream { fn close(&mut self) -> JResult<()>; .. }`
@@ -48,7 +46,9 @@ use crate::core::xmlgen::res_table_binary_parser_provider::ResTableBinaryParserP
 use crate::ir::shared::WeakShared;
 use crate::ir::Shared;
 use crate::java::exceptions::{java_try, throw, EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, RUNTIME_EXCEPTION};
-use crate::java::io::{BufferedInputStream, ByteArrayOutputStream, Charset, Closeable, File, InputStream};
+use crate::java::io::{
+	BufferedInputStream, ByteArrayInputStream, ByteArrayOutputStream, Charset, Closeable, File, FileInputStream, InputStream,
+};
 use crate::java::object::object_to_string;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaThrowable};
 
@@ -193,10 +193,7 @@ pub fn decode_stream<T>(rf: &ResourceFile, mut decoder: impl ResourceDecoder<T>)
 		} else {
 			let file = File::new_string(rf.get_original_name());
 			// try (InputStream inputStream = new BufferedInputStream(new FileInputStream(file)))
-			let file_input_stream: Box<dyn InputStream> = todo!(
-				"ResourcesLoader.java:104: needs crate::java::io::FileInputStream::new(&File) -> JResult<FileInputStream> \
-				 (new FileInputStream(file))"
-			);
+			let file_input_stream: Box<dyn InputStream> = Box::new(FileInputStream::new(&file)?);
 			let mut input_stream = BufferedInputStream::new(file_input_stream);
 			let r = java_try(|| decoder.decode(file.length(), &mut input_stream));
 			let c = input_stream.close();
@@ -288,10 +285,9 @@ impl ResourcesLoader {
 
 			ResourceType::IMG => Ok(decode_image(res_file, input_stream)),
 
-			_ => Ok(res_container::resource_file_link(todo!(
-				"ResourcesLoader.java:146: ResContainer.resourceFileLink stores the ResourceFile the decompiler's \
-				 resource list also holds (Java aliasing); needs Shared<ResourceFile> from creation (rule 13h)"
-			))),
+			// JAVA: ResContainer.resourceFileLink(resFile) aliases the ResourceFile; `ResData::ResLink`
+			// holds it by value, and `ResourceFile: Clone` is a handle-level copy (see resource_file.rs).
+			_ => Ok(res_container::resource_file_link(res_file.clone())),
 		}
 	}
 
@@ -341,12 +337,12 @@ fn decode_image(rf: &ResourceFile, input_stream: &mut dyn InputStream) -> ResCon
 			let mut os = ByteArrayOutputStream::new();
 			let body = java_try(|| -> JResult<Option<ResContainer>> {
 				let decoder = Res9patchStreamDecoder::new();
-				let _ = &input_stream;
 				// JAVA: decoder.decode(inputStream, os)
-				let in_: Box<dyn InputStream> = todo!(
-					"ResourcesLoader.java:176: Res9patchStreamDecoder::decode takes Box<dyn InputStream>; \
-					 this caller holds &mut dyn InputStream from decodeStream"
-				);
+				// `Res9patchStreamDecoder::decode` takes an owned `Box<dyn InputStream>` ('static), but this
+				// caller only borrows the stream from decodeStream, so the remaining bytes are buffered
+				// into a ByteArrayInputStream. The stream is never used after this call in Java either;
+				// a read error here is an IOException caught by the same `catch (Exception)` below.
+				let in_: Box<dyn InputStream> = Box::new(ByteArrayInputStream::new(input_stream.read_all_bytes()?));
 				if decoder.decode(in_, &mut os) {
 					return Ok(Some(res_container::decoded_data(rf.get_deobf_name().clone(), os.to_byte_array().into_boxed_slice())));
 				}
@@ -371,10 +367,9 @@ fn decode_image(rf: &ResourceFile, input_stream: &mut dyn InputStream) -> ResCon
 			Err(e) => throw(e),
 		}
 	}
-	res_container::resource_file_link(todo!(
-		"ResourcesLoader.java:183: ResContainer.resourceFileLink stores the ResourceFile the decompiler's \
-		 resource list also holds (Java aliasing); needs Shared<ResourceFile> from creation (rule 13h)"
-	))
+	// JAVA: ResContainer.resourceFileLink(rf) aliases the ResourceFile; `ResourceFile: Clone` is a
+	// handle-level copy (see resource_file.rs).
+	res_container::resource_file_link(rf.clone())
 }
 
 impl ResourcesLoader {

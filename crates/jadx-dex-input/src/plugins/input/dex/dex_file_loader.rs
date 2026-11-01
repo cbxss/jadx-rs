@@ -52,20 +52,21 @@ static DEX_UNIQ_ID: AtomicI32 = AtomicI32::new(1);
 ///   it also registers with the plugin context (`context.registerOptions(options)`), and option
 ///   values are applied to that object later; the loader relies on the aliasing, so it is a
 ///   `Shared<DexInputOptions>` handle (PORTING.md: caller-supplied object stored by reference).
-/// - `zipReader: ZipReader` (non-final, initialized to `new ZipReader()`).
+/// - `zipReader: ZipReader` (non-final, initialized to `new ZipReader()`). `setZipReader` stores the
+///   caller's reader by reference (`context.getZipReader()` is shared), so it is a `Shared<ZipReader>`.
 pub struct DexFileLoader {
 	options: Shared<DexInputOptions>,
-	zip_reader: ZipReader,
+	zip_reader: Shared<ZipReader>,
 }
 
 impl DexFileLoader {
 	/// Java `public DexFileLoader(DexInputOptions options)`.
 	pub fn new(options: Shared<DexInputOptions>) -> DexFileLoader {
-		DexFileLoader { options, zip_reader: ZipReader::new() }
+		DexFileLoader { options, zip_reader: Shared::new(ZipReader::new()) }
 	}
 
 	/// Java `public void setZipReader(ZipReader zipReader)`.
-	pub fn set_zip_reader(&mut self, zip_reader: ZipReader) {
+	pub fn set_zip_reader(&mut self, zip_reader: Shared<ZipReader>) {
 		self.zip_reader = zip_reader;
 	}
 
@@ -208,7 +209,7 @@ impl DexFileLoader {
 		let mut result: JList<DexReader> = JList::new();
 		match java_try(|| {
 			// JAVA: try (ZipContent zip = zipReader.open(file)) { ... }
-			let mut zip = self.zip_reader.open(file)?;
+			let mut zip = self.zip_reader.get_ref().open(file)?;
 			let body = java_try(|| {
 				for entry in zip.get_entries() {
 					// Guard dropped at end of statement.

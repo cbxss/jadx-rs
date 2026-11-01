@@ -20,14 +20,13 @@
 //! `DataInputDelegateKind::ExtDataInput`; `ExtDataInput` is the namespace holding the subclass
 //! constructors and member bodies as associated functions taking the base.
 //!
-//! JAVA: `java.io.{DataInput, DataInputStream, InputStream}` have no counterpart in the frozen
-//! shared core yet (reported gap). Signatures name `crate::java::io::{DataInput, InputStream}` like
-//! the rest of the port (`Box<dyn InputStream>`, `Box<dyn DataInput>`, see `data_input_delegate.rs`);
-//! the `DataInputStream` constructor is not guessed and stays `todo!` until phase 4 adds it.
+//! JAVA: `java.io.{DataInput, DataInputStream, InputStream}` map to the `crate::java::io` shims
+//! (`Box<dyn InputStream>`, `Box<dyn DataInput>`, see `data_input_delegate.rs`).
 
 use crate::core::utils::android::data_input_delegate::{DataInputDelegate, DataInputDelegateKind};
-use crate::java::exceptions::IO_EXCEPTION;
-use crate::java::io::{DataInput, InputStream};
+use crate::java::exceptions::{IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
+use crate::java::io::{DataInput, DataInputStream, InputStream};
+use crate::jthrow;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 
 /// @author Ryszard Wiśniewski "brut.alll@gmail.com"
@@ -37,8 +36,7 @@ impl ExtDataInput {
 	/// Java `public ExtDataInput(InputStream in)` (OVERLOADS.tsv: `new_input_stream`).
 	pub fn new_input_stream(in_: Box<dyn InputStream>) -> DataInputDelegate {
 		// Java: `this((DataInput) new DataInputStream(in));`
-		let _ = in_;
-		todo!("needs crate::java::io::DataInputStream: ExtDataInput.java:28: `new DataInputStream(InputStream)` implementing `DataInput`")
+		ExtDataInput::new_data_input(Box::new(DataInputStream::new(in_)))
 	}
 
 	/// Java `public ExtDataInput(DataInput delegate)` (OVERLOADS.tsv: `new_data_input`).
@@ -49,7 +47,7 @@ impl ExtDataInput {
 	pub fn read_int_array(this: &mut DataInputDelegate, length: i32) -> JResult<Vec<i32>> {
 		if length < 0 {
 			// Java `new int[length]` throws unchecked `NegativeArraySizeException` (message: the length).
-			todo!("needs crate::java::exceptions::NEGATIVE_ARRAY_SIZE_EXCEPTION: ExtDataInput.java:37: jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, \"{{}}\", length)");
+			jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", length);
 		}
 		let mut array: Vec<i32> = vec![0; length as usize];
 		let mut i: i32 = 0;

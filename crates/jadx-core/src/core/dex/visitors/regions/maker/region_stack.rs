@@ -87,8 +87,10 @@ impl RegionStack {
 	pub fn new(mth: MethodId) -> RegionStack {
 		static_init();
 		if DEBUG {
-			let _ = mth;
-			todo!("RegionStack.java:59: debug log 'New RegionStack: {{}}' renders MethodNode, needs root");
+			// JAVA: LOG.debug("New RegionStack: {}", mth);
+			// No Ctx here to render MethodNode.toString(); DEBUG is compile-time false, so the
+			// id's Debug form stands in.
+			tracing::debug!("New RegionStack: {:?}", mth);
 		}
 		RegionStack { stack: VecDeque::new(), cur_state: State::new() }
 	}
@@ -102,7 +104,9 @@ impl RegionStack {
 		}
 		self.cur_state = self.cur_state.copy_with(region);
 		if DEBUG {
-			todo!("RegionStack.java:72: debug log 'Stack push: {{}}: {{}}' renders State, needs cx");
+			// JAVA: LOG.debug("Stack push: {}: {}", size(), curState);
+			// No Ctx here for State.toString(); DEBUG is compile-time false, Debug form stands in.
+			tracing::debug!("Stack push: {}: {:?}", self.size(), self.cur_state);
 		}
 	}
 
@@ -114,7 +118,9 @@ impl RegionStack {
 			None => exceptions::throw(JavaThrowable::without_message(&exceptions::NO_SUCH_ELEMENT_EXCEPTION)),
 		};
 		if DEBUG {
-			todo!("RegionStack.java:79: debug log 'Stack  pop: {{}}: {{}}' renders State, needs cx");
+			// JAVA: LOG.debug("Stack  pop: {}: {}", size(), curState);
+			// No Ctx here for State.toString(); DEBUG is compile-time false, Debug form stands in.
+			tracing::debug!("Stack  pop: {}: {:?}", self.size(), self.cur_state);
 		}
 	}
 

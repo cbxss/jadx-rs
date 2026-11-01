@@ -6,6 +6,7 @@ use jadx_input_api::api::plugins::input::data::attributes::pinned_attribute::Pin
 
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::info::class_info::ClassInfo;
+use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::{ArgId, BodyRef, ClassInfoId};
 use crate::java::util::JavaEnum;
@@ -121,10 +122,10 @@ impl FieldReplaceAttr {
 	/// Java `@Override public String toString()`: `"REPLACE: " + replaceType + ' ' + replaceObj`.
 	///
 	/// `replaceObj` for `CLASS_INSTANCE` is a `ClassInfo`, rendered by `ClassInfo.toString()`
-	/// (`getFullName()`), which reads the root. For `VAR` it is an `InsnArg` of another body:
-	/// rendering it through `InsnArg.toString()` needs a `Ctx` whose `mth` is that body
-	/// (`Ctx::for_mth`, which takes `&mut self`), but this method only has `&Ctx`, so that branch
-	/// is unported.
+	/// (`getFullName()`), which reads the root. For `VAR` it is an `InsnArg` held as
+	/// `BodyRef<ArgId>`: `InsnArg::to_jstring(cx, id)` reads `cx.body()`, so it runs when the
+	/// current method is the referenced body. Rendering an arg of a different body needs
+	/// `Ctx::for_mth` (`&mut self`), which `&Ctx` cannot provide; that case stays `todo!`.
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("REPLACE: ");
@@ -132,9 +133,16 @@ impl FieldReplaceAttr {
 		sb.append_char(' ' as u16);
 		let obj: JStr = match self.replace_obj {
 			FieldReplace::ClassInstance(cls) => ClassInfo::to_jstring(&*cx.root, cls),
-			FieldReplace::Var(_) => todo!(
-				"FieldReplaceAttr.java:45: toString() renders replaceObj (InsnArg in another body, BodyRef<ArgId>) through InsnArg.toString(), which needs Ctx::for_mth (&mut Ctx); to_jstring and Attr::to_attr_string_cx take &Ctx"
-			),
+			FieldReplace::Var(reg) => {
+				if cx.mth == Some(reg.mth) {
+					assert_eq!(cx.body().epoch, reg.epoch, "stale FieldReplaceAttr body reference");
+					InsnArg::to_jstring(cx, reg.id)
+				} else {
+					todo!(
+						"FieldReplaceAttr.java:45: toString() renders replaceObj (InsnArg in another body, BodyRef<ArgId>) through InsnArg.toString(), which reads cx.body(); switching to that body needs Ctx::for_mth (&mut Ctx), but to_jstring and Attr::to_attr_string_cx take &Ctx"
+					)
+				}
+			}
 		};
 		sb.append(&obj);
 		sb.build()
@@ -153,14 +161,8 @@ impl IJadxAttribute for FieldReplaceAttr {
 		PinnedAttribute::keep_loaded()
 	}
 
-	/// Inherited IJadxAttribute.java:17-19 (toAttrString) delegates to FieldReplaceAttr.toString()
-	/// (FieldReplaceAttr.java:45), which needs cx. The input-API trait is cx-free, so core rendering
-	/// goes through `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java:17-19: toAttrString() delegates to toString() (FieldReplaceAttr.java:45), which needs cx to render the ClassInfo / InsnArg; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// Inherited IJadxAttribute.java:17-19 toAttrString() -> toString(): core attributes leave the
+	// cx-free `to_attr_string` at its default (PORTING rule 17a); the text is in `impl Attr` below.
 }
 
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`

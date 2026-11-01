@@ -60,6 +60,9 @@ pub enum EncodedVal {
 	MethodHandle(Shared<dyn IMethodHandle>),
 	Array(Vec<EncodedValue>),
 	Annotation(Shared<dyn IAnnotation>),
+	/// Java core `jadx.core.dex.info.FieldInfo` stored by `ModVisitor.java:335` in an
+	/// `ENCODED_FIELD` value; raw index of jadx-core `ir::FieldInfoId`, opaque to the input API.
+	CoreFieldInfo(u32),
 }
 
 impl Clone for EncodedVal {
@@ -84,6 +87,7 @@ impl Clone for EncodedVal {
 			EncodedVal::MethodHandle(v) => EncodedVal::MethodHandle(v.clone()),
 			EncodedVal::Array(v) => EncodedVal::Array(v.clone()),
 			EncodedVal::Annotation(v) => EncodedVal::Annotation(v.clone()),
+			EncodedVal::CoreFieldInfo(v) => EncodedVal::CoreFieldInfo(*v),
 		}
 	}
 }
@@ -118,6 +122,9 @@ impl PartialEq for EncodedVal {
 			(EncodedVal::MethodHandle(a), EncodedVal::MethodHandle(b)) => a.ptr_eq(b),
 			(EncodedVal::Array(a), EncodedVal::Array(b)) => a == b,
 			(EncodedVal::Annotation(a), EncodedVal::Annotation(b)) => a.ptr_eq(b),
+			// JAVA: FieldInfo.equals (name, type, declClass). FieldInfo instances are interned by
+			// root.getInfoStorage().getField, so equal ids <=> equal values.
+			(EncodedVal::CoreFieldInfo(a), EncodedVal::CoreFieldInfo(b)) => a == b,
 			_ => false,
 		}
 	}
@@ -153,6 +160,10 @@ impl JavaHash for EncodedVal {
 			EncodedVal::Array(v) => list_hash(v),
 			// JAVA: identity hashCode (JadxAnnotation has no hashCode override)
 			EncodedVal::Annotation(v) => identity_hash_stand_in(v.identity()),
+			// JAVA: FieldInfo.hashCode() = 31*(31*name.hashCode() + type.hashCode()) +
+			// declClass.hashCode(); needs the jadx-core root (opaque id here), so the interned id
+			// stands in (consistent with equals, value differs from Java).
+			EncodedVal::CoreFieldInfo(v) => identity_hash_stand_in(*v as usize),
 		}
 	}
 }
@@ -199,6 +210,15 @@ impl EncodedVal {
 			}
 			// JAVA: toString() of the IAnnotation implementor (JadxAnnotation.toString).
 			EncodedVal::Annotation(v) => v.get().to_jstring(),
+			// JAVA: FieldInfo.toString() = declClass + "." + name + ' ' + type. That needs the
+			// jadx-core root to resolve the id, which this cx-free input-API method has not;
+			// core code must render CoreFieldInfo through its Ctx. Cx-free fallback only.
+			EncodedVal::CoreFieldInfo(v) => {
+				let mut sb = JStrBuilder::new();
+				sb.append_str("FieldInfo#");
+				sb.append(&JavaBoxed::Long(*v as i64).to_jstring());
+				sb.build()
+			}
 		}
 	}
 }

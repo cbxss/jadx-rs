@@ -35,9 +35,15 @@ impl DexArrayPayload {
 	}
 }
 
-/// Java `DexArrayPayload implements IArrayPayload`, which extends `ICustomPayload`. Neither
-/// interface declares members that need a body here, so the supertrait impl is empty.
-impl ICustomPayload for DexArrayPayload {}
+/// Java `DexArrayPayload implements IArrayPayload`, which extends `ICustomPayload`. Java's
+/// `(IArrayPayload) payload` cast on an `ICustomPayload` is expressed through the
+/// `ICustomPayload::as_array_payload` hook: this implementor is an `IArrayPayload`, so it
+/// returns itself.
+impl ICustomPayload for DexArrayPayload {
+	fn as_array_payload(&self) -> Option<&dyn IArrayPayload> {
+		Some(self)
+	}
+}
 
 impl IArrayPayload for DexArrayPayload {
 	/// Java `@Override public int getSize()`.

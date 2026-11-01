@@ -18,7 +18,7 @@ use crate::plugins::input::dex::smali::insn_formatter_info::InsnFormatterInfo;
 /// Java's `interface` has no `public` modifier, so the trait is `pub(crate)`.
 pub(crate) trait InsnFormatter {
 	/// Java `void format(InsnFormatterInfo insnFormatInfo)`.
-	fn format(&self, insn_format_info: &mut InsnFormatterInfo);
+	fn format(&self, insn_format_info: &mut InsnFormatterInfo<'_>);
 }
 
 /// Rust-side adapter with no Java counterpart: it lets a closure stand in for a Java lambda that
@@ -30,7 +30,7 @@ pub(crate) trait InsnFormatter {
 /// so they are `Fn`, not stateless. A Rust closure that captures the same immutable values is also
 /// `Fn`.
 ///
-/// Java `void` lambdas discard the value of their expression. Rust's `Fn(&mut InsnFormatterInfo)`
+/// Java `void` lambdas discard the value of their expression. Rust's `Fn(&mut InsnFormatterInfo<'_>)`
 /// returns `()`, so a closure body must end in `;`, for example
 /// `|fi| { fi.get_code_writer().add_string("nop"); }`. A closure whose body is an expression of
 /// type `&mut SmaliCodeWriter` (a borrow from `fi`) cannot be generic over the return type, so the
@@ -38,9 +38,9 @@ pub(crate) trait InsnFormatter {
 ///
 /// A closure created inside `Box::new(..)` gets no expected signature from the later coercion, so
 /// its parameter needs an explicit annotation:
-/// `Box::new(|fi: &mut InsnFormatterInfo| { fi.get_code_writer().add_string("nop"); })`.
-impl<F: Fn(&mut InsnFormatterInfo)> InsnFormatter for F {
-	fn format(&self, insn_format_info: &mut InsnFormatterInfo) {
+/// `Box::new(|fi: &mut InsnFormatterInfo<'_>| { fi.get_code_writer().add_string("nop"); })`.
+impl<F: Fn(&mut InsnFormatterInfo<'_>)> InsnFormatter for F {
+	fn format(&self, insn_format_info: &mut InsnFormatterInfo<'_>) {
 		self(insn_format_info)
 	}
 }

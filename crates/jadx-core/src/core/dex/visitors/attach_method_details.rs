@@ -9,19 +9,24 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::nodes::utils::method_utils::MethodUtils;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
-use crate::ir::context::{Attr, Ctx};
-use crate::ir::{AttrRef, ClassId, InsnId, MethodId};
+use crate::ir::context::Ctx;
+use crate::ir::{ClassId, InsnId, MethodId};
 use crate::java::{JResult, JStr};
 
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "Attach Method Details", desc = "Attach method details for invoke
 /// instructions", runBefore = {BlockSplitter.class, MethodInvokeVisitor.class})`.
-/// `runBefore` has no Rust representation yet (see `JadxVisitor::run_before`), so it is omitted.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runBefore = { BlockSplitter.class, MethodInvokeVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.blocks.BlockSplitter"),
+		crate::java::JClass::of("jadx.core.dex.visitors.MethodInvokeVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("Attach Method Details"),
 		JStr::from("Attach method details for invoke instructions"),
 	)
+		.with_run_before(RUN_BEFORE)
 }
 
 /// Java `public class AttachMethodDetails extends AbstractVisitor`.
@@ -55,20 +60,16 @@ impl AttachMethodDetails {
 			.expect("NPE: AttachMethodDetails.methodUtils is null (init not called)")
 			.get_method_details_method_info(&mut *cx.root, call_mth);
 		// Java: if (methodDetails != null) insn.addAttr(methodDetails);
+		// PORTING 17g: METHOD_DETAILS values (all four MethodDetails variants, including the arena
+		// nodes MethodNode / ClspMethod) are stored wrapped as MethodDetailsAttr(MethodDetails), so
+		// readers can use get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS) uniformly.
 		if let Some(method_details) = method_details {
-			// IMethodDetails extends IJadxAttribute, so addAttr takes it as an AttrRef<dyn Attr>.
-			// The attribute implementors SimpleMethodDetails / MutableMethodDetails are attribute
-			// handles; the root arena implementors MethodNode / ClspMethod are not.
-			let attr: AttrRef<dyn Attr> = match method_details {
-				MethodDetails::Simple(attr) => attr.upcast(|a| a as _),
-				MethodDetails::Mutable(attr) => attr.upcast(|a| a as _),
-				MethodDetails::Mth(_) | MethodDetails::Clsp(_) => todo!(
-					"AttachMethodDetails.java:44: insn.addAttr(IMethodDetails) for a MethodNode / ClspMethod \
-					 (root arena node, not AttrRef<dyn Attr>); AttributeStorage holds only AttrRef handles, \
-					 so MethodDetails::Mth/Clsp cannot be stored as an IJadxAttribute (same gap as InlineMethods.java:57)"
-				),
-			};
-			cx.body_mut().insns[insn].add_attr_i_jadx_attribute(attr);
+			let _ = (&method_details, &cx.body().insns[insn]);
+			todo!(
+				"needs i_method_details.rs::MethodDetailsAttr + MethodDetails::into_attr (PORTING 17g; \
+				 AttachMethodDetails.java:44: insn.addAttr(methodDetails)); once present: \
+				 cx.body_mut().insns[insn].add_attr_i_jadx_attribute(method_details.into_attr())"
+			);
 		}
 	}
 }

@@ -4,8 +4,11 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::core::utils::file_signature::{self, FileSignature};
 use crate::core::utils::string_utils;
+use crate::java::exceptions::JResult;
+use crate::java::io::ByteArrayInputStream;
 use crate::java::jstr::{JStr, JStrBuilder};
 use crate::java::list::JList;
+use crate::java::xml::dom::DocumentBuilderFactory;
 
 /// `public class FileTypeDetector` — only static members.
 pub struct FileTypeDetector;
@@ -100,30 +103,41 @@ pub fn detect_file_extension(data: &[i8]) -> Option<JStr> {
 		return Some(JStr::from(".").concat(&ascii_to_lower_case(&group1)));
 	}
 
-	// JAVA: try {
-	//   DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-	//   factory.setNamespaceAware(true);
-	//   factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-	//   factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-	//   factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-	//   factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-	//   factory.setXIncludeAware(false);
-	//   factory.setExpandEntityReferences(false);
-	//   DocumentBuilder builder = factory.newDocumentBuilder();
-	//   Document doc = builder.parse(new java.io.ByteArrayInputStream(data));
-	//   String rootTag = doc.getDocumentElement().getNodeName();
-	//   if ("svg".equalsIgnoreCase(rootTag)) return ".svg";
-	//   if ("plist".equalsIgnoreCase(rootTag)) return ".plist";
-	//   if ("kml".equalsIgnoreCase(rootTag)) return ".kml";
-	//   return ".xml";
-	// } catch (Exception ignored) { }
-	// return null;
+	// JAVA: try { ... } catch (Exception ignored) { }
+	if let Ok(ext) = detect_by_xml_root(data) {
+		return Some(ext);
+	}
+
 	let _ = DOCTYPE_PATTERN;
-	todo!(
-		"FileTypeDetector.java:83: needs an XML DOM parser (JAXP DocumentBuilder, namespace-aware, \
-		 DOCTYPE disallowed) to read the document element's node name; any parse Exception -> \
-		 return null; svg/plist/kml (equalsIgnoreCase) -> .svg/.plist/.kml, otherwise .xml"
-	)
+	None
+}
+
+/// Body of the Java `try` block in `detectFileExtension`; any `Exception` is reported as `Err`
+/// and ignored by the caller.
+fn detect_by_xml_root(data: &[i8]) -> JResult<JStr> {
+	let mut factory = DocumentBuilderFactory::new_instance();
+	factory.set_namespace_aware(true);
+	factory.set_feature("http://apache.org/xml/features/disallow-doctype-decl", true)?;
+	factory.set_feature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)?;
+	factory.set_feature("http://xml.org/sax/features/external-general-entities", false)?;
+	factory.set_feature("http://xml.org/sax/features/external-parameter-entities", false)?;
+	factory.set_x_include_aware(false);
+	factory.set_expand_entity_references(false);
+
+	let builder = factory.new_document_builder()?;
+	let doc = builder.parse(&mut ByteArrayInputStream::new(data.to_vec()))?;
+	let root_tag = doc.get_document_element().get_node_name();
+
+	if JStr::from("svg").equals_ignore_case(&root_tag) {
+		return Ok(JStr::from(".svg"));
+	}
+	if JStr::from("plist").equals_ignore_case(&root_tag) {
+		return Ok(JStr::from(".plist"));
+	}
+	if JStr::from("kml").equals_ignore_case(&root_tag) {
+		return Ok(JStr::from(".kml"));
+	}
+	Ok(JStr::from(".xml"))
 }
 
 /// `Matcher.lookingAt()` for `\s*<!doctype *(\w+)[ >]` with `CASE_INSENSITIVE` (ASCII-only case

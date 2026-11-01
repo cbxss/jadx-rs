@@ -118,11 +118,9 @@ impl BlockSplitter {
 	}
 
 	/// Java `AbstractVisitor.getName()`: `this.getClass().getSimpleName()`.
-	/// PORTING.md: `abstract_visitor::get_name(self)` = `JStr::from(self.java_simple_name())`;
-	/// abstract_visitor.rs still has the pre-v2.3 no-arg `todo!()` signature, so the specified
-	/// body is written here.
+	/// PORTING.md: `abstract_visitor::get_name(self)` = `JStr::from(self.java_simple_name())`.
 	pub fn get_name(&self) -> JStr {
-		JStr::from(self.java_simple_name())
+		abstract_visitor::get_name(self)
 	}
 
 	/// Java `AbstractVisitor.toString()`: `getName()`.

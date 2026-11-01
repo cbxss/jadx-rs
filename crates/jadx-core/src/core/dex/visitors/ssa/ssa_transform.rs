@@ -28,6 +28,7 @@ use crate::core::utils::insn_remover;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
+use crate::java::util::BitSet;
 use crate::java::{ArrayListItr, JResult, JStr, JStrBuilder, JavaObject};
 
 /// Java:
@@ -49,9 +50,13 @@ crate::java_object!(SSATransform, "jadx.core.dex.visitors.ssa.SSATransform");
 
 /// `@JadxVisitor(name = "SSATransform", desc = "Calculate Single Side Assign (SSA) variables",
 /// runAfter = BlockProcessor.class)`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor::run_after`).
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { BlockProcessor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.blocks.BlockProcessor"),
+	];
 	JadxVisitor::new(JStr::from("SSATransform"), JStr::from("Calculate Single Side Assign (SSA) variables"))
+		.with_run_after(RUN_AFTER)
 }
 
 impl SSATransform {
@@ -157,41 +162,38 @@ fn process(cx: &mut Ctx<'_>, mth: MethodId) {
 
 /// Java `private static void placePhi(MethodNode mth, int regNum, LiveVarAnalysis la)`.
 fn place_phi(cx: &mut Ctx<'_>, mth: MethodId, reg_num: i32, la: &LiveVarAnalysis) {
-	// Port pending java::util::BitSet (new(nbits), set, get, nextSetBit); restore once added:
-	// let blocks = basic_blocks(cx, mth);
-	// let blocks_count = blocks.len() as i32;
-	// let mut has_phi = BitSet::new_int(blocks_count);
-	// let mut processed = BitSet::new_int(blocks_count);
-	// // Java `ArrayDeque`: `add` = addLast, `pop` = removeFirst.
-	// let mut work_list: VecDeque<BlockId> = VecDeque::new();
-	//
-	// let assign_blocks: &BitSet = la.get_assign_blocks(reg_num);
-	// let mut id = assign_blocks.next_set_bit(0);
-	// while id >= 0 {
-	// 	processed.set_int(id);
-	// 	work_list.push_back(blocks[id as usize]);
-	// 	id = assign_blocks.next_set_bit(id.wrapping_add(1));
-	// }
-	// while !work_list.is_empty() {
-	// 	let block = work_list.pop_front().expect("NoSuchElementException");
-	// 	let dom_frontier: BitSet = BlockNode::get_dom_frontier(cx, block).expect("NPE: block.getDomFrontier()").clone();
-	// 	let mut id = dom_frontier.next_set_bit(0);
-	// 	while id >= 0 {
-	// 		if !has_phi.get_int(id) && la.is_live_int_int(id, reg_num) {
-	// 			let df = blocks[id as usize];
-	// 			let phi_insn = add_phi(cx, mth, df, reg_num);
-	// 			BlockNode::get_instructions_mut(cx, df).insert(0, phi_insn);
-	// 			has_phi.set_int(id);
-	// 			if !processed.get_int(id) {
-	// 				processed.set_int(id);
-	// 				work_list.push_back(df);
-	// 			}
-	// 		}
-	// 		id = dom_frontier.next_set_bit(id.wrapping_add(1));
-	// 	}
-	// }
-	let _ = (cx, mth, reg_num, la);
-	todo!("needs crate::java::util::BitSet: SSATransform.java:69: new BitSet(int), set(int), get(int), nextSetBit(int)")
+	let blocks = basic_blocks(cx, mth);
+	let blocks_count = blocks.len() as i32;
+	let mut has_phi = BitSet::new_int(blocks_count);
+	let mut processed = BitSet::new_int(blocks_count);
+	// Java `ArrayDeque`: `add` = addLast, `pop` = removeFirst.
+	let mut work_list: VecDeque<BlockId> = VecDeque::new();
+
+	let assign_blocks: &BitSet = la.get_assign_blocks(reg_num);
+	let mut id = assign_blocks.next_set_bit(0);
+	while id >= 0 {
+		processed.set_int(id);
+		work_list.push_back(blocks[id as usize]);
+		id = assign_blocks.next_set_bit(id.wrapping_add(1));
+	}
+	while !work_list.is_empty() {
+		let block = work_list.pop_front().expect("NoSuchElementException");
+		let dom_frontier: BitSet = BlockNode::get_dom_frontier(cx, block).expect("NPE: block.getDomFrontier()").clone();
+		let mut id = dom_frontier.next_set_bit(0);
+		while id >= 0 {
+			if !has_phi.get_int(id) && la.is_live_int_int(id, reg_num) {
+				let df = blocks[id as usize];
+				let phi_insn = add_phi(cx, mth, df, reg_num);
+				BlockNode::get_instructions_mut(cx, df).insert(0, phi_insn);
+				has_phi.set_int(id);
+				if !processed.get_int(id) {
+					processed.set_int(id);
+					work_list.push_back(df);
+				}
+			}
+			id = dom_frontier.next_set_bit(id.wrapping_add(1));
+		}
+	}
 }
 
 /// Java `public static PhiInsn addPhi(MethodNode mth, BlockNode block, int regNum)`.

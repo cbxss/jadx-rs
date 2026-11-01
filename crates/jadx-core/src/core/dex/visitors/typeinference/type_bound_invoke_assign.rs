@@ -152,6 +152,11 @@ impl ITypeBound for TypeBoundInvokeAssign {
 		Some(TypeBoundInvokeAssign::get_type_cx(self, cx))
 	}
 
+	/// Java `public RegisterArg getArg()`: `invokeNode.getResult()`.
+	fn get_arg_cx(&self, cx: &Ctx<'_>) -> Option<ArgId> {
+		TypeBoundInvokeAssign::get_arg_cx(self, cx)
+	}
+
 	/// Java `bound instanceof ITypeBoundDynamic`: this class implements it.
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
 		Some(self)

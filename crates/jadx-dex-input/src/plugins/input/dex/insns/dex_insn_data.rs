@@ -127,14 +127,9 @@ impl InsnData for DexInsnData {
 	}
 
 	/// Java `public byte[] getByteCode()`.
-	fn get_byte_code(&self) -> &[i8] {
-		// Java: `return externalReader.getByteCode(insnStart, length * 2); // a unit is 2 bytes`
-		// Once the trait returns an owned array:
-		// `self.external_reader.get().get_byte_code(self.insn_start, self.length.wrapping_mul(2))`
-		todo!(
-			"DexInsnData.java:76: InsnData::get_byte_code returns &[i8], but SectionReader.getByteCode \
-			 returns a freshly allocated byte[] (needs Box<[i8]>/Vec<i8> in the trait)"
-		)
+	fn get_byte_code(&self) -> Vec<i8> {
+		// JAVA: `return externalReader.getByteCode(insnStart, length * 2); // a unit is 2 bytes`
+		self.external_reader.get().get_byte_code(self.insn_start, self.length.wrapping_mul(2))
 	}
 
 	/// Java `public int getRawOpcodeUnit()`.
@@ -200,11 +195,7 @@ impl InsnData for DexInsnData {
 	/// Java `public IFieldRef getIndexAsField()`.
 	fn get_index_as_field(&self) -> Shared<dyn IFieldRef> {
 		// Java: `return externalReader.getFieldRef(index);`
-		todo!(
-			"DexInsnData.java:131: SectionReader::get_field_ref returns Box<dyn IFieldRef>, the trait \
-			 needs Shared<dyn IFieldRef> (no Box<dyn> -> Shared<dyn> conversion; SectionReader should \
-			 return the concrete DexFieldData or a Shared)"
-		)
+		self.external_reader.get().get_field_ref(self.index)
 	}
 
 	/// Java `public IMethodRef getIndexAsMethod()`.
@@ -216,13 +207,7 @@ impl InsnData for DexInsnData {
 	/// Java `public ICallSite getIndexAsCallSite()`.
 	fn get_index_as_call_site(&self) -> Shared<dyn ICallSite> {
 		// Java: `return externalReader.getCallSite(index, secondExtReader);`
-		// Rust once the return type fits:
-		// `self.external_reader.get().get_call_site(self.index, &mut self.second_ext_reader.get())`
-		todo!(
-			"DexInsnData.java:141: SectionReader::get_call_site returns Box<dyn ICallSite>, the trait \
-			 needs Shared<dyn ICallSite> (no Box<dyn> -> Shared<dyn> conversion; SectionReader should \
-			 return the concrete CallSite or a Shared)"
-		)
+		self.external_reader.get().get_call_site(self.index, &mut self.second_ext_reader.get())
 	}
 
 	/// Currently, protoIndex is either being stored at index or target, index for const-method-type,
@@ -235,11 +220,7 @@ impl InsnData for DexInsnData {
 	/// Java `public IMethodHandle getIndexAsMethodHandle()`.
 	fn get_index_as_method_handle(&self) -> Shared<dyn IMethodHandle> {
 		// Java: `return externalReader.getMethodHandle(index);`
-		todo!(
-			"DexInsnData.java:155: SectionReader::get_method_handle returns Box<dyn IMethodHandle>, the \
-			 trait needs Shared<dyn IMethodHandle> (no Box<dyn> -> Shared<dyn> conversion; SectionReader \
-			 should return the concrete type or a Shared)"
-		)
+		self.external_reader.get().get_method_handle(self.index)
 	}
 
 	/// Java `@Nullable public ICustomPayload getPayload()`.

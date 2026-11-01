@@ -2,6 +2,7 @@
 
 use jadx_java::java::util::HashMap;
 use jadx_java::java::JStr;
+use jadx_java::java::object::JavaObject;
 
 use crate::api::plugins::input::data::annotations::annotation_visibility::AnnotationVisibility;
 use crate::api::plugins::input::data::annotations::encoded_value::EncodedValue;
@@ -24,12 +25,21 @@ use crate::api::plugins::input::data::annotations::encoded_value::EncodedValue;
 /// `toString()` is not declared by `IAnnotation.java`, but Java's virtual `Object.toString()` on an
 /// `IAnnotation` reaches output (`EncodedValue.toString()` for `ENCODED_ANNOTATION`,
 /// `AnnotationsAttr.toString()` over its map values), so the trait exposes it as `to_jstring`.
-pub trait IAnnotation: Send + Sync {
+/// Supertrait `JavaObject` per PORTING.md "Identity hash and class names" (erased values, rule 17a
+/// pattern as in `IJadxAttribute`): `AnnotationGen.java:194` prints `value.getClass()` of an
+/// `EncodedValue` holding this object, so the concrete Java class name must be reachable. Each
+/// implementor writes its own `java_object!` line.
+pub trait IAnnotation: JavaObject + Send + Sync {
 	/// Java `String getAnnotationClass()`: annotation type descriptor (`JStr` = Java `String`).
 	fn get_annotation_class(&self) -> JStr;
 
 	/// Java `AnnotationVisibility getVisibility()`.
-	fn get_visibility(&self) -> AnnotationVisibility;
+	///
+	/// `None` is Java's `null`: nested (encoded) annotations are parsed with `readVisibility=false`
+	/// (AnnotationsParser.java:140-153), so their visibility is a real null. OWNERSHIP.tsv
+	/// `JadxAnnotation.visibility` -> `Option<AnnotationVisibility>`; callers compare
+	/// `== Some(AnnotationVisibility::SYSTEM)` (resolved question 14c).
+	fn get_visibility(&self) -> Option<AnnotationVisibility>;
 
 	/// Java `Map<String, EncodedValue> getValues()`: element name -> value.
 	fn get_values(&self) -> &HashMap<JStr, EncodedValue>;

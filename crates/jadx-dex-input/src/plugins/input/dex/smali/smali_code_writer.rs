@@ -3,6 +3,7 @@
 //! `public class SmaliCodeWriter`: accumulates smali text with indentation. Every mutator returns
 //! `this` in Java, so they return `&mut Self` here for the same chaining.
 
+use jadx_java::java::exceptions;
 use jadx_java::java::{JStr, JStrBuilder, JavaBoxed};
 
 /// `System.getProperty("line.separator")`. The port targets Linux, where it is `"\n"`.
@@ -85,13 +86,11 @@ impl SmaliCodeWriter {
 	/// `private void buildIndent()`.
 	fn build_indent(&mut self) {
 		// JAVA: new StringBuilder(indent * INDENT_STR.length()) throws NegativeArraySizeException
-		// for a negative capacity (a decIndent below zero). No such exception class exists in
-		// crate::java::exceptions yet.
+		// (message: the negative capacity) for a decIndent below zero.
 		let indent_str_len = JStr::from(INDENT_STR).len_utf16() as i32;
-		if self.indent.wrapping_mul(indent_str_len) < 0 {
-			todo!(
-				"SmaliCodeWriter.java:66: needs crate::java::exceptions NEGATIVE_ARRAY_SIZE_EXCEPTION (java.lang.NegativeArraySizeException)"
-			);
+		let capacity = self.indent.wrapping_mul(indent_str_len);
+		if capacity < 0 {
+			jadx_java::jthrow!(exceptions::NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", capacity);
 		}
 		let mut s = JStrBuilder::new();
 		for _ in 0..self.indent {

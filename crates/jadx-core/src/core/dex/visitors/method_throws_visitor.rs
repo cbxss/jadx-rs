@@ -27,7 +27,7 @@ use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::typeinference::type_compare_enum::TypeCompareEnum;
 use crate::ir::context::Ctx;
-use crate::ir::{AttrRef, BlockId, ClassId, ClspClassId, ClspMethodId, InsnId, MethodId, MethodInfoId};
+use crate::ir::{AttrRef, BlockId, ClassId, ClspClassId, ClspMethodId, InsnId, MethodId, MethodInfoId, UnitId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::fmt;
 use crate::java::util::{HashSet, JavaEnum};
@@ -297,23 +297,22 @@ impl MethodThrowsVisitor {
 				};
 				// `visit(cMth)`: cMth can belong to another class. Same unit → plain re-entry.
 				// Another unit: if cMth's attribute is already visited, visit() reads only root
-				// data (no body access), so the plain call is equivalent. Otherwise Java would scan
-				// cMth's instructions when its class is loaded; that needs the other unit checked
-				// out via `cx.with_unit`, and no ClassNode → UnitId lookup exists yet.
+				// data (no body access), so the plain call is equivalent. Otherwise Java scans
+				// cMth's instructions, which live in cMth's unit: check it out via `cx.with_unit`
+				// (unit looked up with `RootNode::get_class_unit`).
 				let c_top: ClassId = MethodNode::get_top_parent_class(cx.root, c_mth);
-				if c_top != cx.unit.top {
-					let c_visited = cx.root.arenas.methods[c_mth]
+				let c_visited = c_top == cx.unit.top
+					|| cx.root.arenas.methods[c_mth]
 						.get::<MethodThrowsAttr>(&a_type::METHOD_THROWS)
 						.map(|a| a.get().is_visited())
 						.unwrap_or(false);
-					if !c_visited {
-						todo!(
-							"MethodThrowsVisitor.java:178: cross-unit visit(cMth) needs a ClassNode -> UnitId \
-							 lookup to run through Ctx::with_unit (see RootNode.with_class_unit todo)"
-						);
-					}
+				if c_visited {
+					self.visit_method_node(cx, c_mth)?;
+				} else {
+					let unit_id: UnitId = cx.root.get_class_unit(c_top);
+					// `Ctx::with_unit` does not put the unit back on unwind; catch inside so it does.
+					cx.with_unit(unit_id, |cx| java_try(|| self.visit_method_node(cx, c_mth)))?;
 				}
-				self.visit_method_node(cx, c_mth)?;
 				let c_attr: Option<AttrRef<MethodThrowsAttr>> =
 					cx.root.arenas.methods[c_mth].get::<MethodThrowsAttr>(&a_type::METHOD_THROWS);
 				let attr: Option<AttrRef<MethodThrowsAttr>> =

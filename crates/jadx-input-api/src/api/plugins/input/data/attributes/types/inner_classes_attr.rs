@@ -14,12 +14,13 @@ use crate::api::plugins::input::data::attributes::types::inner_cls_info::InnerCl
 /// Java `public class InnerClassesAttr extends PinnedAttribute`.
 ///
 /// Class with one `private final Map<String, InnerClsInfo> map` (OWNERSHIP.tsv: `Map<String,
-/// InnerClsInfo>`, Rust `java_util::HashMap<JStr, InnerClsInfo>`, so `java::util::HashMap`). The
-/// map is non-null, so it is not `Option`. The superclass `PinnedAttribute` has no fields, so it
-/// adds nothing to the struct. Stored as `AttrRef<InnerClassesAttr>` (TYPES.tsv: equality
+/// InnerClsInfo>`, so `java::util::HashMap`). The map itself is non-null, so it is not `Option`,
+/// but its keys are `Option<JStr>`: the dex input builds it with `Collections.singletonMap(cls,
+/// info)` where `cls` is null on the method/field paths, and Java maps accept a null key.
+/// The superclass `PinnedAttribute` has no fields, so it adds nothing to the struct. Stored as `AttrRef<InnerClassesAttr>` (TYPES.tsv: equality
 /// `identity`, no `equals`/`hashCode` override, so no `PartialEq` is derived).
 pub struct InnerClassesAttr {
-	map: HashMap<JStr, InnerClsInfo>,
+	map: HashMap<Option<JStr>, InnerClsInfo>,
 }
 
 jadx_java::java_object!(InnerClassesAttr, "jadx.api.plugins.input.data.attributes.types.InnerClassesAttr");
@@ -28,21 +29,21 @@ impl InnerClassesAttr {
 	/// Java `public InnerClassesAttr(Map<String, InnerClsInfo> map)`. Single constructor, so the
 	/// name is `new`. The map is taken by value: the only caller passes
 	/// `Collections.singletonMap(cls, innerClsInfo)` and never touches the map afterwards.
-	pub fn new(map: HashMap<JStr, InnerClsInfo>) -> InnerClassesAttr {
+	pub fn new(map: HashMap<Option<JStr>, InnerClsInfo>) -> InnerClassesAttr {
 		InnerClassesAttr { map }
 	}
 
 	/// Java `public Map<String, InnerClsInfo> getMap()`: the internal map (live view), returned by
 	/// reference (PORTING.md "getter returning an internal list").
-	pub fn get_map(&self) -> &HashMap<JStr, InnerClsInfo> {
+	pub fn get_map(&self) -> &HashMap<Option<JStr>, InnerClsInfo> {
 		&self.map
 	}
 
 	/// Java `public String toString()`: `"INNER_CLASSES:" + map`, where `map` is concatenated
 	/// through `AbstractMap.toString()`: `"{" + key=value entries joined by ", " + "}"`, with
 	/// `"{}"` for an empty map. Entries iterate in `java::util::HashMap` order, as Java's do.
-	/// Keys are `String`s and values are non-null `InnerClsInfo`s (the dex input never puts a
-	/// null value), so each entry's `toString` is used directly, with no `"null"` branch.
+	/// A null key prints as `"null"` (`String.valueOf`). Values are non-null `InnerClsInfo`s (the
+	/// dex input never puts a null value), so each value's `toString` is used directly.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("INNER_CLASSES:");
@@ -51,7 +52,10 @@ impl InnerClassesAttr {
 			if i > 0 {
 				sb.append_str(", ");
 			}
-			sb.append(key);
+			match key {
+				Some(k) => sb.append(k),
+				None => sb.append_str("null"),
+			};
 			sb.append_char('=' as u16);
 			sb.append(&value.to_jstring());
 		}

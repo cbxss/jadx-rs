@@ -67,14 +67,10 @@ impl IJadxAttribute for DeclareVariablesAttr {
 		DeclareVariablesAttr::get_attr_type(self)
 	}
 
-	/// Inherited `IJadxAttribute.toAttrString()` default delegates to `toString()`
-	/// (DeclareVariablesAttr.java:31-33), which needs `cx` to render the `CodeVar`s. The input-API
-	/// trait is cx-free, so core callers must use `Attr::to_attr_string_cx` below.
-	fn to_attr_string(&self) -> JStr {
-		todo!(
-			"IJadxAttribute.java: toAttrString() delegates to toString() (DeclareVariablesAttr.java:32), which needs cx to render the CodeVars; the cx-free input-API trait method cannot run it. Core callers must use Attr::to_attr_string_cx"
-		)
-	}
+	// JAVA: inherited `IJadxAttribute.toAttrString()` default delegates to `toString()`
+	// (DeclareVariablesAttr.java:31-33), which needs cx to render the `CodeVar`s. Per PORTING.md
+	// rule 17a, core attribute classes never implement the cx-free `to_attr_string`; the text lives
+	// in `impl Attr::to_attr_string_cx` below.
 }
 
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`

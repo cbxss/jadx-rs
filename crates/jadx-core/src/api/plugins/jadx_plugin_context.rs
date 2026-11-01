@@ -31,15 +31,17 @@ use crate::java::JStr;
 ///   columns, so each handle is `Shared<dyn I>`.
 /// - `JadxDecompiler` is a shared object (`PluginContext.decompiler`, `JadxPluginsData::new`), so
 ///   `getDecompiler()` returns the handle.
-/// - `JadxArgs` and `ZipReader` are held by value by `JadxDecompiler` (`args`, `zipReader`,
-///   OWNERSHIP.tsv), so their getters return borrows of the owner.
+/// - `JadxArgs` and `ZipReader` are aliased through `getArgs()` / `getZipReader()`, so
+///   `JadxDecompiler.args` and `JadxDecompiler.zipReader` are `Shared<_>` (rule 13h) and both
+///   getters return the handle of the same object (`get_args_handle()` / `get_zip_reader_handle()`).
 /// - `Supplier<String>` -> `Box<dyn Fn() -> JStr>` (OWNERSHIP.tsv `PluginContext.inputsHashSupplier`).
 ///
 /// No overloads in OVERLOADS.tsv for this interface, so every member keeps its plain snake_case
 /// name. Members are in Java order.
 pub trait JadxPluginContext {
-    /// Java `JadxArgs getArgs()`.
-    fn get_args(&self) -> &JadxArgs;
+    /// Java `JadxArgs getArgs()`: `JadxDecompiler.args` is a `Shared<JadxArgs>`, so the same
+    /// object's handle is returned.
+    fn get_args(&self) -> Shared<JadxArgs>;
 
     /// Java `JadxDecompiler getDecompiler()`.
     fn get_decompiler(&self) -> Shared<JadxDecompiler>;
@@ -88,6 +90,7 @@ pub trait JadxPluginContext {
 
     /// Custom jadx zip reader to fight tampering and provide additional security checks.
     ///
-    /// Java `ZipReader getZipReader()`: owned by `JadxDecompiler.zipReader` (value), so a borrow.
-    fn get_zip_reader(&self) -> &ZipReader;
+    /// Java `ZipReader getZipReader()`: `JadxDecompiler.zipReader` is a `Shared<ZipReader>`
+    /// (aliased through this getter, rule 13h), so the same object's handle is returned.
+    fn get_zip_reader(&self) -> Shared<ZipReader>;
 }

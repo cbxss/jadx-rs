@@ -1,6 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/JadxVisitor.java
 
-use crate::java::JStr;
+use crate::java::{JClass, JStr};
 
 /// Java `@Retention(RetentionPolicy.RUNTIME) @Target(ElementType.TYPE) public @interface JadxVisitor`.
 ///
@@ -14,21 +14,36 @@ use crate::java::JStr;
 /// - `name()` (required, `String`) → `name`.
 /// - `desc()` (`String`, default `""`) → `desc`. The Java default is supplied by the caller of
 ///   `new` (no constructor exists for annotations).
-/// - `runAfter()` / `runBefore()` (`Class<? extends IDexTreeVisitor>[]`, default `{}`): not
-///   represented yet, see `run_after` / `run_before` below.
+/// - `runAfter()` / `runBefore()` (`Class<? extends IDexTreeVisitor>[]`, default `{}`) →
+///   `&'static [JClass]` (PORTING "`Foo.class` as a value"); `new` leaves them at `{}`, set them
+///   with `with_run_after` / `with_run_before`.
 ///
 /// Identity equality (TYPES.tsv `annotation`, `identity`): no `PartialEq` is derived.
 pub struct JadxVisitor {
 	name: JStr,
 	desc: JStr,
+	run_after: &'static [JClass],
+	run_before: &'static [JClass],
 }
 
 impl JadxVisitor {
 	/// Creates one annotation instance with its elements given explicitly
 	/// (`@JadxVisitor(name = ..., desc = ...)`). `runAfter` / `runBefore` are left at their Java
-	/// default `{}`, which is also what `new` produces for them.
+	/// default `{}`.
 	pub fn new(name: JStr, desc: JStr) -> JadxVisitor {
-		JadxVisitor { name, desc }
+		JadxVisitor { name, desc, run_after: &[], run_before: &[] }
+	}
+
+	/// Sets the `runAfter = { A.class, ... }` element.
+	pub fn with_run_after(mut self, run_after: &'static [JClass]) -> JadxVisitor {
+		self.run_after = run_after;
+		self
+	}
+
+	/// Sets the `runBefore = { A.class, ... }` element.
+	pub fn with_run_before(mut self, run_before: &'static [JClass]) -> JadxVisitor {
+		self.run_before = run_before;
+		self
 	}
 
 	/// Java `String name()`: visitor short name (identifier).
@@ -43,19 +58,13 @@ impl JadxVisitor {
 
 	/// Java `Class<? extends IDexTreeVisitor>[] runAfter() default {}`: this visitor must be run
 	/// after the listed visitors.
-	pub fn run_after(&self) -> ! {
-		todo!(
-			"JadxVisitor.java:27: Class<? extends IDexTreeVisitor>[] element has no Rust class-token type \
-			 in TYPES.tsv or crate::java; needs a representation of IDexTreeVisitor implementor classes"
-		)
+	pub fn run_after(&self) -> &'static [JClass] {
+		self.run_after
 	}
 
 	/// Java `Class<? extends IDexTreeVisitor>[] runBefore() default {}`: this visitor must be run
 	/// before the listed visitors.
-	pub fn run_before(&self) -> ! {
-		todo!(
-			"JadxVisitor.java:32:Class<? extends IDexTreeVisitor>[] element has no Rust class-token type \
-			 in TYPES.tsv or crate::java; needs a representation of IDexTreeVisitor implementor classes"
-		)
+	pub fn run_before(&self) -> &'static [JClass] {
+		self.run_before
 	}
 }

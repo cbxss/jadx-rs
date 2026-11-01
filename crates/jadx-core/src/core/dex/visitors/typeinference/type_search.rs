@@ -267,9 +267,9 @@ impl TypeSearch {
 			let bound_handle: Shared<dyn ITypeBound> = type_bound_of(key);
 			let bound = bound_handle.get();
 			if bound.get_bound() == BoundEnum::ASSIGN {
-				assigns.insert(bound.get_type());
+				assigns.insert(bound.get_type_cx(cx).expect("NPE: ITypeBound.getType()"));
 			} else {
-				uses.insert(bound.get_type());
+				uses.insert(bound.get_type_cx(cx).expect("NPE: ITypeBound.getType()"));
 			}
 		}
 

@@ -131,6 +131,12 @@ impl LiteralArg {
 		LiteralArg::data(cx, this).literal
 	}
 
+	/// Java `public long getLiteral()`, read from the payload directly, so a caller holding a
+	/// `&LiteralArg` taken from any method body (not only `cx.body()`) can use it.
+	pub fn literal(&self) -> i64 {
+		self.literal
+	}
+
 	/// Java `@Override public void setType(ArgType type)`: `super.setType(type);`
 	pub fn set_type(cx: &mut Ctx, this: ArgId, r#type: Option<ArgType>) {
 		cx.body_mut().args[this].typed.set_type(r#type);

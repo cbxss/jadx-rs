@@ -162,12 +162,11 @@ impl IZipParser for FallbackZipParser {
 			}
 			let mut list: Vec<Shared<dyn IZipEntry>> = Vec::new();
 			// `new FallbackZipEntry(this, ..)` needs the concrete `Shared<FallbackZipParser>` for
-			// the same object as `this`. `Shared::downcast` locks the object, which the caller
-			// already holds (it reached `open` through `this.get()`), so it would deadlock.
-			let this_parser: Shared<FallbackZipParser> = todo!(
-				"FallbackZipParser.java:52: needs Shared<FallbackZipParser> for `this` while its guard is held (downcast would re-lock)"
-			);
-			#[allow(unreachable_code)]
+			// the same object as `this`. `Shared::downcast` never borrows the object, so it is safe
+			// while the caller holds the guard it used to reach `open`.
+			let this_parser: Shared<FallbackZipParser> = this
+				.downcast::<FallbackZipParser>(|_| unreachable!("Shared::downcast does not call as_any"))
+				.expect("FallbackZipParser.open: `this` is not this FallbackZipParser");
 			{
 				// JAVA: Enumeration<? extends ZipEntry> entries = zipFile.entries();
 				let zip_file = this_ref.zip_file.as_ref().expect("NPE: zipFile");
@@ -186,7 +185,9 @@ impl IZipParser for FallbackZipParser {
 						}
 					}
 				}
-				Ok(ZipContent::new(this.clone(), list))
+				// The caller holds this parser's guard, so `toString()` goes through `this_ref`
+				// rather than `this.get_ref()` (which would panic on a duplicate entry).
+				Ok(ZipContent::new_with_parser_text(this.clone(), list, || Closeable::to_jstring(this_ref)))
 			}
 		}) {
 			Ok(v) => Ok(v),

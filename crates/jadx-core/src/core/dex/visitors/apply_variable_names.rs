@@ -32,10 +32,13 @@ use crate::java::{Character, JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "ApplyVariableNames", desc = "Try to guess variable name from usage",
 /// runAfter = { ProcessVariables.class })`.
-/// `runAfter = { ProcessVariables.class }` is not recorded: `JadxVisitor` has no class-token
-/// representation yet (see `JadxVisitor::run_after`); add `ProcessVariables` here once it does.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { ProcessVariables.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.variables.ProcessVariables"),
+	];
 	JadxVisitor::new(JStr::from("ApplyVariableNames"), JStr::from("Try to guess variable name from usage"))
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `private static final Map<String, String> OBJ_ALIAS = Utils.newConstStringMap(...)`.

@@ -42,7 +42,9 @@ impl CombineDeobfConditions {
 	}
 
 	/// Java `private boolean combineFunc(Function<IDeobfCondition, IDeobfCondition.Action> check)`.
-	fn combine_func(&self, check: impl Fn(&dyn IDeobfCondition) -> Action) -> bool {
+	///
+	/// `FnMut` so a caller closure may reborrow a captured `&mut RootNode` per call.
+	fn combine_func(&self, mut check: impl FnMut(&dyn IDeobfCondition) -> Action) -> bool {
 		for c in self.conditions.iter() {
 			let guard = c.get();
 			match check(&*guard) {
@@ -71,7 +73,11 @@ impl IRenameCondition for CombineDeobfConditions {
 	}
 
 	/// Java `public boolean shouldRename(ClassNode cls) { return combineFunc(c -> c.check(cls)); }`.
-	fn should_rename_class_node(&self, root: &RootNode, cls: ClassId) -> bool {
+	///
+	/// Takes `&mut RootNode` (per the `IRenameCondition` trait) because `IDeobfCondition::check_class_node`
+	/// may mutate the class (`ExcludeAndroidRClass` adds `AFlag.ANDROID_R_CLASS`); the `FnMut`
+	/// closure reborrows the captured `root` on each call.
+	fn should_rename_class_node(&self, root: &mut RootNode, cls: ClassId) -> bool {
 		self.combine_func(|c| c.check_class_node(root, cls))
 	}
 

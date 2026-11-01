@@ -30,12 +30,16 @@ use crate::java::{JList, JResult, JStr, JStrBuilder};
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "ProcessAnonymous", desc = "Mark anonymous and lambda classes (for future
 /// inline)", runAfter = { UsageInfoVisitor.class })`.
-/// `runAfter` has no Rust representation yet (see `JadxVisitor`), so it is omitted.
 pub fn jadx_visitor() -> JadxVisitor {
+	// JAVA: runAfter = { UsageInfoVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.usage.UsageInfoVisitor"),
+	];
 	JadxVisitor::new(
 		JStr::from("ProcessAnonymous"),
 		JStr::from("Mark anonymous and lambda classes (for future inline)"),
 	)
+		.with_run_after(RUN_AFTER)
 }
 
 /// Java `public class ProcessAnonymous extends AbstractVisitor`.

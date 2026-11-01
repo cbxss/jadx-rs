@@ -7,9 +7,8 @@
 //! constructor, so `new()` returns the base value of this subclass kind, and the one override
 //! (`check(PackageNode)`) is an associated function taking the base; the base dispatches to it.
 //!
-//! GUIDE GAP: `loadTldSet()` reads the classpath resource `tlds.txt` (relative to this class's
-//! package, `jadx/core/deobf/conditions/tlds.txt`). The shared core has no classpath resource
-//! loader and `tlds.txt` is not in this repo, so the read is a `todo!` inside the Java `try`.
+//! `loadTldSet()` reads the classpath resource `tlds.txt` (relative to `TldHolder`'s package,
+//! `jadx/core/deobf/conditions/tlds.txt`) through `crate::resources::get_resource_as_stream`.
 
 use std::sync::LazyLock;
 
@@ -18,7 +17,9 @@ use crate::core::deobf::conditions::abstract_deobf_condition::{AbstractDeobfCond
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::new_string_throwable;
 use crate::ir::PackageId;
-use crate::java::exceptions::{self, java_try, JResult, EXCEPTION};
+use crate::resources;
+use crate::java::exceptions::{self, java_try, JResult, JavaThrowable, EXCEPTION, NULL_POINTER_EXCEPTION};
+use crate::java::io::{BufferedReader, Charset};
 use crate::java::util::HashSet;
 use crate::java::JStr;
 
@@ -45,17 +46,30 @@ fn load_tld_set() -> HashSet<JStr> {
 		//             .filter(line -> !line.startsWith("#") && !line.isEmpty())
 		//             .collect(Collectors.toSet());
 		// }
-		let lines: Vec<JStr> = todo!(
-			"ExcludePackageWithTLDNames.java:24: needs classpath resource access (crate::java::io): \
-			 TldHolder.class.getResourceAsStream(\"tlds.txt\") wrapped in BufferedReader/InputStreamReader, \
-			 then reader.lines(); resource jadx/core/deobf/conditions/tlds.txt is not in this repo"
-		);
-		let mut set: HashSet<JStr> = HashSet::new();
-		for line in lines {
-			if !line.starts_with(&JStr::from("#")) && !line.is_empty() {
-				set.add(line);
+		// JAVA: InputStreamReader(InputStream) uses the platform default charset (UTF-8, JDK 18+);
+		// a null stream makes the InputStreamReader constructor throw NullPointerException,
+		// which the `catch (Exception e)` below wraps.
+		let Some(stream) = resources::get_resource_as_stream(
+			"jadx.core.deobf.conditions.ExcludePackageWithTLDNames$TldHolder",
+			"tlds.txt",
+		) else {
+			return Err(JavaThrowable::without_message(&NULL_POINTER_EXCEPTION));
+		};
+		let mut reader = BufferedReader::new_input_stream_reader(stream, Charset::UTF_8);
+		// reader.lines().filter(...).collect(Collectors.toSet())
+		let result = (|| -> JResult<HashSet<JStr>> {
+			let mut set: HashSet<JStr> = HashSet::new();
+			while let Some(line) = reader.read_line()? {
+				if !line.starts_with(&JStr::from("#")) && !line.is_empty() {
+					set.add(line);
+				}
 			}
-		}
+			Ok(set)
+		})();
+		// try-with-resources: close the reader; a close failure is suppressed if the body threw.
+		let close_result = reader.close();
+		let set = result?;
+		close_result?;
 		Ok(set)
 	});
 	match tld_set {

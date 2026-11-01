@@ -109,10 +109,7 @@ impl ArgsInfo {
 		}
 		let moved_set = start_info.get().get_args_set(cx);
 		// JAVA: `movedSet == EmptyBitSet.EMPTY` is a kind check (PORTING.md resolved question 5).
-		let moved_set_is_empty_singleton: bool = {
-			let _ = &moved_set;
-			todo!("ArgsInfo.java:106: needs crate::java::util::BitSet: EmptyBitSet kind check for `movedSet == EmptyBitSet.EMPTY`")
-		};
+		let moved_set_is_empty_singleton: bool = moved_set.is_empty_kind();
 		if moved_set_is_empty_singleton && InsnNode::is_const_insn(cx, start_info.get().insn) {
 			return true;
 		}
