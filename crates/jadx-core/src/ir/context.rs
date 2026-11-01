@@ -211,6 +211,32 @@ pub struct Unit {
 	/// `None` while unloaded (`MethodNode.unload`); `Some` after `load`.
 	pub bodies: crate::java::util::LinkedHashMap<MethodId, Option<Box<MethodBody>>>,
 	pub code_vars: Arena<CodeVarId, CodeVar>,
+	/// Bodies still referenced from outside after their method was unloaded or reloaded.
+	pub retired: RetiredBodies,
+}
+
+/// Not a Java type. In Java, an object of a method body that a node outside that body still
+/// references (e.g. the `InsnArg` held by a pinned `FieldReplaceAttr`) stays alive and usable after
+/// `MethodNode.unload()` / reload. Here unload drops the body, so the holder pins the body when it
+/// takes the reference (`Ctx::pin_body`). When a pinned body is replaced, it moves to `bodies`
+/// under `(method, epoch)` and stays readable through `Ctx::body_at` / `Ctx::with_body_at`.
+/// Pins are counted per holder; when the last holder lets go (`Ctx::unpin_body`, Java: the object
+/// becomes unreachable and is collected) the pin and its retired body are dropped.
+#[derive(Default)]
+pub struct RetiredBodies {
+	pinned: std::collections::HashMap<(MethodId, Epoch), usize>,
+	bodies: std::collections::HashMap<(MethodId, Epoch), Box<MethodBody>>,
+}
+
+impl RetiredBodies {
+	/// Called with the body that `MethodNode.unload` / `load` replaces: keep it if pinned.
+	pub fn retire(&mut self, mth: MethodId, body: Option<Box<MethodBody>>) {
+		if let Some(body) = body {
+			if self.pinned.contains_key(&(mth, body.epoch)) {
+				self.bodies.insert((mth, body.epoch), body);
+			}
+		}
+	}
 }
 
 /// Everything `MethodNode` holds between `load()` and `unload()`, plus its arenas.
@@ -305,8 +331,9 @@ pub struct Ctx<'a> {
 	/// parked back in `RootNode` while the re-entered unit runs (as is every unit further up the
 	/// stack), so it is reachable through `with_unit` / `with_outer_unit` at any depth.
 	outer_unit: Option<std::sync::Arc<OuterUnit>>,
-	/// Read-only view override of `mth` for `body()` (see `with_body_view`).
-	view_mth: Cell<Option<MethodId>>,
+	/// Read-only view override of `mth` for `body()` (see `with_body_view`); with an epoch, the view
+	/// reads that version of the body (see `with_body_at_view`).
+	view_mth: Cell<Option<(MethodId, Option<Epoch>)>>,
 }
 
 impl<'a> Ctx<'a> {
@@ -318,7 +345,81 @@ impl<'a> Ctx<'a> {
 	/// Body of `self.mth` (or of the method of an active `with_body_view`). Missing body →
 	/// NullPointerException (Java would NPE on unloaded data).
 	pub fn body(&self) -> &MethodBody {
-		self.body_of(self.view_mth.get().or(self.mth).expect("NPE: no current method"))
+		match self.view_mth.get() {
+			Some((mth, Some(epoch))) => self.body_at(mth, epoch),
+			Some((mth, None)) => self.body_of(mth),
+			None => self.body_of(self.mth.expect("NPE: no current method")),
+		}
+	}
+
+	/// Mark the current body of `mth` as referenced from outside it (Java: an object reference that
+	/// keeps the body's objects alive) and return its epoch for the `BodyRef`.
+	pub fn pin_body(&mut self, mth: MethodId) -> Epoch {
+		let epoch = self.body_of(mth).epoch;
+		*self.unit.retired.pinned.entry((mth, epoch)).or_insert(0) += 1;
+		epoch
+	}
+
+	/// A holder that pinned `(mth, epoch)` (`pin_body`) no longer references it. When no holder is
+	/// left, the pin and the retired body it kept (if any) are dropped.
+	pub fn unpin_body(&mut self, mth: MethodId, epoch: Epoch) {
+		let key = (mth, epoch);
+		if let Some(n) = self.unit.retired.pinned.get_mut(&key) {
+			*n -= 1;
+			if *n == 0 {
+				self.unit.retired.pinned.remove(&key);
+				self.unit.retired.bodies.remove(&key);
+			}
+		}
+	}
+
+	/// The body of `mth` at `epoch`: the current body, or the pinned body it replaced.
+	pub fn body_at(&self, mth: MethodId, epoch: Epoch) -> &MethodBody {
+		if let Some(Some(b)) = self.unit.bodies.get(&mth) {
+			if b.epoch == epoch {
+				return b;
+			}
+		}
+		match self.unit.retired.bodies.get(&(mth, epoch)) {
+			Some(b) => b,
+			None => panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch),
+		}
+	}
+
+	/// Run `f` with `mth` as the current method, its body being the version at `epoch` (the current
+	/// body, or the pinned body it replaced, swapped in for the duration of `f` and restored after,
+	/// even when `f` throws).
+	pub fn with_body_at<R>(&mut self, mth: MethodId, epoch: Epoch, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+		let current = matches!(self.unit.bodies.get(&mth), Some(Some(b)) if b.epoch == epoch);
+		if current {
+			return f(&mut self.for_mth(mth));
+		}
+		let old: Box<MethodBody> = match self.unit.retired.bodies.remove(&(mth, epoch)) {
+			Some(b) => b,
+			None => panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch),
+		};
+		let cur: Option<Box<MethodBody>> = self.unit.bodies.insert(mth, Some(old)).flatten();
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.for_mth(mth))));
+		if let Some(Some(old)) = self.unit.bodies.insert(mth, cur) {
+			self.unit.retired.bodies.insert((mth, epoch), old);
+		}
+		match r {
+			Ok(v) => v,
+			Err(payload) => std::panic::resume_unwind(payload),
+		}
+	}
+
+	/// `with_body_view` for the version of `mth`'s body at `epoch` (see `body_at`).
+	pub fn with_body_at_view<R>(&self, mth: MethodId, epoch: Epoch, f: impl FnOnce(&Ctx<'a>) -> R) -> R {
+		struct Restore<'c>(&'c Cell<Option<(MethodId, Option<Epoch>)>>, Option<(MethodId, Option<Epoch>)>);
+		impl Drop for Restore<'_> {
+			fn drop(&mut self) {
+				self.0.set(self.1);
+			}
+		}
+		let prev = self.view_mth.replace(Some((mth, Some(epoch))));
+		let _restore = Restore(&self.view_mth, prev);
+		f(self)
 	}
 
 	pub fn body_mut(&mut self) -> &mut MethodBody {
@@ -361,13 +462,13 @@ impl<'a> Ctx<'a> {
 	/// object of another method through `toString()` and only a `&Ctx` is at hand. `cx.mth` itself
 	/// still names the current method, so `f` must only read through `body()`.
 	pub fn with_body_view<R>(&self, mth: MethodId, f: impl FnOnce(&Ctx<'a>) -> R) -> R {
-		struct Restore<'c>(&'c Cell<Option<MethodId>>, Option<MethodId>);
+		struct Restore<'c>(&'c Cell<Option<(MethodId, Option<Epoch>)>>, Option<(MethodId, Option<Epoch>)>);
 		impl Drop for Restore<'_> {
 			fn drop(&mut self) {
 				self.0.set(self.1);
 			}
 		}
-		let prev = self.view_mth.replace(Some(mth));
+		let prev = self.view_mth.replace(Some((mth, None)));
 		let _restore = Restore(&self.view_mth, prev);
 		f(self)
 	}
@@ -395,7 +496,13 @@ impl<'a> Ctx<'a> {
 		});
 		let cur: Unit = std::mem::replace(
 			&mut *self.unit,
-			Unit { id: cur_id, top: cur_top, bodies: crate::java::util::LinkedHashMap::new(), code_vars: Arena::new() },
+			Unit {
+				id: cur_id,
+				top: cur_top,
+				bodies: crate::java::util::LinkedHashMap::new(),
+				code_vars: Arena::new(),
+				retired: RetiredBodies::default(),
+			},
 		);
 		self.root.put_unit(cur);
 		let root: &mut RootNode = &mut *self.root;

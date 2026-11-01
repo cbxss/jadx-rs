@@ -144,7 +144,9 @@ impl IRegionVisitor for RemoveUnusedResultsVisitor {
 					if let Some(ssa_var) = ssa_var {
 						MethodNode::remove_s_var(cx, mth, ssa_var);
 					}
-					let ssa_var = ssa_var.expect("NPE: ssaVar.getUseList() on null ssaVar");
+					let ssa_var = ssa_var.expect(
+						"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getUseList()\" because \"ssaVar\" is null",
+					);
 					// JAVA: for-each over ssaVar.getUseList(); resetSSAVar only nulls the arg's
 					// sVar field and does not touch the use list.
 					let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();

@@ -1264,6 +1264,8 @@ impl ClassNode {
 		let attr: AttrRef<dyn Attr> = Shared::new(InlinedAttr::new(this)).upcast(|a| a as _);
 		root.arenas.classes[cls].add_attr_i_jadx_attribute(attr);
 		root.arenas.classes[this].inlined_classes.add(cls);
+		// Not Java: the unit of `cls` joins the unit of `this` (RootNode::unit_top_class).
+		root.link_units(this, cls);
 	}
 
 	/// Java `public boolean isEnum()`.

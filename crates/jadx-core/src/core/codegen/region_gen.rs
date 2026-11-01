@@ -594,7 +594,10 @@ impl<'a> RegionGen<'a> {
 				code.get().add_string(&JStr::from("unknown")); // throwing exception is too late at this point
 			}
 			Some(arg) if matches!(cx.body().args[arg].kind, InsnArgKind::RegisterArg(..)) => {
-				let ssa_var = RegisterArg::get_s_var(cx, arg).expect("NPE: RegisterArg.getSVar() is null");
+				// JAVA: a null ssaVar reaches `ssaVar.getCodeVar()` (VarNode.get returns null for it).
+				let ssa_var = RegisterArg::get_s_var(cx, arg).expect(
+					"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getCodeVar()\" because \"ssaVar\" is null",
+				);
 				if code.get().is_metadata_supported() {
 					let var_node = var_node::get_method_node_ssa_var(cx, self.insn_gen.mth, ssa_var);
 					// JAVA: attachDefinition(null) returns without attaching

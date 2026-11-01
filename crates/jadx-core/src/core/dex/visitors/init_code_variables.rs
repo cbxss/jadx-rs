@@ -191,7 +191,11 @@ fn collect_connected_vars(cx: &Ctx<'_>, phi_insn_list: &[InsnId], vars: &mut Ssa
 	}
 	for &phi_insn in phi_insn_list {
 		let result = InsnNode::get_result(cx, phi_insn).expect("NPE: phiInsn.getResult()");
-		let result_var = RegisterArg::get_s_var(cx, result).expect("NPE: getSVar()");
+		let result_var = RegisterArg::get_s_var(cx, result);
+		// JAVA: a null resultVar is added to the set, then `resultVar.getPhiList()` throws.
+		let result_var = result_var.expect(
+			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.SSAVar.getPhiList()\" because \"resultVar\" is null",
+		);
 		if vars_add(cx, vars, result_var) {
 			let phi_list = SSAVar::get_phi_list(cx, result_var);
 			collect_connected_vars(cx, &phi_list, vars);

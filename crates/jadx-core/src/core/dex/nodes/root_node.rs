@@ -110,6 +110,10 @@ pub struct RootNode {
 	units: Arena<UnitId, Option<Unit>>,
 	/// Not a Java field: top-level `ClassNode` -> its decompilation unit (`get_class_unit`).
 	class_units: std::collections::HashMap<ClassId, UnitId>,
+	/// Not a Java field: top-level class -> the top-level class whose unit it joined through an
+	/// `InlinedAttr` edge (`ClassNode.addInlinedClass` -> `link_units`; inlined side -> outer side,
+	/// see `unit_top_class`).
+	unit_links: std::collections::HashMap<ClassId, ClassId>,
 
 	/// Java shares this object with `JadxDecompiler` (`decompiler.getArgs()`; a later
 	/// `getArgs().setCodeData(..)` is read by `notifyCodeDataListeners`) → `Shared` (rule 13h).
@@ -218,6 +222,7 @@ impl RootNode {
 			},
 			units: Arena::new(),
 			class_units: std::collections::HashMap::new(),
+			unit_links: std::collections::HashMap::new(),
 			args,
 			errors_counter,
 			string_utils,
@@ -277,39 +282,54 @@ impl RootNode {
 	/// A class whose top parent changes after its unit was allocated keeps using the unit of the
 	/// top parent at lookup time (bodies loaded earlier stay in the old unit).
 	///
-	/// A top-level class inlined into another class (`ClassNode.addInlinedClass`: anonymous and
-	/// synthetic lambda classes marked by `ProcessAnonymous` in the pre-decompile stage, before any
-	/// body is loaded) belongs to the unit of the class it is inlined into: Java's codegen of the
+	/// A class inlined into a class of another top-level class (`ClassNode.addInlinedClass`)
+	/// joins the unit of the class it is inlined into (see `unit_top_class`): Java's codegen of the
 	/// outer class reads the inlined class's loaded method bodies directly (`InsnGen`
-	/// `inlineAnonymousConstructor` → `getArgRegs`), which needs both in one unit.
+	/// `inlineAnonymousConstructor` → `getArgRegs`) and shares `CodeVar`s with them, which needs
+	/// both in one unit.
 	pub fn get_class_unit(&mut self, cls: ClassId) -> UnitId {
 		let top: ClassId = self.unit_top_class(cls);
 		if let Some(&id) = self.class_units.get(&top) {
 			return id;
 		}
 		let id: UnitId = self.units.alloc_with(|id| {
-			Some(Unit { id, top, bodies: crate::java::util::LinkedHashMap::new(), code_vars: Arena::new() })
+			Some(Unit {
+				id,
+				top,
+				bodies: crate::java::util::LinkedHashMap::new(),
+				code_vars: Arena::new(),
+				retired: Default::default(),
+			})
 		});
 		self.class_units.insert(top, id);
 		id
 	}
 
-	/// Not a Java member: the class whose unit holds `cls`: its top parent class, followed through
-	/// `InlinedAttr` (see `get_class_unit`). Bounded walk: an inline cycle stops at the start class.
+	/// Not a Java member: the class whose unit holds `cls`: its top parent class, followed along
+	/// the `link_units` edges (inlined side -> outer side) to the end of the chain.
+	///
+	/// Links can be added after bodies are loaded (`EnumVisitor` in the decompile stage, `InsnGen`
+	/// at codegen, `ProcessAnonymous` on reload), so a link must never change the unit of the outer
+	/// class: only the inlined class's group is re-keyed onto the outer group's existing unit.
 	pub fn unit_top_class(&self, cls: ClassId) -> ClassId {
-		let start: ClassId = ClassNode::get_top_parent_class(self, cls);
-		let mut top: ClassId = start;
-		for _ in 0..64 {
-			let inlined = self.arenas.classes[top]
-				.get::<crate::core::dex::attributes::nodes::inlined_attr::InlinedAttr>(&crate::core::dex::attributes::a_type::INLINED);
-			let Some(inlined) = inlined else { return top };
-			let next: ClassId = ClassNode::get_top_parent_class(self, inlined.get_ref().get_inline_cls());
-			if next == top || next == start {
-				return top;
-			}
+		let mut top: ClassId = ClassNode::get_top_parent_class(self, cls);
+		// `link_units` never closes a cycle, so this walk terminates.
+		while let Some(&next) = self.unit_links.get(&top) {
 			top = next;
 		}
 		top
+	}
+
+	/// Not a Java member: records that `cls` is inlined into `outer` (`ClassNode.addInlinedClass`):
+	/// the group of `cls`'s top-level class joins the unit of `outer`'s group (see `unit_top_class`).
+	/// No-op when both are already in one group (also for an inline cycle seen from the other side).
+	pub fn link_units(&mut self, outer: ClassId, cls: ClassId) {
+		let outer_top: ClassId = self.unit_top_class(outer);
+		let cls_top: ClassId = self.unit_top_class(cls);
+		if outer_top == cls_top {
+			return;
+		}
+		self.unit_links.insert(cls_top, outer_top);
 	}
 
 	/// Not a Java member: ClassId -> UnitId lookup (resolves the top-level parent class and maps it

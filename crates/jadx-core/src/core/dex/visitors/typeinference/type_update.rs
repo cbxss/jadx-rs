@@ -762,7 +762,10 @@ impl TypeUpdate {
 		if has_update {
 			return Some(CHANGED);
 		}
-		let change_arg = change_arg.expect("NPE: change arg is null");
+		// Java passes the null `changeArg` on: queueTypeUpdate -> verifyType throws at `arg.getType()`.
+		let change_arg = change_arg.expect(
+			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.InsnArg.getType()\" because \"arg\" is null",
+		);
 		self.queue_type_update(cx, update_info, change_arg, candidate_type, None)
 	}
 

@@ -109,8 +109,11 @@ pub fn move_inline(cx: &mut Ctx<'_>, mth: MethodId) {
 }
 
 fn process_move(cx: &mut Ctx<'_>, mth: MethodId, move_: InsnId) -> bool {
-	let result_arg: ArgId = InsnNode::get_result(cx, move_).expect("NPE: move.getResult()");
+	let result_arg: Option<ArgId> = InsnNode::get_result(cx, move_);
 	let move_arg: ArgId = InsnNode::get_arg(cx, move_, 0);
+	let result_arg: ArgId = result_arg.expect(
+		"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.RegisterArg.sameRegAndSVar(jadx.core.dex.instructions.args.InsnArg)\" because \"resultArg\" is null",
+	);
 	if RegisterArg::same_reg_and_s_var(cx, result_arg, move_arg) {
 		return true;
 	}

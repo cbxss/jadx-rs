@@ -396,11 +396,12 @@ impl<'a> InsnGen<'a> {
 						code.get().add_string(&JStr::from(".this"));
 					}
 					ReplaceWith::VAR => {
-						// The var ref is an InsnArg of the method body it was taken from (BodyRef; the epoch is
-						// checked by get_var_ref).
-						let var_ref = replace.get_ref().get_var_ref(cx);
-						let mut var_cx = cx.for_mth(var_ref.mth);
-						self.add_arg_i_code_writer_insn_arg(&mut var_cx, code, var_ref.id)?;
+						// The var ref is an InsnArg of the method body it was taken from (BodyRef): that version
+						// of the body, even if the method was reloaded since (Java keeps the old object).
+						let var_ref = replace.get_ref().get_var_ref();
+						cx.with_body_at(var_ref.mth, var_ref.epoch, |var_cx| {
+							self.add_arg_i_code_writer_insn_arg(var_cx, code, var_ref.id)
+						})?;
 					}
 				}
 				return Ok(());
@@ -1210,7 +1211,8 @@ impl<'a> InsnGen<'a> {
 					let insn_arg = arg;
 					let insn_s_var = RegisterArg::get_s_var(cx, insn_arg).expect("NPE: insnArg.getSVar() is null");
 					let code_var = SSAVar::get_code_var(cx, insn_s_var);
-					// mthArg belongs to the body of callMth (same unit: anonymous class)
+					// mthArg belongs to the body of callMth (same unit: an inlined anonymous class joins the
+					// unit of its outer class, RootNode::unit_top_class)
 					let mut call_cx = cx.for_mth(call_mth);
 					let mth_s_var = RegisterArg::get_s_var(&call_cx, mth_arg).expect("NPE: mthArg.getSVar() is null");
 					SSAVar::set_code_var(&mut call_cx, mth_s_var, code_var);
