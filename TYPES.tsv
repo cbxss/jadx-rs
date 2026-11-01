@@ -1,0 +1,817 @@
+class	kind	module	source	extends_chain	scope	pinned	overrides	instance_fields
+jadx.api.plugins.input.ICodeLoader	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/ICodeLoader.java		value			0
+jadx.api.plugins.input.JadxCodeInput	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/JadxCodeInput.java		value			0
+jadx.api.plugins.input.data.AccessFlags	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/AccessFlags.java		value			0
+jadx.api.plugins.input.data.AccessFlagsScope	enum	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/AccessFlagsScope.java		value			0
+jadx.api.plugins.input.data.ICallSite	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICallSite.java		value			0
+jadx.api.plugins.input.data.ICatch	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICatch.java		value			0
+jadx.api.plugins.input.data.IClassData	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IClassData.java		value			0
+jadx.api.plugins.input.data.ICodeReader	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ICodeReader.java		value			0
+jadx.api.plugins.input.data.IDebugInfo	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IDebugInfo.java		value			0
+jadx.api.plugins.input.data.IFieldData	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldData.java		value			0
+jadx.api.plugins.input.data.IFieldRef	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldRef.java		value			0
+jadx.api.plugins.input.data.ILocalVar	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ILocalVar.java		value			0
+jadx.api.plugins.input.data.IMethodData	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodData.java		value			0
+jadx.api.plugins.input.data.IMethodHandle	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodHandle.java		value			0
+jadx.api.plugins.input.data.IMethodProto	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodProto.java		value			0
+jadx.api.plugins.input.data.IMethodRef	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IMethodRef.java		value			0
+jadx.api.plugins.input.data.IResourceData	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IResourceData.java		value			0
+jadx.api.plugins.input.data.ISeqConsumer	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ISeqConsumer.java		value			0
+jadx.api.plugins.input.data.ITry	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/ITry.java		value			0
+jadx.api.plugins.input.data.MethodHandleType	enum	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/MethodHandleType.java		value			0
+jadx.api.plugins.input.data.annotations.AnnotationVisibility	enum	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/AnnotationVisibility.java		value			0
+jadx.api.plugins.input.data.annotations.EncodedType	enum	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/EncodedType.java		value			0
+jadx.api.plugins.input.data.annotations.EncodedValue	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/EncodedValue.java	PinnedAttribute	pinned-attr	yes	equals,hashCode,toString	2
+jadx.api.plugins.input.data.annotations.IAnnotation	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/IAnnotation.java		value			0
+jadx.api.plugins.input.data.annotations.JadxAnnotation	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/JadxAnnotation.java		value		toString	3
+jadx.api.plugins.input.data.attributes.IJadxAttrType	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttrType.java		value			0
+jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr			0
+jadx.api.plugins.input.data.attributes.JadxAttrType	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/JadxAttrType.java		value			0
+jadx.api.plugins.input.data.attributes.PinnedAttribute	abstract class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/PinnedAttribute.java		pinned-attr	yes		0
+jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultClassAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationMethodParamsAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationsAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/ExceptionsAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.InnerClassesAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/InnerClassesAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.InnerClsInfo	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/InnerClsInfo.java		value		toString	4
+jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/MethodParametersAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/MethodParametersAttr.java		value		toString	2
+jadx.api.plugins.input.data.attributes.types.SignatureAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/SignatureAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.attributes.types.SourceFileAttr	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/SourceFileAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.api.plugins.input.data.impl.CallSite	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/CallSite.java		value		toString	1
+jadx.api.plugins.input.data.impl.CatchData	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/CatchData.java		value		toString	3
+jadx.api.plugins.input.data.impl.DebugInfo	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/DebugInfo.java		value		toString	2
+jadx.api.plugins.input.data.impl.EmptyCodeLoader	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/EmptyCodeLoader.java		value			0
+jadx.api.plugins.input.data.impl.FieldRefHandle	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/FieldRefHandle.java		value		toString	2
+jadx.api.plugins.input.data.impl.InputUtils	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/InputUtils.java		value			0
+jadx.api.plugins.input.data.impl.JadxFieldRef	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/JadxFieldRef.java		value		toString	3
+jadx.api.plugins.input.data.impl.ListConsumer	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/ListConsumer.java		value			2
+jadx.api.plugins.input.data.impl.MergeCodeLoader	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/MergeCodeLoader.java		value			2
+jadx.api.plugins.input.data.impl.MethodRefHandle	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/MethodRefHandle.java		value		toString	2
+jadx.api.plugins.input.data.impl.TryData	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/impl/TryData.java		value		toString	3
+jadx.api.plugins.input.insns.InsnData	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/InsnData.java		value			0
+jadx.api.plugins.input.insns.InsnIndexType	enum	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/InsnIndexType.java		value			0
+jadx.api.plugins.input.insns.Opcode	enum	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/Opcode.java		value			0
+jadx.api.plugins.input.insns.custom.IArrayPayload	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/IArrayPayload.java		value			0
+jadx.api.plugins.input.insns.custom.ICustomPayload	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/ICustomPayload.java		value			0
+jadx.api.plugins.input.insns.custom.ISwitchPayload	interface	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/ISwitchPayload.java		value			0
+jadx.api.plugins.input.insns.custom.impl.SwitchPayload	class	jadx-plugins/jadx-input-api	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/insns/custom/impl/SwitchPayload.java		value			3
+jadx.zip.IZipEntry	interface	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/IZipEntry.java		value			0
+jadx.zip.IZipParser	interface	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/IZipParser.java		value			0
+jadx.zip.ZipContent	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/ZipContent.java		value			3
+jadx.zip.ZipReader	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/ZipReader.java		value			1
+jadx.zip.ZipReaderFlags	enum	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/ZipReaderFlags.java		value			0
+jadx.zip.ZipReaderOptions	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/ZipReaderOptions.java		value			2
+jadx.zip.fallback.FallbackException	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/fallback/FallbackException.java		value			0
+jadx.zip.fallback.FallbackZipEntry	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/fallback/FallbackZipEntry.java		value			2
+jadx.zip.fallback.FallbackZipParser	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/fallback/FallbackZipParser.java		value			4
+jadx.zip.io.ByteBufferBackedInputStream	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/io/ByteBufferBackedInputStream.java		value			2
+jadx.zip.io.LimitedInputStream	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/io/LimitedInputStream.java		value			3
+jadx.zip.parser.JadxZipEntry	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/parser/JadxZipEntry.java		value		toString	7
+jadx.zip.parser.JadxZipParser	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/parser/JadxZipParser.java		value		toString	11
+jadx.zip.parser.ZipDeflate	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/parser/ZipDeflate.java		value			0
+jadx.zip.security.DisabledZipSecurity	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/security/DisabledZipSecurity.java		value			0
+jadx.zip.security.IJadxZipSecurity	interface	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/security/IJadxZipSecurity.java		value			0
+jadx.zip.security.JadxZipSecurity	class	jadx-commons/jadx-zip	jadx-commons/jadx-zip/src/main/java/jadx/zip/security/JadxZipSecurity.java		value			4
+jadx.plugins.input.dex.DexException	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexException.java		value			0
+jadx.plugins.input.dex.DexFileLoader	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java		value			2
+jadx.plugins.input.dex.DexInputOptions	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexInputOptions.java	BasePluginOptionsBuilder	value			1
+jadx.plugins.input.dex.DexInputPlugin	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexInputPlugin.java		value			2
+jadx.plugins.input.dex.DexLoadResult	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexLoadResult.java		value			2
+jadx.plugins.input.dex.DexReader	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexReader.java		value		toString	4
+jadx.plugins.input.dex.insns.DexInsnData	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/DexInsnData.java		value		toString	15
+jadx.plugins.input.dex.insns.DexInsnFormat	abstract class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/DexInsnFormat.java		value			2
+jadx.plugins.input.dex.insns.DexInsnInfo	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/DexInsnInfo.java		value		toString	4
+jadx.plugins.input.dex.insns.DexInsnMnemonics	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/DexInsnMnemonics.java		value			0
+jadx.plugins.input.dex.insns.DexOpcodes	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/DexOpcodes.java		value			0
+jadx.plugins.input.dex.insns.payloads.DexArrayPayload	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/insns/payloads/DexArrayPayload.java		value			3
+jadx.plugins.input.dex.sections.DexAnnotationsConvert	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexAnnotationsConvert.java		value			0
+jadx.plugins.input.dex.sections.DexClassData	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexClassData.java		value		toString	3
+jadx.plugins.input.dex.sections.DexCodeReader	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexCodeReader.java		value			2
+jadx.plugins.input.dex.sections.DexConsts	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexConsts.java		value			0
+jadx.plugins.input.dex.sections.DexFieldData	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexFieldData.java		value		toString	7
+jadx.plugins.input.dex.sections.DexHeader	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexHeader.java		value			14
+jadx.plugins.input.dex.sections.DexHeaderV41	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexHeaderV41.java		value			3
+jadx.plugins.input.dex.sections.DexMethodData	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexMethodData.java		value		toString	6
+jadx.plugins.input.dex.sections.DexMethodProto	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexMethodProto.java		value		equals,hashCode,toString	2
+jadx.plugins.input.dex.sections.DexMethodRef	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/DexMethodRef.java		value		toString	7
+jadx.plugins.input.dex.sections.SectionReader	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/SectionReader.java		value		toString	3
+jadx.plugins.input.dex.sections.annotations.AnnotationsParser	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/annotations/AnnotationsParser.java		value			6
+jadx.plugins.input.dex.sections.annotations.AnnotationsUtils	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/annotations/AnnotationsUtils.java		value			0
+jadx.plugins.input.dex.sections.annotations.EncodedValueParser	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/annotations/EncodedValueParser.java		value			0
+jadx.plugins.input.dex.sections.debuginfo.DebugInfoParser	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/debuginfo/DebugInfoParser.java		value			9
+jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/debuginfo/DexLocalVar.java		value		equals,hashCode,toString	7
+jadx.plugins.input.dex.smali.InsnFormatter	interface	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/smali/InsnFormatter.java		value			0
+jadx.plugins.input.dex.smali.InsnFormatterInfo	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/smali/InsnFormatterInfo.java		value			3
+jadx.plugins.input.dex.smali.SmaliCodeWriter	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/smali/SmaliCodeWriter.java		value			3
+jadx.plugins.input.dex.smali.SmaliInsnFormat	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/smali/SmaliInsnFormat.java		value			1
+jadx.plugins.input.dex.smali.SmaliPrinter	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/smali/SmaliPrinter.java		value			0
+jadx.plugins.input.dex.utils.DataReader	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/DataReader.java		value			0
+jadx.plugins.input.dex.utils.DexCheckSum	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/DexCheckSum.java		value			0
+jadx.plugins.input.dex.utils.IDexData	interface	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/IDexData.java		value			0
+jadx.plugins.input.dex.utils.Leb128	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/Leb128.java		value			0
+jadx.plugins.input.dex.utils.MUtf8	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/MUtf8.java		value			0
+jadx.plugins.input.dex.utils.SimpleDexData	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/SimpleDexData.java		value		toString	2
+jadx.plugins.input.dex.utils.SmaliUtils	class	jadx-plugins/jadx-dex-input	jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/utils/SmaliUtils.java		value			0
+jadx.api.CommentsLevel	enum	jadx-core	jadx-core/src/main/java/jadx/api/CommentsLevel.java		value			0
+jadx.api.DecompilationMode	enum	jadx-core	jadx-core/src/main/java/jadx/api/DecompilationMode.java		value			0
+jadx.api.ICodeCache	interface	jadx-core	jadx-core/src/main/java/jadx/api/ICodeCache.java		value			0
+jadx.api.ICodeInfo	interface	jadx-core	jadx-core/src/main/java/jadx/api/ICodeInfo.java		value			0
+jadx.api.ICodeWriter	interface	jadx-core	jadx-core/src/main/java/jadx/api/ICodeWriter.java		value			0
+jadx.api.IDecompileScheduler	interface	jadx-core	jadx-core/src/main/java/jadx/api/IDecompileScheduler.java		value			0
+jadx.api.JadxArgs	class	jadx-core	jadx-core/src/main/java/jadx/api/JadxArgs.java		value		toString	64
+jadx.api.JadxArgs.RenameEnum	enum	jadx-core	jadx-core/src/main/java/jadx/api/JadxArgs.java		value			0
+jadx.api.JadxArgs.OutputFormatEnum	enum	jadx-core	jadx-core/src/main/java/jadx/api/JadxArgs.java		value			0
+jadx.api.JadxArgs.UseKotlinMethodsForVarNames	enum	jadx-core	jadx-core/src/main/java/jadx/api/JadxArgs.java		value			0
+jadx.api.JadxArgsValidator	class	jadx-core	jadx-core/src/main/java/jadx/api/JadxArgsValidator.java		value			0
+jadx.api.JadxDecompiler	class	jadx-core	jadx-core/src/main/java/jadx/api/JadxDecompiler.java		value		toString	14
+jadx.api.JadxDecompiler.ProgressListener	interface	jadx-core	jadx-core/src/main/java/jadx/api/JadxDecompiler.java		value			0
+jadx.api.JavaClass	class	jadx-core	jadx-core/src/main/java/jadx/api/JavaClass.java		value		equals,hashCode,toString	8
+jadx.api.JavaField	class	jadx-core	jadx-core/src/main/java/jadx/api/JavaField.java		value		equals,hashCode,toString	2
+jadx.api.JavaMethod	class	jadx-core	jadx-core/src/main/java/jadx/api/JavaMethod.java		value		equals,hashCode,toString	2
+jadx.api.JavaNode	interface	jadx-core	jadx-core/src/main/java/jadx/api/JavaNode.java		value			0
+jadx.api.JavaPackage	class	jadx-core	jadx-core/src/main/java/jadx/api/JavaPackage.java		value		compareTo,equals,hashCode,toString	4
+jadx.api.JavaVariable	class	jadx-core	jadx-core/src/main/java/jadx/api/JavaVariable.java		value		equals,hashCode	2
+jadx.api.ResourceFile	class	jadx-core	jadx-core/src/main/java/jadx/api/ResourceFile.java		value		toString	5
+jadx.api.ResourceFileContainer	class	jadx-core	jadx-core/src/main/java/jadx/api/ResourceFileContainer.java	ResourceFile	value			1
+jadx.api.ResourceFileContent	class	jadx-core	jadx-core/src/main/java/jadx/api/ResourceFileContent.java	ResourceFile	value			1
+jadx.api.ResourceType	enum	jadx-core	jadx-core/src/main/java/jadx/api/ResourceType.java		value			2
+jadx.api.ResourcesLoader	class	jadx-core	jadx-core/src/main/java/jadx/api/ResourcesLoader.java		value			4
+jadx.api.ResourcesLoader.ResourceDecoder	interface	jadx-core	jadx-core/src/main/java/jadx/api/ResourcesLoader.java		value			0
+jadx.api.args.GeneratedRenamesMappingFileMode	enum	jadx-core	jadx-core/src/main/java/jadx/api/args/GeneratedRenamesMappingFileMode.java		value			0
+jadx.api.args.IntegerFormat	enum	jadx-core	jadx-core/src/main/java/jadx/api/args/IntegerFormat.java		value			0
+jadx.api.args.ResourceNameSource	enum	jadx-core	jadx-core/src/main/java/jadx/api/args/ResourceNameSource.java		value			0
+jadx.api.args.UseSourceNameAsClassNameAlias	enum	jadx-core	jadx-core/src/main/java/jadx/api/args/UseSourceNameAsClassNameAlias.java		value			0
+jadx.api.args.UserRenamesMappingsMode	enum	jadx-core	jadx-core/src/main/java/jadx/api/args/UserRenamesMappingsMode.java		value			0
+jadx.api.data.CodeRefType	enum	jadx-core	jadx-core/src/main/java/jadx/api/data/CodeRefType.java		value			0
+jadx.api.data.CommentStyle	enum	jadx-core	jadx-core/src/main/java/jadx/api/data/CommentStyle.java		value			3
+jadx.api.data.ICodeComment	interface	jadx-core	jadx-core/src/main/java/jadx/api/data/ICodeComment.java		value			0
+jadx.api.data.ICodeData	interface	jadx-core	jadx-core/src/main/java/jadx/api/data/ICodeData.java		value			0
+jadx.api.data.ICodeRename	interface	jadx-core	jadx-core/src/main/java/jadx/api/data/ICodeRename.java		value			0
+jadx.api.data.IJavaCodeRef	interface	jadx-core	jadx-core/src/main/java/jadx/api/data/IJavaCodeRef.java		value		compareTo	0
+jadx.api.data.IJavaNodeRef	interface	jadx-core	jadx-core/src/main/java/jadx/api/data/IJavaNodeRef.java		value			0
+jadx.api.data.IJavaNodeRef.RefType	enum	jadx-core	jadx-core/src/main/java/jadx/api/data/IJavaNodeRef.java		value			0
+jadx.api.data.IRenameNode	interface	jadx-core	jadx-core/src/main/java/jadx/api/data/IRenameNode.java		value			0
+jadx.api.data.impl.JadxCodeComment	class	jadx-core	jadx-core/src/main/java/jadx/api/data/impl/JadxCodeComment.java		value		compareTo,toString	4
+jadx.api.data.impl.JadxCodeData	class	jadx-core	jadx-core/src/main/java/jadx/api/data/impl/JadxCodeData.java		value			2
+jadx.api.data.impl.JadxCodeRef	class	jadx-core	jadx-core/src/main/java/jadx/api/data/impl/JadxCodeRef.java		value		equals,hashCode,toString	2
+jadx.api.data.impl.JadxCodeRename	class	jadx-core	jadx-core/src/main/java/jadx/api/data/impl/JadxCodeRename.java		value		compareTo,equals,hashCode,toString	3
+jadx.api.data.impl.JadxNodeRef	class	jadx-core	jadx-core/src/main/java/jadx/api/data/impl/JadxNodeRef.java		value		compareTo,equals,hashCode,toString	3
+jadx.api.deobf.IAliasProvider	interface	jadx-core	jadx-core/src/main/java/jadx/api/deobf/IAliasProvider.java		value			0
+jadx.api.deobf.IDeobfCondition	interface	jadx-core	jadx-core/src/main/java/jadx/api/deobf/IDeobfCondition.java		value			0
+jadx.api.deobf.IDeobfCondition.Action	enum	jadx-core	jadx-core/src/main/java/jadx/api/deobf/IDeobfCondition.java		value			0
+jadx.api.deobf.IRenameCondition	interface	jadx-core	jadx-core/src/main/java/jadx/api/deobf/IRenameCondition.java		value			0
+jadx.api.deobf.impl.AlwaysRename	class	jadx-core	jadx-core/src/main/java/jadx/api/deobf/impl/AlwaysRename.java		value			0
+jadx.api.deobf.impl.AnyRenameCondition	class	jadx-core	jadx-core/src/main/java/jadx/api/deobf/impl/AnyRenameCondition.java		value			1
+jadx.api.deobf.impl.CombineDeobfConditions	class	jadx-core	jadx-core/src/main/java/jadx/api/deobf/impl/CombineDeobfConditions.java		value			1
+jadx.api.gui.tree.ITreeNode	interface	jadx-core	jadx-core/src/main/java/jadx/api/gui/tree/ITreeNode.java		value			0
+jadx.api.impl.AnnotatedCodeInfo	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/AnnotatedCodeInfo.java		value		toString	2
+jadx.api.impl.AnnotatedCodeWriter	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/AnnotatedCodeWriter.java	SimpleCodeWriter	value			4
+jadx.api.impl.DelegateCodeCache	abstract class	jadx-core	jadx-core/src/main/java/jadx/api/impl/DelegateCodeCache.java		value			1
+jadx.api.impl.InMemoryCodeCache	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/InMemoryCodeCache.java		value		toString	1
+jadx.api.impl.NoOpCodeCache	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/NoOpCodeCache.java		value		toString	0
+jadx.api.impl.SimpleCodeInfo	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/SimpleCodeInfo.java		value		toString	1
+jadx.api.impl.SimpleCodeWriter	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/SimpleCodeWriter.java		value		toString	6
+jadx.api.impl.passes.DecompilePassWrapper	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/passes/DecompilePassWrapper.java	AbstractVisitor	value			1
+jadx.api.impl.passes.IPassWrapperVisitor	interface	jadx-core	jadx-core/src/main/java/jadx/api/impl/passes/IPassWrapperVisitor.java		value			0
+jadx.api.impl.passes.PreparePassWrapper	class	jadx-core	jadx-core/src/main/java/jadx/api/impl/passes/PreparePassWrapper.java	AbstractVisitor	value			1
+jadx.api.metadata.ICodeAnnotation	interface	jadx-core	jadx-core/src/main/java/jadx/api/metadata/ICodeAnnotation.java		value			0
+jadx.api.metadata.ICodeAnnotation.AnnType	enum	jadx-core	jadx-core/src/main/java/jadx/api/metadata/ICodeAnnotation.java		value			0
+jadx.api.metadata.ICodeMetadata	interface	jadx-core	jadx-core/src/main/java/jadx/api/metadata/ICodeMetadata.java		value			0
+jadx.api.metadata.ICodeNodeRef	interface	jadx-core	jadx-core/src/main/java/jadx/api/metadata/ICodeNodeRef.java		value			0
+jadx.api.metadata.annotations.InsnCodeOffset	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/InsnCodeOffset.java		value		toString	1
+jadx.api.metadata.annotations.NodeDeclareRef	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/NodeDeclareRef.java		value		equals,hashCode,toString	2
+jadx.api.metadata.annotations.NodeEnd	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/NodeEnd.java		value		toString	0
+jadx.api.metadata.annotations.VarNode	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/VarNode.java		value		equals,hashCode,toString	7
+jadx.api.metadata.annotations.VarRef	abstract class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/VarRef.java		value		toString	0
+jadx.api.metadata.annotations.VarRef.FixedVarRef	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/VarRef.java	VarRef	value			1
+jadx.api.metadata.annotations.VarRef.RelatedVarRef	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/annotations/VarRef.java	VarRef	value		toString	1
+jadx.api.metadata.impl.CodeMetadataStorage	class	jadx-core	jadx-core/src/main/java/jadx/api/metadata/impl/CodeMetadataStorage.java		value		toString	2
+jadx.api.plugins.CustomResourcesLoader	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/CustomResourcesLoader.java		value			0
+jadx.api.plugins.JadxPlugin	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/JadxPlugin.java		value			0
+jadx.api.plugins.JadxPluginContext	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/JadxPluginContext.java		value			0
+jadx.api.plugins.JadxPluginInfo	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/JadxPluginInfo.java		value		toString	6
+jadx.api.plugins.JadxPluginInfoBuilder	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/JadxPluginInfoBuilder.java		value			6
+jadx.api.plugins.data.IJadxFiles	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/data/IJadxFiles.java		value			0
+jadx.api.plugins.data.IJadxPlugins	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/data/IJadxPlugins.java		value			0
+jadx.api.plugins.data.JadxPluginRuntimeData	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/data/JadxPluginRuntimeData.java		value			0
+jadx.api.plugins.events.IJadxEvent	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/IJadxEvent.java		value			0
+jadx.api.plugins.events.IJadxEvents	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/IJadxEvents.java		value			0
+jadx.api.plugins.events.JadxEventType	abstract class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/JadxEventType.java		value			0
+jadx.api.plugins.events.JadxEvents	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/JadxEvents.java		value			0
+jadx.api.plugins.events.types.NodeRenamedByUser	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/types/NodeRenamedByUser.java		value		toString	5
+jadx.api.plugins.events.types.ReloadProject	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/types/ReloadProject.java		value		toString	0
+jadx.api.plugins.events.types.ReloadSettingsWindow	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/events/types/ReloadSettingsWindow.java		value		toString	0
+jadx.api.plugins.gui.ISettingsGroup	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/gui/ISettingsGroup.java		value			0
+jadx.api.plugins.gui.JadxGuiContext	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/gui/JadxGuiContext.java		value			0
+jadx.api.plugins.gui.JadxGuiSettings	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/gui/JadxGuiSettings.java		value			0
+jadx.api.plugins.loader.JadxBasePluginLoader	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/loader/JadxBasePluginLoader.java		value			0
+jadx.api.plugins.loader.JadxPluginLoader	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/loader/JadxPluginLoader.java		value			0
+jadx.api.plugins.options.JadxPluginOptions	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/JadxPluginOptions.java		value			0
+jadx.api.plugins.options.OptionDescription	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/OptionDescription.java		value			0
+jadx.api.plugins.options.OptionFlag	enum	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/OptionFlag.java		value			0
+jadx.api.plugins.options.OptionType	enum	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/OptionType.java		value			0
+jadx.api.plugins.options.impl.BaseOptionsParser	abstract class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/impl/BaseOptionsParser.java		value			1
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder	abstract class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/impl/BasePluginOptionsBuilder.java		value			1
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/impl/BasePluginOptionsBuilder.java		value			9
+jadx.api.plugins.options.impl.JadxOptionDescription	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/impl/JadxOptionDescription.java		value		toString	6
+jadx.api.plugins.options.impl.OptionBuilder	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/options/impl/OptionBuilder.java		value			0
+jadx.api.plugins.pass.JadxPass	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/JadxPass.java		value			0
+jadx.api.plugins.pass.JadxPassInfo	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/JadxPassInfo.java		value			0
+jadx.api.plugins.pass.impl.OrderedJadxPassInfo	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/impl/OrderedJadxPassInfo.java		value		toString	4
+jadx.api.plugins.pass.impl.SimpleAfterLoadPass	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/impl/SimpleAfterLoadPass.java		value			2
+jadx.api.plugins.pass.impl.SimpleJadxPassInfo	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/impl/SimpleJadxPassInfo.java		value			2
+jadx.api.plugins.pass.types.JadxAfterLoadPass	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxAfterLoadPass.java		value			0
+jadx.api.plugins.pass.types.JadxDecompilePass	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxDecompilePass.java		value			0
+jadx.api.plugins.pass.types.JadxPassType	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxPassType.java		value		equals,hashCode,toString	1
+jadx.api.plugins.pass.types.JadxPreparePass	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxPreparePass.java		value			0
+jadx.api.plugins.resources.IResContainerFactory	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/resources/IResContainerFactory.java		value			0
+jadx.api.plugins.resources.IResTableParserProvider	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/resources/IResTableParserProvider.java		value			0
+jadx.api.plugins.resources.IResourcesLoader	interface	jadx-core	jadx-core/src/main/java/jadx/api/plugins/resources/IResourcesLoader.java		value			0
+jadx.api.plugins.utils.CommonFileUtils	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/utils/CommonFileUtils.java		value			0
+jadx.api.plugins.utils.Utils	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/utils/Utils.java		value			0
+jadx.api.plugins.utils.ZipSecurity	class	jadx-core	jadx-core/src/main/java/jadx/api/plugins/utils/ZipSecurity.java		value			0
+jadx.api.resources.ResourceContentType	enum	jadx-core	jadx-core/src/main/java/jadx/api/resources/ResourceContentType.java		value			0
+jadx.api.security.IJadxSecurity	interface	jadx-core	jadx-core/src/main/java/jadx/api/security/IJadxSecurity.java		value			0
+jadx.api.security.JadxSecurityFlag	enum	jadx-core	jadx-core/src/main/java/jadx/api/security/JadxSecurityFlag.java		value			0
+jadx.api.security.SanitizeType	enum	jadx-core	jadx-core/src/main/java/jadx/api/security/SanitizeType.java		value			0
+jadx.api.security.impl.JadxSecurity	class	jadx-core	jadx-core/src/main/java/jadx/api/security/impl/JadxSecurity.java		value			2
+jadx.api.security.impl.JadxSecurity.SimpleDBFHolder	class	jadx-core	jadx-core/src/main/java/jadx/api/security/impl/JadxSecurity.java		value			0
+jadx.api.security.impl.JadxSecurity.SecureDBFHolder	class	jadx-core	jadx-core/src/main/java/jadx/api/security/impl/JadxSecurity.java		value			0
+jadx.api.usage.IUsageInfoCache	interface	jadx-core	jadx-core/src/main/java/jadx/api/usage/IUsageInfoCache.java		value			0
+jadx.api.usage.IUsageInfoData	interface	jadx-core	jadx-core/src/main/java/jadx/api/usage/IUsageInfoData.java		value			0
+jadx.api.usage.IUsageInfoVisitor	interface	jadx-core	jadx-core/src/main/java/jadx/api/usage/IUsageInfoVisitor.java		value			0
+jadx.api.usage.impl.EmptyUsageInfoCache	class	jadx-core	jadx-core/src/main/java/jadx/api/usage/impl/EmptyUsageInfoCache.java		value			0
+jadx.api.usage.impl.InMemoryUsageInfoCache	class	jadx-core	jadx-core/src/main/java/jadx/api/usage/impl/InMemoryUsageInfoCache.java		value			2
+jadx.api.utils.CodeUtils	class	jadx-core	jadx-core/src/main/java/jadx/api/utils/CodeUtils.java		value			0
+jadx.api.utils.tasks.ITaskExecutor	interface	jadx-core	jadx-core/src/main/java/jadx/api/utils/tasks/ITaskExecutor.java		value			0
+jadx.core.Consts	class	jadx-core	jadx-core/src/main/java/jadx/core/Consts.java		value			0
+jadx.core.Jadx	class	jadx-core	jadx-core/src/main/java/jadx/core/Jadx.java		value			0
+jadx.core.ProcessClass	class	jadx-core	jadx-core/src/main/java/jadx/core/ProcessClass.java		value			2
+jadx.core.clsp.ClsSet	class	jadx-core	jadx-core/src/main/java/jadx/core/clsp/ClsSet.java		value			3
+jadx.core.clsp.ClsSet.TypeEnum	enum	jadx-core	jadx-core/src/main/java/jadx/core/clsp/ClsSet.java		value			0
+jadx.core.clsp.ClspClass	class	jadx-core	jadx-core/src/main/java/jadx/core/clsp/ClspClass.java		value		equals,hashCode,toString	7
+jadx.core.clsp.ClspClassSource	enum	jadx-core	jadx-core/src/main/java/jadx/core/clsp/ClspClassSource.java		value			1
+jadx.core.clsp.ClspGraph	class	jadx-core	jadx-core/src/main/java/jadx/core/clsp/ClspGraph.java		value			5
+jadx.core.clsp.ClspMethod	class	jadx-core	jadx-core/src/main/java/jadx/core/clsp/ClspMethod.java		attr		compareTo,equals,hashCode,toString	6
+jadx.core.clsp.SimpleMethodDetails	class	jadx-core	jadx-core/src/main/java/jadx/core/clsp/SimpleMethodDetails.java		attr		toString	1
+jadx.core.codegen.AnnotationGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/AnnotationGen.java		value			2
+jadx.core.codegen.ClassGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/ClassGen.java		value			11
+jadx.core.codegen.CodeGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/CodeGen.java		value			0
+jadx.core.codegen.ConditionGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/ConditionGen.java	InsnGen	value			0
+jadx.core.codegen.ConditionGen.CondStack	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/ConditionGen.java		value			1
+jadx.core.codegen.InsnGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/InsnGen.java		value			4
+jadx.core.codegen.InsnGen.Flags	enum	jadx-core	jadx-core/src/main/java/jadx/core/codegen/InsnGen.java		value			0
+jadx.core.codegen.MethodGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/MethodGen.java		value			4
+jadx.core.codegen.MethodGen.FallbackOption	enum	jadx-core	jadx-core/src/main/java/jadx/core/codegen/MethodGen.java		value			0
+jadx.core.codegen.NameGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/NameGen.java		value			3
+jadx.core.codegen.RegionGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/RegionGen.java	InsnGen	value			0
+jadx.core.codegen.SimpleModeHelper	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/SimpleModeHelper.java		value			3
+jadx.core.codegen.TypeGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/TypeGen.java		value			0
+jadx.core.codegen.json.JsonCodeGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/JsonCodeGen.java		value			3
+jadx.core.codegen.json.JsonMappingGen	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/JsonMappingGen.java		value			0
+jadx.core.codegen.json.cls.JsonClass	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/cls/JsonClass.java	JsonNode	value			9
+jadx.core.codegen.json.cls.JsonCodeLine	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/cls/JsonCodeLine.java		value			3
+jadx.core.codegen.json.cls.JsonField	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/cls/JsonField.java	JsonNode	value			1
+jadx.core.codegen.json.cls.JsonMethod	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/cls/JsonMethod.java	JsonNode	value			5
+jadx.core.codegen.json.cls.JsonNode	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/cls/JsonNode.java		value			4
+jadx.core.codegen.json.mapping.JsonClsMapping	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/mapping/JsonClsMapping.java		value			7
+jadx.core.codegen.json.mapping.JsonFieldMapping	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/mapping/JsonFieldMapping.java		value			2
+jadx.core.codegen.json.mapping.JsonMapping	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/mapping/JsonMapping.java		value			1
+jadx.core.codegen.json.mapping.JsonMthMapping	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/json/mapping/JsonMthMapping.java		value			4
+jadx.core.codegen.utils.CodeComment	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/utils/CodeComment.java		value		toString	2
+jadx.core.codegen.utils.CodeGenUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/codegen/utils/CodeGenUtils.java		value			0
+jadx.core.deobf.DeobfAliasProvider	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/DeobfAliasProvider.java		value			5
+jadx.core.deobf.DeobfPresets	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/DeobfPresets.java		value			5
+jadx.core.deobf.DeobfuscatorVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/DeobfuscatorVisitor.java	AbstractVisitor	value			0
+jadx.core.deobf.FileTypeDetector	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/FileTypeDetector.java		value			0
+jadx.core.deobf.NameMapper	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/NameMapper.java		value			0
+jadx.core.deobf.SaveDeobfMapping	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/SaveDeobfMapping.java	AbstractVisitor	value			0
+jadx.core.deobf.conditions.AbstractDeobfCondition	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/AbstractDeobfCondition.java		value			0
+jadx.core.deobf.conditions.AvoidClsAndPkgNamesCollision	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/AvoidClsAndPkgNamesCollision.java	AbstractDeobfCondition	value			1
+jadx.core.deobf.conditions.BaseDeobfCondition	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/BaseDeobfCondition.java	AbstractDeobfCondition	value			0
+jadx.core.deobf.conditions.DeobfLengthCondition	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/DeobfLengthCondition.java		value			2
+jadx.core.deobf.conditions.DeobfWhitelist	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/DeobfWhitelist.java	AbstractDeobfCondition	value			2
+jadx.core.deobf.conditions.ExcludeAndroidRClass	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/ExcludeAndroidRClass.java	AbstractDeobfCondition	value			0
+jadx.core.deobf.conditions.ExcludePackageWithTLDNames	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/ExcludePackageWithTLDNames.java	AbstractDeobfCondition	value			0
+jadx.core.deobf.conditions.ExcludePackageWithTLDNames.TldHolder	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/ExcludePackageWithTLDNames.java		value			0
+jadx.core.deobf.conditions.JadxRenameConditions	class	jadx-core	jadx-core/src/main/java/jadx/core/deobf/conditions/JadxRenameConditions.java		value			0
+jadx.core.dex.attributes.AFlag	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/AFlag.java		value			0
+jadx.core.dex.attributes.AType	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/AType.java		value			0
+jadx.core.dex.attributes.AttrList	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/AttrList.java		attr		toString	2
+jadx.core.dex.attributes.AttrNode	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/AttrNode.java		value			1
+jadx.core.dex.attributes.AttributeStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/AttributeStorage.java		value		toString	2
+jadx.core.dex.attributes.EmptyAttrStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/EmptyAttrStorage.java	AttributeStorage	value		toString	0
+jadx.core.dex.attributes.FieldInitInsnAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/FieldInitInsnAttr.java	PinnedAttribute	pinned-attr	yes	toString	2
+jadx.core.dex.attributes.IAttributeNode	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/IAttributeNode.java		value			0
+jadx.core.dex.attributes.ILineAttributeNode	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/ILineAttributeNode.java		value			0
+jadx.core.dex.attributes.nodes.AnonymousClassAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/AnonymousClassAttr.java	PinnedAttribute	pinned-attr	yes	toString	3
+jadx.core.dex.attributes.nodes.AnonymousClassAttr.InlineType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/AnonymousClassAttr.java		value			0
+jadx.core.dex.attributes.nodes.ClassTypeVarsAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ClassTypeVarsAttr.java		attr		toString	2
+jadx.core.dex.attributes.nodes.CodeFeaturesAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/CodeFeaturesAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.CodeFeaturesAttr.CodeFeature	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/CodeFeaturesAttr.java		value			0
+jadx.core.dex.attributes.nodes.DeclareVariablesAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/DeclareVariablesAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.DecompileModeOverrideAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/DecompileModeOverrideAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.EdgeInsnAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EdgeInsnAttr.java		attr		equals,hashCode,toString	3
+jadx.core.dex.attributes.nodes.EnumClassAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumClassAttr.java		attr		toString	2
+jadx.core.dex.attributes.nodes.EnumClassAttr.EnumField	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumClassAttr.java		value		toString	4
+jadx.core.dex.attributes.nodes.EnumMapAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumMapAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.EnumMapAttr.KeyValueMap	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/EnumMapAttr.java		value			1
+jadx.core.dex.attributes.nodes.ExcSplitCrossAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ExcSplitCrossAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.FieldReplaceAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/FieldReplaceAttr.java	PinnedAttribute	pinned-attr	yes	toString	2
+jadx.core.dex.attributes.nodes.FieldReplaceAttr.ReplaceWith	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/FieldReplaceAttr.java		value			0
+jadx.core.dex.attributes.nodes.ForceReturnAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/ForceReturnAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.GenericInfoAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/GenericInfoAttr.java		attr		toString	2
+jadx.core.dex.attributes.nodes.InlinedAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/InlinedAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.JadxCommentsAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JadxCommentsAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.JadxError	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JadxError.java		value		compareTo,equals,hashCode,toString	2
+jadx.core.dex.attributes.nodes.JumpInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/JumpInfo.java		value		equals,hashCode,toString	2
+jadx.core.dex.attributes.nodes.LineAttrNode	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LineAttrNode.java	AttrNode	value			2
+jadx.core.dex.attributes.nodes.LocalVarsDebugInfoAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LocalVarsDebugInfoAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.LoopInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LoopInfo.java		body		toString	5
+jadx.core.dex.attributes.nodes.LoopLabelAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/LoopLabelAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.MethodBridgeAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodBridgeAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.core.dex.attributes.nodes.MethodInlineAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodInlineAttr.java	PinnedAttribute	pinned-attr	yes	toString	2
+jadx.core.dex.attributes.nodes.MethodOverrideAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodOverrideAttr.java	PinnedAttribute	pinned-attr	yes	toString	3
+jadx.core.dex.attributes.nodes.MethodReplaceAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodReplaceAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.core.dex.attributes.nodes.MethodThrowsAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodThrowsAttr.java	PinnedAttribute	pinned-attr	yes	toString	2
+jadx.core.dex.attributes.nodes.MethodTypeVarsAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodTypeVarsAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.NotificationAttrNode	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/NotificationAttrNode.java	LineAttrNode > AttrNode	value			0
+jadx.core.dex.attributes.nodes.PhiListAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/PhiListAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.RegDebugInfoAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RegDebugInfoAttr.java		attr		equals,hashCode,toString	2
+jadx.core.dex.attributes.nodes.RegionRefAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RegionRefAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.RenameReasonAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/RenameReasonAttr.java		attr		toString	1
+jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SkipMethodArgsAttr.java	PinnedAttribute	pinned-attr	yes	toString	1
+jadx.core.dex.attributes.nodes.SpecialEdgeAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		attr		toString	3
+jadx.core.dex.attributes.nodes.SpecialEdgeAttr.SpecialEdgeType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		value			0
+jadx.core.dex.attributes.nodes.TmpEdgeAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/TmpEdgeAttr.java		attr		toString	1
+jadx.core.dex.info.AccessInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value		toString	2
+jadx.core.dex.info.AccessInfo.AFType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value			0
+jadx.core.dex.info.ClassAliasInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/ClassAliasInfo.java		value		toString	3
+jadx.core.dex.info.ClassInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/ClassInfo.java		root		compareTo,equals,hashCode,toString	6
+jadx.core.dex.info.ConstStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/ConstStorage.java		value			4
+jadx.core.dex.info.ConstStorage.ValueStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/ConstStorage.java		value			2
+jadx.core.dex.info.FieldInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/FieldInfo.java		root		equals,hashCode,toString	4
+jadx.core.dex.info.InfoStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/InfoStorage.java		value			5
+jadx.core.dex.info.MethodInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/MethodInfo.java		root		compareTo,equals,hashCode,toString	8
+jadx.core.dex.info.PackageInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/info/PackageInfo.java		value		equals,hashCode,toString	3
+jadx.core.dex.instructions.ArithNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/ArithNode.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.ArithOp	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/ArithOp.java		value			1
+jadx.core.dex.instructions.BaseInvokeNode	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/BaseInvokeNode.java	InsnNode > LineAttrNode > AttrNode	body			0
+jadx.core.dex.instructions.ConstClassNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/ConstClassNode.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.ConstStringNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/ConstStringNode.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.FillArrayData	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/FillArrayData.java	InsnNode > LineAttrNode > AttrNode	body		toString	4
+jadx.core.dex.instructions.FillArrayInsn	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/FillArrayInsn.java	InsnNode > LineAttrNode > AttrNode	body		toString	2
+jadx.core.dex.instructions.FilledNewArrayNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/FilledNewArrayNode.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.GotoNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/GotoNode.java	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.IfNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/IfNode.java	GotoNode > TargetInsnNode > InsnNode > LineAttrNode > AttrNode	body		toString	3
+jadx.core.dex.instructions.IfOp	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/IfOp.java		value			1
+jadx.core.dex.instructions.IndexInsnNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/IndexInsnNode.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.InsnDecoder	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InsnDecoder.java		value			2
+jadx.core.dex.instructions.InsnType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InsnType.java		value			0
+jadx.core.dex.instructions.InvokeCustomBuilder	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InvokeCustomBuilder.java		value			0
+jadx.core.dex.instructions.InvokeCustomNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InvokeCustomNode.java	InvokeNode > BaseInvokeNode > InsnNode > LineAttrNode > AttrNode	body		toString	5
+jadx.core.dex.instructions.InvokeCustomRawNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InvokeCustomRawNode.java	InvokeNode > BaseInvokeNode > InsnNode > LineAttrNode > AttrNode	body		toString	2
+jadx.core.dex.instructions.InvokeNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InvokeNode.java	BaseInvokeNode > InsnNode > LineAttrNode > AttrNode	body		toString	2
+jadx.core.dex.instructions.InvokePolymorphicNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InvokePolymorphicNode.java	InvokeNode > BaseInvokeNode > InsnNode > LineAttrNode > AttrNode	body		toString	2
+jadx.core.dex.instructions.InvokeType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/InvokeType.java		value			0
+jadx.core.dex.instructions.NewArrayNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/NewArrayNode.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.PhiInsn	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/PhiInsn.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.SwitchData	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/SwitchData.java	InsnNode > LineAttrNode > AttrNode	body		toString	3
+jadx.core.dex.instructions.SwitchInsn	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/SwitchInsn.java	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	body		toString	7
+jadx.core.dex.instructions.TargetInsnNode	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/TargetInsnNode.java	InsnNode > LineAttrNode > AttrNode	body			0
+jadx.core.dex.instructions.args.ArgType	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java		argtype		equals,hashCode,toString	1
+jadx.core.dex.instructions.args.ArgType.KnownType	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	ArgType	argtype			0
+jadx.core.dex.instructions.args.ArgType.PrimitiveArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	KnownType > ArgType	argtype		toString	1
+jadx.core.dex.instructions.args.ArgType.ObjectType	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	KnownType > ArgType	argtype		toString	1
+jadx.core.dex.instructions.args.ArgType.GenericType	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	ObjectType > KnownType > ArgType	argtype		toString	1
+jadx.core.dex.instructions.args.ArgType.WildcardBound	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java		value			2
+jadx.core.dex.instructions.args.ArgType.WildcardType	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	ObjectType > KnownType > ArgType	argtype		toString	2
+jadx.core.dex.instructions.args.ArgType.GenericObject	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	ObjectType > KnownType > ArgType	argtype		toString	1
+jadx.core.dex.instructions.args.ArgType.OuterGenericObject	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	ObjectType > KnownType > ArgType	argtype		toString	2
+jadx.core.dex.instructions.args.ArgType.ArrayArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	KnownType > ArgType	argtype		toString	1
+jadx.core.dex.instructions.args.ArgType.UnknownArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java	ArgType	argtype		toString	1
+jadx.core.dex.instructions.args.CodeVar	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/CodeVar.java		unit		toString	7
+jadx.core.dex.instructions.args.InsnArg	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/InsnArg.java	Typed > AttrNode	body			1
+jadx.core.dex.instructions.args.InsnWrapArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/InsnWrapArg.java	InsnArg > Typed > AttrNode	body		equals,hashCode,toString	1
+jadx.core.dex.instructions.args.LiteralArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/LiteralArg.java	InsnArg > Typed > AttrNode	body		equals,hashCode,toString	1
+jadx.core.dex.instructions.args.Named	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/Named.java		value			0
+jadx.core.dex.instructions.args.NamedArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/NamedArg.java	InsnArg > Typed > AttrNode	body		equals,hashCode,toString	1
+jadx.core.dex.instructions.args.PrimitiveType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/PrimitiveType.java		value		toString	3
+jadx.core.dex.instructions.args.RegisterArg	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/RegisterArg.java	InsnArg > Typed > AttrNode	body		equals,hashCode,toString	2
+jadx.core.dex.instructions.args.SSAVar	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/SSAVar.java		body		compareTo,equals,hashCode,toString	7
+jadx.core.dex.instructions.args.Typed	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/Typed.java	AttrNode	value			1
+jadx.core.dex.instructions.args.VarName	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/args/VarName.java		value		toString	1
+jadx.core.dex.instructions.invokedynamic.CustomLambdaCall	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/invokedynamic/CustomLambdaCall.java		value			0
+jadx.core.dex.instructions.invokedynamic.CustomRawCall	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/invokedynamic/CustomRawCall.java		value			0
+jadx.core.dex.instructions.invokedynamic.CustomStringConcat	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/invokedynamic/CustomStringConcat.java		value			0
+jadx.core.dex.instructions.invokedynamic.InvokeCustomUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/invokedynamic/InvokeCustomUtils.java		value			0
+jadx.core.dex.instructions.java.JsrNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/java/JsrNode.java	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.instructions.mods.ConstructorInsn	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/mods/ConstructorInsn.java	BaseInvokeNode > InsnNode > LineAttrNode > AttrNode	body		toString	2
+jadx.core.dex.instructions.mods.ConstructorInsn.CallType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/mods/ConstructorInsn.java		value			0
+jadx.core.dex.instructions.mods.TernaryInsn	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/instructions/mods/TernaryInsn.java	InsnNode > LineAttrNode > AttrNode	body		toString	1
+jadx.core.dex.nodes.BlockNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/BlockNode.java	AttrNode	body		compareTo,equals,hashCode,toString	13
+jadx.core.dex.nodes.ClassNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/ClassNode.java	NotificationAttrNode > LineAttrNode > AttrNode	root		compareTo,equals,hashCode,toString	23
+jadx.core.dex.nodes.Edge	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/Edge.java	AttrNode	value		equals,hashCode,toString	2
+jadx.core.dex.nodes.FieldNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/FieldNode.java	NotificationAttrNode > LineAttrNode > AttrNode	root		equals,hashCode,toString	6
+jadx.core.dex.nodes.IBlock	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IBlock.java		body			0
+jadx.core.dex.nodes.IBranchRegion	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IBranchRegion.java		body			0
+jadx.core.dex.nodes.ICodeDataUpdateListener	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/ICodeDataUpdateListener.java		value			0
+jadx.core.dex.nodes.ICodeNode	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/ICodeNode.java		value			0
+jadx.core.dex.nodes.IConditionRegion	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IConditionRegion.java		body			0
+jadx.core.dex.nodes.IContainer	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IContainer.java		body			0
+jadx.core.dex.nodes.IDexNode	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IDexNode.java		value			0
+jadx.core.dex.nodes.IFieldInfoRef	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IFieldInfoRef.java		value			0
+jadx.core.dex.nodes.ILoadable	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/ILoadable.java		value			0
+jadx.core.dex.nodes.IMethodDetails	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IMethodDetails.java		attr			0
+jadx.core.dex.nodes.IPackageUpdate	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IPackageUpdate.java		value			0
+jadx.core.dex.nodes.IRegion	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IRegion.java		body			0
+jadx.core.dex.nodes.IUsageInfoNode	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/IUsageInfoNode.java		value			0
+jadx.core.dex.nodes.InsnContainer	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/InsnContainer.java	AttrNode	body		toString	1
+jadx.core.dex.nodes.InsnNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/InsnNode.java	LineAttrNode > AttrNode	body		equals,hashCode,toString	4
+jadx.core.dex.nodes.LoadStage	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/LoadStage.java		value			0
+jadx.core.dex.nodes.MethodNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/MethodNode.java	NotificationAttrNode > LineAttrNode > AttrNode	root		compareTo,equals,hashCode,toString	28
+jadx.core.dex.nodes.PackageNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/PackageNode.java	LineAttrNode > AttrNode	root		compareTo,equals,hashCode,toString	7
+jadx.core.dex.nodes.ProcessState	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/ProcessState.java		value			0
+jadx.core.dex.nodes.RootNode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/RootNode.java		value			24
+jadx.core.dex.nodes.parser.SignatureParser	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/parser/SignatureParser.java		value		toString	4
+jadx.core.dex.nodes.utils.MethodUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/utils/MethodUtils.java		value			1
+jadx.core.dex.nodes.utils.SelectFromDuplicates	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/utils/SelectFromDuplicates.java		value			0
+jadx.core.dex.nodes.utils.TypeUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/nodes/utils/TypeUtils.java		value			1
+jadx.core.dex.regions.AbstractRegion	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/AbstractRegion.java	AttrNode	body			1
+jadx.core.dex.regions.Region	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/Region.java	AbstractRegion > AttrNode	body		toString	1
+jadx.core.dex.regions.SwitchRegion	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/SwitchRegion.java	AbstractRegion > AttrNode	body		toString	2
+jadx.core.dex.regions.SwitchRegion.CaseInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/SwitchRegion.java		value			2
+jadx.core.dex.regions.SynchronizedRegion	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/SynchronizedRegion.java	AbstractRegion > AttrNode	body		toString	3
+jadx.core.dex.regions.TryCatchRegion	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/TryCatchRegion.java	AbstractRegion > AttrNode	body		toString	4
+jadx.core.dex.regions.conditions.Compare	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/conditions/Compare.java		value		toString	1
+jadx.core.dex.regions.conditions.ConditionRegion	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/conditions/ConditionRegion.java	AbstractRegion > AttrNode	body			2
+jadx.core.dex.regions.conditions.IfCondition	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/conditions/IfCondition.java	AttrNode	value		equals,hashCode,toString	3
+jadx.core.dex.regions.conditions.IfCondition.Mode	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/conditions/IfCondition.java		value			0
+jadx.core.dex.regions.conditions.IfInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/conditions/IfInfo.java		value		toString	8
+jadx.core.dex.regions.conditions.IfRegion	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/conditions/IfRegion.java	ConditionRegion > AbstractRegion > AttrNode	body		toString	2
+jadx.core.dex.regions.loops.ForEachLoop	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/loops/ForEachLoop.java	LoopType	value			2
+jadx.core.dex.regions.loops.ForLoop	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/loops/ForLoop.java	LoopType	value			2
+jadx.core.dex.regions.loops.LoopRegion	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/loops/LoopRegion.java	ConditionRegion > AbstractRegion > AttrNode	body		toString	6
+jadx.core.dex.regions.loops.LoopType	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/regions/loops/LoopType.java		value			0
+jadx.core.dex.trycatch.CatchAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/CatchAttr.java		attr		equals,hashCode,toString	1
+jadx.core.dex.trycatch.ExcHandlerAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/ExcHandlerAttr.java		attr		toString	1
+jadx.core.dex.trycatch.ExceptionHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/ExceptionHandler.java		body		equals,hashCode,toString	9
+jadx.core.dex.trycatch.TryCatchBlockAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/TryCatchBlockAttr.java		attr		equals,hashCode,toString	7
+jadx.core.dex.trycatch.TryEdge	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdge.java		value		equals,hashCode,toString	4
+jadx.core.dex.trycatch.TryEdgeScopeGroupMap	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdgeScopeGroupMap.java		value			3
+jadx.core.dex.trycatch.TryEdgeScopeGroupMap.TryEdgeScope	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdgeScopeGroupMap.java		value			2
+jadx.core.dex.trycatch.TryEdgeType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdgeType.java		value			0
+jadx.core.dex.visitors.AbstractVisitor	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/AbstractVisitor.java		value		toString	0
+jadx.core.dex.visitors.AdjustForIfMergeVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/AdjustForIfMergeVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.AnonymousClassVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/AnonymousClassVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ApplyVariableNames	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ApplyVariableNames.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.AttachCommentsVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/AttachCommentsVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.AttachMethodDetails	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/AttachMethodDetails.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.AttachTryCatchVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/AttachTryCatchVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.CheckCode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/CheckCode.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ClassModifier	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ClassModifier.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ConstInlineVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ConstInlineVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ConstructorVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ConstructorVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.DeboxingVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/DeboxingVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.DepthTraversal	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/DepthTraversal.java		value			0
+jadx.core.dex.visitors.DotGraphVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/DotGraphVisitor.java	AbstractVisitor	value			3
+jadx.core.dex.visitors.EnumVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/EnumVisitor.java	AbstractVisitor	value			2
+jadx.core.dex.visitors.EnumVisitor.EnumData	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/EnumVisitor.java		value			6
+jadx.core.dex.visitors.ExtractFieldInit	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ExtractFieldInit.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ExtractFieldInit.FieldInitInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ExtractFieldInit.java		value			3
+jadx.core.dex.visitors.ExtractFieldInit.ConstructorInitInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ExtractFieldInit.java		value			2
+jadx.core.dex.visitors.FallbackModeVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/FallbackModeVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.FixSwitchOverEnum	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/FixSwitchOverEnum.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.FixSwitchOverEnum.EnumMapInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/FixSwitchOverEnum.java		value			2
+jadx.core.dex.visitors.GenericTypesVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/GenericTypesVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.IDexTreeVisitor	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/IDexTreeVisitor.java		value			0
+jadx.core.dex.visitors.InitCodeVariables	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/InitCodeVariables.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.InlineMethods	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/InlineMethods.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.JadxVisitor	annotation	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/JadxVisitor.java		value			0
+jadx.core.dex.visitors.MarkMethodsForInline	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/MarkMethodsForInline.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.MethodInvokeVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/MethodInvokeVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.MethodThrowsVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/MethodThrowsVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.MethodThrowsVisitor.ExceptionType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/MethodThrowsVisitor.java		value			0
+jadx.core.dex.visitors.MethodVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/MethodVisitor.java	AbstractVisitor	value			2
+jadx.core.dex.visitors.ModVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ModVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.MoveInlineVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/MoveInlineVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.OverrideMethodVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/OverrideMethodVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.OverrideMethodVisitor.SuperTypesData	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/OverrideMethodVisitor.java		value			2
+jadx.core.dex.visitors.PrepareForCodeGen	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/PrepareForCodeGen.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ProcessAnonymous	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ProcessAnonymous.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.ProcessInstructionsVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ProcessInstructionsVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.ProcessMethodsForInline	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ProcessMethodsForInline.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.ReplaceNewArray	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ReplaceNewArray.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.SaveCode	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/SaveCode.java		value			0
+jadx.core.dex.visitors.ShadowFieldVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ShadowFieldVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.ShadowFieldVisitor.FieldFixInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ShadowFieldVisitor.java		value			1
+jadx.core.dex.visitors.ShadowFieldVisitor.FieldFixType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ShadowFieldVisitor.java		value			0
+jadx.core.dex.visitors.SignatureProcessor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/SignatureProcessor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.SimplifyVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/SimplifyVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.blocks.BlockExceptionHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockExceptionHandler.java		value			0
+jadx.core.dex.visitors.blocks.BlockFinisher	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockFinisher.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.blocks.BlockProcessor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockProcessor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.blocks.BlockProcessor.DebugModAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockProcessor.java		attr			1
+jadx.core.dex.visitors.blocks.BlockSplitter	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/BlockSplitter.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.blocks.DominatorTree	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/DominatorTree.java		value			0
+jadx.core.dex.visitors.blocks.FixMultiEntryLoops	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/FixMultiEntryLoops.java		value			0
+jadx.core.dex.visitors.blocks.FixMultiEntryLoops.BlockColor	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/FixMultiEntryLoops.java		value			0
+jadx.core.dex.visitors.blocks.PostDominatorTree	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/PostDominatorTree.java		value			0
+jadx.core.dex.visitors.blocks.ResolveJavaJSR	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/blocks/ResolveJavaJSR.java		value			0
+jadx.core.dex.visitors.debuginfo.DebugInfoApplyVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/debuginfo/DebugInfoApplyVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.debuginfo.DebugInfoAttachVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/debuginfo/DebugInfoAttachVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.finaly.CentralityState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/CentralityState.java		value		toString	4
+jadx.core.dex.visitors.finaly.MarkFinallyVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/MarkFinallyVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.finaly.MarkFinallyVisitor.TryExtractInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/MarkFinallyVisitor.java		value			8
+jadx.core.dex.visitors.finaly.SameInstructionsStrategy	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/SameInstructionsStrategy.java		value			0
+jadx.core.dex.visitors.finaly.SameInstructionsStrategyImpl	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/SameInstructionsStrategyImpl.java	SameInstructionsStrategy	value			0
+jadx.core.dex.visitors.finaly.TryCatchEdgeBlockMap	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/TryCatchEdgeBlockMap.java		value			1
+jadx.core.dex.visitors.finaly.traverser.GlobalTraverserSourceState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/GlobalTraverserSourceState.java		value			1
+jadx.core.dex.visitors.finaly.traverser.TraverserController	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/TraverserController.java		value			1
+jadx.core.dex.visitors.finaly.traverser.TraverserException	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/TraverserException.java		value			0
+jadx.core.dex.visitors.finaly.traverser.factory.DuplicatedTraverserStateFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/factory/DuplicatedTraverserStateFactory.java	TraverserStateFactory	value			1
+jadx.core.dex.visitors.finaly.traverser.factory.TraverserStateFactory	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/factory/TraverserStateFactory.java		value			0
+jadx.core.dex.visitors.finaly.traverser.handlers.AbstractActivePathTraverserHandler	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/AbstractActivePathTraverserHandler.java	AbstractBlockTraverserHandler	value			1
+jadx.core.dex.visitors.finaly.traverser.handlers.AbstractBlockPathTraverserHandler	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/AbstractBlockPathTraverserHandler.java	AbstractBlockTraverserHandler	value			1
+jadx.core.dex.visitors.finaly.traverser.handlers.AbstractBlockTraverserHandler	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/AbstractBlockTraverserHandler.java		value			0
+jadx.core.dex.visitors.finaly.traverser.handlers.BaseBlockTraverserHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/BaseBlockTraverserHandler.java	AbstractBlockPathTraverserHandler > AbstractBlockTraverserHandler	value			0
+jadx.core.dex.visitors.finaly.traverser.handlers.InstructionActivePathTraverserHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/InstructionActivePathTraverserHandler.java	AbstractActivePathTraverserHandler > AbstractBlockTraverserHandler	value			0
+jadx.core.dex.visitors.finaly.traverser.handlers.InstructionActivePathTraverserHandler.UnresolvableBlockException	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/InstructionActivePathTraverserHandler.java	TraverserException	value			0
+jadx.core.dex.visitors.finaly.traverser.handlers.MergePathActivePathTraverserHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/MergePathActivePathTraverserHandler.java	AbstractActivePathTraverserHandler > AbstractBlockTraverserHandler	value			0
+jadx.core.dex.visitors.finaly.traverser.handlers.MergePathActivePathTraverserHandler.PostMergeStatus	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/MergePathActivePathTraverserHandler.java		value			5
+jadx.core.dex.visitors.finaly.traverser.handlers.PredecessorBlockPathTraverserHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/PredecessorBlockPathTraverserHandler.java	AbstractBlockPathTraverserHandler > AbstractBlockTraverserHandler	value			1
+jadx.core.dex.visitors.finaly.traverser.handlers.PredecessorMergeActivePathTraverserHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/handlers/PredecessorMergeActivePathTraverserHandler.java	AbstractActivePathTraverserHandler > AbstractBlockTraverserHandler	value			0
+jadx.core.dex.visitors.finaly.traverser.state.AwaitingInsnCompareTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/AwaitingInsnCompareTraverserState.java	TraverserState	value			2
+jadx.core.dex.visitors.finaly.traverser.state.ISourceBlockState	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/ISourceBlockState.java		value			0
+jadx.core.dex.visitors.finaly.traverser.state.IdentifiedScopeWithTerminatorTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/IdentifiedScopeWithTerminatorTraverserState.java	TraverserState	value			3
+jadx.core.dex.visitors.finaly.traverser.state.IdentifiedScopeWithTerminatorTraverserState.IdentifiedScopeWithTerminatorStateFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/IdentifiedScopeWithTerminatorTraverserState.java	TraverserStateFactory	value			3
+jadx.core.dex.visitors.finaly.traverser.state.NewBlockTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/NewBlockTraverserState.java	TraverserState	value			2
+jadx.core.dex.visitors.finaly.traverser.state.NewBlockTraverserState.NewBlockStateFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/NewBlockTraverserState.java	TraverserStateFactory	value			2
+jadx.core.dex.visitors.finaly.traverser.state.NoBlockTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/NoBlockTraverserState.java	TraverserState	value			2
+jadx.core.dex.visitors.finaly.traverser.state.NoBlockTraverserState.NoBlockStateFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/NoBlockTraverserState.java	TraverserStateFactory	value			2
+jadx.core.dex.visitors.finaly.traverser.state.RecoveredFromCacheTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/RecoveredFromCacheTraverserState.java	TraverserState	value			1
+jadx.core.dex.visitors.finaly.traverser.state.RecoveredFromCacheTraverserState.RecoveredFromCacheStateFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/RecoveredFromCacheTraverserState.java	TraverserStateFactory	value			1
+jadx.core.dex.visitors.finaly.traverser.state.TerminalTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TerminalTraverserState.java	TraverserState	value			1
+jadx.core.dex.visitors.finaly.traverser.state.TerminalTraverserState.TerminationReason	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TerminalTraverserState.java		value			0
+jadx.core.dex.visitors.finaly.traverser.state.TerminalTraverserState.TerminalStateFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TerminalTraverserState.java	TraverserStateFactory	value			1
+jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserActivePathState.java		value			8
+jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState.BlockCompletionMonitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserActivePathState.java		value			2
+jadx.core.dex.visitors.finaly.traverser.state.TraverserActivePathState.BlockCompletionMonitorMap	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserActivePathState.java		value			1
+jadx.core.dex.visitors.finaly.traverser.state.TraverserBlockInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserBlockInfo.java		value		toString	4
+jadx.core.dex.visitors.finaly.traverser.state.TraverserGlobalCommonState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserGlobalCommonState.java		value			2
+jadx.core.dex.visitors.finaly.traverser.state.TraverserState	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserState.java		value		toString	1
+jadx.core.dex.visitors.finaly.traverser.state.TraverserState.ComparisonState	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/TraverserState.java		value			0
+jadx.core.dex.visitors.finaly.traverser.state.UnknownAdvanceStrategyTraverserState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/state/UnknownAdvanceStrategyTraverserState.java	TraverserState	value			2
+jadx.core.dex.visitors.finaly.traverser.visitors.AbstractBlockTraverserVisitor	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/visitors/AbstractBlockTraverserVisitor.java		value			1
+jadx.core.dex.visitors.finaly.traverser.visitors.ImplicitInsnBlockTraverserVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/visitors/ImplicitInsnBlockTraverserVisitor.java	AbstractBlockTraverserVisitor	value			0
+jadx.core.dex.visitors.finaly.traverser.visitors.PathEndBlockTraverserVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/visitors/PathEndBlockTraverserVisitor.java	AbstractBlockTraverserVisitor	value			0
+jadx.core.dex.visitors.finaly.traverser.visitors.PredecessorBlockTraverserVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/visitors/PredecessorBlockTraverserVisitor.java	AbstractBlockTraverserVisitor	value			0
+jadx.core.dex.visitors.finaly.traverser.visitors.comparator.AbstractTraverserComparatorVisitor	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/visitors/comparator/AbstractTraverserComparatorVisitor.java		value			0
+jadx.core.dex.visitors.finaly.traverser.visitors.comparator.InstructionBlockComparatorTraverserVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/finaly/traverser/visitors/comparator/InstructionBlockComparatorTraverserVisitor.java	AbstractTraverserComparatorVisitor	value			1
+jadx.core.dex.visitors.fixaccessmodifiers.FixAccessModifiers	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/fixaccessmodifiers/FixAccessModifiers.java	AbstractVisitor	value			2
+jadx.core.dex.visitors.fixaccessmodifiers.VisibilityUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/fixaccessmodifiers/VisibilityUtils.java		value			1
+jadx.core.dex.visitors.fixaccessmodifiers.VisibilityUtils.OnBadVisibilityCallback	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/fixaccessmodifiers/VisibilityUtils.java		value			0
+jadx.core.dex.visitors.gradle.NonFinalResIdsVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/gradle/NonFinalResIdsVisitor.java	AbstractVisitor	value			2
+jadx.core.dex.visitors.kotlin.ProcessKotlinInternals	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/kotlin/ProcessKotlinInternals.java	AbstractVisitor	value			3
+jadx.core.dex.visitors.methods.MutableMethodDetails	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/methods/MutableMethodDetails.java		attr		toString	7
+jadx.core.dex.visitors.prepare.AddAndroidConstants	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/prepare/AddAndroidConstants.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.prepare.CollectConstValues	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/prepare/CollectConstValues.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.AbstractRegionVisitor	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/AbstractRegionVisitor.java		value			0
+jadx.core.dex.visitors.regions.CheckRegions	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/CheckRegions.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.CleanRegions	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/CleanRegions.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.CleanRegions.RemoveRegionVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/CleanRegions.java	AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.DebugRegionCounter	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/DebugRegionCounter.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.DebugRegionCounter.RegionCounterVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/DebugRegionCounter.java	AbstractRegionVisitor	value			3
+jadx.core.dex.visitors.regions.DebugRegionCounter.BlockDepthEntry	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/DebugRegionCounter.java		value			2
+jadx.core.dex.visitors.regions.DepthRegionTraversal	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/DepthRegionTraversal.java		value			0
+jadx.core.dex.visitors.regions.IRegionIterativeVisitor	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/IRegionIterativeVisitor.java		value			0
+jadx.core.dex.visitors.regions.IRegionPartialVisitor	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/IRegionPartialVisitor.java		value			0
+jadx.core.dex.visitors.regions.IRegionVisitor	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/IRegionVisitor.java		value			0
+jadx.core.dex.visitors.regions.IfRegionVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/IfRegionVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.IfRegionVisitor.ProcessIfRegionVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/IfRegionVisitor.java	AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.IfRegionVisitor.RemoveRedundantElseVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/IfRegionVisitor.java		value			0
+jadx.core.dex.visitors.regions.LoopRegionVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/LoopRegionVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.PostProcessRegions	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/PostProcessRegions.java	AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.ProcessTryCatchRegions	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/ProcessTryCatchRegions.java	AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.RegionMakerVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/RegionMakerVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.ReturnVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/ReturnVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.ReturnVisitor.ReturnRemoverVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/ReturnVisitor.java	TracedRegionVisitor	value			0
+jadx.core.dex.visitors.regions.SwitchBreakVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchBreakVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.SwitchBreakVisitor.ExtractCommonBreak	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchBreakVisitor.java	BaseSwitchRegionVisitor > AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.SwitchBreakVisitor.RemoveUnreachableBreak	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchBreakVisitor.java	BaseSwitchRegionVisitor > AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.SwitchBreakVisitor.IterativeSwitchRegionVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchBreakVisitor.java	AbstractRegionVisitor	value			1
+jadx.core.dex.visitors.regions.SwitchBreakVisitor.BaseSwitchRegionVisitor	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchBreakVisitor.java	AbstractRegionVisitor	value			4
+jadx.core.dex.visitors.regions.SwitchOverStringVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchOverStringVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.SwitchOverStringVisitor.SwitchData	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchOverStringVisitor.java		body			9
+jadx.core.dex.visitors.regions.SwitchOverStringVisitor.CaseData	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchOverStringVisitor.java		value		toString	3
+jadx.core.dex.visitors.regions.SwitchOverStringVisitor.SwitchStringType	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/SwitchOverStringVisitor.java		value			0
+jadx.core.dex.visitors.regions.TernaryMod	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/TernaryMod.java	AbstractRegionVisitor	value			0
+jadx.core.dex.visitors.regions.TracedRegionVisitor	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/TracedRegionVisitor.java		value			1
+jadx.core.dex.visitors.regions.maker.ExcHandlersRegionMaker	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/ExcHandlersRegionMaker.java		value			2
+jadx.core.dex.visitors.regions.maker.IfRegionMaker	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/IfRegionMaker.java		value			2
+jadx.core.dex.visitors.regions.maker.LoopRegionMaker	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/LoopRegionMaker.java		value			3
+jadx.core.dex.visitors.regions.maker.RegionMaker	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/RegionMaker.java		value			7
+jadx.core.dex.visitors.regions.maker.RegionStack	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/RegionStack.java		value		toString	2
+jadx.core.dex.visitors.regions.maker.RegionStack.State	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/RegionStack.java		value		toString	2
+jadx.core.dex.visitors.regions.maker.SwitchRegionMaker	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/SwitchRegionMaker.java		value			2
+jadx.core.dex.visitors.regions.maker.SynchronizedRegionMaker	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/maker/SynchronizedRegionMaker.java		value			2
+jadx.core.dex.visitors.regions.variables.CollectUsageRegionVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/variables/CollectUsageRegionVisitor.java	TracedRegionVisitor	value			2
+jadx.core.dex.visitors.regions.variables.ProcessVariables	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/variables/ProcessVariables.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.regions.variables.UsePlace	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/variables/UsePlace.java		value		equals,hashCode,toString	2
+jadx.core.dex.visitors.regions.variables.VarUsage	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/regions/variables/VarUsage.java		value		toString	3
+jadx.core.dex.visitors.rename.CodeRenameVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/rename/CodeRenameVisitor.java	AbstractVisitor	value			1
+jadx.core.dex.visitors.rename.RenameVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/rename/RenameVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.rename.SourceFileRename	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/rename/SourceFileRename.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.rename.SourceFileRename.ClsRename	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/rename/SourceFileRename.java		value		toString	3
+jadx.core.dex.visitors.rename.UserRenames	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/rename/UserRenames.java		value			0
+jadx.core.dex.visitors.shrink.ArgsInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/shrink/ArgsInfo.java		value		toString	7
+jadx.core.dex.visitors.shrink.CodeShrinkVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/shrink/CodeShrinkVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.shrink.WrapInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/shrink/WrapInfo.java		value		toString	2
+jadx.core.dex.visitors.ssa.LiveVarAnalysis	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ssa/LiveVarAnalysis.java		value			5
+jadx.core.dex.visitors.ssa.RenameState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ssa/RenameState.java		value			4
+jadx.core.dex.visitors.ssa.SSATransform	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/ssa/SSATransform.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.typeinference.AbstractTypeConstraint	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/AbstractTypeConstraint.java		value		toString	2
+jadx.core.dex.visitors.typeinference.ArgsListUpdateCallback	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/ArgsListUpdateCallback.java		value		toString	10
+jadx.core.dex.visitors.typeinference.BoundEnum	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/BoundEnum.java		value			0
+jadx.core.dex.visitors.typeinference.FinishTypeInference	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/FinishTypeInference.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.typeinference.FixTypesVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/FixTypesVisitor.java	AbstractVisitor	value			3
+jadx.core.dex.visitors.typeinference.ITypeBound	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/ITypeBound.java		value			0
+jadx.core.dex.visitors.typeinference.ITypeBoundDynamic	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/ITypeBoundDynamic.java		value			0
+jadx.core.dex.visitors.typeinference.ITypeConstraint	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/ITypeConstraint.java		value			0
+jadx.core.dex.visitors.typeinference.ITypeListener	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/ITypeListener.java		value			0
+jadx.core.dex.visitors.typeinference.ITypeUpdateCallback	interface	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/ITypeUpdateCallback.java		value			0
+jadx.core.dex.visitors.typeinference.InvokeUpdateCallback	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/InvokeUpdateCallback.java		value			13
+jadx.core.dex.visitors.typeinference.TypeBoundCheckCastAssign	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeBoundCheckCastAssign.java		value		toString	2
+jadx.core.dex.visitors.typeinference.TypeBoundConst	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeBoundConst.java		value		equals,hashCode,toString	3
+jadx.core.dex.visitors.typeinference.TypeBoundFieldGetAssign	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeBoundFieldGetAssign.java		value		equals,hashCode,toString	4
+jadx.core.dex.visitors.typeinference.TypeBoundInvokeAssign	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeBoundInvokeAssign.java		value		equals,hashCode,toString	3
+jadx.core.dex.visitors.typeinference.TypeBoundInvokeUse	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeBoundInvokeUse.java		value		equals,hashCode,toString	4
+jadx.core.dex.visitors.typeinference.TypeCompare	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeCompare.java		value			3
+jadx.core.dex.visitors.typeinference.TypeCompare.ArgTypeComparator	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeCompare.java		value			0
+jadx.core.dex.visitors.typeinference.TypeCompareEnum	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeCompareEnum.java		value			0
+jadx.core.dex.visitors.typeinference.TypeInferenceVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeInferenceVisitor.java	AbstractVisitor	value			2
+jadx.core.dex.visitors.typeinference.TypeInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeInfo.java		value		toString	2
+jadx.core.dex.visitors.typeinference.TypeSearch	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeSearch.java		value			4
+jadx.core.dex.visitors.typeinference.TypeSearchState	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeSearchState.java		value			1
+jadx.core.dex.visitors.typeinference.TypeSearchVarInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeSearchVarInfo.java		value		toString	6
+jadx.core.dex.visitors.typeinference.TypeUpdate	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdate.java		value			4
+jadx.core.dex.visitors.typeinference.TypeUpdateEntry	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateEntry.java		value		compareTo,toString	3
+jadx.core.dex.visitors.typeinference.TypeUpdateFlags	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateFlags.java		value		toString	1
+jadx.core.dex.visitors.typeinference.TypeUpdateFlags.FlagsEnum	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateFlags.java		value			0
+jadx.core.dex.visitors.typeinference.TypeUpdateInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateInfo.java		value		toString	7
+jadx.core.dex.visitors.typeinference.TypeUpdateRegistry	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateRegistry.java		value			1
+jadx.core.dex.visitors.typeinference.TypeUpdateRequest	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateRequest.java		value		toString	4
+jadx.core.dex.visitors.typeinference.TypeUpdateResult	enum	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeUpdateResult.java		value			0
+jadx.core.dex.visitors.usage.UsageInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/usage/UsageInfo.java		value			9
+jadx.core.dex.visitors.usage.UsageInfoVisitor	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/usage/UsageInfoVisitor.java	AbstractVisitor	value			0
+jadx.core.dex.visitors.usage.UseSet	class	jadx-core	jadx-core/src/main/java/jadx/core/dex/visitors/usage/UseSet.java		value			1
+jadx.core.export.ExportGradle	class	jadx-core	jadx-core/src/main/java/jadx/core/export/ExportGradle.java		value			4
+jadx.core.export.ExportGradleType	enum	jadx-core	jadx-core/src/main/java/jadx/core/export/ExportGradleType.java		value		toString	1
+jadx.core.export.GradleInfoStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/export/GradleInfoStorage.java		value			4
+jadx.core.export.OutDirs	class	jadx-core	jadx-core/src/main/java/jadx/core/export/OutDirs.java		value			2
+jadx.core.export.TemplateFile	class	jadx-core	jadx-core/src/main/java/jadx/core/export/TemplateFile.java		value			4
+jadx.core.export.TemplateFile.State	enum	jadx-core	jadx-core/src/main/java/jadx/core/export/TemplateFile.java		value			0
+jadx.core.export.TemplateFile.ParserState	class	jadx-core	jadx-core/src/main/java/jadx/core/export/TemplateFile.java		value			3
+jadx.core.export.gen.AndroidGradleGenerator	class	jadx-core	jadx-core/src/main/java/jadx/core/export/gen/AndroidGradleGenerator.java		value			7
+jadx.core.export.gen.GradleGeneratorTools	class	jadx-core	jadx-core/src/main/java/jadx/core/export/gen/GradleGeneratorTools.java		value			0
+jadx.core.export.gen.IExportGradleGenerator	interface	jadx-core	jadx-core/src/main/java/jadx/core/export/gen/IExportGradleGenerator.java		value			0
+jadx.core.export.gen.SimpleJavaGradleGenerator	class	jadx-core	jadx-core/src/main/java/jadx/core/export/gen/SimpleJavaGradleGenerator.java		value			5
+jadx.core.plugins.AppContext	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/AppContext.java		value			2
+jadx.core.plugins.JadxPluginManager	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/JadxPluginManager.java		value			7
+jadx.core.plugins.JadxPluginsData	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/JadxPluginsData.java		value			2
+jadx.core.plugins.PluginContext	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/PluginContext.java		value		compareTo,equals,hashCode,toString	10
+jadx.core.plugins.events.JadxEventsImpl	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/events/JadxEventsImpl.java		value			1
+jadx.core.plugins.events.JadxEventsManager	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/events/JadxEventsManager.java		value			2
+jadx.core.plugins.files.IJadxFilesGetter	interface	jadx-core	jadx-core/src/main/java/jadx/core/plugins/files/IJadxFilesGetter.java		value			0
+jadx.core.plugins.files.JadxFilesData	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/files/JadxFilesData.java		value			2
+jadx.core.plugins.files.SingleDirFilesGetter	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/files/SingleDirFilesGetter.java		value			1
+jadx.core.plugins.files.TempFilesGetter	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/files/TempFilesGetter.java		value			0
+jadx.core.plugins.files.TempFilesGetter.TempRootHolder	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/files/TempFilesGetter.java		value			0
+jadx.core.plugins.versions.VerifyRequiredVersion	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/versions/VerifyRequiredVersion.java		value			3
+jadx.core.plugins.versions.VerifyRequiredVersion.RequiredVersionData	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/versions/VerifyRequiredVersion.java		value			2
+jadx.core.plugins.versions.VersionComparator	class	jadx-core	jadx-core/src/main/java/jadx/core/plugins/versions/VersionComparator.java		value			0
+jadx.core.utils.BetterName	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/BetterName.java		value			0
+jadx.core.utils.BetterName.AnalyzeResult	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/BetterName.java		value			2
+jadx.core.utils.BlockInsnPair	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/BlockInsnPair.java		value		equals,hashCode,toString	2
+jadx.core.utils.BlockParentContainer	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/BlockParentContainer.java		value		toString	2
+jadx.core.utils.BlockUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/BlockUtils.java		value			0
+jadx.core.utils.CacheStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/CacheStorage.java		value			1
+jadx.core.utils.DebugChecks	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/DebugChecks.java		value			0
+jadx.core.utils.DebugChecksPass	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/DebugChecksPass.java	AbstractVisitor	value			1
+jadx.core.utils.DebugUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/DebugUtils.java		value			0
+jadx.core.utils.DecompilerScheduler	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/DecompilerScheduler.java		value			0
+jadx.core.utils.DecompilerScheduler.DepInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/DecompilerScheduler.java		value		compareTo,toString	2
+jadx.core.utils.DotGraphUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/DotGraphUtils.java		value			6
+jadx.core.utils.EmptyBitSet	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/EmptyBitSet.java		value			0
+jadx.core.utils.EncodedValueUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/EncodedValueUtils.java		value			0
+jadx.core.utils.ErrorsCounter	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/ErrorsCounter.java		value			4
+jadx.core.utils.FileSignature	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/FileSignature.java		value			2
+jadx.core.utils.GsonUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/GsonUtils.java		value			0
+jadx.core.utils.GsonUtils.InterfaceReplace	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/GsonUtils.java		value			1
+jadx.core.utils.ImmutableList	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/ImmutableList.java		value		equals,hashCode,toString	1
+jadx.core.utils.InsnList	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/InsnList.java		value			1
+jadx.core.utils.InsnRemover	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/InsnRemover.java		value			3
+jadx.core.utils.InsnUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/InsnUtils.java		value			0
+jadx.core.utils.JadxBuildInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/JadxBuildInfo.java		value			0
+jadx.core.utils.JadxBuildInfo.BuildData	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/JadxBuildInfo.java		value		toString	2
+jadx.core.utils.ListUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/ListUtils.java		value			0
+jadx.core.utils.Pair	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/Pair.java		value		equals,hashCode,toString	2
+jadx.core.utils.PassMerge	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/PassMerge.java		value			3
+jadx.core.utils.PassMerge.MergePass	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/PassMerge.java		value		toString	5
+jadx.core.utils.PassMerge.ExtDepsComparator	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/PassMerge.java		value			1
+jadx.core.utils.PassMerge.InvertedDepsComparator	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/PassMerge.java		value			0
+jadx.core.utils.RegionUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/RegionUtils.java		value			0
+jadx.core.utils.StringUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/StringUtils.java		value			2
+jadx.core.utils.Utils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/Utils.java		value			0
+jadx.core.utils.Utils.SimpleThreadFactory	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/Utils.java		value			2
+jadx.core.utils.Utils.SimpleThreadFactory.SimpleUncaughtExceptionHandler	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/Utils.java		value			0
+jadx.core.utils.android.AndroidManifestParser	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/AndroidManifestParser.java		value			4
+jadx.core.utils.android.AndroidResourcesMap	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/AndroidResourcesMap.java		value			0
+jadx.core.utils.android.AndroidResourcesUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/AndroidResourcesUtils.java		value			0
+jadx.core.utils.android.AndroidResourcesUtils.ResClsInfo	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/AndroidResourcesUtils.java		value			2
+jadx.core.utils.android.AppAttribute	enum	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/AppAttribute.java		value			0
+jadx.core.utils.android.ApplicationParams	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/ApplicationParams.java		value			8
+jadx.core.utils.android.DataInputDelegate	abstract class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/DataInputDelegate.java		value			1
+jadx.core.utils.android.ExtDataInput	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/ExtDataInput.java	DataInputDelegate	value			0
+jadx.core.utils.android.Res9patchStreamDecoder	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/Res9patchStreamDecoder.java		value			0
+jadx.core.utils.android.Res9patchStreamDecoder.NinePatch	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/Res9patchStreamDecoder.java		value			6
+jadx.core.utils.android.TextResMapFile	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/android/TextResMapFile.java		value			0
+jadx.core.utils.blocks.BlockPair	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/blocks/BlockPair.java		value		equals,hashCode,toString	2
+jadx.core.utils.blocks.BlockSet	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/blocks/BlockSet.java		value		toString	2
+jadx.core.utils.blocks.BlockSet.BlockSetIterator	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/blocks/BlockSet.java		value			5
+jadx.core.utils.blocks.DFSIteration	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/blocks/DFSIteration.java		value			3
+jadx.core.utils.exceptions.CodegenException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/CodegenException.java	JadxException	value			0
+jadx.core.utils.exceptions.DecodeException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/DecodeException.java	JadxException	value			0
+jadx.core.utils.exceptions.InvalidDataException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/InvalidDataException.java	JadxRuntimeException	value			0
+jadx.core.utils.exceptions.JadxArgsValidateException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/JadxArgsValidateException.java		value			0
+jadx.core.utils.exceptions.JadxException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/JadxException.java		value			0
+jadx.core.utils.exceptions.JadxOverflowException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/JadxOverflowException.java	JadxRuntimeException	value			0
+jadx.core.utils.exceptions.JadxRuntimeException	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/exceptions/JadxRuntimeException.java		value			0
+jadx.core.utils.files.FileUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/files/FileUtils.java		value			0
+jadx.core.utils.input.InsnDataUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/input/InsnDataUtils.java		value			0
+jadx.core.utils.log.LogUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/log/LogUtils.java		value			0
+jadx.core.utils.tasks.TaskExecutor	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/tasks/TaskExecutor.java		value			9
+jadx.core.utils.tasks.TaskExecutor.ExecType	enum	jadx-core	jadx-core/src/main/java/jadx/core/utils/tasks/TaskExecutor.java		value			0
+jadx.core.utils.tasks.TaskExecutor.ExecStage	class	jadx-core	jadx-core/src/main/java/jadx/core/utils/tasks/TaskExecutor.java		value			2
+jadx.core.xmlgen.BinaryXMLParser	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/BinaryXMLParser.java	CommonBinaryParser > ParserConstants	value			19
+jadx.core.xmlgen.BinaryXMLStrings	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/BinaryXMLStrings.java		value			5
+jadx.core.xmlgen.CommonBinaryParser	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/CommonBinaryParser.java	ParserConstants	value			1
+jadx.core.xmlgen.IResTableParser	interface	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/IResTableParser.java		value			0
+jadx.core.xmlgen.ManifestAttributes	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ManifestAttributes.java		value			3
+jadx.core.xmlgen.ManifestAttributes.MAttrType	enum	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ManifestAttributes.java		value			0
+jadx.core.xmlgen.ManifestAttributes.MAttr	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ManifestAttributes.java		value		toString	2
+jadx.core.xmlgen.ParserConstants	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ParserConstants.java		value			0
+jadx.core.xmlgen.ParserStream	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ParserStream.java		value		toString	3
+jadx.core.xmlgen.ResContainer	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResContainer.java		value		compareTo,equals,hashCode,toString	4
+jadx.core.xmlgen.ResContainer.DataType	enum	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResContainer.java		value			0
+jadx.core.xmlgen.ResDecoder	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResDecoder.java		value			0
+jadx.core.xmlgen.ResNameUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResNameUtils.java		value			0
+jadx.core.xmlgen.ResTableBinaryParser	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResTableBinaryParser.java	CommonBinaryParser > ParserConstants	value			5
+jadx.core.xmlgen.ResTableBinaryParser.PackageChunk	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResTableBinaryParser.java		value			4
+jadx.core.xmlgen.ResTableBinaryParser.EntryOffset	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResTableBinaryParser.java		value		toString	2
+jadx.core.xmlgen.ResTableBinaryParserProvider	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResTableBinaryParserProvider.java		value			1
+jadx.core.xmlgen.ResXmlGen	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResXmlGen.java		value			3
+jadx.core.xmlgen.ResourceStorage	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResourceStorage.java		value			5
+jadx.core.xmlgen.ResourcesSaver	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/ResourcesSaver.java		value			3
+jadx.core.xmlgen.StringFormattedCheck	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/StringFormattedCheck.java		value			0
+jadx.core.xmlgen.StringFormattedCheck.Duo	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/StringFormattedCheck.java		value		equals,hashCode	2
+jadx.core.xmlgen.XMLChar	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/XMLChar.java		value			0
+jadx.core.xmlgen.XmlDeobf	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/XmlDeobf.java		value			0
+jadx.core.xmlgen.XmlGenUtils	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/XmlGenUtils.java		value			0
+jadx.core.xmlgen.entry.EntryConfig	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/entry/EntryConfig.java		value		equals,hashCode,toString	26
+jadx.core.xmlgen.entry.ProtoValue	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/entry/ProtoValue.java		value			5
+jadx.core.xmlgen.entry.RawNamedValue	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/entry/RawNamedValue.java		value		toString	2
+jadx.core.xmlgen.entry.RawValue	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/entry/RawValue.java		value		toString	2
+jadx.core.xmlgen.entry.ResourceEntry	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/entry/ResourceEntry.java		value		toString	9
+jadx.core.xmlgen.entry.ValuesParser	class	jadx-core	jadx-core/src/main/java/jadx/core/xmlgen/entry/ValuesParser.java	ParserConstants	value			2
+jadx.cli.JCommanderWrapper	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JCommanderWrapper.java		value			2
+jadx.cli.JadxAppCommon	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxAppCommon.java		value			0
+jadx.cli.JadxCLI	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLI.java		value			0
+jadx.cli.JadxCLIArgs	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java		value			61
+jadx.cli.JadxCLIArgs.RenameConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java		value			1
+jadx.cli.JadxCLIArgs.CommentsLevelConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.UseKotlinMethodsForVarNamesConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.DeobfuscationMapFileModeConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.ResourceNameSourceConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.UseSourceNameAsClassNameConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.DecompilationModeConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.ExportGradleTypeConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.LogLevelConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.IntegerFormatConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.CallGraphSaveMode	enum	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java		value			0
+jadx.cli.JadxCLIArgs.CallGraphSaveModeConverter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java	BaseEnumConverter	value			0
+jadx.cli.JadxCLIArgs.BaseEnumConverter	abstract class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java		value			2
+jadx.cli.JadxCLICommands	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/JadxCLICommands.java		value			0
+jadx.cli.LogHelper	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/LogHelper.java		value			0
+jadx.cli.LogHelper.LogLevelEnum	enum	jadx-cli	jadx-cli/src/main/java/jadx/cli/LogHelper.java		value			1
+jadx.cli.SingleClassMode	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/SingleClassMode.java		value			0
+jadx.cli.clst.ConvertToClsSet	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/clst/ConvertToClsSet.java		value			0
+jadx.cli.commands.CommandPlugins	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/commands/CommandPlugins.java		value			11
+jadx.cli.commands.ICommand	interface	jadx-cli	jadx-cli/src/main/java/jadx/cli/commands/ICommand.java		value			0
+jadx.cli.config.IJadxConfig	interface	jadx-cli	jadx-cli/src/main/java/jadx/cli/config/IJadxConfig.java		value			0
+jadx.cli.config.JadxConfigAdapter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/config/JadxConfigAdapter.java		value			4
+jadx.cli.config.JadxConfigExclude	annotation	jadx-cli	jadx-cli/src/main/java/jadx/cli/config/JadxConfigExclude.java		value			0
+jadx.cli.plugins.JadxFilesGetter	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/plugins/JadxFilesGetter.java		value			0
+jadx.cli.tools.ConvertArscFile	class	jadx-cli	jadx-cli/src/main/java/jadx/cli/tools/ConvertArscFile.java		value			0
