@@ -10,10 +10,15 @@ use crate::ir::{ClassId, MethodId};
 use crate::java::exceptions::{
 	java_try, throw, JavaThrowable, BOOTSTRAP_METHOD_ERROR, CONCURRENT_MODIFICATION_EXCEPTION, EXCEPTION, STACK_OVERFLOW_ERROR,
 };
+use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder};
 
 // JAVA: `private DepthTraversal() {}` — the class has no instances, so no struct is ported; its
 // static methods are free functions.
+//
+// Callers pass `&*pass.get_ref()` (PORTING.md 18b): the shared guard nests, so a nested
+// `forceProcess` / `processMethodUntilVisitor` may visit the same pass again, as Java re-enters
+// the same visitor object.
 
 /// Java `public static void visit(IDexTreeVisitor visitor, ClassNode cls)`.
 pub fn visit_i_dex_tree_visitor_class_node(visitor: &dyn IDexTreeVisitor, cx: &mut Ctx<'_>, cls: ClassId) {
@@ -73,12 +78,12 @@ pub fn visit_i_dex_tree_visitor_method_node(visitor: &dyn IDexTreeVisitor, cx: &
 }
 
 /// Java `e.getClass().getSimpleName() + " in pass: " + visitor.getClass().getSimpleName()`.
-/// The visitor's `getClass().getSimpleName()` is read through `getName()` (AbstractVisitor returns
-/// `getClass().getSimpleName()`; a few visitors return a literal with the same text).
+/// `getClass().getSimpleName()` is `java_simple_name()`, not `getName()` (PORTING.md
+/// "getSimpleName() is not getName()"; wrappers report their own class, as in Java).
 fn in_pass_message(exception_simple_name: &str, visitor: &dyn IDexTreeVisitor) -> JStr {
 	let mut msg = JStrBuilder::new();
 	msg.append_str(exception_simple_name);
 	msg.append_str(" in pass: ");
-	msg.append(&visitor.get_name());
+	msg.append_str(visitor.java_simple_name());
 	msg.build()
 }

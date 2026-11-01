@@ -21,26 +21,23 @@ pub trait IDexTreeVisitor: JavaObject {
 
 	/// Java `void init(RootNode root) throws JadxException`: called after loading the dex tree,
 	/// but before visitor traversal.
+	///
+	/// Exclusive (`pass.get()`): runs only while no guard on this pass is held and never from
+	/// inside one of its visits; it may run more than once (PORTING.md 18a).
 	fn init(&mut self, root: &mut RootNode) -> JResult<()>;
 
 	/// Java `boolean visit(ClassNode cls) throws JadxException`: visit class. Returns `false` to
 	/// disable child methods and inner classes traversal.
 	///
-	/// `&self` (rule 13e): Java re-enters the same visitor object when a pass is run again while an
-	/// outer visit of it is still on the stack, so a visit must not need exclusive access.
-	/// Implementors keep state written during a visit in `Cell`/`RefCell` fields.
+	/// `&self` (PORTING.md 18a): Java re-enters the same visitor object when a pass is run again
+	/// while an outer visit of it is still on the stack (`forceProcess`,
+	/// `processMethodUntilVisitor`), so a visit never needs exclusive access. Callers visit through
+	/// `pass.get_ref()` (18b). State written during a visit lives in `Sync`-capable interior cells
+	/// (`AtomicBool`/`AtomicI32`/... or `Shared<T>`; no `Cell`/`RefCell`), 18c.
 	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool>;
 
 	/// Java `void visit(MethodNode mth) throws JadxException`: visit method.
 	///
-	/// `&self` for the same re-entry reason as `visit_class_node` (rule 13e).
+	/// `&self` for the same re-entry reason as `visit_class_node` (PORTING.md 18a).
 	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()>;
-
-	/// Pass re-entry (no Java counterpart): a stateless pass returns a fresh instance, used when
-	/// this pass is visited again while an outer frame still holds its exclusive `Shared` guard
-	/// (Java re-enters the same object). Passes with state return None, which keeps the re-entrant
-	/// panic.
-	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
-		None
-	}
 }

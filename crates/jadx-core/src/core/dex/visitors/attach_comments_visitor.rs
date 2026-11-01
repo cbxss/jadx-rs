@@ -72,7 +72,7 @@ impl AttachCommentsVisitor {
 		// The Java method returns the map's internal list (or an empty list); the caller only
 		// iterates it while nothing changes the map, so a copy of the handles is equivalent and
 		// avoids holding the map guard across `applyComments`.
-		let map = self.cls_comments_map.get();
+		let map = self.cls_comments_map.get_ref();
 		let Some(cls_comments_map) = map.as_ref() else {
 			return JList::empty_list();
 		};

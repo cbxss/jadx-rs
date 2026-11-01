@@ -51,7 +51,7 @@ impl<'a> PassMerge<'a> {
 		let mut merge_passes: JList<MergePass> = list_utils::map(custom_passes.iter(), |p| {
 			// Java argument order: wrap.apply(p) before p.getInfo().
 			let visitor = wrap(p.clone());
-			let info = p.get().get_info();
+			let info = p.get_ref().get_info();
 			MergePass::new(p.clone(), visitor, info)
 		});
 		link_deps(&mut merge_passes);
@@ -70,7 +70,7 @@ impl<'a> PassMerge<'a> {
 
 		let mut names_map: IdentityMap<usize, JStr> = IdentityMap::new();
 		for p in self.visitors.iter() {
-			let name = p.get().get_name();
+			let name = p.get_ref().get_name();
 			names_map.insert(p.identity(), name);
 		}
 		for p in merge_passes.iter() {
@@ -234,7 +234,7 @@ impl MergePass {
 
 	/// Java `public String getName()`: `info.getName()`.
 	fn get_name(&self) -> JStr {
-		self.info.get().get_name()
+		self.info.get_ref().get_name()
 	}
 
 	/// Java `public JadxPassInfo getInfo()`.
@@ -264,7 +264,7 @@ impl MergePass {
 
 	/// Java `public String toString()`: `info.getName()`.
 	fn to_jstring(&self) -> JStr {
-		self.info.get().get_name()
+		self.info.get_ref().get_name()
 	}
 }
 
@@ -325,7 +325,7 @@ impl ExtDepsComparator {
 	fn new(visitors: &[Shared<dyn IDexTreeVisitor>]) -> ExtDepsComparator {
 		let mut names: HashSet<JStr> = HashSet::new();
 		for v in visitors.iter() {
-			let name = v.get().get_name();
+			let name = v.get_ref().get_name();
 			names.add(name);
 		}
 		ExtDepsComparator { names }

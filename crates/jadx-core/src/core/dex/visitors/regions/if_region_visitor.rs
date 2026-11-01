@@ -102,11 +102,6 @@ impl IDexTreeVisitor for IfRegionVisitor {
 		IfRegionVisitor::visit_method_node(self, cx, mth);
 		Ok(())
 	}
-
-	/// Stateless pass (no fields): re-entry gets a fresh instance (rule 13e).
-	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
-		Some(Box::new(IfRegionVisitor::new()))
-	}
 }
 
 /// Java `public static void processIfRequested(MethodNode mth)`.

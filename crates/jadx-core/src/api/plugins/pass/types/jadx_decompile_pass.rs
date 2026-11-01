@@ -31,8 +31,12 @@ pub static TYPE: LazyLock<JadxPassType> =
 ///
 /// `visit_class_node` / `visit_method_node` take `cx: &mut Ctx` because a decompile pass visits
 /// classes and methods inside a unit, and a method visit reads or changes that method's body
-/// (PORTING.md: any method that touches a body or unit takes `cx`). Both take `&mut self`
-/// because a Java implementation may mutate its own state while it visits.
+/// (PORTING.md: any method that touches a body or unit takes `cx`). Both take `&self`
+/// (PORTING.md 18a): Java re-enters the same pass object while one of its visits is still on the
+/// stack (`forceProcess`, `processMethodUntilVisitor`), so a visit never needs exclusive access.
+/// Plugin state written during a visit or from a listener lives in interior cells scoped like the
+/// Java field (`AtomicBool`/`AtomicI32`/... with `Relaxed`, or `Shared<T>`; no `Cell`/`RefCell`),
+/// and no guard on it is held across a call that can process a class or method (PORTING.md 18c).
 /// Java declares no checked exceptions on these methods, so none are returned as `JResult`.
 pub trait JadxDecompilePass: JadxPass {
 	/// Java `void init(RootNode root)`: abstract, no checked exceptions.
@@ -42,9 +46,9 @@ pub trait JadxDecompilePass: JadxPass {
 	///
 	/// Returns `false` to disable child methods and inner classes traversal (Java javadoc).
 	/// OVERLOADS.tsv: `visit_class_node`.
-	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> bool;
+	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> bool;
 
 	/// Java `void visit(MethodNode mth)`: visit method.
 	/// OVERLOADS.tsv: `visit_method_node`.
-	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId);
+	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId);
 }

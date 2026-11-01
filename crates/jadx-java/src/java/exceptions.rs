@@ -150,11 +150,32 @@ macro_rules! jthrow {
 
 /// Run a Java `try` body. Returns `Err` for checked throws (`Err`) and for unwinding throws,
 /// converting non-Java Rust panics to the Java exception they stand for.
+///
+/// Guard conflicts (`re-entrant Shared access …`, std `already borrowed` / `already mutably
+/// borrowed`) are port bugs, never Java exceptions (PORTING.md 18g): they are re-raised with
+/// `resume_unwind` so no Java catch block (including `catch (Throwable)`) can swallow them.
 pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
 	match panic::catch_unwind(AssertUnwindSafe(body)) {
 		Ok(r) => r,
-		Err(payload) => Err(from_panic(payload)),
+		Err(payload) => {
+			if is_guard_conflict_panic(&*payload) {
+				panic::resume_unwind(payload);
+			}
+			Err(from_panic(payload))
+		}
 	}
+}
+
+/// Not Java: whether a panic payload is a borrow-guard conflict (PORTING.md 18g).
+fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
+	let msg: &str = match payload.downcast_ref::<String>() {
+		Some(s) => s.as_str(),
+		None => match payload.downcast_ref::<&str>() {
+			Some(s) => s,
+			None => return false,
+		},
+	};
+	msg.starts_with("re-entrant Shared access") || msg.contains("already borrowed") || msg.contains("already mutably borrowed")
 }
 
 fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {

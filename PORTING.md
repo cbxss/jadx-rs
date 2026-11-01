@@ -434,6 +434,102 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        `n.get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS).map(|a| a.get_ref().0.clone())`;
        `instanceof MethodNode` → `matches!(d, Some(MethodDetails::Mth(_)))`. Any other ID/ref-enum
        stored as an attribute: `<Iface>Attr(<RefEnum>)` in the interface's file.
+18. **Pass/visitor re-entry.** Java re-enters pass objects while they are visiting: InlineMethods →
+    `ProcessClass.forceProcess(other)` runs the whole pass list (InlineMethods included) on another
+    class; MarkFinallyVisitor → `undoFinallyVisitor` → `processMethodUntilVisitor` reloads the
+    current method and re-runs the passes before it; a plugin decompile pass may do either. Rust
+    re-enters exactly like Java — no postponing, no fresh instances, no name caches:
+    a. *Trait shape.* `IDexTreeVisitor::visit_class_node` / `visit_method_node` and
+       `JadxDecompilePass::visit_class_node` / `visit_method_node` take `&self`; `get_name` takes
+       `&self`. This replaces the `&mut self` ("a Java implementation may mutate its own state")
+       doc on `jadx_decompile_pass.rs`: plugin state written in visits or listeners follows (c).
+       `init(&mut self, root)` stays exclusive. Invariant: init runs only while no guard on that
+       pass is held and never from inside a visit of that pass. It is *not* "before any visit":
+       `runPreDecompileStage` inits pass N after passes 1..N-1 visited every class;
+       `restartVisitors` re-runs it (every init again) after visits; `mergePasses` /
+       `resetPasses` + `initPasses` re-init; `forceGenerateCodeForMode` inits fresh mode instances
+       while the caller's `cx` holds a unit. So init may run more than once, interleaved with
+       other passes' visits. A repeated init does exactly what the Java init does: it resets a
+       visit-time cell only if the Java init assigns that field (`NonFinalResIdsVisitor` does not
+       reset `nonFinalResIdsFlagRequired`: field initializer only), and it registers one more
+       code-data listener per call, as Java does (`AttachCommentsVisitor`, `CodeRenameVisitor`);
+       every listener writes the same `Shared` cell. MethodGen's fallback passes
+       (`Jadx.getFallbackPassesList()`) are visited without init: Java fields set in init stay
+       null there (a Rust "not ported, use `cx.root`" field hides that NPE; keep it hidden, no
+       DIVERGENCES row needed). No `reentrant_instance`-style hooks.
+    b. *Invocation.* Every visit goes through `pass.get_ref()` (shared, nestable):
+       `depth_traversal::visit_*(&*pass.get_ref(), cx, ..)` in `ProcessClass::process`,
+       `processMethodToVisitor`, `RootNode::runPreDecompileStage(ForClass)`, MethodGen's fallback
+       reload. Wrappers forward the same way (`DecompilePassWrapper` → `decompile_pass.get_ref()`;
+       `getName()` → `get_info().get_ref().get_name()`). `pass.get()` only for `init`. Names and
+       `toString()` of passes are read through `get_ref()` at the point Java reads them (no cache).
+    c. *State.* A field Java writes during a visit, or from a callback that can fire during one, is
+       an interior cell scoped like the Java field (one per visitor object, shared by all nested
+       runs). Cells must be `Sync`-capable (Decisions 1; Java shares pass objects across
+       decompile threads and the GUI thread): scalar → `AtomicBool` / `AtomicI32` / ...
+       (`Ordering::Relaxed`), any other value → `Shared<T>`. No `Cell` / `RefCell` in a pass
+       struct. Guards on such a cell are taken for one read/write and dropped before any call
+       that can process a class or method (`forceProcess`, `processMethodUntilVisitor`, plugin
+       callbacks). Fields written only in the constructor or `init` stay plain fields. Java
+       `RootNode root` fields set in `init` are not ported (`cx.root`).
+       Stateful during visits (complete list, jadx @ pinned commit):
+       - `NonFinalResIdsVisitor.nonFinalResIdsFlagRequired` → `AtomicBool`.
+       - `AttachCommentsVisitor.clsCommentsMap`, `CodeRenameVisitor.clsRenamesMap` (rewritten by the
+         code-data update listener) → `Shared<Option<Map>>`; visit reads through a short
+         `get_ref()`, returning a clone of the class's list.
+       - `CodeMappingsPass.clsRenamesMap` (plugin `jadx-rename-mappings`, a `JadxDecompilePass`;
+         not yet ported) → `Shared<Option<Map>>`, same pattern as `CodeRenameVisitor` (listener
+         `updateMappingsMap` writes, `visit(ClassNode)` reads; its `this::visit` recursion over
+         inner classes is a plain `self.visit_class_node(..)` call on `&self`).
+       - `DecompilePassWrapper.decompilePass` (plugin object; any plugin state is the plugin's
+         cells) → `Shared<dyn JadxDecompilePass>` read via `get_ref()`.
+       Init-only (plain fields, read in visits): `AttachMethodDetails.methodUtils`,
+       `DeboxingVisitor.valueOfMths`, `EnumVisitor.enumValueOfMth/cloneMth`,
+       `FixAccessModifiers.visibilityUtils/respectAccessModifiers`,
+       `NonFinalResIdsVisitor.gradleInfoStorage`, `ProcessAnonymous.inlineAnonymousClasses`,
+       `ProcessKotlinInternals.kotlinIntrinsicsCls/kotlinVarNameSourceMethods/hideInsns`,
+       `ProcessMethodsForInline.inlineMethods`, `ShadowFieldVisitor.fixInfoMap`,
+       `SimplifyVisitor.stringGetBytesMth`, `TypeInferenceVisitor.typeUpdate`,
+       `FixTypesVisitor.typeUpdate/resolvers/typeInference` (`TypeUpdate` methods are `&self`).
+       Constructor-final: `DotGraphVisitor`, `MethodVisitor` (`Box<dyn Fn>`, not `FnMut`),
+       `DebugChecksPass`, `DumpRawVisitor`/`DumpRawFilterVisitor`, `PreparePassWrapper`. Every
+       other pass is a unit struct.
+       *Passing `this` to a region traversal.* `IRegionVisitor` / `IRegionIterativeVisitor` take
+       `&mut self`. A pass that hands `this` to `DepthRegionTraversal` implements the region trait
+       for `&Self` (state stays in the pass's cells) and passes `&mut &*self`, as
+       `NonFinalResIdsVisitor` does (`impl IRegionIterativeVisitor for &NonFinalResIdsVisitor`).
+       A fresh instance is allowed only for unit-struct passes (`SwitchOverStringVisitor`,
+       `LoopRegionVisitor` today); never clone a stateful pass or build a new one for this.
+    d. *Other guards on the path.* Nothing holds a `Shared` guard of `RootNode`-level objects
+       (args, pass list, `TypeUpdate`) across a `visit_*` call; the pass list is cloned out of
+       `root.getProcessClasses()` (handle snapshot) before running. The (c) guard rule also covers
+       node attributes: attribute objects are `Shared` handles (`AttrRef`, Decisions 2), and a
+       nested run can write the same attribute object (attributes on another class, on the top
+       class, `keep_loaded` attributes that survive `unload`). No `AttrRef` guard (`get_ref()` or
+       `get()`) on a class, method, field or root `AttributeStorage` attribute is held across a
+       call that can process a class or method: read/copy what you need, drop the guard, then
+       call. Only plain arena fields of class/method nodes need no guard.
+    e. *Units.* `synchronized (cls.getClassInfo())` = `with_class_unit`: same unit → run on `cx`
+       (a nested `process()` of a `PROCESS_STARTED` class is a no-op, as in Java); other unit →
+       `Ctx::with_unit` parks the current unit (current method body included) and restores it on
+       return or unwind, so A → B → A works. A visitor reading another class's method body
+       (InlineMethods → `MarkMethodsForInline.process(callMth)`) runs that read on the callee's
+       unit (`with_class_unit`), never `cx.body_of` of a method outside `cx.unit`.
+    f. *Undo-finally reload.* `processMethodToVisitor` unloads/reloads `mth` in place
+       (`unit.bodies[mth]` replaced, new epoch). The visitor that triggered it holds no body IDs
+       across the call (MarkFinallyVisitor only adds a warn comment afterwards); DepthTraversal
+       continues with the next method from its snapshot, as Java does.
+    g. *Conflicts are port bugs, never Java exceptions.* A `re-entrant Shared access …` panic or a
+       std `already borrowed` / `already mutably borrowed` (`BorrowError` / `BorrowMutError`)
+       panic means a rule above was broken. It must not reach a Java catch block: otherwise
+       `java_try` → `from_panic` makes it a `RUNTIME_EXCEPTION`, and DepthTraversal,
+       `InlineMethods.processInvokeInsn`, `DecompilePassWrapper`, `ProcessClass.process` and
+       MarkFinallyVisitor (which catches `Throwable` and then undoes/reloads) turn it into an
+       ordinary-looking JADX error. `java_try` re-raises these panics with
+       `std::panic::resume_unwind(payload)` before `from_panic` runs (mapping them to a
+       `java.lang.Error` subclass is not enough: MarkFinallyVisitor's `catch (Throwable)` would
+       still swallow it). The panic then crashes the run, so the test bridge catches broken guard
+       discipline.
 
 ## External libraries
 
