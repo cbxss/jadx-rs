@@ -1,0 +1,136 @@
+// Ported from jadx-core/src/main/java/jadx/core/dex/info/InfoStorage.java
+
+use crate::core::dex::info::package_info::PackageInfo;
+use crate::core::dex::instructions::args::arg_type::ArgType;
+use crate::ir::{ClassInfoId, FieldInfoId, MethodInfoId};
+use crate::java::util::HashMap;
+use crate::java::{JStr, JavaHash};
+
+pub struct InfoStorage {
+	classes: HashMap<ArgType, ClassInfoId>,
+	// Java equals/hashCode on arena objects use their immutable key data, not their IDs.
+	fields: HashMap<FieldInfoKey, FieldInfoId>,
+	// use only one MethodInfo instance
+	unique_methods: HashMap<MethodInfoKey, MethodInfoId>,
+	// can contain same method with different ids (from different files)
+	methods: HashMap<i32, MethodInfoId>,
+
+	packages: HashMap<JStr, PackageInfo>,
+}
+
+impl InfoStorage {
+	/// Java's implicit constructor and field initializers.
+	pub fn new() -> InfoStorage {
+		InfoStorage {
+			classes: HashMap::new(),
+			fields: HashMap::new(),
+			unique_methods: HashMap::new(),
+			methods: HashMap::new(),
+			packages: HashMap::new(),
+		}
+	}
+
+	pub fn get_cls(&self, type_: &ArgType) -> Option<ClassInfoId> {
+		self.classes.get(type_).copied()
+	}
+
+	pub fn put_cls(&mut self, cls: ClassInfoId, type_: ArgType) -> ClassInfoId {
+		// The caller reads cls.getType() before mutably borrowing this root-owned storage.
+		// JAVA: synchronized(classes)
+		let prev = self.classes.insert(type_, cls);
+		match prev {
+			None => cls,
+			Some(prev) => prev,
+		}
+	}
+
+	pub fn get_by_uniq_id(&self, id: i32) -> Option<MethodInfoId> {
+		// JAVA: synchronized(methods)
+		self.methods.get(&id).copied()
+	}
+
+	pub fn put_by_uniq_id(&mut self, id: i32, mth: MethodInfoId) {
+		// JAVA: synchronized(methods)
+		self.methods.insert(id, mth);
+	}
+
+	pub fn put_method(&mut self, new_mth: MethodInfoId, key: MethodInfoKey) -> MethodInfoId {
+		// JAVA: synchronized(uniqueMethods)
+		let prev = self.unique_methods.get(&key).copied();
+		if let Some(prev) = prev {
+			return prev;
+		}
+		self.unique_methods.insert(key, new_mth);
+		new_mth
+	}
+
+	pub fn get_field(&mut self, field: FieldInfoId, key: FieldInfoKey) -> FieldInfoId {
+		// JAVA: synchronized(fields)
+		let f = self.fields.get(&key).copied();
+		if let Some(f) = f {
+			return f;
+		}
+		self.fields.insert(key, field);
+		field
+	}
+
+	pub fn get_pkg(&self, full_name: &JStr) -> Option<&PackageInfo> {
+		self.packages.get(full_name)
+	}
+
+	pub fn put_pkg(&mut self, pkg: PackageInfo) {
+		self.packages.insert(pkg.get_full_name().clone(), pkg);
+	}
+}
+
+impl Default for InfoStorage {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+/// FieldInfo.equals reads name, type and declClass; ClassInfo.equals reads its final type.
+/// Keeping the declaring class's type also handles equal, non-interned ClassInfo objects.
+/// Alias and class-name mutations must not affect this key.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct FieldInfoKey {
+	name: JStr,
+	type_: ArgType,
+	decl_class_type: ArgType,
+}
+
+impl FieldInfoKey {
+	pub(crate) fn new(name: JStr, type_: ArgType, decl_class_type: ArgType) -> FieldInfoKey {
+		FieldInfoKey { name, type_, decl_class_type }
+	}
+}
+
+impl JavaHash for FieldInfoKey {
+	fn java_hash(&self) -> i32 {
+		let mut result = self.name.java_hash();
+		result = 31i32.wrapping_mul(result).wrapping_add(self.type_.java_hash());
+		result = 31i32.wrapping_mul(result).wrapping_add(self.decl_class_type.java_hash());
+		result
+	}
+}
+
+/// MethodInfo.equals reads shortId and declClass; both are final in Java.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct MethodInfoKey {
+	short_id: JStr,
+	decl_class_type: ArgType,
+}
+
+impl MethodInfoKey {
+	pub(crate) fn new(short_id: JStr, decl_class_type: ArgType) -> MethodInfoKey {
+		MethodInfoKey { short_id, decl_class_type }
+	}
+}
+
+impl JavaHash for MethodInfoKey {
+	fn java_hash(&self) -> i32 {
+		self.short_id
+			.java_hash()
+			.wrapping_add(31i32.wrapping_mul(self.decl_class_type.java_hash()))
+	}
+}
