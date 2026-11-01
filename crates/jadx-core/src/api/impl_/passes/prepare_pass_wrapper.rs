@@ -54,8 +54,8 @@ impl IPassWrapperVisitor for PreparePassWrapper {
 impl IDexTreeVisitor for PreparePassWrapper {
 	/// Java `public String getName() { return preparePass.getInfo().getName(); }`.
 	fn get_name(&self) -> JStr {
-		let info = self.prepare_pass.get().get_info();
-		let name = info.get().get_name();
+		let info = self.prepare_pass.get_ref().get_info();
+		let name = info.get_ref().get_name();
 		name
 	}
 

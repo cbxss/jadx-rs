@@ -758,14 +758,14 @@ impl RootNode {
 					continue;
 				}
 				self.with_class_unit(cls, |cx| {
-					depth_traversal::visit_i_dex_tree_visitor_class_node(&mut *pass.get(), cx, cls);
+					depth_traversal::visit_i_dex_tree_visitor_class_node(&*pass.get_ref(), cx, cls);
 				});
 			}
 			if debug_enabled {
 				// JAVA: '{}' with pass -> AbstractVisitor.toString() == getName()
 				tracing::debug!(
 					"Prepare pass: '{}' - {}ms",
-					pass.get().get_name(),
+					pass.get_ref().get_name(),
 					{
 						let now: i64 = System::current_time_millis();
 						now.wrapping_sub(start)
@@ -778,7 +778,7 @@ impl RootNode {
 	pub fn run_pre_decompile_stage_for_class(cx: &mut Ctx<'_>, cls: ClassId) {
 		let passes: Vec<Shared<dyn IDexTreeVisitor>> = cx.root.pre_decompile_passes.clone();
 		for pass in passes {
-			depth_traversal::visit_i_dex_tree_visitor_class_node(&mut *pass.get(), cx, cls);
+			depth_traversal::visit_i_dex_tree_visitor_class_node(&*pass.get_ref(), cx, cls);
 		}
 	}
 

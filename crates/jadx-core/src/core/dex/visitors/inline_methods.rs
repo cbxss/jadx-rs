@@ -78,7 +78,8 @@ impl InlineMethods {
 			_ => return,
 		};
 		let r: JResult<()> = java_try(|| {
-			let mut mia: Option<AttrRef<MethodInlineAttr>> = mark_methods_for_inline::process(cx, call_mth);
+			// The callee's body lives in its class's unit (PORTING.md 18e): run the check there.
+			let mut mia: Option<AttrRef<MethodInlineAttr>> = mark_methods_for_inline_on_callee_unit(cx, call_mth);
 			if mia.is_none() {
 				// method is not yet loaded => force process
 				let mut msg = JStrBuilder::new();
@@ -89,7 +90,7 @@ impl InlineMethods {
 				// Java: mth.root().getProcessClasses().forceProcess(callMth.getParentClass());
 				ProcessClass::force_process(cx, parent_class);
 				// run check again
-				mia = mark_methods_for_inline::process(cx, call_mth);
+				mia = mark_methods_for_inline_on_callee_unit(cx, call_mth);
 				if mia.is_none() {
 					let mut msg = JStrBuilder::new();
 					msg.append_str("Failed to check method for inline after forced process");
@@ -408,4 +409,14 @@ impl IDexTreeVisitor for InlineMethods {
 		}
 		Ok(())
 	}
+}
+
+/// Java `MarkMethodsForInline.process(callMth)`, run on the unit that holds `callMth`'s body
+/// (PORTING.md 18e: Java's `synchronized (cls.getClassInfo())` re-entry; a method body outside
+/// `cx.unit` is never read through `cx`). Same unit → runs on `cx`; other unit → `Ctx::with_unit`
+/// parks the current unit (bodies included) and restores it on return or unwind.
+fn mark_methods_for_inline_on_callee_unit(cx: &mut Ctx<'_>, call_mth: MethodId) -> Option<AttrRef<MethodInlineAttr>> {
+	let callee_cls: ClassId = MethodNode::get_parent_class(&*cx.root, call_mth);
+	let unit = cx.root.get_class_unit(callee_cls);
+	cx.with_unit(unit, |cx| mark_methods_for_inline::process(cx, call_mth))
 }

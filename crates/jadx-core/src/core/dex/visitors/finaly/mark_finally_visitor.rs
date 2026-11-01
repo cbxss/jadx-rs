@@ -694,10 +694,11 @@ fn undo_finally_visitor(cx: &mut Ctx<'_>, mth: MethodId) {
 	//     mth.addError("Undo finally extract failed", e);
 	// }
 	// `ProcessClass::process_method_until_visitor` runs on `mth.root().getProcessClasses()`.
-	// This runs while the outer `process()` holds this pass's exclusive guard. That is safe:
-	// `process_method_until_visitor` finds the pass by its cached name (no guard borrow), and with
-	// `include_visitor == false` it only runs the passes before this one, so this pass's handle
-	// is never touched. The catch below therefore fires only on real reload failures (as in Java).
+	// This runs inside this pass's own visit: the outer `process()` holds a shared guard on it,
+	// and `process_method_until_visitor` reads every pass name (this one included) through nested
+	// shared guards (PORTING.md 18b). The method is unloaded/reloaded in place (new body, new
+	// epoch, 18f): no body IDs are held across this call. Guard conflicts are re-raised by
+	// `java_try` (18g), so the catch below fires only on real reload failures (as in Java).
 	match java_try(|| {
 		ProcessClass::process_method_until_visitor(cx, mth, &JStr::from("MarkFinallyVisitor"), false);
 		Ok(())

@@ -14,7 +14,7 @@
 //! the alias is kept as "initialized" state only and every write goes to
 //! `root.get_gradle_info_storage_mut()` — the same object Java mutates.
 
-use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use jadx_input_api::api::plugins::input::data::annotations::annotation_visibility::AnnotationVisibility;
 use jadx_input_api::api::plugins::input::data::annotations::encoded_value::EncodedVal;
@@ -59,9 +59,10 @@ pub fn jadx_visitor() -> JadxVisitor {
 
 /// Java `public class NonFinalResIdsVisitor extends AbstractVisitor implements IRegionIterativeVisitor`.
 pub struct NonFinalResIdsVisitor {
-	/// Java `private boolean nonFinalResIdsFlagRequired = false;` — `Cell` because the visit
-	/// methods take `&self` (IDexTreeVisitor rule 13e).
-	non_final_res_ids_flag_required: Cell<bool>,
+	/// Java `private boolean nonFinalResIdsFlagRequired = false;` — `AtomicBool`
+	/// (`Relaxed`) because the visit methods take `&self` and pass objects are shared across
+	/// threads (PORTING.md 18c). `init` does not reset it (field initializer only, as in Java).
+	non_final_res_ids_flag_required: AtomicBool,
 
 	/// Java `private GradleInfoStorage gradleInfoStorage;` — `true` once `init` has bound it to
 	/// `root.getGradleInfoStorage()` (see module doc). Java's NPE before `init` is
@@ -72,7 +73,7 @@ pub struct NonFinalResIdsVisitor {
 impl NonFinalResIdsVisitor {
 	/// Implicit default constructor.
 	pub fn new() -> NonFinalResIdsVisitor {
-		NonFinalResIdsVisitor { non_final_res_ids_flag_required: Cell::new(false), gradle_info_storage: false }
+		NonFinalResIdsVisitor { non_final_res_ids_flag_required: AtomicBool::new(false), gradle_info_storage: false }
 	}
 
 	/// Java `gradleInfoStorage.setNonFinalResIds(true)` through the alias bound in `init`.
@@ -93,7 +94,7 @@ impl NonFinalResIdsVisitor {
 	/// Java `@Override public boolean visit(ClassNode cls) throws JadxException`
 	/// (OVERLOADS.tsv: `visit_class_node`).
 	pub fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
-		if self.non_final_res_ids_flag_required.get() {
+		if self.non_final_res_ids_flag_required.load(Ordering::Relaxed) {
 			return Ok(false);
 		}
 		let annotations_list: Option<AttrRef<AnnotationsAttr>> =
@@ -110,15 +111,15 @@ impl NonFinalResIdsVisitor {
 		let annotations_list: Option<AttrRef<AnnotationsAttr>> =
 			cx.root.arenas.methods[mth].get::<AnnotationsAttr>(&*jadx_attr_type::ANNOTATION_LIST);
 		if self.visit_annotation_list(cx.root, annotations_list) {
-			self.non_final_res_ids_flag_required.set(true);
+			self.non_final_res_ids_flag_required.store(true, Ordering::Relaxed);
 			return Ok(());
 		}
 
-		if self.non_final_res_ids_flag_required.get() || !code_features_attr::contains(cx.root, mth, CodeFeature::SWITCH) {
+		if self.non_final_res_ids_flag_required.load(Ordering::Relaxed) || !code_features_attr::contains(cx.root, mth, CodeFeature::SWITCH) {
 			return Ok(());
 		}
 		// `&self` visit: the region visitor is implemented for `&NonFinalResIdsVisitor` too (state is
-		// in `Cell`s), so the same object is passed, as in Java.
+		// in atomic cells), so the same object is passed, as in Java.
 		let mut this: &NonFinalResIdsVisitor = self;
 		depth_region_traversal::traverse_iterative(cx, mth, &mut this);
 		Ok(())
@@ -187,7 +188,7 @@ impl NonFinalResIdsVisitor {
 			}
 		}
 		if found {
-			self.non_final_res_ids_flag_required.set(true);
+			self.non_final_res_ids_flag_required.store(true, Ordering::Relaxed);
 			self.gradle_info_storage_set_non_final_res_ids(cx.root, true);
 			return false;
 		}
@@ -251,7 +252,7 @@ impl IDexTreeVisitor for NonFinalResIdsVisitor {
 impl NonFinalResIdsVisitor {
 	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.
 	fn visit_region_impl(&self, cx: &mut Ctx<'_>, _mth: MethodId, region: RegionId) -> bool {
-		if self.non_final_res_ids_flag_required.get() {
+		if self.non_final_res_ids_flag_required.load(Ordering::Relaxed) {
 			return false;
 		}
 		if matches!(cx.body().regions[region].kind, AbstractRegionKind::SwitchRegion(..)) {

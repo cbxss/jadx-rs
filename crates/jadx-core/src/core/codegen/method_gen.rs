@@ -634,7 +634,7 @@ impl<'a> MethodGen<'a> {
 				MethodNode::unload(cx, mth);
 				MethodNode::load(cx, mth)?;
 				for visitor in jadx::get_fallback_passes_list() {
-					depth_traversal::visit_i_dex_tree_visitor_method_node(&mut *visitor.get(), cx, mth);
+					depth_traversal::visit_i_dex_tree_visitor_method_node(&*visitor.get_ref(), cx, mth);
 				}
 				Ok(())
 			});

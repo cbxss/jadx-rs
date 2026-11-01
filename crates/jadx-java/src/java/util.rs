@@ -2079,26 +2079,34 @@ pub mod concurrent {
 			let target = lock(&self.0.target).take();
 			let spawned = std::thread::Builder::new().name(self.get_name().to_string()).stack_size(super::JAVA_THREAD_STACK).spawn(move || {
 				CURRENT.with(|c| *c.borrow_mut() = Some(me.clone()));
-				let result = java_try(|| {
-					if let Some(r) = target {
-						r();
-					}
-					Ok(())
-				});
-				if let Err(e) = result {
-					let handler = lock(&me.0.handler).clone();
-					match handler {
-						Some(h) => {
-							// JAVA: exceptions thrown by the handler itself are ignored by the JVM.
-							let _ = java_try(|| {
-								h(&me, &e);
-								Ok(())
-							});
+				// PORTING 18g: a non-Java panic (e.g. a Shared guard conflict) unwinding out of
+				// java_try must crash the run, not leave the thread silently dead (nothing joins
+				// pool workers). The panic hook has already printed the message.
+				let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+					let result = java_try(|| {
+						if let Some(r) = target {
+							r();
 						}
-						None => eprintln!("Exception in thread \"{}\" {}", me.get_name(), e),
+						Ok(())
+					});
+					if let Err(e) = result {
+						let handler = lock(&me.0.handler).clone();
+						match handler {
+							Some(h) => {
+								// JAVA: exceptions thrown by the handler itself are ignored by the JVM.
+								let _ = java_try(|| {
+									h(&me, &e);
+									Ok(())
+								});
+							}
+							None => eprintln!("Exception in thread \"{}\" {}", me.get_name(), e),
+						}
 					}
-				}
+				}));
 				me.0.alive.store(false, Ordering::SeqCst);
+				if outcome.is_err() {
+					std::process::abort();
+				}
 			});
 			match spawned {
 				Ok(h) => *lock(&self.0.join_handle) = Some(h),
@@ -2121,7 +2129,10 @@ pub mod concurrent {
 				}
 				if !self.is_alive() {
 					if let Some(h) = lock(&self.0.join_handle).take() {
-						let _ = h.join();
+						if let Err(payload) = h.join() {
+							// PORTING 18g: propagate a joined thread's non-Java panic to the joiner.
+							std::panic::resume_unwind(payload);
+						}
 					}
 					return Ok(());
 				}
@@ -2293,6 +2304,23 @@ pub mod concurrent {
 		/// `ThreadPoolExecutor.runWorker`.
 		fn run_worker(&self, first_task: Option<Runnable>) {
 			let me = Thread::current_thread();
+			// PORTING 18g: worker_exited also runs if a non-Java panic unwinds out of a task, so
+			// worker_count reaches 0 and awaitTermination can return. `exited` skips the second
+			// call on paths that already ran it.
+			struct ExitGuard<'a> {
+				pool: &'a ExecutorService,
+				me: &'a Thread,
+				exited: bool,
+			}
+			impl Drop for ExitGuard<'_> {
+				fn drop(&mut self) {
+					if !self.exited {
+						self.exited = true;
+						self.pool.worker_exited(self.me);
+					}
+				}
+			}
+			let mut guard = ExitGuard { pool: self, me: &me, exited: false };
 			let mut task = first_task;
 			loop {
 				let t = match task.take() {
@@ -2315,6 +2343,7 @@ pub mod concurrent {
 				if let Err(e) = result {
 					// JAVA: processWorkerExit(completedAbruptly = true): replace the worker, then the
 					// exception propagates to the thread's uncaught-exception handler.
+					guard.exited = true;
 					self.worker_exited(&me);
 					let replace = {
 						let mut st = lock(&self.0.state);
@@ -2335,6 +2364,7 @@ pub mod concurrent {
 					exceptions::throw(e);
 				}
 			}
+			guard.exited = true;
 			self.worker_exited(&me);
 		}
 

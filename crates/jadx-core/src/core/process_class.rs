@@ -61,27 +61,18 @@ fn not_generated() -> Shared<dyn ICodeInfo> {
 /// re-entrant: if the caller's `cx` already holds the class's unit the body runs on it directly
 /// (`with_class_unit`), otherwise the unit is checked out with `Ctx::with_unit`.
 ///
-/// Pass re-entry: `process()` holds a pass's exclusive `Shared` guard while it visits
-/// (`DepthTraversal.visit` takes `&mut dyn IDexTreeVisitor`), where Java simply re-enters the same
-/// visitor object. Until `IDexTreeVisitor` moves to the rule-13e model (visits through `get_ref()`
-/// with `&self` + `Cell`/`RefCell` state), two measures keep re-entry from panicking:
-/// - pass names are cached (`pass_names`) so `processMethodUntilVisitor` (reached from inside
-///   MarkFinallyVisitor's own visit) never borrows a pass handle to read its name;
-/// - every exclusive visit is recorded in `ACTIVE_PASSES`; a nested `process()` of a `LOADED`
-///   class (InlineMethods → `forceProcess`) whose pass list contains a pass that is being visited
-///   up the stack returns without starting, so the class stays `LOADED` and a later `process()`
-///   runs all of its passes (instead of panicking half-way and leaving it at `PROCESS_STARTED`).
+/// Pass re-entry (PORTING.md 18): every visit goes through the pass's shared, nestable guard
+/// (`pass.get_ref()`, visits take `&self`), so a nested run re-enters the same visitor object
+/// exactly as Java does: InlineMethods → `forceProcess` runs the whole pass list (InlineMethods
+/// included) on another class, MarkFinallyVisitor → `processMethodUntilVisitor` reloads the
+/// current method and re-runs the passes before it. Pass names are read through `get_ref()` where
+/// Java reads them. `pass.get()` is taken only for `init`, which never runs inside a visit.
 ///
 /// `passes`: OWNERSHIP.tsv `Vec<IDexTreeVisitor>`; `IDexTreeVisitor` is an identity interface with
 /// an empty TYPES.tsv Rust column → `Shared<dyn IDexTreeVisitor>` (PORTING.md resolved question 9;
 /// same element type as `DebugChecks.insertPasses` / `PassMerge`).
 pub struct ProcessClass {
 	passes: Vec<Shared<dyn IDexTreeVisitor>>,
-
-	/// Not a Java field: `pass.getName()` of every pass, read while no visit runs (`new`,
-	/// `initPasses`), keyed by handle identity so in-place edits through `get_passes_mut` cannot
-	/// misalign it (a pass missing here falls back to `get_ref().get_name()`). See the struct doc.
-	pass_names: Vec<(Shared<dyn IDexTreeVisitor>, JStr)>,
 
 	/// Java `private final Map<DecompilationMode, ProcessClass> modesMap = new EnumMap<>(DecompilationMode.class);`
 	modes_map: EnumMap<DecompilationMode, ProcessClass>,
@@ -92,21 +83,7 @@ impl ProcessClass {
 	/// reference in Java; no caller relies on the aliasing (RootNode builds a fresh list), so the
 	/// list is taken by value.
 	pub fn new(passes_list: Vec<Shared<dyn IDexTreeVisitor>>) -> ProcessClass {
-		let pass_names = compute_pass_names(&passes_list);
-		ProcessClass { passes: passes_list, pass_names, modes_map: EnumMap::new() }
-	}
-
-	/// Re-reads the cached pass names (see `pass_names`); only called while no visit runs.
-	fn refresh_pass_names(&mut self) {
-		self.pass_names = compute_pass_names(&self.passes);
-	}
-
-	/// `pass.getName()` without borrowing the pass handle when its name is cached.
-	fn cached_pass_name(&self, pass: &Shared<dyn IDexTreeVisitor>) -> JStr {
-		match self.pass_names.iter().find(|(p, _)| p.ptr_eq(pass)) {
-			Some((_, name)) => name.clone(),
-			None => pass.get_ref().get_name(),
-		}
+		ProcessClass { passes: passes_list, modes_map: EnumMap::new() }
 	}
 
 	/// Snapshot of the pass handles of `root.getProcessClasses()` (see the struct doc).
@@ -114,16 +91,10 @@ impl ProcessClass {
 		root.get_process_classes().passes.clone()
 	}
 
-	/// Names of `root_passes(root)`, in the same order (see `pass_names`).
-	fn root_pass_names(root: &RootNode) -> Vec<JStr> {
-		let pc = root.get_process_classes();
-		pc.passes.iter().map(|p| pc.cached_pass_name(p)).collect()
-	}
-
 	/// Java `@Nullable private ICodeInfo process(ClassNode cls, boolean codegen)`.
 	///
-	/// `passes`: this instance's `passes` (see the struct doc). Re-entering a pass whose guard is
-	/// held by an outer frame panics (see the struct doc: pass re-entry).
+	/// `passes`: this instance's `passes` (see the struct doc). A nested call (e.g. InlineMethods →
+	/// `forceProcess`) may visit passes that are being visited up the stack: the shared guards nest.
 	fn process(
 		passes: &[Shared<dyn IDexTreeVisitor>],
 		cx: &mut Ctx<'_>,
@@ -166,22 +137,10 @@ impl ProcessClass {
 					ClassNode::load(cx, cls);
 				}
 				if ClassNode::get_state(cx.root, cls) == LOADED {
-					// Stopgap (see the struct doc: pass re-entry): one of these passes is being
-					// visited up the stack, so its exclusive guard is taken; leave the class
-					// `LOADED` for a later `process()` instead of failing half-way.
-					if any_pass_active(passes) {
-						tracing::debug!(
-							"Class process postponed (pass re-entry): {}",
-							ClassNode::get_full_name(cx.root, cls)
-						);
-						return Ok(None);
-					}
 					ClassNode::set_state(cx.root, cls, PROCESS_STARTED);
 					for visitor in passes.iter() {
-						// Exclusive guard held for the whole visit (see the struct doc).
-						let _active = ActivePass::enter(visitor);
-						let mut guard = visitor.get();
-						depth_traversal::visit_i_dex_tree_visitor_class_node(&mut *guard, cx, cls);
+						// Shared, nestable guard (PORTING.md 18b).
+						depth_traversal::visit_i_dex_tree_visitor_class_node(&*visitor.get_ref(), cx, cls);
 					}
 					ClassNode::set_state(cx.root, cls, PROCESS_COMPLETE);
 				}
@@ -318,9 +277,8 @@ impl ProcessClass {
 		// nothing is inserted if building or initializing throws.
 		if !cx.root.get_process_classes().modes_map.contains_key(mode) {
 			// JAVA: RootNode root = cls.root();
-			let mut new_pr_cls = ProcessClass::new(get_passes_for_mode(&cx.root.get_args(), mode));
+			let new_pr_cls = ProcessClass::new(get_passes_for_mode(&cx.root.get_args(), mode));
 			Self::init_passes_with(&new_pr_cls.passes, cx.root);
-			new_pr_cls.refresh_pass_names();
 			cx.root.get_process_classes_mut().modes_map.put(mode, new_pr_cls);
 		}
 		let pr_cls_passes: Vec<Shared<dyn IDexTreeVisitor>> = cx
@@ -349,9 +307,6 @@ impl ProcessClass {
 	pub fn init_passes(root: &mut RootNode) {
 		let passes = Self::root_passes(root);
 		Self::init_passes_with(&passes, root);
-		// Not Java: every in-place edit of the pass list (`mergePasses`, `resetPasses`) is
-		// followed by `initPasses`, and no visit runs here, so re-read the name cache now.
-		root.get_process_classes_mut().refresh_pass_names();
 	}
 
 	fn init_passes_with(passes: &[Shared<dyn IDexTreeVisitor>], root: &mut RootNode) {
@@ -373,15 +328,14 @@ impl ProcessClass {
 	/// Java `public boolean processMethodUntilVisitor(MethodNode mth, String visitorName, boolean includeVisitor)`
 	/// on `root.getProcessClasses()`.
 	///
-	/// Names come from the `pass_names` cache: the core caller (`MarkFinallyVisitor
-	/// .undoFinallyVisitor`) runs while `process()` holds MarkFinallyVisitor's exclusive guard.
+	/// The core caller (`MarkFinallyVisitor.undoFinallyVisitor`) runs inside MarkFinallyVisitor's
+	/// own visit; names are read through the shared guards, which nest (PORTING.md 18b).
 	pub fn process_method_until_visitor(cx: &mut Ctx<'_>, mth: MethodId, visitor_name: &JStr, include_visitor: bool) -> bool {
 		let passes = Self::root_passes(cx.root);
-		let names = Self::root_pass_names(cx.root);
 		let mut found_pass: Option<Shared<dyn IDexTreeVisitor>> = None;
 		let mut prev_pass: Option<Shared<dyn IDexTreeVisitor>> = None;
-		for (pass, pass_name) in passes.iter().zip(names.iter()) {
-			if *pass_name == *visitor_name {
+		for pass in passes.iter() {
+			if pass.get_ref().get_name() == *visitor_name {
 				if include_visitor {
 					found_pass = Some(pass.clone());
 				} else {
@@ -413,18 +367,13 @@ impl ProcessClass {
 		// JAVA: synchronized (mth.getTopParentClass().getClassInfo()) — re-entrant check-out of
 		// the method's unit (the GUI caller holds no unit; MarkFinallyVisitor holds this one).
 		let top_cls = MethodNode::get_top_parent_class(cx.root, mth);
-		// Read before the passes run (cached, no guard borrow; see the struct doc: pass re-entry).
-		let last_pass_name: JStr = cx.root.get_process_classes().cached_pass_name(last_pass_to_process);
 		with_class_unit(cx, top_cls, |cx| {
 			match java_try(|| {
 				MethodNode::unload(cx, mth);
 				MethodNode::load(cx, mth)?;
 				for pass in passes.iter() {
-					{
-						let _active = ActivePass::enter(pass);
-						let mut guard = pass.get();
-						depth_traversal::visit_i_dex_tree_visitor_method_node(&mut *guard, cx, mth);
-					}
+					// Shared, nestable guard (PORTING.md 18b).
+					depth_traversal::visit_i_dex_tree_visitor_method_node(&*pass.get_ref(), cx, mth);
 					if pass.ptr_eq(last_pass_to_process) {
 						return Ok(true);
 					}
@@ -434,6 +383,7 @@ impl ProcessClass {
 				Ok(v) => v,
 				Err(e) if e.is_instance_of(&EXCEPTION) => {
 					// JAVA: "..." + lastPassToProcess → AbstractVisitor.toString() returns getName()
+					let last_pass_name: JStr = last_pass_to_process.get_ref().get_name();
 					let mut msg = JStrBuilder::new();
 					msg.append_str("Failed to process method to visitor: ");
 					msg.append(&last_pass_name);
@@ -483,47 +433,6 @@ fn get_passes_for_mode(base_args: &JadxArgs, mode: DecompilationMode) -> Vec<Sha
 			throw(jadx_runtime_exception::new_string(Some(msg.build())))
 		}
 	}
-}
-
-/// Not Java: `pass.getName()` of every pass (see `ProcessClass::pass_names`).
-fn compute_pass_names(passes: &[Shared<dyn IDexTreeVisitor>]) -> Vec<(Shared<dyn IDexTreeVisitor>, JStr)> {
-	passes.iter().map(|p| (p.clone(), p.get_ref().get_name())).collect()
-}
-
-thread_local! {
-	/// Not Java: identities of the passes whose exclusive guard this thread holds for a visit
-	/// (see `ProcessClass` struct doc: pass re-entry). Thread-local: visits never cross threads.
-	static ACTIVE_PASSES: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// Not Java: records a pass in `ACTIVE_PASSES` for the scope of a visit (removed on unwind too).
-struct ActivePass(usize);
-
-impl ActivePass {
-	fn enter(pass: &Shared<dyn IDexTreeVisitor>) -> ActivePass {
-		let id = pass.identity();
-		ACTIVE_PASSES.with(|a| a.borrow_mut().push(id));
-		ActivePass(id)
-	}
-}
-
-impl Drop for ActivePass {
-	fn drop(&mut self) {
-		ACTIVE_PASSES.with(|a| {
-			let mut a = a.borrow_mut();
-			if let Some(pos) = a.iter().rposition(|&x| x == self.0) {
-				a.remove(pos);
-			}
-		});
-	}
-}
-
-/// Not Java: whether any of `passes` is being visited up this thread's stack.
-fn any_pass_active(passes: &[Shared<dyn IDexTreeVisitor>]) -> bool {
-	ACTIVE_PASSES.with(|a| {
-		let a = a.borrow();
-		!a.is_empty() && passes.iter().any(|p| a.contains(&p.identity()))
-	})
 }
 
 /// Java `throw new JadxRuntimeException(<prefix> + cls.getFullName(), e)`.

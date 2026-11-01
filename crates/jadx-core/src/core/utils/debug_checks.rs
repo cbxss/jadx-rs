@@ -62,7 +62,7 @@ pub fn insert_passes(passes: &[Shared<dyn IDexTreeVisitor>]) -> Vec<Shared<dyn I
 	let mut list: Vec<Shared<dyn IDexTreeVisitor>> = Vec::with_capacity(size.wrapping_mul(2));
 	for pass in passes {
 		list.push(pass.clone());
-		let name = pass.get().get_name();
+		let name = pass.get_ref().get_name();
 		if !IGNORE_CHECKS.contains(&name) {
 			list.push(Shared::new(DebugChecksPass::new(name)).upcast(|a| a as _));
 		}

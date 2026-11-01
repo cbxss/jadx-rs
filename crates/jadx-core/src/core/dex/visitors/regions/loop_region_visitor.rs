@@ -131,11 +131,6 @@ impl IDexTreeVisitor for LoopRegionVisitor {
 		LoopRegionVisitor::visit_method_node(self, cx, mth);
 		Ok(())
 	}
-
-	/// Stateless pass (no fields): a fresh instance is equivalent for re-entry.
-	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
-		Some(Box::new(LoopRegionVisitor::new()))
-	}
 }
 
 impl IRegionVisitor for LoopRegionVisitor {

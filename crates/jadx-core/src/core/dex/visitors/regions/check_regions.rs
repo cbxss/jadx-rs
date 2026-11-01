@@ -132,11 +132,6 @@ impl IDexTreeVisitor for CheckRegions {
 	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		CheckRegions::visit_method_node(self, cx, mth)
 	}
-
-	/// Stateless pass (no fields): a fresh instance is equivalent to Java re-entering the same object.
-	fn reentrant_instance(&self) -> Option<Box<dyn IDexTreeVisitor>> {
-		Some(Box::new(CheckRegions::new()))
-	}
 }
 
 /// Java first anonymous `new AbstractRegionVisitor() { processBlock(..) }` in `visit(MethodNode)`.

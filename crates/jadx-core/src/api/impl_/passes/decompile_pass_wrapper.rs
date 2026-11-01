@@ -21,6 +21,8 @@ use crate::java::{JStr, JStrBuilder};
 /// The `final JadxDecompilePass decompilePass` field is `Shared<dyn JadxDecompilePass>`: the
 /// pass is an identity interface with open implementors (TYPES.tsv: empty Rust column), and the
 /// same object is shared with `JadxDecompiler`'s custom pass list (PORTING.md: `Shared<dyn I>`).
+/// Visits and `getName()` read it through `get_ref()` (shared, nestable: a nested run may visit
+/// the same pass again); only `init` takes `get()` (PORTING.md 18b).
 ///
 /// `AbstractVisitor` is the superclass: it has no fields, and its inherited members are spelled
 /// out in the `IDexTreeVisitor` impl below (`toString()` is `getName()`, through
@@ -50,8 +52,8 @@ impl IPassWrapperVisitor for DecompilePassWrapper {
 impl IDexTreeVisitor for DecompilePassWrapper {
 	/// Java `public String getName() { return decompilePass.getInfo().getName(); }`.
 	fn get_name(&self) -> JStr {
-		let info = self.decompile_pass.get().get_info();
-		let name = info.get().get_name();
+		let info = self.decompile_pass.get_ref().get_info();
+		let name = info.get_ref().get_name();
 		name
 	}
 
@@ -74,7 +76,7 @@ impl IDexTreeVisitor for DecompilePassWrapper {
 
 	/// Java `public boolean visit(ClassNode cls) throws JadxException`.
 	fn visit_class_node(&self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
-		match java_try(|| Ok(self.decompile_pass.get().visit_class_node(cx, cls))) {
+		match java_try(|| Ok(self.decompile_pass.get_ref().visit_class_node(cx, cls))) {
 			Ok(r) => Ok(r),
 			Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&EXCEPTION) => {
 				// JAVA: cls.addError("Error in decompile pass: " + this, e);
@@ -92,7 +94,7 @@ impl IDexTreeVisitor for DecompilePassWrapper {
 	/// Java `public void visit(MethodNode mth) throws JadxException`.
 	fn visit_method_node(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
 		match java_try(|| {
-			self.decompile_pass.get().visit_method_node(cx, mth);
+			self.decompile_pass.get_ref().visit_method_node(cx, mth);
 			Ok(())
 		}) {
 			Ok(()) => Ok(()),

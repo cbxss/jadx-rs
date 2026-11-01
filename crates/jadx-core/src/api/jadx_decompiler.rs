@@ -159,7 +159,7 @@ impl DecompilerRefs {
 
 /// Java `JadxDecompiler.addCustomPass(JadxPass pass)` body, on the shared map.
 pub(crate) fn add_custom_pass_to(custom_passes: &Shared<HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>>, pass: Shared<dyn JadxPass>) {
-	let pass_type: JadxPassType = pass.get().get_pass_type();
+	let pass_type: JadxPassType = pass.get_ref().get_pass_type();
 	custom_passes.get().compute_if_absent(pass_type, |_l| Vec::new()).push(pass);
 }
 
