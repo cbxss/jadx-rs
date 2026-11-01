@@ -1,4 +1,4 @@
-# jadx-rs dbd4a17 via tools/test-bridge (Java jadx 6b3116f tests)
+# jadx-rs 44dff9b via tools/test-bridge (Java jadx 6b3116f tests)
 class	test	status
 jadx.api.JadxArgsValidatorOutDirsTest	checkAllSet()	n/a
 jadx.api.JadxArgsValidatorOutDirsTest	checkNone()	n/a
@@ -290,7 +290,7 @@ jadx.tests.integration.conditions.TestBooleanToShort	test()	pass
 jadx.tests.integration.conditions.TestCast	test()	pass
 jadx.tests.integration.conditions.TestCmpOp	test()	pass
 jadx.tests.integration.conditions.TestCmpOp2	test()	pass
-jadx.tests.integration.conditions.TestComplexIf	test()	fail
+jadx.tests.integration.conditions.TestComplexIf	test()	pass
 jadx.tests.integration.conditions.TestComplexIf2	test()	pass
 jadx.tests.integration.conditions.TestComplexIf3	test()	pass
 jadx.tests.integration.conditions.TestComplexIf4	test()	pass
