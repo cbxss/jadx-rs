@@ -1,0 +1,153 @@
+// Ported from jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeSearchVarInfo.java
+
+use crate::core::dex::instructions::args::arg_type::ArgType;
+use crate::core::dex::instructions::args::ssa_var::SsaVar;
+use crate::core::dex::visitors::typeinference::i_type_constraint::ITypeConstraint;
+use crate::ir::context::Ctx;
+use crate::ir::{Shared, SsaVarId};
+use crate::java::{JList, JStr, JStrBuilder};
+
+/// Java `public class TypeSearchVarInfo` (value type, identity equality).
+pub struct TypeSearchVarInfo {
+	var: SsaVarId,
+	type_resolved: bool,
+	current_type: Option<ArgType>,
+	candidate_types: Option<JList<ArgType>>,
+	current_index: i32,
+	constraints: Option<JList<Shared<dyn ITypeConstraint>>>,
+}
+
+impl TypeSearchVarInfo {
+	pub fn new(var: SsaVarId) -> TypeSearchVarInfo {
+		TypeSearchVarInfo {
+			var,
+			type_resolved: false,
+			current_type: None,
+			candidate_types: None,
+			current_index: -1,
+			constraints: None,
+		}
+	}
+
+	pub fn mark_resolved(&mut self, type_: ArgType) {
+		self.current_type = Some(type_);
+		self.type_resolved = true;
+		self.candidate_types = Some(JList::empty_list());
+	}
+
+	pub fn reset(&mut self) {
+		if self.type_resolved {
+			return;
+		}
+		self.current_index = 0;
+		let candidate_types = self.candidate_types.as_ref().expect("NPE: TypeSearchVarInfo.candidateTypes");
+		self.current_type = Some(candidate_types[0].clone());
+	}
+
+	/// Switch `currentType` to next candidate
+	///
+	/// Returns true - if this is the first candidate
+	pub fn next_type(&mut self) -> bool {
+		if self.type_resolved {
+			return false;
+		}
+		let candidate_types = self.candidate_types.as_ref().expect("NPE: TypeSearchVarInfo.candidateTypes");
+		let len = candidate_types.len() as i32;
+		// JAVA: `% len` throws ArithmeticException for len == 0; Rust's `%` panics likewise
+		self.current_index = self.current_index.wrapping_add(1) % len;
+		self.current_type = Some(candidate_types[self.current_index as usize].clone());
+		self.current_index == 0
+	}
+
+	pub fn get_var(&self) -> SsaVarId {
+		self.var
+	}
+
+	pub fn is_type_resolved(&self) -> bool {
+		self.type_resolved
+	}
+
+	pub fn set_type_resolved(&mut self, type_resolved: bool) {
+		self.type_resolved = type_resolved;
+	}
+
+	pub fn get_current_type(&self) -> &Option<ArgType> {
+		&self.current_type
+	}
+
+	pub fn set_current_type(&mut self, current_type: ArgType) {
+		self.current_type = Some(current_type);
+	}
+
+	/// Java returns the stored list (null before it is set; no Java caller reads it then).
+	pub fn get_candidate_types(&self) -> &JList<ArgType> {
+		self.candidate_types.as_ref().expect("NPE: TypeSearchVarInfo.candidateTypes")
+	}
+
+	pub fn set_candidate_types(&mut self, candidate_types: JList<ArgType>) {
+		self.candidate_types = Some(candidate_types);
+	}
+
+	/// Java returns the stored list (null before it is set; no Java caller reads it then).
+	pub fn get_constraints(&self) -> &JList<Shared<dyn ITypeConstraint>> {
+		self.constraints.as_ref().expect("NPE: TypeSearchVarInfo.constraints")
+	}
+
+	/// Mutable twin of `getConstraints()` (`TypeSearch.addConstraint` adds to the returned list).
+	pub fn get_constraints_mut(&mut self) -> &mut JList<Shared<dyn ITypeConstraint>> {
+		self.constraints.as_mut().expect("NPE: TypeSearchVarInfo.constraints")
+	}
+
+	pub fn set_constraints(&mut self, constraints: JList<Shared<dyn ITypeConstraint>>) {
+		self.constraints = Some(constraints);
+	}
+
+	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+		let mut sb = JStrBuilder::new();
+		sb.append(&SsaVar::to_short_string(cx, self.var));
+		if self.type_resolved {
+			sb.append_str(", resolved type: ").append(&arg_type_to_string(&self.current_type));
+		} else {
+			sb.append_str(", currentType=").append(&arg_type_to_string(&self.current_type));
+			sb.append_str(", candidateTypes=").append(&candidate_types_to_string(&self.candidate_types));
+			sb.append_str(", constraints=").append(&constraints_to_string(&self.constraints));
+		}
+		sb.build()
+	}
+}
+
+/// `String.valueOf(ArgType)`: "null" for null.
+fn arg_type_to_string(t: &Option<ArgType>) -> JStr {
+	match t {
+		Some(t) => t.to_jstring(),
+		None => JStr::from("null"),
+	}
+}
+
+/// `AbstractCollection.toString()` of `List<ArgType>` (or "null").
+fn candidate_types_to_string(list: &Option<JList<ArgType>>) -> JStr {
+	let Some(list) = list else {
+		return JStr::from("null");
+	};
+	let mut sb = JStrBuilder::new();
+	sb.append_char('[' as u16);
+	for (i, t) in list.iter().enumerate() {
+		if i != 0 {
+			sb.append_str(", ");
+		}
+		sb.append(&t.to_jstring());
+	}
+	sb.append_char(']' as u16);
+	sb.build()
+}
+
+/// `AbstractCollection.toString()` of `List<ITypeConstraint>` (or "null").
+fn constraints_to_string(list: &Option<JList<Shared<dyn ITypeConstraint>>>) -> JStr {
+	let Some(list) = list else {
+		return JStr::from("null");
+	};
+	if list.is_empty() {
+		return JStr::from("[]");
+	}
+	todo!("TypeSearchVarInfo.java:96: ITypeConstraint has no toString in its Rust trait (AbstractTypeConstraint.toString / anonymous constraints)")
+}

@@ -1,0 +1,90 @@
+// Ported from jadx-core/src/main/java/jadx/core/dex/nodes/IRegion.java
+
+use crate::core::dex::nodes::i_container::Container;
+use crate::core::dex::regions::abstract_region::{AbstractRegion, AbstractRegionKind};
+use crate::core::dex::regions::conditions::if_region::IfRegion;
+use crate::core::dex::regions::loops::loop_region::LoopRegion;
+use crate::core::dex::regions::region::Region;
+use crate::core::dex::regions::switch_region::SwitchRegion;
+use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
+use crate::core::dex::regions::try_catch_region::TryCatchRegion;
+use crate::ir::context::Ctx;
+use crate::ir::RegionId;
+use crate::java::JList;
+
+// Java `public interface IRegion extends IContainer` (`getParent`, `setParent`, `getSubBlocks`,
+// `replaceSubBlock`).
+//
+// TYPES.tsv: scope `body`, Rust type `RegionId`, equality `identity`. Implementors: AbstractRegion
+// and its subclasses, all body-scope arena objects addressed by `RegionId`. The closed set of
+// subclasses is `AbstractRegionKind` (PORTING.md rule 2), so an `IRegion` value is a `RegionId` and
+// each interface method is a free function taking `cx` and `this: RegionId`. The method matches on the
+// region's kind and delegates to the subclass function; overrides live only in their subclass files.
+// Methods the subclasses inherit from `AbstractRegion` (`getParent`, `setParent`, and the default
+// `replaceSubBlock`) are delegated to `AbstractRegion`.
+//
+// The `IContainer` supertrait (`baseString`, `generate`) is `i_container.rs`'s concern.
+
+/// Java `IRegion getParent()` (line 5). `AbstractRegion.parent` is null for the top region, so the
+/// result is `Option<RegionId>` (OWNERSHIP.tsv `AbstractRegion.parent`). Not overridden by any
+/// subclass, so no kind dispatch.
+pub fn get_parent(cx: &Ctx<'_>, this: RegionId) -> Option<RegionId> {
+	AbstractRegion::get_parent(cx, this)
+}
+
+/// Java `void setParent(IRegion parent)` (line 7). Java passes a possibly-null parent through into
+/// the nullable `AbstractRegion.parent` field, so the argument is `Option<RegionId>`. Not overridden
+/// by any subclass, so no kind dispatch.
+pub fn set_parent(cx: &mut Ctx<'_>, this: RegionId, parent: Option<RegionId>) {
+	AbstractRegion::set_parent(cx, this, parent)
+}
+
+/// Java `List<IContainer> getSubBlocks()` (line 11), read use.
+///
+/// Returns an owned `JList<Container>` snapshot for every kind. Java's `Region` returns its live
+/// `blocks` list, and `SynchronizedRegion` returns `region.getSubBlocks()`, so a caller that mutates
+/// the result must use `get_sub_blocks_mut` instead. The other kinds return a fresh `ArrayList` or
+/// unmodifiable copy in Java; the snapshot matches those.
+pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
+	match &cx.body().regions[this].kind {
+		AbstractRegionKind::Region(..) => Region::get_sub_blocks(cx, this),
+		AbstractRegionKind::SwitchRegion(..) => SwitchRegion::get_sub_blocks(cx, this),
+		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::get_sub_blocks(cx, this),
+		AbstractRegionKind::TryCatchRegion(..) => TryCatchRegion::get_sub_blocks(cx, this),
+		AbstractRegionKind::IfRegion(..) => IfRegion::get_sub_blocks(cx, this),
+		AbstractRegionKind::LoopRegion(..) => LoopRegion::get_sub_blocks(cx, this),
+	}
+}
+
+/// Mutating twin of `getSubBlocks()` (line 11): the Java caller calls `add`, `set`, `remove`,
+/// `removeIf` or `removeAll` on the returned list, which is the live `blocks` list of a `Region`.
+///
+/// Live only for `Region` and `SynchronizedRegion` (which delegates to its `Region`). In Java the
+/// other kinds return a fresh copy, so mutations through it are discarded; a `&mut` borrow cannot
+/// reference such a temporary, so those kinds are not ported.
+pub fn get_sub_blocks_mut(cx: &mut Ctx<'_>, this: RegionId) -> &mut Vec<Container> {
+	match cx.body().regions[this].kind {
+		AbstractRegionKind::Region(..) => Region::get_sub_blocks_mut(cx, this),
+		AbstractRegionKind::SynchronizedRegion(..) => SynchronizedRegion::get_sub_blocks_mut(cx, this),
+		_ => todo!(
+			"IRegion.java:11: getSubBlocks() of a non-Region kind returns a fresh list in Java; mutation through it is discarded and cannot be expressed as &mut"
+		),
+	}
+}
+
+/// Java `boolean replaceSubBlock(IContainer oldBlock, IContainer newBlock)` (line 13).
+///
+/// `Region`, `IfRegion` and `LoopRegion` override it. `SwitchRegion`, `SynchronizedRegion` and
+/// `TryCatchRegion` inherit `AbstractRegion`'s default (warn and return `false`). Java's
+/// `oldBlock == thenRegion` comparisons are identity on the `Container` value, handled in the
+/// subclass functions.
+pub fn replace_sub_block(cx: &mut Ctx<'_>, this: RegionId, old_block: Container, new_block: Container) -> bool {
+	match cx.body().regions[this].kind {
+		AbstractRegionKind::Region(..) => Region::replace_sub_block(cx, this, old_block, new_block),
+		AbstractRegionKind::IfRegion(..) => IfRegion::replace_sub_block(cx, this, old_block, new_block),
+		AbstractRegionKind::LoopRegion(..) => LoopRegion::replace_sub_block(cx, this, old_block, new_block),
+		AbstractRegionKind::SwitchRegion(..)
+		| AbstractRegionKind::SynchronizedRegion(..)
+		| AbstractRegionKind::TryCatchRegion(..) => AbstractRegion::replace_sub_block(cx, this, old_block, new_block),
+	}
+}
