@@ -11,6 +11,7 @@ use crate::api::metadata::i_code_annotation::ICodeAnnotation;
 use crate::api::metadata::i_code_metadata::{self, ICodeMetadata};
 use crate::api::metadata::impl_::code_metadata_storage;
 use crate::ir::Shared;
+use std::collections::BTreeMap;
 use crate::java::util::HashMap;
 use crate::java::JStr;
 
@@ -35,7 +36,7 @@ impl AnnotatedCodeInfo {
 	/// (`this.lines = lines`), so the maps are taken by value (ownership moves into the storage).
 	pub fn new(
 		code: JStr,
-		line_mapping: HashMap<i32, i32>,
+		line_mapping: BTreeMap<i32, i32>,
 		annotations: HashMap<i32, Shared<dyn ICodeAnnotation>>,
 	) -> AnnotatedCodeInfo {
 		let metadata = code_metadata_storage::build(line_mapping, annotations);

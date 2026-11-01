@@ -32,7 +32,7 @@ use crate::java::{JStr, JStrBuilder};
 /// `headMap(p, true).descendingMap()` = keys `>= p` ascending.
 pub struct CodeMetadataStorage {
 	/// `<decomp file line number> -> <dex debug line number>`
-	lines: HashMap<i32, i32>,
+	lines: BTreeMap<i32, i32>,
 
 	/// `<character index into the file> -> <code annotation>`
 	/// the key is what is returned by AbstractCodeArea#getCaretPos() when clicking in a code panel.
@@ -46,7 +46,7 @@ pub struct CodeMetadataStorage {
 
 /// Java `public static ICodeMetadata build(Map<Integer, Integer> lines, Map<Integer, ICodeAnnotation> map)`.
 pub fn build(
-	lines: HashMap<i32, i32>,
+	lines: BTreeMap<i32, i32>,
 	map: HashMap<i32, Shared<dyn ICodeAnnotation>>,
 ) -> Shared<dyn ICodeMetadata> {
 	if map.is_empty() && lines.is_empty() {
@@ -65,13 +65,13 @@ pub fn build(
 /// Java `public static ICodeMetadata empty()`.
 pub fn empty() -> Shared<dyn ICodeMetadata> {
 	// Collections.emptyMap(), Collections.emptyNavigableMap()
-	Shared::new(CodeMetadataStorage::new(HashMap::new(), BTreeMap::new(), false)).upcast(|a| a as _)
+	Shared::new(CodeMetadataStorage::new(BTreeMap::new(), BTreeMap::new(), false)).upcast(|a| a as _)
 }
 
 impl CodeMetadataStorage {
 	/// Java `private CodeMetadataStorage(Map<Integer, Integer> lines, NavigableMap<Integer, ICodeAnnotation> navMap)`.
 	fn new(
-		lines: HashMap<i32, i32>,
+		lines: BTreeMap<i32, i32>,
 		nav_map: BTreeMap<i32, Shared<dyn ICodeAnnotation>>,
 		nav_map_reversed: bool,
 	) -> CodeMetadataStorage {
@@ -91,7 +91,7 @@ impl CodeMetadataStorage {
 	pub fn to_jstring(&self, root: &RootNode) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("CodeMetadata{\nlines=");
-		// AbstractMap.toString(): "{k=v, k=v}" in HashMap iteration order
+		// AbstractMap.toString(): "{k=v, k=v}" in key order (the line map is always the writer's TreeMap or emptyMap)
 		sb.append(&map_to_string(self.lines.iter(), |k| k.java_to_string_no_cx(), |v| v.java_to_string_no_cx()));
 		sb.append_str("\nannotations=\n ");
 		// navMap.descendingMap() of the reversed map = natural ascending order; Map.Entry.toString()
@@ -285,7 +285,7 @@ impl ICodeMetadata for CodeMetadataStorage {
 	}
 
 	/// Java `public Map<Integer, Integer> getLineMapping()`.
-	fn get_line_mapping(&self) -> &HashMap<i32, i32> {
+	fn get_line_mapping(&self) -> &BTreeMap<i32, i32> {
 		&self.lines
 	}
 }

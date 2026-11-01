@@ -82,7 +82,7 @@
  	}
 --- /dev/null
 +++ b/jadx-core/src/test/java/jadx/tests/api/JadxRsBridge.java
-@@ -0,0 +1,875 @@
+@@ -0,0 +1,877 @@
 +package jadx.tests.api;
 +
 +import java.io.File;
@@ -430,7 +430,9 @@
 +					return notInnerCode(clsRawName);
 +				}
 +				int n = ++stepCount;
-+				return stepCode(List.of(step("decompile", clsRawName, String.valueOf(n))), n);
++				return stepCode(List.of(step("decompile", clsRawName, String.valueOf(n),
++						// Java: only decompileAndCheck adds DONT_UNLOAD_CLASS, not getClassNodeFromFiles' top parent decompile()
++						String.valueOf(cls == null || cls.contains(AFlag.DONT_UNLOAD_CLASS)))), n);
 +			}
 +			String ext = args.getOutputFormat() == OutputFormatEnum.JSON ? ".json" : ".java";
 +			String relPath = cls != null

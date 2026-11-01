@@ -1057,9 +1057,14 @@ impl ClassNode {
 
 	/// Java `public void notInner()`.
 	pub fn not_inner(root: &mut RootNode, this: ClassId) {
+		// Not in Java: the unit holding this class's loaded bodies (see
+		// `RootNode::keep_class_unit_on_top_change`).
+		let old_unit_top = root.unit_top_class(this);
 		let cls_info = root.arenas.classes[this].cls_info;
 		ClassInfo::not_inner(root, cls_info);
 		root.arenas.classes[this].parent_class = this;
+		let new_unit_top = root.unit_top_class(this);
+		root.keep_class_unit_on_top_change(old_unit_top, new_unit_top);
 	}
 
 	/// Change class name and package (if full name provided)
