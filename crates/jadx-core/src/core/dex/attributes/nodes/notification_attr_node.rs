@@ -21,8 +21,8 @@ use crate::core::dex::attributes::attr_node::forward_attribute_node;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::jadx_comments_attr::add_i_attribute_node_comments_level_string;
 use crate::core::dex::attributes::nodes::line_attr_node::LineAttrNode;
-use crate::core::dex::nodes::i_dex_node::IDexNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::utils::errors_counter::{self, ErrorNodeRef};
 use crate::core::utils::utils::get_stack_trace_throwable;
 use crate::java::exceptions::JavaThrowable;
 use crate::java::jstr::{JStr, JStrBuilder};
@@ -56,26 +56,21 @@ impl NotificationAttrNode {
 
 	/// Java `public void addError(String errStr, Throwable e)`:
 	/// `ErrorsCounter.error(this, errStr, e);`
-	pub fn add_error<N: IDexNode + IAttributeNode>(
-		root: &mut RootNode,
-		this: <N as IDexNode>::Id,
-		err_str: JStr,
-		e: JavaThrowable,
-	) {
-		let _ = (root, this, err_str, e);
-		todo!(
-			"NotificationAttrNode.java:18-20: needs errors_counter::error(root, node, msg, e) keyed by the node's IDexNode::Id; ErrorsCounter.addError also calls node.addAttr(AType.JADX_ERROR, new JadxError(..)) through the node's attribute storage (open point in i_dex_node.rs: ErrorsCounter stores an IAttributeNode)"
-		)
+	/// `this` is the node's identity (`IDexNode::Id` of ClassId/MethodId/FieldId/PackageId, carried as
+	/// `ErrorNodeRef`); `ErrorsCounter.error` stores it and adds the `JADX_ERROR` attribute itself.
+	pub fn add_error(root: &mut RootNode, this: impl Into<ErrorNodeRef>, err_str: JStr, e: JavaThrowable) {
+		errors_counter::error(root, this, err_str, Some(e));
 	}
 
 	/// Java `public void addWarn(String warn)`:
 	/// `ErrorsCounter.warning(this, warn); JadxCommentsAttr.add(this, CommentsLevel.WARN, warn);
 	/// this.add(AFlag.INCONSISTENT_CODE);`
-	pub fn add_warn<N: IDexNode + IAttributeNode>(root: &mut RootNode, this: <N as IDexNode>::Id, warn: JStr) {
-		let _ = (root, this, warn);
-		todo!(
-			"NotificationAttrNode.java:22-26: needs errors_counter::warning(root, node, msg) keyed by the node's IDexNode::Id, then JadxCommentsAttr WARN comment and add(AFlag.INCONSISTENT_CODE) on the same node re-fetched by ID after the ErrorsCounter call (the base has no ID and no root in self)"
-		)
+	///
+	/// The node is re-fetched from `root` by its ID for the last two steps (Java `this`).
+	pub fn add_warn(root: &mut RootNode, this: impl Into<ErrorNodeRef>, warn: JStr) {
+		let node: ErrorNodeRef = this.into();
+		errors_counter::warning(root, node, warn.clone());
+		add_warn_comment_and_flag(root, node, warn);
 	}
 
 	/// Java `public void addCodeComment(String comment)`:
@@ -133,6 +128,34 @@ impl NotificationAttrNode {
 	/// `return this.root().getArgs().getCommentsLevel();`
 	pub fn get_comments_level(&self, root: &RootNode) -> CommentsLevel {
 		root.get_args().get_comments_level()
+	}
+}
+
+/// Second and third steps of Java `addWarn(String warn)` on the node `this`:
+/// `JadxCommentsAttr.add(this, CommentsLevel.WARN, warn); this.add(AFlag.INCONSISTENT_CODE);`.
+/// The arena node is fetched from `root` by its ID, so Java's `this` observes the same object.
+fn add_warn_comment_and_flag(root: &mut RootNode, this: ErrorNodeRef, warn: JStr) {
+	match this {
+		ErrorNodeRef::Class(id) => {
+			let node = &mut root.arenas.classes[id];
+			add_i_attribute_node_comments_level_string(node, CommentsLevel::WARN, warn);
+			node.add_a_flag(AFlag::INCONSISTENT_CODE);
+		}
+		ErrorNodeRef::Method(id) => {
+			let node = &mut root.arenas.methods[id];
+			add_i_attribute_node_comments_level_string(node, CommentsLevel::WARN, warn);
+			node.add_a_flag(AFlag::INCONSISTENT_CODE);
+		}
+		ErrorNodeRef::Field(id) => {
+			let node = &mut root.arenas.fields[id];
+			add_i_attribute_node_comments_level_string(node, CommentsLevel::WARN, warn);
+			node.add_a_flag(AFlag::INCONSISTENT_CODE);
+		}
+		ErrorNodeRef::Pkg(id) => {
+			let node = &mut root.arenas.packages[id];
+			add_i_attribute_node_comments_level_string(node, CommentsLevel::WARN, warn);
+			node.add_a_flag(AFlag::INCONSISTENT_CODE);
+		}
 	}
 }
 

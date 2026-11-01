@@ -62,6 +62,19 @@ pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 /// Live only for `Region` and `SynchronizedRegion` (which delegates to its `Region`). In Java the
 /// other kinds return a fresh copy, so mutations through it are discarded; a `&mut` borrow cannot
 /// reference such a temporary, so those kinds are not ported.
+///
+/// Call-site check against the Java (receiver static types):
+/// - `SynchronizedRegionMaker`, `SwitchRegionMaker`, `IfRegionMaker`, `LoopRegionMaker`: the
+///   `currentRegion`/`curRegion` argument is the `Region` local built by `RegionMaker.makeRegion`
+///   (`stack.peekRegion()` is only used as a parent for new regions, never as a mutation receiver).
+/// - `SwitchBreakVisitor` `addBreakRegion` entries are `getParent()` of an `IBranchRegion` (a
+///   `Region`, since branch regions are added to `Region`s); the `cleanupSet` entries come from
+///   `RegionUtils.getBlockContainer` and are reached only when they are visited by the traversal.
+/// - `CleanRegions` guards with `instanceof Region` before `removeIf`.
+/// - `SwitchOverStringVisitor` `part2Region.getParent()` is the `Region` that held the switch.
+/// - `PrepareForCodeGen` and `MethodNode.getRegion()` are `Region`.
+/// The `cleanupSet` path (`getBlockContainer` returning a non-`Region` container) was not proven
+/// unreachable; if it is reached, the `todo!` below fires rather than silently diverging.
 pub fn get_sub_blocks_mut(cx: &mut Ctx<'_>, this: RegionId) -> &mut Vec<Container> {
 	match cx.body().regions[this].kind {
 		AbstractRegionKind::Region(..) => Region::get_sub_blocks_mut(cx, this),
