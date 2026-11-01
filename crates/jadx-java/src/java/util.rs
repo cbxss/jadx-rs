@@ -374,3 +374,4 @@ mod tests {
 pub use super::enum_map::EnumMap;
 pub use super::lang::Arrays;
 pub use super::zip;
+pub use super::props::Properties;

@@ -249,6 +249,92 @@ impl<'a, T> IntoIterator for &'a JList<T> {
 	}
 }
 
+/// The `_mut` twin of a getter that returns either the live field or a fresh list depending on the
+/// subclass (`IRegion.getSubBlocks`; PORTING.md resolved question 12). Hold it for one Java
+/// statement only. Reads go through `Deref<Target = [T]>`.
+#[derive(Debug)]
+pub enum ListMut<'a, T> {
+	/// Java returns the field itself: mutations land in the owner.
+	Live(&'a mut Vec<T>),
+	/// Java returns `new ArrayList<>(..)`: mutations land in the temporary and are dropped.
+	Fresh(Vec<T>),
+	/// Java returns `Collections.unmodifiableList(..)`: every mutator throws
+	/// `UnsupportedOperationException` unconditionally, even when it would change nothing
+	/// (JDK `UnmodifiableCollection` / `UnmodifiableList`).
+	Unmodifiable(Vec<T>),
+}
+
+impl<T> Deref for ListMut<'_, T> {
+	type Target = [T];
+	fn deref(&self) -> &[T] {
+		match self {
+			ListMut::Live(v) => v,
+			ListMut::Fresh(v) | ListMut::Unmodifiable(v) => v,
+		}
+	}
+}
+
+impl<T> ListMut<'_, T> {
+	/// The backing vec for a mutator; `Unmodifiable` throws.
+	fn vec_mut(&mut self) -> &mut Vec<T> {
+		match self {
+			ListMut::Live(v) => v,
+			ListMut::Fresh(v) => v,
+			ListMut::Unmodifiable(_) => unsupported(),
+		}
+	}
+
+	/// `add(e)`.
+	pub fn add(&mut self, e: T) {
+		self.vec_mut().push(e);
+	}
+
+	/// `add(index, e)`.
+	pub fn insert(&mut self, i: usize, e: T) {
+		self.vec_mut().insert(i, e);
+	}
+
+	/// `set(i, e)`: returns the previous element.
+	pub fn set(&mut self, i: usize, e: T) -> T {
+		std::mem::replace(&mut self.vec_mut()[i], e)
+	}
+
+	/// `remove(int index)`.
+	pub fn remove_at(&mut self, i: usize) -> T {
+		self.vec_mut().remove(i)
+	}
+
+	/// `remove(Object)` with Java `equals` given as `eq`: removes the first match.
+	pub fn remove_first(&mut self, eq: impl FnMut(&T) -> bool) -> bool {
+		let v = self.vec_mut();
+		match v.iter().position(eq) {
+			Some(i) => {
+				v.remove(i);
+				true
+			}
+			None => false,
+		}
+	}
+
+	/// `removeIf(pred)`: true if anything was removed.
+	pub fn remove_if(&mut self, mut pred: impl FnMut(&T) -> bool) -> bool {
+		let v = self.vec_mut();
+		let before = v.len();
+		v.retain(|e| !pred(e));
+		v.len() != before
+	}
+
+	/// `addAll(c)`.
+	pub fn add_all(&mut self, it: impl IntoIterator<Item = T>) {
+		self.vec_mut().extend(it);
+	}
+
+	/// `clear()`.
+	pub fn clear(&mut self) {
+		self.vec_mut().clear();
+	}
+}
+
 /// `ArrayList.Itr`: `hasNext` is `cursor != size`; `next` checks modCount first.
 #[derive(Clone, Copy, Debug)]
 pub struct ArrayListItr {
@@ -348,5 +434,60 @@ mod tests {
 		a.add(8);
 		a.remove_at(1);
 		assert_eq!(a, JList::singleton_list(7));
+	}
+
+	#[test]
+	fn list_mut_kinds() {
+		crate::java::exceptions::install_panic_hook();
+		// Live: Java returns the field, the owner sees the change.
+		let mut owner = vec![1, 2, 3];
+		{
+			let mut l = ListMut::Live(&mut owner);
+			l.add(4);
+			assert!(l.remove_first(|&e| e == 1));
+			assert_eq!(l.set(0, 9), 2);
+			l.insert(0, 0);
+			assert_eq!(l.remove_at(0), 0);
+			assert!(l.remove_if(|&e| e == 3));
+			l.add_all([5, 6]);
+			assert_eq!(l.len(), 4);
+		}
+		assert_eq!(owner, vec![9, 4, 5, 6]);
+		{
+			ListMut::Live(&mut owner).clear();
+		}
+		assert!(owner.is_empty());
+		// Fresh: Java's `new ArrayList<>(..)`, mutations are dropped with the temporary.
+		let src = vec![1, 2];
+		let mut f = ListMut::Fresh(src.clone());
+		f.add(3);
+		assert_eq!(&*f, &[1, 2, 3]);
+		assert_eq!(src, vec![1, 2]);
+		// Unmodifiable: every mutator throws, even a no-op (JDK UnmodifiableCollection).
+		let uoe = |r: crate::java::exceptions::JResult<()>| {
+			assert!(r.unwrap_err().is_instance_of(&UNSUPPORTED_OPERATION_EXCEPTION));
+		};
+		uoe(java_try(|| {
+			ListMut::Unmodifiable(vec![1]).add(2);
+			Ok(())
+		}));
+		uoe(java_try(|| {
+			ListMut::<i32>::Unmodifiable(vec![]).clear();
+			Ok(())
+		}));
+		uoe(java_try(|| {
+			ListMut::Unmodifiable(vec![1]).remove_if(|_| false);
+			Ok(())
+		}));
+		uoe(java_try(|| {
+			ListMut::Unmodifiable(vec![1]).remove_first(|&e| e == 7);
+			Ok(())
+		}));
+		uoe(java_try(|| {
+			ListMut::<i32>::Unmodifiable(vec![]).add_all([]);
+			Ok(())
+		}));
+		let u = ListMut::Unmodifiable(vec![1, 2]);
+		assert_eq!(u.len(), 2);
 	}
 }

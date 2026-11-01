@@ -1,4 +1,7 @@
-//! Java number formatting that reaches decompiled output.
+//! Java number formatting that reaches decompiled output, and the JDK collection `toString`
+//! layouts (`AbstractCollection` / `AbstractMap`).
+
+use super::jstr::{JStr, JStrBuilder};
 
 /// `Double.toString(d)` (JDK 19+ shortest-repr algorithm; Rust's `{:e}` is also shortest
 /// round-trip, so digits match; layout follows Java: plain in [1e-3, 1e7), else `d.dddE±n`).
@@ -52,6 +55,54 @@ pub fn long_to_hex_string(l: i64) -> String {
 	format!("{:x}", l as u64)
 }
 
+/// `AbstractCollection.toString()` (also `List`/`Set`/`ArrayList`/`HashSet`... `toString`, and
+/// `Arrays.toString` for non-null arrays): `"[" + ", "-joined elements + "]"`, `"[]"` when empty.
+/// `f` is the element's `String.valueOf(e)` at whatever tier the caller has
+/// (`|e| e.java_to_string_no_cx()`, `|e| e.java_to_string_root(root)`, `|e| e.java_to_string(cx)`).
+/// Java's `"(this Collection)"` self-reference case cannot occur (Rust ownership forbids a
+/// collection containing itself).
+pub fn collection_to_string<'a, T: 'a + ?Sized>(
+	iter: impl IntoIterator<Item = &'a T>,
+	mut f: impl FnMut(&T) -> JStr,
+) -> JStr {
+	let mut sb = JStrBuilder::new();
+	sb.append_char(u16::from(b'['));
+	let mut first = true;
+	for e in iter {
+		if !first {
+			sb.append_str(", ");
+		}
+		first = false;
+		sb.append(&f(e));
+	}
+	sb.append_char(u16::from(b']'));
+	sb.build()
+}
+
+/// `AbstractMap.toString()` (`HashMap`/`LinkedHashMap`/`TreeMap`... `toString`):
+/// `"{" + ", "-joined "k=v" + "}"`, `"{}"` when empty. Pass entries in the Java map's own iteration
+/// order (`java::util::HashMap` iterates in Java's order). Java's `"(this Map)"` case cannot occur.
+pub fn map_to_string<'a, K: 'a + ?Sized, V: 'a + ?Sized>(
+	iter: impl IntoIterator<Item = (&'a K, &'a V)>,
+	mut fk: impl FnMut(&K) -> JStr,
+	mut fv: impl FnMut(&V) -> JStr,
+) -> JStr {
+	let mut sb = JStrBuilder::new();
+	sb.append_char(u16::from(b'{'));
+	let mut first = true;
+	for (k, v) in iter {
+		if !first {
+			sb.append_str(", ");
+		}
+		first = false;
+		sb.append(&fk(k));
+		sb.append_char(u16::from(b'='));
+		sb.append(&fv(v));
+	}
+	sb.append_char(u16::from(b'}'));
+	sb.build()
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -69,5 +120,34 @@ mod tests {
 		assert_eq!(float_to_string(0.1f32), "0.1");
 		assert_eq!(float_to_string(3.4028235e38f32), "3.4028235E38");
 		assert_eq!(int_to_hex_string(-1), "ffffffff");
+	}
+
+	/// Expected strings from JDK 25: `List.of(1, 2, 3).toString()`, `new ArrayList<>().toString()`,
+	/// `Arrays.asList("a", null).toString()`, `LinkedHashMap{a=1, b=null}`, `new HashMap<>()`.
+	#[test]
+	fn java_collection_to_string() {
+		let s = |x: &str| JStr::from(x);
+		let ints = [1, 2, 3];
+		assert_eq!(collection_to_string(ints.iter(), |i| s(&i.to_string())), s("[1, 2, 3]"));
+		let empty: [i32; 0] = [];
+		assert_eq!(collection_to_string(empty.iter(), |i| s(&i.to_string())), s("[]"));
+		let strs = [Some(s("a")), None];
+		assert_eq!(
+			collection_to_string(strs.iter(), |e| e.clone().unwrap_or_else(|| s("null"))),
+			s("[a, null]")
+		);
+		let entries = [(s("a"), Some(1)), (s("b"), None)];
+		assert_eq!(
+			map_to_string(entries.iter().map(|(k, v)| (k, v)), |k| k.clone(), |v| match v {
+				Some(i) => s(&i.to_string()),
+				None => s("null"),
+			}),
+			s("{a=1, b=null}")
+		);
+		let none: [(JStr, JStr); 0] = [];
+		assert_eq!(map_to_string(none.iter().map(|(k, v)| (k, v)), |k| k.clone(), |v| v.clone()), s("{}"));
+		// unsized elements (`dyn` values)
+		let d: [Box<str>; 2] = ["x".into(), "y".into()];
+		assert_eq!(collection_to_string(d.iter().map(|b| &**b), |e: &str| s(e)), s("[x, y]"));
 	}
 }

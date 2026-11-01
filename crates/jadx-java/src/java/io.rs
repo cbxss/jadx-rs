@@ -1507,6 +1507,8 @@ impl<'a> BufferedReader<'a> {
 /// path; `File` implementors pass their path.
 pub struct RandomAccessFile {
 	file: Option<fs::File>,
+	/// Opened with a "rw*" mode (decides `getChannel()` writability).
+	rw: bool,
 }
 
 impl RandomAccessFile {
@@ -1530,7 +1532,7 @@ impl RandomAccessFile {
 		}
 		let r = fs::OpenOptions::new().read(true).write(write).create(write).open(path);
 		match r {
-			Ok(f) => Ok(RandomAccessFile { file: Some(f) }),
+			Ok(f) => Ok(RandomAccessFile { file: Some(f), rw: write }),
 			Err(e) => Err(not_found(&std_error_message(&e))),
 		}
 	}
@@ -1630,6 +1632,19 @@ impl RandomAccessFile {
 	pub fn close(&mut self) -> JResult<()> {
 		self.file = None;
 		Ok(())
+	}
+
+	/// `getChannel()`: a `FileChannel` on the same open file (a duplicated descriptor, so the file
+	/// position is shared with this object, as in Java); readable, writable iff opened "rw*".
+	/// Divergences (no output effect in jadx, which calls it once on an open file and closes both):
+	/// each call returns a new channel instead of Java's cached one; closing the channel does not
+	/// close this file or vice versa; on a closed file this throws `IOException("Stream Closed")`
+	/// where Java returns an already-closed channel; a failed descriptor dup is an `IOException`.
+	pub fn get_channel(&mut self) -> JResult<super::nio::channels::FileChannel> {
+		let rw = self.rw;
+		let f = self.file()?;
+		let dup = f.try_clone().map_err(from_std)?;
+		Ok(super::nio::channels::FileChannel::from_std_file(dup, true, rw))
 	}
 }
 
@@ -2160,7 +2175,11 @@ mod tests {
 		assert_eq!(raf.read().unwrap(), -1);
 		raf.seek(1).unwrap();
 		assert_eq!(msg(&raf.read_fully_byte_arr(&mut [0; 4]).unwrap_err()), "java.io.EOFException");
+		let mut fc = raf.get_channel().unwrap();
+		assert_eq!(fc.size().unwrap(), 4);
+		fc.close().unwrap();
 		raf.close().unwrap();
+		assert_eq!(msg(&raf.get_channel().unwrap_err()), "java.io.IOException: Stream Closed");
 		assert_eq!(msg(&raf.length().unwrap_err()), "java.io.IOException: Stream Closed");
 		raf.close().unwrap();
 		let _ = fs::remove_file(&path);

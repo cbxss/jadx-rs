@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 indexmap = "2"
+roxmltree = "0.20"
 miniz_oxide = "0.8"

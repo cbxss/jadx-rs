@@ -1,7 +1,7 @@
 class	field	java_type	concrete	final	nullable	ownership	owner_scope	extends_chain	rust	ref_scopes	flags	override
 jadx.api.plugins.input.data.annotations.EncodedValue	type	EncodedType		final		borrowed?	pinned-attr	PinnedAttribute	EncodedType	value		
 jadx.api.plugins.input.data.annotations.EncodedValue	value	Object		final		borrowed?	value	PinnedAttribute	EncodedVal			enum per EncodedType: Null,Bool,Byte,Short,Char,Int,Long,Float,Double,String,Type(JStr),Enum/Field(IFieldRef|FieldInfoId),Method(IMethodRef),MethodType(IMethodProto),MethodHandle,Array(Vec<EncodedValue>),Annotation
-jadx.api.plugins.input.data.annotations.JadxAnnotation	visibility	AnnotationVisibility		final		borrowed?	value		AnnotationVisibility	value		
+jadx.api.plugins.input.data.annotations.JadxAnnotation	visibility	AnnotationVisibility		final		borrowed?	value		Option<AnnotationVisibility>	value		real null, observed: readVisibility=false AnnotationsParser.java:140-153; compared `== Some(AnnotationVisibility::SYSTEM)` (resolved question 14c)
 jadx.api.plugins.input.data.annotations.JadxAnnotation	type	String		final		borrowed?	value		JStr			
 jadx.api.plugins.input.data.annotations.JadxAnnotation	values	Map<String,EncodedValue>		final		borrowed?	value		java_util::HashMap<JStr, EncodedValue>	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	value	EncodedValue		final		borrowed?	pinned-attr	PinnedAttribute	EncodedValue	pinned-attr		
@@ -91,7 +91,7 @@ jadx.plugins.input.dex.DexLoadResult	closeable	Closeable		final	@Nullable	borrow
 jadx.plugins.input.dex.DexReader	uniqId	int		final		borrowed?	value		i32			
 jadx.plugins.input.dex.DexReader	inputFileName	String		final		borrowed?	value		JStr			
 jadx.plugins.input.dex.DexReader	buf	ByteBuffer		final			value		ByteBuffer			
-jadx.plugins.input.dex.DexReader	header	DexHeader	DexHeader	final		owned	value		DexHeader	value		
+jadx.plugins.input.dex.DexReader	header	DexHeader	DexHeader	final		owned	value		Option<DexHeader>	value		null until DexReader.java:22 `this.header = new DexHeader(new SectionReader(this, offset))` (resolved question 13c)
 jadx.plugins.input.dex.insns.DexInsnData	codeData	DexCodeReader		final		borrowed?	value		DexCodeReader	value		
 jadx.plugins.input.dex.insns.DexInsnData	externalReader	SectionReader		final		borrowed?	value		SectionReader	value		
 jadx.plugins.input.dex.insns.DexInsnData	secondExtReader	SectionReader		final			value		SectionReader	value		
@@ -179,8 +179,8 @@ jadx.plugins.input.dex.sections.debuginfo.DebugInfoParser	sourceFile	String			@N
 jadx.plugins.input.dex.sections.debuginfo.DebugInfoParser	argTypes	List<String>	(empty)		default null (not set in every constructor)	borrowed?	value		Option<Vec<JStr>>			
 jadx.plugins.input.dex.sections.debuginfo.DebugInfoParser	argRegs	int[]			default null (not set in every constructor)		value		Option<Box<[i32]>>			
 jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	regNum	int		final		borrowed?	value		i32			
-jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	name	String		final		borrowed?	value		JStr			
-jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	type	String		final		borrowed?	value		JStr			
+jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	name	String		final		borrowed?	value		Option<JStr>			real null, observed: getString(NO_INDEX) DebugInfoParser.java:124 (DBG_START_LOCAL with no name); ILocalVar.getName rendered/compared (resolved question 14c)
+jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	type	String		final		borrowed?	value		Option<JStr>			real null, observed: getType(NO_INDEX) DebugInfoParser.java:124; ILocalVar.getType null-checked by DebugInfoAttachVisitor (resolved question 14c)
 jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	sign	String		final	@Nullable	borrowed?	value		Option<JStr>			
 jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	isEnd	boolean					value		bool			
 jadx.plugins.input.dex.sections.debuginfo.DexLocalVar	startOffset	int				borrowed?	value		i32			
@@ -259,7 +259,7 @@ jadx.api.JadxArgs	disabledPlugins	Set<String>	HashSet			borrowed?	value		java_ut
 jadx.api.JadxArgs	pluginLoader	JadxPluginLoader	JadxBasePluginLoader		null check	borrowed?	value		Option<JadxPluginLoader>	value		
 jadx.api.JadxArgs	loadJadxClsSetFile	boolean				borrowed?	value		bool			
 jadx.api.JadxDecompiler	args	JadxArgs		final			value		JadxArgs	value		
-jadx.api.JadxDecompiler	pluginManager	JadxPluginManager	JadxPluginManager	final		owned	value		JadxPluginManager	value		
+jadx.api.JadxDecompiler	pluginManager	JadxPluginManager	JadxPluginManager	final		owned	value		Shared<JadxPluginManager>	value		JadxPluginManager is built with Shared::new_cyclic (it hands `this` to JadxPluginsData), so holders reach it as a handle (resolved question 13b)
 jadx.api.JadxDecompiler	loadedInputs	List<ICodeLoader>	ArrayList	final		owned	value		Vec<ICodeLoader>	value		
 jadx.api.JadxDecompiler	zipReader	ZipReader	ZipReader	final		owned	value		ZipReader	value		
 jadx.api.JadxDecompiler	root	RootNode	RootNode		assigned null	owned	value		Option</*&RootNode param*/>	root		
@@ -568,7 +568,7 @@ jadx.core.dex.attributes.nodes.MethodThrowsAttr	visited	boolean				borrowed?	pin
 jadx.core.dex.attributes.nodes.MethodTypeVarsAttr	typeVars	Set<ArgType>		final		borrowed?	attr		java_util::HashSet<ArgType>	argtype		
 jadx.core.dex.attributes.nodes.PhiListAttr	list	List<PhiInsn>	ArrayList	final		owned	attr		Vec<InsnId>	body		
 jadx.core.dex.attributes.nodes.RegDebugInfoAttr	type	ArgType		final		borrowed?	attr-value		ArgType	argtype		
-jadx.core.dex.attributes.nodes.RegDebugInfoAttr	name	String		final		borrowed?	attr-value		JStr			
+jadx.core.dex.attributes.nodes.RegDebugInfoAttr	name	String		final		borrowed?	attr-value		Option<JStr>			real null, observed: var.getName() may be null DebugInfoAttachVisitor.java:110 (resolved question 14c)
 jadx.core.dex.attributes.nodes.RegionRefAttr	region	IRegion		final		borrowed?	attr		RegionId	body		
 jadx.core.dex.attributes.nodes.RenameReasonAttr	description	String			default null (not set in every constructor)	borrowed?	attr		Option<JStr>			
 jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	skipArgs	BitSet	BitSet	final		owned	pinned-attr	PinnedAttribute	BitSet			
@@ -616,7 +616,7 @@ jadx.core.dex.info.PackageInfo	name	String		final		borrowed?	value		JStr
 jadx.core.dex.instructions.ArithNode	op	ArithOp		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	ArithOp	value		
 jadx.core.dex.instructions.ArithOp	symbol	String		final		borrowed?	value		JStr			
 jadx.core.dex.instructions.ConstClassNode	clsType	ArgType		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	ArgType	argtype		
-jadx.core.dex.instructions.ConstStringNode	str	String		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	JStr			
+jadx.core.dex.instructions.ConstStringNode	str	String		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	Option<JStr>			real null, only dereferenced: `(String) CONSTANT_VALUE.getValue()` may be null ProcessKotlinInternals.java:166 (resolved question 14b)
 jadx.core.dex.instructions.FillArrayData	data	Object		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	ArrayPayload			enum I8/I16/I32/I64 boxed slice by elemSize
 jadx.core.dex.instructions.FillArrayData	size	int		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	i32			
 jadx.core.dex.instructions.FillArrayData	elemSize	int		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	i32			
@@ -704,7 +704,7 @@ jadx.core.dex.nodes.BlockNode	instructions	List<InsnNode>	ArrayList	final		owned
 jadx.core.dex.nodes.BlockNode	predecessors	List<BlockNode>	ArrayList			owned	body	AttrNode	Vec<BlockId>	body		
 jadx.core.dex.nodes.BlockNode	successors	List<BlockNode>	ArrayList			owned	body	AttrNode	Vec<BlockId>	body		
 jadx.core.dex.nodes.BlockNode	cleanSuccessors	List<BlockNode>			default null (not set in every constructor)		body	AttrNode	Option<Vec<BlockId>>	body		
-jadx.core.dex.nodes.BlockNode	doms	BitSet				borrowed?	body	AttrNode	BitSet			
+jadx.core.dex.nodes.BlockNode	doms	BitSet				borrowed?	body	AttrNode	Option<BitSet>			real null, only dereferenced: setDoms(null) BlockProcessor.java:851 (clearBlocksState); getter unwraps "NPE: BlockNode.doms" (resolved question 14b)
 jadx.core.dex.nodes.BlockNode	postDoms	BitSet				borrowed?	body	AttrNode	BitSet			
 jadx.core.dex.nodes.BlockNode	domFrontier	BitSet			null check	borrowed?	body	AttrNode	Option<BitSet>			
 jadx.core.dex.nodes.BlockNode	idom	BlockNode			default null (not set in every constructor)	borrowed?	body	AttrNode	Option<BlockId>	body		
@@ -819,7 +819,7 @@ jadx.core.dex.regions.SwitchRegion.CaseInfo	keys	List<Object>		final		borrowed?	
 jadx.core.dex.regions.SwitchRegion.CaseInfo	container	IContainer		final		borrowed?	value		Container	ref-enum		
 jadx.core.dex.regions.SynchronizedRegion	enterInsn	InsnNode		final		borrowed?	body	AbstractRegion > AttrNode	InsnId	body		
 jadx.core.dex.regions.SynchronizedRegion	exitInsns	List<InsnNode>	ArrayList	final		owned	body	AbstractRegion > AttrNode	Vec<InsnId>	body		
-jadx.core.dex.regions.SynchronizedRegion	region	Region	Region	final		owned	body	AbstractRegion > AttrNode	RegionId	body		
+jadx.core.dex.regions.SynchronizedRegion	region	Region	Region	final		owned	body	AbstractRegion > AttrNode	Option<RegionId>	body		null until SynchronizedRegion.java:22 `this.region = new Region(this)` (resolved question 13c: alloc this first, then assign)
 jadx.core.dex.regions.TryCatchRegion	tryRegion	IContainer		final		borrowed?	body	AbstractRegion > AttrNode	Container	ref-enum		
 jadx.core.dex.regions.TryCatchRegion	catchRegions	Map<ExceptionHandler,IContainer>	(empty)|LinkedHashMap			owned	body	AbstractRegion > AttrNode	IndexMap<HandlerKey, Container>	body,ref-enum		LinkedHashMap; key uses ExceptionHandler Java equals (catchTypes+offset+tryBlock)
 jadx.core.dex.regions.TryCatchRegion	finallyRegion	IContainer			null check	borrowed?	body	AbstractRegion > AttrNode	Option<Container>	ref-enum		
@@ -1199,7 +1199,7 @@ jadx.core.plugins.JadxPluginManager	resolvedPlugins	SortedSet<PluginContext>	Tre
 jadx.core.plugins.JadxPluginManager	provideSuggestions	Map<String,String>	TreeMap	final		owned	value		BTreeMap/*java cmp*/<JStr, JStr>		SORTED_NEEDS_JAVA_CMP	
 jadx.core.plugins.JadxPluginManager	addPluginListeners	List<Consumer<PluginContext>>	ArrayList	final		owned	value		Vec<Box<dyn Fn/*Consumer<PluginContext>*/>>	value		
 jadx.core.plugins.JadxPluginsData	decompiler	JadxDecompiler		final		borrowed?	value		JadxDecompiler	value		
-jadx.core.plugins.JadxPluginsData	pluginManager	JadxPluginManager		final		borrowed?	value		JadxPluginManager	value		
+jadx.core.plugins.JadxPluginsData	pluginManager	JadxPluginManager		final		borrowed?	value		WeakShared<JadxPluginManager>	value		back-reference created in JadxPluginManager.java:40 constructor `new JadxPluginsData(decompiler, this)`; owner built with Shared::new_cyclic (resolved question 13b)
 jadx.core.plugins.PluginContext	decompiler	JadxDecompiler		final		borrowed?	value		JadxDecompiler	value		
 jadx.core.plugins.PluginContext	pluginsData	JadxPluginsData		final		borrowed?	value		JadxPluginsData	value		
 jadx.core.plugins.PluginContext	plugin	JadxPlugin		final		borrowed?	value		JadxPlugin	value		

@@ -1104,6 +1104,31 @@ static DIGIT_ZEROS: [u32; 76] = [
 	0x1E140, 0x1E2F0, 0x1E4F0, 0x1E5F1, 0x1E950, 0x1FBF0,
 ];
 
+/// `java.lang.Class` used as a value (`Foo.class` as an annotation element, map key or in a
+/// comparison; not reflection): PORTING.md resolved question 13. `==` is Java's `Class` identity
+/// (one `Class` per fully-qualified binary name). `Class<..>[]` -> `&'static [JClass]`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct JClass(&'static str);
+
+impl JClass {
+	/// `Foo.class`: `fqcn` is the binary name (`a.b.Outer$Inner` for a nested class).
+	pub const fn of(fqcn: &'static str) -> JClass {
+		JClass(fqcn)
+	}
+
+	/// `getName()`: the binary name.
+	pub fn get_name(self) -> JStr {
+		JStr::from(self.0)
+	}
+
+	/// `getSimpleName()`: the text after the last '.' or '$' (exact for top-level and member
+	/// classes; local/anonymous classes are not modelled).
+	pub fn get_simple_name(self) -> JStr {
+		let start = self.0.rfind(['.', '$']).map_or(0, |i| i + 1);
+		JStr::from(&self.0[start..])
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -1248,4 +1273,19 @@ mod tests {
 		let e = java_try(|| Ok(Arrays::copy_of_range(&b, -2, 1))).unwrap_err();
 		assert_eq!(e.get_message().unwrap(), "arraycopy: source index -2 out of bounds for byte[2]");
 	}
+
+	#[test]
+	fn jclass_names() {
+		// Java: ModVisitor.class.getName() / getSimpleName(); Map.Entry.class -> "java.util.Map$Entry" / "Entry".
+		let c = JClass::of("jadx.core.dex.visitors.ModVisitor");
+		assert_eq!(c.get_name(), "jadx.core.dex.visitors.ModVisitor");
+		assert_eq!(c.get_simple_name(), "ModVisitor");
+		let e = JClass::of("java.util.Map$Entry");
+		assert_eq!(e.get_name(), "java.util.Map$Entry");
+		assert_eq!(e.get_simple_name(), "Entry");
+		assert_eq!(JClass::of("Foo").get_simple_name(), "Foo");
+		assert_eq!(c, JClass::of("jadx.core.dex.visitors.ModVisitor"));
+		assert_ne!(c, e);
+	}
 }
+pub use super::reflect;

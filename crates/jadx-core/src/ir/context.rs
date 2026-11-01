@@ -41,37 +41,150 @@ pub struct RootArenas {
 use crate::java::exceptions::NULL_POINTER_EXCEPTION;
 use crate::jthrow;
 
-/// Java `Objects.toString(o)` / string concatenation on a value reached through a generic `T` or a
-/// `dyn` reference (`AttrList<T>` elements, `Utils.listToString`, `"x" + obj`). Generic code bounds
-/// `T: JavaToString`. Implement it next to the type's `to_jstring`: types whose `to_jstring` takes
-/// `cx` forward it; others ignore it via `java_to_string_no_cx!(Type)`.
+/// Java `toString()` reached through a generic `T` or a `dyn` reference (`AttrList<T>` elements,
+/// `Utils.listToString`, `"" + obj`, log `{}`): three tiers by the context the text needs
+/// (PORTING.md resolved question 11). A type implements exactly ONE tier, the lowest its
+/// `to_jstring` needs; the blanket impls below lift NoCx → Root → Cx, so a value of a lower tier
+/// satisfies every higher bound.
+///
+/// Tier 0: `toString()` that reads only `self` (`java_to_string_no_cx!(Type);`).
+pub trait JavaToStringNoCx {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr;
+}
+
+/// Tier 1: `toString()` that reads root arenas (`java_to_string_root!(Type);` next to
+/// `fn to_jstring(&self, root: &RootNode)`; root IDs implement it by hand).
+pub trait JavaToStringRoot {
+	fn java_to_string_root(&self, root: &RootNode) -> crate::java::JStr;
+}
+
+/// Tier 2: `toString()` that reads a unit or a method body. Generic wrappers (`AttrList<T>`,
+/// `Pair<T>`, `ImmutableList<E>`) implement this tier with `T: JavaToString`.
 pub trait JavaToString {
 	fn java_to_string(&self, cx: &Ctx<'_>) -> crate::java::JStr;
 }
 
-/// `impl JavaToString for $t` delegating to the cx-free `to_jstring(&self)`.
+impl<T: JavaToStringNoCx + ?Sized> JavaToStringRoot for T {
+	fn java_to_string_root(&self, _root: &RootNode) -> crate::java::JStr {
+		self.java_to_string_no_cx()
+	}
+}
+
+impl<T: JavaToStringRoot + ?Sized> JavaToString for T {
+	fn java_to_string(&self, cx: &Ctx<'_>) -> crate::java::JStr {
+		self.java_to_string_root(&*cx.root)
+	}
+}
+
+/// A `Shared` handle renders as the object it points to (`AttrList` elements that are attribute
+/// objects, `Shared<dyn ITypeBound>`, ...). Takes the guard only for the call.
+impl<T: JavaToString + ?Sized> JavaToString for crate::ir::Shared<T> {
+	fn java_to_string(&self, cx: &Ctx<'_>) -> crate::java::JStr {
+		self.get_ref().java_to_string(cx)
+	}
+}
+
+/// `impl JavaToStringNoCx for $t` delegating to the cx-free `to_jstring(&self)`.
 #[macro_export]
 macro_rules! java_to_string_no_cx {
 	($($t:ty),* $(,)?) => {$(
-		impl $crate::ir::context::JavaToString for $t {
-			fn java_to_string(&self, _cx: &$crate::ir::context::Ctx<'_>) -> $crate::java::JStr {
+		impl $crate::ir::context::JavaToStringNoCx for $t {
+			fn java_to_string_no_cx(&self) -> $crate::java::JStr {
 				self.to_jstring()
 			}
 		}
 	)*};
 }
 
-/// The object type stored in `AttributeStorage` (`OWNERSHIP.tsv`: `AttrRef<dyn Attr>`): every
-/// attribute — core or input-API — as one erased core trait. `jadx-input-api` can't name `Ctx`, so
-/// `IJadxAttribute.toAttrString()` stays cx-free there; core rendering goes through
-/// `to_attr_string_cx`, which defaults to it and is overridden by attributes whose text renders IR
-/// (e.g. `AttrList<LoopInfo>`). Upcast to the input-API view with `&*a as &dyn IJadxAttribute`;
-/// downcast with `Shared::downcast::<C>(|a| a)`.
-/// Input-API attribute types get their (empty) `impl Attr for X {}` in `attribute_storage.rs`.
-pub trait Attr: jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute + std::any::Any {
-	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> crate::java::JStr {
-		self.to_attr_string()
+/// `impl JavaToStringRoot for $t` delegating to `to_jstring(&self, root: &RootNode)`.
+#[macro_export]
+macro_rules! java_to_string_root {
+	($($t:ty),* $(,)?) => {$(
+		impl $crate::ir::context::JavaToStringRoot for $t {
+			fn java_to_string_root(
+				&self,
+				root: &$crate::core::dex::nodes::root_node::RootNode,
+			) -> $crate::java::JStr {
+				self.to_jstring(root)
+			}
+		}
+	)*};
+}
+
+// Java's own types: `String.valueOf(x)` / `Integer.toString` / `Boolean.toString` /
+// `Character.toString` / `Float.toString` / `Double.toString` / boxed `toString`.
+impl JavaToStringNoCx for crate::java::JStr {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		self.clone()
 	}
+}
+
+macro_rules! java_to_string_no_cx_int {
+	($($t:ty),*) => {$(
+		impl JavaToStringNoCx for $t {
+			fn java_to_string_no_cx(&self) -> crate::java::JStr {
+				crate::java::JStr::from(self.to_string().as_str())
+			}
+		}
+	)*};
+}
+// Rust's decimal integer formatting equals `Integer/Long/Short/Byte.toString` (sign + digits).
+java_to_string_no_cx_int!(i8, i16, i32, i64);
+
+impl JavaToStringNoCx for bool {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		crate::java::JStr::from(if *self { "true" } else { "false" })
+	}
+}
+
+/// Java `char` (`u16`): `String.valueOf(c)` is the one UTF-16 unit, lone surrogates kept.
+impl JavaToStringNoCx for u16 {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		crate::java::JStr::from_utf16(&[*self])
+	}
+}
+
+impl JavaToStringNoCx for f32 {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		crate::java::JStr::from(crate::java::fmt::float_to_string(*self).as_str())
+	}
+}
+
+impl JavaToStringNoCx for f64 {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		crate::java::JStr::from(crate::java::fmt::double_to_string(*self).as_str())
+	}
+}
+
+impl JavaToStringNoCx for crate::java::JavaBoxed {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		self.to_jstring()
+	}
+}
+
+/// The object type stored in `AttributeStorage` (`OWNERSHIP.tsv`: `AttrRef<dyn Attr>`; TYPES.tsv
+/// `AttrRef<IJadxAttribute>` reads as this): every attribute, core or input-API, as one erased core
+/// trait (PORTING.md resolved question 11 "Attribute plumbing").
+///
+/// - `to_attr_string_cx` is Java `toAttrString()` (default body: `toString()`); required.
+///   Core attribute classes put their text here and never implement the cx-free
+///   `IJadxAttribute::to_attr_string`; input-API attribute classes get
+///   `to_attr_string_cx = self.to_attr_string()` from `input_attrs!` in `attribute_storage.rs`.
+/// - `JavaObject`: `getClass().getSimpleName()` / un-overridden `Object.toString()` of an erased
+///   attribute (`AttrNode` debug, `DebugModAttr`). Each attribute struct has a `java_object!`
+///   line in its own crate.
+/// - `Send`: attributes live in `LazyLock` statics (`MethodInlineAttr` with an `InsnTree`).
+///
+/// Upcast to the input-API view with `&*a as &dyn IJadxAttribute`; downcast with
+/// `Shared::downcast::<C>(|a| a)`.
+pub trait Attr:
+	jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute
+	+ crate::java::object::JavaObject
+	+ std::any::Any
+	+ Send
+{
+	/// Java `toAttrString()`.
+	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> crate::java::JStr;
 }
 
 /// Decompilation unit: a top-level class with its inner/anonymous/lambda classes.
@@ -139,5 +252,27 @@ impl<'a> Ctx<'a> {
 		let r = f(&mut Ctx { root: self.root, unit: &mut other, mth: None });
 		self.root.put_unit(other);
 		r
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::JavaToStringNoCx;
+	use crate::java::{JStr, JavaBoxed};
+
+	/// Expected strings from JDK 25: `String.valueOf(x)` for each Java type.
+	#[test]
+	fn java_value_of_primitives() {
+		assert_eq!(i64::MIN.java_to_string_no_cx(), JStr::from("-9223372036854775808"));
+		assert_eq!((-128i8).java_to_string_no_cx(), JStr::from("-128"));
+		assert_eq!(i16::MAX.java_to_string_no_cx(), JStr::from("32767"));
+		assert_eq!(0i32.java_to_string_no_cx(), JStr::from("0"));
+		assert_eq!(true.java_to_string_no_cx(), JStr::from("true"));
+		assert_eq!(0x41u16.java_to_string_no_cx(), JStr::from("A"));
+		assert_eq!(0xD800u16.java_to_string_no_cx(), JStr::from_utf16(&[0xD800]));
+		assert_eq!(1.0f32.java_to_string_no_cx(), JStr::from("1.0"));
+		assert_eq!(1.0e10f64.java_to_string_no_cx(), JStr::from("1.0E10"));
+		assert_eq!(JavaBoxed::Integer(-5).java_to_string_no_cx(), JStr::from("-5"));
+		assert_eq!(JStr::from("s").java_to_string_no_cx(), JStr::from("s"));
 	}
 }

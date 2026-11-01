@@ -1,10 +1,11 @@
-# Porting guide (v2.2)
+# Porting guide (v2.3)
 
 Goal: **the same jadx, in Rust.** A mechanical, file-by-file port of skylot/jadx @
 `6b3116f0c42c2d34feee7babd26af93e6ed128bf` (local: `~/Code/jadx`). Do not redesign. Refactor
 toward idiomatic Rust only after the port passes the test suite.
 
-Status: **v2.2, frozen for phase 3** after 3 prep reviews, a 3-file trial and port cluster 1 (36
+Status: **v2.3** (v2.2 + 7 approved rules from phase 3/4 gaps: resolved questions 11–17, "Identity
+hash and class names", "External libraries"). v2.2 was frozen for phase 3 after 3 prep reviews, a 3-file trial and port cluster 1 (36
 files, ported and re-ported; its `todo!`s and reviewer notes drove "Resolved questions"). From here
 the port runs in large batches that do **not** stop for guide gaps: an unresolved question is a
 `todo!("…")` plus a `guide_gaps` note, and the batch moves on. Cross-file API mismatches are not
@@ -58,7 +59,11 @@ need is missing, write `todo!("needs crate::java::<X>: <what>")` and list it in 
 | `ConcurrentHashMap` | `java::util::ConcurrentHashMap` (lookup like Java; iterating into output needs a `DIVERGENCES.md` entry) |
 | for-each over a list the body may modify (directly or via calls) | `ArrayListItr` pattern in `java/list.rs` (Java's skip/CME behavior); re-read the list from its owner each step |
 | `HashMap` / `HashSet` | `java::util::HashMap` / `HashSet` — Java's iteration order. Keys implement `JavaHash` |
-| `hashCode` helpers | `JavaHash`, `hash::list_hash`, `hash::objects_hash`; an enum's / identity `hashCode()` folded into another hash → `hash::identity_hash_stand_in(ordinal)` |
+| `hashCode` helpers | `JavaHash`, `hash::list_hash`, `hash::objects_hash`; an enum's / arena node's identity `hashCode()` folded into another hash → `hash::identity_hash_stand_in(ordinal_or_index)`; a non-arena object's → `ObjectIdentity` (next rows) |
+| `getClass().getName()` / `getSimpleName()` / `"" + getClass()` | `java::object::JavaObject` (`java_class_name()` = Java binary name, `java_simple_name()`); `java::object::class_to_string(name)` = `"class " + name`. Implement with `java_object!(Type, "jadx.pkg.Outer$Inner");` next to the struct. Closed kinds: `fn java_class_name(&self) -> &'static str` on the `XKind` enum, one arm per subclass |
+| `Object.toString()` / `Object.hashCode()` / `System.identityHashCode` on a **non-arena** object | non-Java field `java_identity: java::object::ObjectIdentity` + `java_object!(Type, "fq.Name", identity = java_identity);`; `toString` → `object::object_to_string(self)`, `hashCode()` → `self.java_identity_hash()` |
+| `Foo.class` as a value (annotation elements, map keys, `==`; not reflection) | `java::lang::JClass::of("<fqcn>")` (`Copy`, `==` = `Class` identity, `get_name()`, `get_simple_name()`); `Class<..>[]` → `&'static [JClass]` |
+| `"" + s` / `String.valueOf(s)` on a nullable string | `JStrBuilder::append_nullable(Option<&JStr>)` / `jstr::value_of_nullable` (`"null"`) |
 | `LinkedHashMap` / `LinkedHashSet` | `java::util::LinkedHashMap` / `LinkedHashSet` (`shift_remove` for Java `remove`) |
 | `EnumSet` | `java::util::EnumSet<E>` with `E: JavaEnum` (ordinal order) |
 | `IdentityHashMap` | `java::util::IdentityMap` (insertion order; Java's is nondeterministic) |
@@ -67,12 +72,15 @@ need is missing, write `todo!("needs crate::java::<X>: <what>")` and list it in 
 | exceptions | `java::exceptions` (below) |
 | object IDs, arenas | `ir::ids::*`, `ir::Arena` (`alloc`, `alloc_with`, `get`, `get_mut`, `get2_mut`) |
 | body ID held outside its body | `ir::BodyRef<I> { mth, epoch, id }` — check `epoch` on use |
-| aliased mutable non-node object (attributes, `VarNode`, value types compared with `==`) | `ir::Shared<T>` (`get()`, `ptr_eq` = Java `==`, `identity()`); attributes are `AttrRef<T>` |
-| static type change of a `Shared` object (`IJadxAttribute a = commentsAttr;`, `(T) attr`) | `s.upcast(\|a\| a as _)` / `s.downcast::<T>(\|a\| a)` — same object, `ptr_eq` holds |
+| aliased mutable non-node object (attributes, `VarNode`, value types compared with `==`) | `ir::Shared<T>` (`jadx_java::shared`): `get()` = exclusive guard (writes, `&mut self` calls), `get_ref()` = shared guard, may nest (reads, `&self` calls); a conflicting access panics `re-entrant Shared access` (never deadlocks). `ptr_eq` = Java `==`, `identity()`; attributes are `AttrRef<T>` |
+| static type change of a `Shared` object (`IJadxAttribute a = commentsAttr;`, `(T) attr`, `instanceof`) | `s.upcast(\|a\| a as _)` / `s.downcast::<T>(\|a\| a)` / `s.is::<T>()` — same object, `ptr_eq` holds; downcast/`is` never borrow (type recorded at `new`), so they work while a guard is held |
+| Java `this` passed as a handle / back-reference | `Shared::new_cyclic(\|this\| X { this_ref: this.clone(), .. })` + field `WeakShared<Self>`; `self.this_ref.upgrade()` (`try_upgrade()` → `Option`). Resolved question 13 |
+| getter whose `_mut` twin returns a live list or a fresh copy depending on the subclass | `java::list::ListMut<'_, T>` (`Live` / `Fresh` / `Unmodifiable`). Resolved question 15 |
 | root objects (`ClassNode`, `ClassInfo`, `MethodInfo`, `FieldInfo`, …) | `root.arenas.<x>s` (`RootArenas` in `ir/context.rs`): `alloc` = `new`, `[id]` = deref |
 | method context | `ir::context::Ctx` (spec in `ir/context.rs`) |
-| `toString` of a generic `T` / `dyn` value (`AttrList<T>`, `Utils.listToString`, `"" + obj`) | `T: ir::context::JavaToString` (`java_to_string(cx)`); cx-free types: `java_to_string_no_cx!(Type);` next to their `to_jstring` |
-| attribute objects in `AttributeStorage` | `AttrRef<dyn ir::context::Attr>` (`to_attr_string_cx(cx)`; input-API attrs get `impl Attr for X {}` in `attribute_storage.rs`) |
+| `toString` of a generic `T` / `dyn` value (`AttrList<T>`, `Utils.listToString`, `"" + obj`, log `{}`) | three tiers in `ir::context`: `JavaToStringNoCx` (`x.java_to_string_no_cx()`), `JavaToStringRoot` (`x.java_to_string_root(root)`), `JavaToString` (`x.java_to_string(cx)`); lower tiers lift automatically. Resolved question 11 |
+| Java collection / map `toString` (`"[a, b]"`, `"{k=v, k=v}"`) | `java::fmt::collection_to_string(iter, f)` / `java::fmt::map_to_string(iter, fk, fv)`; never hand-rolled |
+| attribute objects in `AttributeStorage` | `AttrRef<dyn ir::context::Attr>` (`to_attr_string_cx(cx)`; input-API attrs join via `input_attrs!` in `attribute_storage.rs`). Resolved question 17 |
 
 ## Calling convention
 
@@ -117,7 +125,7 @@ Arenas + typed IDs in four scopes. `OWNERSHIP.tsv` gives every field its Rust ty
   `load()`/`unload()`. Has an `epoch` bumped on unload/reload. Arena allocation is storage only:
   adding an object to a Java list (e.g. `MethodNode.sVars` in `makeNewSVar`) stays an explicit push.
 - **Detached** — data that crosses units or survives unload holds root IDs only:
-  `MethodInlineAttr`/`FieldInitInsnAttr` hold an owned `InsnTree` (`copy_into(&InsnTree, cx)`).
+  `MethodInlineAttr`/`FieldInitInsnAttr` hold an owned `ir::InsnTree` (resolved question 17f).
   Same-unit refs from pinned/class attributes into a body are `BodyRef`.
 
 Attributes: `AttributeStorage { flags: EnumSet<AFlag>, attributes: IdentityMap<AttrTypeKey,
@@ -138,6 +146,33 @@ Identity and equality:
   (only if those fields never change while keyed; otherwise report it).
 - `ArgType` is `Arc<ArgTypeData>`; singletons are shared statics; `GenericType.extendTypes` is a
   cell (mutated through aliases), excluded from the hash.
+
+## Identity hash and class names
+
+- **Class names are literals**, never `std::any::type_name`, `{:?}` or Rust paths. Java's binary
+  name: package + `$`-joined nesting (`jadx.core.dex.attributes.nodes.EnumMapAttr$KeyValueMap`).
+  Anonymous classes are numbered as javac does, in source order within the top-level class
+  (`IJadxAttrType.create()` → `…IJadxAttrType$1`, `create(String)` → `…$2`); a lambda is
+  `<Outer>$$Lambda` (Java's per-run `/0x…` suffix dropped: `DIVERGENCES.md`).
+- **Erased values.** A trait whose `dyn`/generic values have `getClass()`, `getSimpleName()` or an
+  un-overridden `toString()` read at some Java site takes `JavaObject` as a supertrait: today
+  `IJadxAttribute` (hence `Attr`), `IDexTreeVisitor`, `IRegionIterativeVisitor`, `IZipEntry`,
+  `IZipParser`, `java::io::InputStream`, `java::io::Closeable`, `JadxPlugin`, `ICodeWriter`,
+  `ICodeCache`, `IResTableParserProvider`, `IResContainerFactory`. Every implementor writes its own
+  `java_object!` line (orphan rule: in its own crate). A trait default that Java leaves as
+  `Object.toString()` (`IJadxAttribute.toAttrString`) defaults to `object_to_string(self)`.
+- **`getSimpleName()` is not `getName()`.** `AbstractVisitor.getName()` →
+  `abstract_visitor::get_name(self)` = `JStr::from(self.java_simple_name())`. Sites printing
+  `visitor.getClass().getSimpleName()` (DepthTraversal, ProcessClass) call `java_simple_name()`,
+  never `get_name()` (`MethodVisitor`, `DecompilePassWrapper` override `getName`). Sites printing
+  `getClass().getName()` (DepthRegionTraversal) call `java_class_name()`.
+- **Identity hash of non-arena objects.** An `ObjectIdentity` field only on types whose identity
+  hash Java actually reads (un-overridden `toString` reached, `hashCode` compared or printed):
+  currently `FallbackZipEntry`, `FallbackZipParser`, `ZipContent`, `RootNode`, `DebugModAttr`,
+  `EnumMapAttr$KeyValueMap`. `ObjectIdentity::new()` in the constructor; non-zero; `Clone` makes a
+  fresh identity (Java `clone()`); ignored by derived `PartialEq`/`Hash`. Never derive an identity
+  hash from an address. `AttrTypeKey` (Copy) keeps the `i32` from `ObjectIdentity::new().hash()`.
+  `InMemoryUsageInfoCache`: `root.hashCode()` → `root.java_identity_hash()`.
 
 ## Java → Rust patterns
 
@@ -161,12 +196,13 @@ Identity and equality:
 | `ListIterator` / index loop with `remove(i)` | explicit index cursor on the live list, re-reading length every step |
 | getter returning an internal list (live view) | return `&[T]` / `&JList<T>`; callers that mutate the owner meanwhile re-read it |
 | caller-supplied list stored by reference (`new AttrList(type, list)`) | take ownership; if any caller relies on the aliasing, use `Shared<JList<T>>` |
-| `static {}` initializer / static final table | `LazyLock` / `const`; checks that throw run at first use with Java's message |
-| static mutable state | field on `RootNode` |
+| `static {}` initializer / static final constant | `const` if const-evaluable; else `pub static X: LazyLock<T>`; if `T` contains `Shared<dyn ..>` (not `Sync`) → `thread_local!` + accessor (resolved question 16). Checks that throw run at first use with Java's message |
+| static mutable state | process-wide static, never a `RootNode` field (resolved question 16) |
 | `synchronized` | drop (single-threaded); keep a `// JAVA: synchronized(<obj>)` comment |
 | `StackOverflowError` catches | port Java's explicit depth limits; large-stack threads; never emulate the JVM depth |
 | stack traces in output | first line `<fqcn>: <message>` exact; frames in one fixed form (`DIVERGENCES.md`) |
-| `log.warn/debug(...)` | `tracing::warn!/debug!` with the same text |
+| `log.warn/debug(...)` | `tracing::warn!/debug!` with the same text ("External libraries") |
+| branch guarded by a compile-time `false` constant (`Consts.DEBUG*`, class-local `static final boolean DEBUG = false`) | keep the `if`; body `// JAVA: <stmt>` + `unreachable!("DEBUG-only (<flag> = false): <File>.java:<line>")`; adds no parameters, not a `todo!` (resolved question 11) |
 
 ## Rules
 
@@ -190,7 +226,7 @@ Generated by `tools/ownership/run.sh` (JavaParser) — fix a rule or add a reaso
 - `TYPES.tsv` — every class: scope, Rust type, effective equality across subtypes, implementors.
 - `OVERLOADS.tsv` — Rust name of every overloaded Java method/constructor.
 
-## Resolved questions (v2.1–v2.2)
+## Resolved questions (v2.1–v2.3)
 
 Cluster 1 left `todo!`s for these; they are decided, not open:
 
@@ -244,6 +280,207 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
 10. **Unchecked generic casts** (`(T) map.get(key)` under erasure) →
     `downcast::<T>(..).expect("ClassCastException: …")`; panicking at the cast instead of at Java's
     later use is accepted (jadx never relies on heap pollution).
+11. **toString tiers.** A type with a Java `toString` implements exactly one tier, the lowest its
+    `to_jstring` needs; blanket impls lift NoCx → Root → Cx, so never implement two.
+    - Reads only `self` → `java_to_string_no_cx!(T);`. Also covers `JStr`, the primitives,
+      `JavaBoxed` (shared core), `ArgType`, and every enum (`to_jstring` = `name()` unless Java
+      overrides it).
+    - Reads root arenas only (`*Node`, `*Info`, `CodeNodeRef`, `NodeDeclareRef`, `VarRef`, …) →
+      `java_to_string_root!(T);` next to `fn to_jstring(&self, root: &RootNode)`. Root IDs implement
+      it by hand (`impl JavaToStringRoot for ClassId { … ClassNode::to_jstring(root, *self) }`).
+    - Reads a body or unit → `impl JavaToString for T`. Generic wrappers (`AttrList<T>`, `Pair<T>`)
+      implement this tier with `T: JavaToString`; `Shared<T>` forwards to `T`.
+    - Call sites use the tier they have: with only `root` (or nothing), call the `_function`
+      overload with the element's tier method
+      (`utils::list_to_string_iterable_function(it, |t| t.java_to_string_no_cx())`).
+    - An interface stringified anywhere takes the tier covering all implementors as a supertrait
+      (`ITypeConstraint: JavaToString`, `ITypeBound: JavaToString`, `ICodeAnnotation:
+      JavaToStringRoot`, `IJadxEvent: JavaToStringRoot`). Ref-enum interfaces (`Container`,
+      `BlockRef`, `CodeNodeRef`) implement it in the interface's file by matching on the variant.
+    - Stringifying is data access: a method that renders takes the context its tier needs
+      (`CodeMetadataStorage::to_jstring(&self, root)`, `IJadxEvents::send(&self, root, event)`).
+    - Exception: compile-time-`false` debug branches (pattern table). `DEBUG_EVENTS`
+      (`Jadx.isDevVersion()`) is a runtime value and does not qualify.
+    - `IJadxAttribute.toAttrString` stays cx-free (rule 17a). A detached `InsnTree` renders with
+      `InsnTree::debug_string(&self, root)`.
+12. **Multi-level subclasses with per-level fields** (`IfNode → GotoNode → TargetInsnNode →
+    InsnNode`, `InvokeCustomNode → InvokeNode → BaseInvokeNode`, `LoopRegion → ConditionRegion →
+    AbstractRegion`). Extends rules 2 and 5; the `<Base>Kind` enum stays flat.
+    - **Data.** A field-bearing intermediate `C` is `pub struct C { <own fields> }` in its file.
+      Each subclass payload embeds its nearest field-bearing ancestor as its **first field**, named
+      snake_case (`goto_node: GotoNode`, `invoke_node: InvokeNode`), nesting as Java's chain does.
+      Fieldless intermediates stay `pub struct C;` and are skipped. Abstract classes get no
+      variant; concrete intermediates do (`InsnNodeKind::GotoNode(GotoNode)`).
+    - **Cast / instanceof.** A class with subclasses defines `pub fn instance_of(kind: &<Base>Kind)
+      -> bool` (itself + all descendants) and `pub(crate) fn data(cx, this) -> &C` / `data_mut`
+      (Java `(C) x`: returns the embedded part; other variants `panic!("ClassCastException: …")`).
+      Other files use `C::instance_of(..)`, never a hand-written variant list. Leaves keep
+      `matches!`.
+    - **Constructors.** The base's constructor is always `new_kind` (`InsnArg::new_kind`, never
+      `InsnArg::new`). A field-bearing class with subclasses ports each constructor as
+      `pub(crate) fn new_kind<_sfx>(make_kind: impl FnOnce(C) -> <Base>Kind, <params>) -> <Base>`
+      (`_sfx` from `OVERLOADS.tsv`); if its chain touches `this` beyond field stores (`addArg`), it
+      takes `cx`, allocates and returns the ID. `C::new<_sfx>(cx, ..)` = `new_kind<_sfx>(Kind::C,
+      ..)` + alloc. Subclass ctor = `Parent::new_kind<_sfx>(|p| Kind::Sub(Sub { parent_field: p,
+      .. }), <Java super(..) args>)`, alloc, rest of its body. A parent ctor calling a method a
+      subclass overrides that reads subclass fields → `todo!` + report.
+    - **Virtual methods.** In a class with subclasses `C::m` is the entry point: an exhaustive
+      `match` (no `_` arm) sends each variant whose nearest override lies below `C` to it; the rest
+      run `C`'s body, inline or as `C::m_base` when a subclass calls `super.m`. `super.m(..)` →
+      `P::m_base` of the nearest ancestor with a body. Calling `S::m` for Java static type `S`
+      always gives Java's dispatch.
+13. **Self references** (`this` as a handle, `new X(this)`, re-entry). In this order:
+    a. A `Shared` object that passes `this` on (stores it elsewhere, registers itself) has
+       `this_ref: WeakShared<Self>` (`// JAVA: this`), built with `Shared::new_cyclic`; `this` →
+       `self.this_ref.upgrade()` (`.upcast(|a| a as _)` for an interface view). Lock-free, so fine
+       under its own guard. Never store a strong `Shared<Self>` (Arc cycle).
+    b. A back-reference created in an owner's constructor (`new JadxPluginsData(decompiler,
+       this)`): the owner is built with `new_cyclic`, the child's field is `WeakShared<Owner>`,
+       upgraded on each use. Inside the closure the weak handle may be stored, never upgraded
+       (that is Java reading an unconstructed object → NPE panic). Holders of the owner hold
+       `Shared<Owner>` (`overrides.tsv` row if the table says by value).
+    c. An arena/value object whose `final` field is initialized from an expression receiving
+       `this` (`this.region = new Region(this)`): the field is `Option<T>`, `None` until Java's
+       assignment line (`overrides.tsv` row citing it). Allocate `this`, evaluate, assign. Getters
+       `.expect("NPE: <Class>.<field> read during construction")`.
+    d. A field of `this` that takes `this` (`codeData.decode(this)`): clone the field's handle out
+       first, then pass `self`.
+    e. Re-entry through an alias: write through `get()`, read through `get_ref()`. An interface
+       Java re-enters while its own method is on the stack (`ITypeUpdateCallback`,
+       `IMethodData.disassembleMethod` → `printMethod(this)`) takes `&self`, keeps state in
+       `Cell`/`RefCell`, and is called through `get_ref()`. Code under X's exclusive guard that
+       needs X again receives the borrowed `self` as a parameter next to the handle
+       (`ZipContent::new(zip_parser, zip_parser_now: &dyn IZipParser, entries)`), never a second
+       `get`.
+    f. `downcast` / `is` never lock: allowed while that object's guard is held.
+    g. A getter returning a `Shared` field returns a clone of the handle upcast to the declared
+       type, never `&dyn` (`fn get_pass(&self) -> Shared<dyn JadxPass>`).
+    h. An object any Java callee stores (field or collection) is `Shared` from its `new`; `&mut dyn
+       X` parameters only for objects no callee keeps (`ICodeReader::visit_instructions(&mut self,
+       &mut dyn FnMut(&Shared<dyn InsnData>))`: one reused `Shared<DexInsnData>`, mutated through
+       short `get()` guards, passed with no guard held).
+14. **A Java null meeting a non-null Rust type.** Decide from the Java at the site:
+    a. *Null only in the static type* (Java invariants make it non-null here: `RegisterArg.getType()`
+       falls back to `UNKNOWN`) → `v.expect("NPE: <File>.java:<line>: <expr>")`. No table change.
+    b. *Real null, only dereferenced* (a reachable Java path stores null — anything a DEX input can
+       trigger counts — but every reader dereferences it or it is overwritten first) → field
+       `Option<T>` via an `overrides.tsv` row citing the site; the setter takes `Option<T>`, the
+       getter keeps its non-null signature and unwraps (`expect("NPE: BlockNode.doms")`).
+       (`BlockNode.doms`, `ConstStringNode.str`.)
+    c. *Real null, observed* (branched on, compared, rendered as `"null"`, used as a key, passed
+       on) → `Option<T>` end to end: field (overrides row), getter, every signature it flows
+       through, trait methods included (`ILocalVar::get_name/get_type -> Option<&JStr>`,
+       `IAliasProvider::for_* -> Option<JStr>`, `RegDebugInfoAttr.name`, `JadxAnnotation.visibility`
+       compared as `== Some(..)`). Render with `append_nullable`. A collection with a Java null key
+       holds `Option<K>` (`JavaHash` for `None` = 0).
+    A method returns `Option` iff it is `@Nullable`, has a reachable `return null`, or returns a
+    case-b/c value unchanged; an interface/abstract method iff any implementor does or any caller
+    null-checks it. Parameters: rule 3. Never a sentinel for null; never drop the null branch.
+15. **Getter returning a live list or a fresh copy by subclass** (`IRegion.getSubBlocks`). The
+    `_mut` twin returns `java::list::ListMut<'_, T>`: `Live(&mut Vec<T>)` where Java returns the
+    field, `Fresh(Vec<T>)` for `new ArrayList` (mutations dropped with the temporary),
+    `Unmodifiable(Vec<T>)` for `Collections.unmodifiableList` (every mutator throws UOE, even a
+    no-op). JList-named mutators; reads via `Deref<Target = [T]>`. Hold it for one statement.
+16. **Statics.**
+    - A constant holding `Shared<dyn ..>` (incl. interface constants, `ICodeMetadata.EMPTY`) →
+      `thread_local!` in that type's file + accessor named the lower-snake constant (`_const`
+      suffix on a clash): `m.ptr_eq(&i_code_metadata::empty())`. `Sync` constants (incl.
+      `Shared<Concrete>` with `Send + Sync` contents, `ArgType`) stay `LazyLock`.
+    - Mutable static → process-wide (Java shares it across decompilers, never resets it):
+      `static S_ERR_COUNTER: AtomicI32` (`x++` → `fetch_add(1, Relaxed)`); objects →
+      `Mutex<T>` / `LazyLock<Mutex<T>>`, or `thread_local! { RefCell<T> }` if not `Send`.
+    - Each static initializes on its own first use; Java's whole-class textual order matters only
+      for side-effecting initializers that reach output → `DIVERGENCES.md`. Cycles: rule 7.
+    - Reflection (`getAnnotation`, field reflection, JCommander) goes through "External
+      libraries"; anything else reflective stays `todo!`.
+17. **Attribute plumbing.**
+    a. *Traits.* `IJadxAttribute: JavaObject + Any` (input-api): `get_attr_type`, `keep_loaded`,
+       cx-free `to_attr_string` (default `object_to_string(self)`, Java's default). `ir::context::
+       Attr: IJadxAttribute + Any + Send` has one required method, `to_attr_string_cx(&self, cx)`
+       (Java `toAttrString()`, default body `toString()`). Core attribute classes implement
+       `IJadxAttribute` with `get_attr_type` (+ `keep_loaded` for `PinnedAttribute`) only, never
+       `to_attr_string`; their text goes in `impl Attr`. Input-API attributes implement
+       `to_attr_string` (= `to_jstring`) in their crate; core joins them via the single
+       `input_attrs!` list in `attribute_storage.rs`. Arena implementors (`MethodNode`,
+       `ClspMethod`) use `to_attr_string(cx, this)`. A class with neither `toString` nor
+       `toAttrString` (`DebugModAttr`) renders `Object.toString` (`// JAVA-NONDET`).
+    b. *Types.* In jadx-core every attribute handle is `AttrRef<dyn Attr>` (TYPES.tsv
+       `AttrRef<IJadxAttribute>` reads as this); `dyn IJadxAttribute` only in input-api, dex-input
+       and the bridge. Typed → dyn: `x.upcast(|a| a as _)`.
+    c. *Bridge.* `addAttrs(data.getAttributes())` →
+       `add_attrs(&attribute_storage::from_input_attrs(data.get_attributes()))`: same allocation
+       re-viewed as `dyn Attr` (`ptr_eq` holds, `get::<AnnotationsAttr>` downcasts).
+    d. *Bounds* (identical in `IAttributeNode`, `AttrNode`, `forward_attribute_node!`,
+       `AttributeStorage`): `get<T: Attr>(&self, &AttrTypeKey) -> Option<AttrRef<T>>`; list
+       attributes `T: JavaToString + 'static` (never `where AttrList<T>: Attr`);
+       `copy_attribute_from` / `rewrite_attribute_from` take no `T` and use
+       `AttributeStorage::get_dyn(&self, &AttrTypeKey) -> Option<AttrRef<dyn Attr>>`; add/remove
+       take `AttrRef<dyn Attr>` / `&AttrRef<dyn Attr>`.
+    e. *AttrList.* `AttrList<T> { type_: AttrTypeKey, list: JList<T> }`. Read every `Vec<T>` that
+       `OWNERSHIP.tsv` prints for a `java.util.List` field as `JList<T>` (generator fix pending).
+       Elements that are attribute objects (`TRY_BLOCKS_LIST`, `EDGE_INSN`, `SPECIAL_EDGE`) are
+       `AttrRef<X>`.
+    f. *Detached insns.* `ir::InsnTree` is a deep copy of one insn with its args and wrapped insns
+       (tree-local IDs). At the storing site (`new FieldInitInsnAttr(mth, insn)`,
+       `markForInline`) → `InsnTree::copy_from(cx, insn)`. Plain reads of the root insn →
+       `tree.root_insn()`. Every other call (codegen, `visitInsns`, `copyWithoutResult()`) → `let
+       id = tree.copy_into(cx);` then the ordinary function on `id`. `copy_into` copies kind,
+       flags, attribute handles, lines, offset; registers no SSA uses; keeps SSA-var IDs only when
+       `cx.mth == tree.src_mth` and the epoch matches, else `todo!("cross-body attr copy:
+       InsnTree sVar")`. A site that mutates the stored insn and reads it later → `todo!` + report.
+    g. *Arena nodes as attribute values.* Only `AType.METHOD_DETAILS`: stored as
+       `MethodDetailsAttr(MethodDetails)` (in `i_method_details.rs`); `n.addAttr(md)` →
+       `n.add_attr_i_jadx_attribute(md.into_attr())`; read →
+       `n.get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS).map(|a| a.get_ref().0.clone())`;
+       `instanceof MethodNode` → `matches!(d, Some(MethodDetails::Mth(_)))`. Any other ID/ref-enum
+       stored as an attribute: `<Iface>Attr(<RefEnum>)` in the interface's file.
+
+## External libraries
+
+Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written
+shared-core modules. A ported file never picks a crate: it calls the module below with the Java
+API's names in snake_case. External types have no `TYPES.tsv` row; this table is their row
+(calling them is not guessing, rule 1).
+
+| Java | Rust (hand-written shared core) |
+|---|---|
+| Gson (`Gson`, `GsonBuilder`, `FieldNamingPolicy`, `@SerializedName`, `ExclusionStrategy`) | `java::ext::gson`; the (de)serialized class implements `java::lang::reflect::Reflect` |
+| `java.lang.reflect.Field`, `getDeclaredFields`, runtime annotations | `java::lang::reflect::{Reflect, ToJValue, JField, JValue, Annotation, ParameterAnn}` |
+| JCommander (`@Parameter`, `@DynamicParameter`, `JCommander`, `ParameterDescription`, `ParameterException`, `IStringConverter`) | `jadx_cli::ext::jcommander` + `Reflect` on the args class |
+| `org.w3c.dom`, `javax.xml.parsers.DocumentBuilder[Factory]` | `java::xml::dom` (roxmltree backend) |
+| `X.class.getResourceAsStream(name)` | `crate::resources::get_resource_as_stream("<fqcn of X>", name) -> Option<Box<dyn InputStream>>` |
+| `java.util.Properties` | `java::util::Properties` (`load`, `get_property`, `get_property_or`; JDK grammar) |
+| `ServiceLoader.load(S.class)` | `java::util::ServiceLoader::<dyn S>::load() -> Vec<Shared<dyn S>>`; plugin crates' `register_services()` call `register(fn() -> Shared<dyn S>)` (stands in for `META-INF/services`); binaries and the test harness call it once |
+| Swing/AWT GUI types (`JComponent`, `JFrame`, `Icon`, `ImageIcon`, `KeyStroke`; `TreeNode`) | `java::ext::gui`: uninhabited `pub enum X {}`; `TreeNode` = empty marker trait. GUI-only default bodies → `unreachable!("GUI-only: <File>:<line>")` |
+| `BufferedImage` + `ImageIO` (9-patch) | `java::awt::image::BufferedImage`, `javax::imageio::{read, write_png}` (png crate) |
+| `java.awt.Color` | keep the `(r, g, b)` tuple port |
+| baksmali (`SmaliUtils.getSmaliCode`) | jadx's own `SmaliPrinter` over the dex-input readers (divergence) |
+| `new SimpleDateFormat("HH:mm:ss").format(new Date())` | `java::text::format_local_time_hh_mm_ss()` |
+| `jadx.commons.app.*` | ported: crate `jadx-app-commons` (`jadx_app_commons::commons::app::…`); `ProjectDirectories.from` → `directories::ProjectDirs::from` |
+| slf4j `LOG.x(..)` | `tracing::x!`, same text; target = `module_path!()` (Java logger `X.class` → X's Rust module via `port-map.tsv`); `isDebugEnabled()` → `tracing::enabled!(Level::DEBUG)` |
+| logback (`Logger.setLevel`, `logback.xml`) | `jadx_cli::ext::logging` (`set_level_for_target(&'static str, LevelFilter)`, root `""`; format `"{level:<5} - {msg}"`) |
+| `System.getProperty("logback.configurationFile")` | always `None`; keep Java's branch |
+| jadx-plugins-tools, jadx-analysis | not in `port-map.tsv`: call sites stay `todo!` |
+
+- **Gson** writer = port of Gson 2.14 `JsonWriter` pretty mode (2-space indent, `": "`, `[]`/`{}`
+  for empty, no trailing newline, null-valued names dropped, Gson escaping incl. HTML mode and
+  U+2028/9, UTF-16 units so lone surrogates pass through). Reading (CLI config only):
+  `serde_json` (preserve_order) → `JValue` → `Reflect::set_field`; failure throws
+  `JSON_SYNTAX_EXCEPTION`. `Reflect::get_fields` lists fields in `getDeclaredFields` order: own
+  fields in declaration order, then the superclass's. Names stay camelCase; the `Gson` applies
+  `FieldNamingPolicy` at write time, `@SerializedName` overrides. `ExclusionStrategy` =
+  `fn(&JField) -> bool`. `Class<T>` params → `PhantomData<T>`, `T: Reflect + Default`.
+- **JCommander**: builder/`parse(&[JStr])` throwing `PARAMETER_EXCEPTION` (unchecked);
+  `@Parameter` data lives in `JField.annotations` (one `static PARAM_X: ParameterAnn` per field).
+  `JCommanderWrapper` field loops → `Reflect::get_fields` / `set_field`.
+- **XML DOM**: `DocumentBuilderFactory` flags recorded; `parse(&mut dyn InputStream) ->
+  JResult<Document>` (BOM/`encoding=` sniffing); `disallow-doctype-decl` → no DTD; external
+  entities never fetched; errors `SAX_PARSE_EXCEPTION` (checked). Node names are qualified names
+  as written; `NamedNodeMap` iterates sorted by name (Xerces); missing `getAttribute` → `""`.
+- **Resources**: copied verbatim to `crates/jadx-core/resources/<path under src/main/resources>`,
+  embedded with `include_bytes!`; `jadx-build-info.properties` expanded by `build.rs` from
+  `JADX_VERSION` (default `dev`) / `JADX_BUNDLE_TYPE`. Name resolution = `Class.resolveName`;
+  missing → `None`, Java's null check stays.
 
 ## Known divergences
 
@@ -252,6 +489,8 @@ Rust behavior. The test phase decides how comparisons treat them; implementers d
 
 ## Decisions
 
-1. Single-threaded first (jadx's tests force 1 thread); unit slots allow `Sync` later.
+1. Single-threaded first (jadx's tests force 1 thread); unit slots allow `Sync` later; `Shared<T>` is `Sync`
+   only for `T: Send + Sync`, and contention panics instead of blocking (real locking can be
+   swapped in behind the same API).
 2. Scopes: root / unit / MethodBody / detached, as above; attributes are shared handles.
 3. Test inputs: `tests/inputs/` (808 cases, 757 DEX) + `tests/java-baseline.tsv`.

@@ -347,6 +347,15 @@ impl JStrBuilder {
 		self
 	}
 
+	/// `append(String)` with a possibly-null argument: `None` appends `"null"` (Java
+	/// `String.valueOf`).
+	pub fn append_nullable(&mut self, s: Option<&JStr>) -> &mut Self {
+		match s {
+			Some(s) => self.append(s),
+			None => self.append_str("null"),
+		}
+	}
+
 	pub fn len_utf16(&self) -> usize {
 		self.0.len()
 	}
@@ -357,6 +366,14 @@ impl JStrBuilder {
 
 	pub fn build(&self) -> JStr {
 		JStr::from_utf16(&self.0)
+	}
+}
+
+/// `String.valueOf(Object)` for a possibly-null string: `None` -> `"null"`.
+pub fn value_of_nullable(s: Option<&JStr>) -> JStr {
+	match s {
+		Some(s) => s.clone(),
+		None => JStr::from("null"),
 	}
 }
 
@@ -500,5 +517,15 @@ mod tests {
 		assert_eq!(s.index_of(&"b".into()), 2);
 		assert_eq!(s.last_index_of_char(b'.' as u16), 3);
 		assert_eq!(JStr::from("ab").replace(&"".into(), &"-".into()), "-a-b-");
+	}
+
+	#[test]
+	fn nullable_render_like_java() {
+		// Java: "a" + (String) null + "b" -> "anullb"; String.valueOf((Object) null) -> "null".
+		let mut sb = JStrBuilder::new();
+		sb.append_str("a").append_nullable(None).append_nullable(Some(&JStr::from("b")));
+		assert_eq!(sb.build(), "anullb");
+		assert_eq!(value_of_nullable(None), "null");
+		assert_eq!(value_of_nullable(Some(&JStr::from("x"))), "x");
 	}
 }

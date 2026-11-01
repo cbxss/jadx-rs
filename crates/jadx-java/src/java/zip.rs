@@ -102,6 +102,19 @@ impl Inflater {
 		self.set_input(&b[off as usize..(off + len) as usize]);
 	}
 
+	/// `setInput(ByteBuffer input)`: the input is the buffer's remaining bytes
+	/// (`position..limit`), read without moving the position, as in Java at `setInput` time.
+	/// Divergence: Java keeps the buffer and advances its position as `inflate` consumes input;
+	/// here the bytes are copied, so the caller's position stays where it was. jadx's only caller
+	/// (`ZipDeflate.decompressEntryToBytes`) never reads the slice's position afterwards.
+	pub fn set_input_byte_buffer(&mut self, buf: &mut super::nio::ByteBuffer) {
+		let pos = buf.position();
+		let mut tmp = vec![0i8; buf.remaining() as usize];
+		buf.get_byte_arr(&mut tmp);
+		buf.position_int(pos);
+		self.set_input(&tmp);
+	}
+
 	/// `getRemaining()`: bytes left in the input buffer.
 	pub fn get_remaining(&self) -> i32 {
 		(self.input.len() - self.input_pos) as i32
@@ -896,6 +909,27 @@ mod tests {
 		assert_eq!(inf.inflate(&mut out).unwrap(), 0);
 		assert_eq!(inf.get_bytes_written(), 18);
 		inf.end();
+		inf.end();
+	}
+
+	#[test]
+	fn inflater_byte_buffer_input() {
+		// ZipDeflate.decompressEntryToBytes shape: junk prefix, slice at data start, limit = size.
+		let comp = raw_hello();
+		let mut data = vec![7i8, 7, 7];
+		data.extend(i8s(&comp));
+		data.push(9);
+		let mut buf = super::super::nio::ByteBuffer::wrap(data);
+		buf.position_int(3);
+		let mut entry = buf.slice();
+		entry.limit_int(comp.len() as i32);
+		let mut inf = Inflater::new(true);
+		inf.set_input_byte_buffer(&mut entry);
+		assert_eq!(inf.get_remaining(), comp.len() as i32);
+		assert_eq!(entry.position(), 0);
+		let mut out = vec![0i8; 18];
+		assert_eq!(inf.inflate(&mut out).unwrap(), 18);
+		assert_eq!(as_u8(&out), b"hello hello hello\n");
 		inf.end();
 	}
 

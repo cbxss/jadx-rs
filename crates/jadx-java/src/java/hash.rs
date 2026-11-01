@@ -79,6 +79,11 @@ impl<T: JavaHash> JavaHash for Option<T> {
 /// "identity hash"): this one is the ordinal / arena index. Use it only where Java folds the
 /// identity hash into another hash (e.g. `ArgType.hashCode` over a `PrimitiveType`); never make
 /// an identity-hashed type implement `JavaHash` for its own sake.
+///
+/// Only for **arena indices and enum ordinals**. A non-arena object whose identity hash Java
+/// reads (`Object.toString()`, `hashCode()`, `System.identityHashCode`) holds a
+/// `java::object::ObjectIdentity` field instead (PORTING.md "Identity hash and class names");
+/// never pass an address (`self as *const _ as usize`) here.
 pub fn identity_hash_stand_in(ordinal_or_index: usize) -> i32 {
 	ordinal_or_index as i32
 }
