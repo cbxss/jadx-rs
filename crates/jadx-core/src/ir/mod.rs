@@ -3,10 +3,14 @@
 //! RootArenas) references ported types and is wired into the crate in phase 4.
 
 pub mod arena;
+pub mod context;
 pub mod ids;
+pub mod insn_tree;
 /// `Shared`/`AttrRef` live in the `jadx-java` crate (used by every crate); re-exported here.
 pub use jadx_java::shared;
 
 pub use arena::Arena;
 pub use ids::*;
-pub use shared::{AttrRef, Shared};
+pub use shared::{AttrRef, Shared, WeakShared};
+pub use context::*;
+pub use insn_tree::InsnTree;
