@@ -1,0 +1,1971 @@
+// Ported from jadx-core/src/main/java/jadx/core/utils/BlockUtils.java
+
+//! Java `public class BlockUtils` (static helpers only; private constructor not ported).
+//!
+//! Conventions used in this file (PORTING.md v2.2):
+//! - `BlockNode` / `InsnNode` / `InsnArg` / `IfCondition` / `Compare` are body-scope arena objects
+//!   (`BlockId`, `InsnId`, `ArgId`, `CondId`, `CompareId`); `IBlock` is the `BlockRef` ref-enum.
+//!   Every function takes `cx` first; `MethodNode mth` parameters stay as `mth: MethodId`.
+//! - Java `==` on blocks/insns is ID equality. Java `List<BlockNode>.contains(b)` uses
+//!   `BlockNode.equals` (cid) → `list_contains_block` (`BlockNode::java_equals`).
+//! - `Set<BlockNode>` in public signatures is `java_util::HashSet<BlockId>` (OWNERSHIP.tsv
+//!   convention, e.g. `LoopInfo.loopBlocks`). Its iteration order matches Java's only if
+//!   `JavaHash for BlockId` returns `cid` (`BlockNode.hashCode()`); no such impl exists yet.
+//!   Local sets whose order picks a result (`getBottomCommonPredecessor`, `getTopCommonSuccessor`)
+//!   are keyed by `block_node::BlockKey` (hash = cid) instead.
+//!
+//! guide_gaps:
+//! - `java.util.BitSet` is missing from `crate::java` (same gap as `empty_bit_set.rs`); the
+//!   `BitSet` method names used here (`new_int`, `set_int`, `set_int_int`, `clear_int`, `get_int`,
+//!   `next_set_bit`, `or`, `and`, `and_not`, `cardinality`, `clear`, ...) follow OVERLOADS-style
+//!   snake_case of the JDK API and must be reconciled in phase 4.
+//! - `HashSet<BlockId>` (`getAllPathsBlocks`, `followEmptyUpPathWithinSet`'s `traversedBlocks`,
+//!   `Set<BlockNode>` params) needs `JavaHash for BlockId` = `cid` for Java iteration order
+//!   (`LoopRegionMaker.java:167` iterates `getAllPathsBlocks` into the region body).
+//! - `Consumer<BlockNode>` / `Predicate<BlockNode>` callbacks receive `&Ctx` (read-only callers);
+//!   `visitPredecessorsUntil` receives `&mut Ctx` because `ResolveJavaJSR.resolveForRetBlock`
+//!   mutates the body inside its predicate.
+
+use std::collections::VecDeque;
+
+use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
+use crate::core::dex::attributes::i_line_attribute_node::ILineAttributeNode;
+use crate::core::dex::attributes::nodes::loop_info::LoopInfo;
+use crate::core::dex::attributes::nodes::phi_list_attr::PhiListAttr;
+use crate::core::dex::instructions::args::insn_arg::InsnArg;
+use crate::core::dex::instructions::args::insn_wrap_arg::InsnWrapArg;
+use crate::core::dex::instructions::args::register_arg::RegisterArg;
+use crate::core::dex::instructions::insn_type::InsnType;
+use crate::core::dex::instructions::mods::ternary_insn::TernaryInsn;
+use crate::core::dex::nodes::block_node::{BlockKey, BlockNode};
+use crate::core::dex::nodes::edge::Edge;
+use crate::core::dex::nodes::i_block::BlockRef;
+use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
+use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::dex::regions::conditions::compare::Compare;
+use crate::core::dex::regions::conditions::if_condition::IfCondition;
+use crate::core::dex::trycatch::catch_attr::CatchAttr;
+use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
+use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
+use crate::core::utils::blocks::block_set::BlockSet;
+use crate::core::utils::blocks::dfs_iteration::DFSIteration;
+use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+use crate::core::utils::insn_remover;
+use crate::core::utils::insn_utils;
+use crate::core::utils::list_utils;
+use crate::core::utils::utils;
+use crate::ir::context::Ctx;
+use crate::ir::{AttrRef, ArgId, BlockId, CondId, HandlerId, InsnId, LoopId, MethodId};
+use crate::java::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION};
+use crate::java::util::{BitSet, HashSet, LinkedHashSet};
+use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
+
+/// `Function<BlockNode, List<BlockNode>>` as `DFSIteration` takes it.
+type NextFunc = Box<dyn Fn(&Ctx<'_>, BlockId) -> Vec<BlockId>>;
+
+// ---- private helpers (no Java counterpart; shared spellings of JDK behavior) ----
+
+/// `mth.getBasicBlocks()` (null → NPE, as Java would on unloaded methods).
+fn basic_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")
+}
+
+/// `mth.getExitBlock()` dereferenced (null → NPE).
+fn exit_block(cx: &Ctx<'_>, mth: MethodId) -> BlockId {
+	MethodNode::get_exit_block(cx, mth).expect("NPE: mth.getExitBlock()")
+}
+
+/// `mth.getEnterBlock()` dereferenced (null → NPE).
+fn enter_block(cx: &Ctx<'_>, mth: MethodId) -> BlockId {
+	MethodNode::get_enter_block(cx, mth).expect("NPE: mth.getEnterBlock()")
+}
+
+/// `List<BlockNode>.contains(o)` → `o.equals(e)` for each element (`ArrayList.indexOf`).
+fn list_contains_block(cx: &Ctx<'_>, list: &[BlockId], o: BlockId) -> bool {
+	list.iter().any(|&e| BlockNode::java_equals(cx, o, e))
+}
+
+/// `AbstractCollection.toString()` of a block collection: `"[" + e1 + ", " + e2 + "]"`.
+fn blocks_to_jstring(cx: &Ctx<'_>, blocks: &[BlockId]) -> JStr {
+	let mut sb = JStrBuilder::new();
+	sb.append_char(b'[' as u16);
+	for (i, &b) in blocks.iter().enumerate() {
+		if i != 0 {
+			sb.append_str(", ");
+		}
+		sb.append(&BlockNode::to_jstring(cx, b));
+	}
+	sb.append_char(b']' as u16);
+	sb.build()
+}
+
+/// `new HashSet<>(Collection c)`: initial capacity `max((int) (c.size() / .75f) + 1, 16)`, then
+/// `addAll` in collection order (capacity affects Java's iteration order). Keyed by `BlockKey`
+/// (`BlockNode.hashCode()` == `cid`), so `retainAll` and iteration follow Java's hash order.
+fn hash_set_from(cx: &Ctx<'_>, blocks: &[BlockId]) -> HashSet<BlockKey> {
+	let cap = std::cmp::max(((blocks.len() as f32) / 0.75f32) as usize + 1, 16);
+	let mut set = HashSet::with_capacity(cap);
+	for &b in blocks {
+		set.add(BlockKey::of(cx, b));
+	}
+	set
+}
+
+/// `new ArrayList<>(Set)`: elements in the set's (cid-hash) iteration order.
+fn set_to_list(set: &HashSet<BlockKey>) -> JList<BlockId> {
+	let mut list = JList::with_capacity(set.len());
+	for k in set.iter() {
+		list.add(k.block);
+	}
+	list
+}
+
+fn successors_func() -> NextFunc {
+	Box::new(|cx: &Ctx<'_>, b: BlockId| BlockNode::get_successors(cx, b).to_vec())
+}
+
+fn clean_successors_func() -> NextFunc {
+	Box::new(|cx: &Ctx<'_>, b: BlockId| BlockNode::get_clean_successors(cx, b).to_vec())
+}
+
+fn predecessors_func() -> NextFunc {
+	Box::new(|cx: &Ctx<'_>, b: BlockId| BlockNode::get_predecessors(cx, b).to_vec())
+}
+
+// ---- ported members, in Java order ----
+
+pub fn get_block_by_offset(cx: &Ctx<'_>, offset: i32, cases_blocks: &[BlockId]) -> BlockId {
+	for &block in cases_blocks {
+		if BlockNode::get_start_offset(cx, block) == offset {
+			return block;
+		}
+	}
+	let mut sb = JStrBuilder::new();
+	sb.append_str("Can't find block by offset: ");
+	sb.append(&insn_utils::format_offset(offset));
+	sb.append_str(" in list ");
+	sb.append(&blocks_to_jstring(cx, cases_blocks));
+	throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
+}
+
+pub fn select_other(cx: &Ctx<'_>, node: BlockId, blocks: &[BlockId]) -> BlockId {
+	let cleaned: JList<BlockId>;
+	let mut list: &[BlockId] = blocks;
+	if list.len() > 2 {
+		cleaned = clean_block_list(cx, list);
+		list = &cleaned;
+	}
+	if list.len() != 2 {
+		let mut sb = JStrBuilder::new();
+		sb.append_str("Incorrect nodes count for selectOther: ");
+		sb.append(&BlockNode::to_jstring(cx, node));
+		sb.append_str(" in ");
+		sb.append(&blocks_to_jstring(cx, list));
+		throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
+	}
+	let first = list[0];
+	if first != node {
+		first
+	} else {
+		list[1]
+	}
+}
+
+pub fn select_other_safe(_cx: &Ctx<'_>, node: BlockId, blocks: &[BlockId]) -> Option<BlockId> {
+	let size = blocks.len();
+	if size == 1 {
+		let first = blocks[0];
+		return if first != node { Some(first) } else { None };
+	}
+	if size == 2 {
+		let first = blocks[0];
+		return if first != node { Some(first) } else { Some(blocks[1]) };
+	}
+	None
+}
+
+pub fn is_exception_handler_path(cx: &Ctx<'_>, b: BlockId) -> bool {
+	{
+		let node = &cx.body().blocks[b];
+		if node.contains_i_jadx_attr_type(&a_type::EXC_HANDLER)
+			|| node.contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER)
+			|| node.contains_a_flag(AFlag::REMOVE)
+		{
+			return true;
+		}
+	}
+	if cx.body().blocks[b].contains_a_flag(AFlag::SYNTHETIC) {
+		let s = BlockNode::get_successors(cx, b);
+		return s.len() == 1 && cx.body().blocks[s[0]].contains_i_jadx_attr_type(&a_type::EXC_HANDLER);
+	}
+	false
+}
+
+/// Remove exception handlers from block nodes list
+fn clean_block_list(cx: &Ctx<'_>, list: &[BlockId]) -> JList<BlockId> {
+	let mut ret = JList::with_capacity(list.len());
+	for &block in list {
+		if !is_exception_handler_path(cx, block) {
+			ret.add(block);
+		}
+	}
+	ret
+}
+
+/// Remove exception handlers from block nodes bitset
+pub fn clean_bit_set(cx: &Ctx<'_>, mth: MethodId, bs: &mut BitSet) {
+	let mut i = bs.next_set_bit(0);
+	while i >= 0 {
+		let block = basic_blocks(cx, mth)[i as usize];
+		if is_exception_handler_path(cx, block) {
+			bs.clear_int(i);
+		}
+		i = bs.next_set_bit(i.wrapping_add(1));
+	}
+}
+
+pub fn is_back_edge(cx: &Ctx<'_>, from: BlockId, to: Option<BlockId>) -> bool {
+	let Some(to) = to else {
+		return false;
+	};
+	if list_contains_block(cx, BlockNode::get_clean_successors(cx, from), to) {
+		return false; // already checked
+	}
+	list_contains_block(cx, BlockNode::get_successors(cx, from), to)
+}
+
+pub fn is_follow_back_edge(cx: &Ctx<'_>, block: Option<BlockId>) -> bool {
+	let Some(block) = block else {
+		return false;
+	};
+	if cx.body().blocks[block].contains_a_flag(AFlag::LOOP_START) {
+		let predecessors = BlockNode::get_predecessors(cx, block);
+		if predecessors.len() == 1 {
+			let loop_end_block = predecessors[0];
+			if cx.body().blocks[loop_end_block].contains_a_flag(AFlag::LOOP_END) {
+				// Java `getAll(AType.LOOP)`: empty list when the attribute is absent.
+				let loops: Vec<LoopId> = match cx.body().blocks[loop_end_block].get_all::<LoopId>(&a_type::LOOP) {
+					Some(attr) => attr.get().get_list().to_vec(),
+					None => Vec::new(),
+				};
+				for lp in loops {
+					if BlockNode::java_equals(cx, LoopInfo::get_start(cx, lp), block)
+						&& BlockNode::java_equals(cx, LoopInfo::get_end(cx, lp), loop_end_block)
+					{
+						return true;
+					}
+				}
+			}
+		}
+	}
+	false
+}
+
+/// Check if instruction contains in block (use == for comparison, not equals)
+pub fn block_contains(cx: &Ctx<'_>, block: BlockId, insn: InsnId) -> bool {
+	for &bi in BlockNode::get_instructions(cx, block) {
+		if bi == insn {
+			return true;
+		}
+	}
+	false
+}
+
+pub fn check_first_insn(cx: &Ctx<'_>, block: BlockRef, mut predicate: impl FnMut(&Ctx<'_>, InsnId) -> bool) -> bool {
+	let insn = get_first_insn(cx, Some(block));
+	match insn {
+		Some(insn) => predicate(cx, insn),
+		None => false,
+	}
+}
+
+pub fn check_last_insn_type(cx: &Ctx<'_>, block: BlockRef, expected_type: InsnType) -> bool {
+	let insn = get_last_insn(cx, Some(block));
+	match insn {
+		Some(insn) => InsnNode::get_type(cx, insn) == expected_type,
+		None => false,
+	}
+}
+
+pub fn get_last_insn_with_type(cx: &Ctx<'_>, block: BlockRef, expected_type: InsnType) -> Option<InsnId> {
+	let insn = get_last_insn(cx, Some(block));
+	if let Some(insn) = insn {
+		if InsnNode::get_type(cx, insn) == expected_type {
+			return Some(insn);
+		}
+	}
+	None
+}
+
+pub fn get_first_source_line(cx: &Ctx<'_>, block: BlockRef) -> i32 {
+	for &insn in BlockRef::get_instructions(cx, block) {
+		let line = cx.body().insns[insn].get_source_line();
+		if line != 0 {
+			return line;
+		}
+	}
+	0
+}
+
+pub fn get_first_insn(cx: &Ctx<'_>, block: Option<BlockRef>) -> Option<InsnId> {
+	let Some(block) = block else {
+		return None;
+	};
+	let insns = BlockRef::get_instructions(cx, block);
+	if insns.is_empty() {
+		return None;
+	}
+	Some(insns[0])
+}
+
+pub fn get_last_insn(cx: &Ctx<'_>, block: Option<BlockRef>) -> Option<InsnId> {
+	let Some(block) = block else {
+		return None;
+	};
+	let insns = BlockRef::get_instructions(cx, block);
+	if insns.is_empty() {
+		return None;
+	}
+	Some(insns[insns.len() - 1])
+}
+
+pub fn is_exit_block_method_node_block_node(cx: &Ctx<'_>, mth: MethodId, block: BlockId) -> bool {
+	if Some(block) == MethodNode::get_exit_block(cx, mth) {
+		return true;
+	}
+	is_exit_block_block_node(cx, block)
+}
+
+pub fn is_exit_block_block_node(cx: &Ctx<'_>, block: BlockId) -> bool {
+	let successors = BlockNode::get_successors(cx, block);
+	if successors.is_empty() {
+		return true;
+	}
+	if successors.len() == 1 {
+		let next = successors[0];
+		return BlockNode::get_successors(cx, next).is_empty();
+	}
+	false
+}
+
+pub fn contains_exit_insn(cx: &Ctx<'_>, block: BlockRef) -> bool {
+	let last_insn = get_last_insn(cx, Some(block));
+	let Some(last_insn) = last_insn else {
+		return false;
+	};
+	let type_ = InsnNode::get_type(cx, last_insn);
+	type_ == InsnType::RETURN || type_ == InsnType::THROW || type_ == InsnType::BREAK || type_ == InsnType::CONTINUE
+}
+
+pub fn get_block_by_insn_method_node_insn_node(cx: &Ctx<'_>, mth: MethodId, insn: Option<InsnId>) -> Option<BlockId> {
+	get_block_by_insn_method_node_insn_node_list(cx, mth, insn, basic_blocks(cx, mth))
+}
+
+pub fn get_block_by_insn_method_node_insn_node_list(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	insn: Option<InsnId>,
+	blocks: &[BlockId],
+) -> Option<BlockId> {
+	let Some(insn) = insn else {
+		return None;
+	};
+	if matches!(cx.body().insns[insn].kind, InsnNodeKind::PhiInsn(..)) {
+		return search_block_with_phi(cx, mth, insn);
+	}
+	if cx.body().insns[insn].contains_a_flag(AFlag::WRAPPED) {
+		return get_block_by_wrapped_insn(cx, mth, insn);
+	}
+	for &bn in blocks {
+		if block_contains(cx, bn, insn) {
+			return Some(bn);
+		}
+	}
+	None
+}
+
+/// `insn` is a `PhiInsn` (`InsnId` of the `PhiInsn` kind).
+pub fn search_block_with_phi(cx: &Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<BlockId> {
+	for &block in basic_blocks(cx, mth) {
+		let phi_list_attr: Option<AttrRef<PhiListAttr>> = cx.body().blocks[block].get::<PhiListAttr>(&a_type::PHI_LIST);
+		if let Some(phi_list_attr) = phi_list_attr {
+			let list: Vec<InsnId> = phi_list_attr.get().get_list().to_vec();
+			for phi_insn in list {
+				if phi_insn == insn {
+					return Some(block);
+				}
+			}
+		}
+	}
+	None
+}
+
+fn get_block_by_wrapped_insn(cx: &Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<BlockId> {
+	for &bn in basic_blocks(cx, mth) {
+		for &bi in BlockNode::get_instructions(cx, bn) {
+			if bi == insn || found_wrapped_insn(cx, bi, insn).is_some() {
+				return Some(bn);
+			}
+		}
+	}
+	None
+}
+
+pub fn search_insn_parent(cx: &Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<InsnId> {
+	let insn_arg = search_wrapped_insn_parent(cx, mth, insn);
+	let Some(insn_arg) = insn_arg else {
+		return None;
+	};
+	InsnArg::get_parent_insn(cx, insn_arg)
+}
+
+pub fn search_wrapped_insn_parent(cx: &Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<ArgId> {
+	if !cx.body().insns[insn].contains_a_flag(AFlag::WRAPPED) {
+		return None;
+	}
+	for &bn in basic_blocks(cx, mth) {
+		for &bi in BlockNode::get_instructions(cx, bn) {
+			let res = found_wrapped_insn(cx, bi, insn);
+			if res.is_some() {
+				return res;
+			}
+		}
+	}
+	None
+}
+
+fn found_wrapped_insn(cx: &Ctx<'_>, container: InsnId, insn: InsnId) -> Option<ArgId> {
+	for &arg in InsnNode::get_arguments(cx, container) {
+		if InsnArg::is_insn_wrap(cx, arg) {
+			let wrap_insn = InsnWrapArg::get_wrap_insn(cx, arg);
+			if wrap_insn == insn {
+				return Some(arg);
+			}
+			let res = found_wrapped_insn(cx, wrap_insn, insn);
+			if res.is_some() {
+				return res;
+			}
+		}
+	}
+	if matches!(cx.body().insns[container].kind, InsnNodeKind::TernaryInsn(..)) {
+		return found_wrapped_insn_in_condition(cx, TernaryInsn::get_condition(cx, container), insn);
+	}
+	None
+}
+
+fn found_wrapped_insn_in_condition(cx: &Ctx<'_>, cond: CondId, insn: InsnId) -> Option<ArgId> {
+	if IfCondition::is_compare(cx, cond) {
+		let compare = IfCondition::get_compare(cx, cond).expect("NPE: cond.getCompare()");
+		let cmp_insn = Compare::get_insn(cx, compare);
+		return found_wrapped_insn(cx, cmp_insn, insn);
+	}
+	for &nested_cond in IfCondition::get_args(cx, cond) {
+		let res = found_wrapped_insn_in_condition(cx, nested_cond, insn);
+		if res.is_some() {
+			return res;
+		}
+	}
+	None
+}
+
+pub fn new_blocks_bit_set(cx: &Ctx<'_>, mth: MethodId) -> BitSet {
+	BitSet::new_int(basic_blocks(cx, mth).len() as i32)
+}
+
+pub fn copy_blocks_bit_set(cx: &Ctx<'_>, mth: MethodId, bit_set: &BitSet) -> BitSet {
+	let mut copy = BitSet::new_int(basic_blocks(cx, mth).len() as i32);
+	if !bit_set.is_empty() {
+		copy.or(bit_set);
+	}
+	copy
+}
+
+pub fn blocks_to_bit_set(cx: &Ctx<'_>, mth: MethodId, blocks: &[BlockId]) -> BitSet {
+	let mut bs = new_blocks_bit_set(cx, mth);
+	for &block in blocks {
+		bs.set_int(BlockNode::get_id(cx, block));
+	}
+	bs
+}
+
+pub fn bit_set_to_one_block(cx: &Ctx<'_>, mth: MethodId, bs: Option<&BitSet>) -> Option<BlockId> {
+	let bs = match bs {
+		Some(bs) if bs.cardinality() == 1 => bs,
+		_ => return None,
+	};
+	Some(basic_blocks(cx, mth)[bs.next_set_bit(0) as usize])
+}
+
+pub fn bit_set_to_blocks(cx: &Ctx<'_>, mth: MethodId, bs: Option<&BitSet>) -> JList<BlockId> {
+	// JAVA: `bs == EmptyBitSet.EMPTY` — the EmptyBitSet kind check needs the core
+	// `crate::java::util::BitSet` kind (see empty_bit_set.rs); an EMPTY set has cardinality 0,
+	// so the `size == 0` branch below returns the same empty list for it.
+	let Some(bs) = bs else {
+		return JList::empty_list();
+	};
+	let size = bs.cardinality();
+	if size == 0 {
+		return JList::empty_list();
+	}
+	let mut blocks = JList::with_capacity(size as usize);
+	let mut i = bs.next_set_bit(0);
+	while i >= 0 {
+		let block = basic_blocks(cx, mth)[i as usize];
+		blocks.add(block);
+		i = bs.next_set_bit(i.wrapping_add(1));
+	}
+	blocks
+}
+
+pub fn for_each_block_from_bit_set(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	bs: Option<&BitSet>,
+	mut consumer: impl FnMut(&Ctx<'_>, BlockId),
+) {
+	// JAVA: `bs == EmptyBitSet.EMPTY` — covered by `bs.isEmpty()` (see bit_set_to_blocks).
+	let bs = match bs {
+		Some(bs) if !bs.is_empty() => bs,
+		_ => return,
+	};
+	let blocks = basic_blocks(cx, mth);
+	let mut i = bs.next_set_bit(0);
+	while i >= 0 {
+		consumer(cx, blocks[i as usize]);
+		i = bs.next_set_bit(i.wrapping_add(1));
+	}
+}
+
+/// Return first successor which not exception handler and not follow loop back edge
+pub fn get_next_block(cx: &Ctx<'_>, block: BlockId) -> Option<BlockId> {
+	let s = BlockNode::get_clean_successors(cx, block);
+	if s.is_empty() {
+		None
+	} else {
+		Some(s[0])
+	}
+}
+
+pub fn get_prev_block(cx: &Ctx<'_>, block: BlockId) -> Option<BlockId> {
+	let preds = BlockNode::get_predecessors(cx, block);
+	if preds.len() == 1 {
+		Some(preds[0])
+	} else {
+		None
+	}
+}
+
+/// Return successor on path to 'pathEnd' block
+pub fn get_next_block_to_path(cx: &Ctx<'_>, block: BlockId, path_end: BlockId) -> Option<BlockId> {
+	let successors = BlockNode::get_clean_successors(cx, block);
+	if list_contains_block(cx, successors, path_end) {
+		return Some(path_end);
+	}
+	let path = get_all_paths_blocks(cx, block, path_end);
+	for &s in successors {
+		if path.contains(&s) {
+			return Some(s);
+		}
+	}
+	None
+}
+
+/// Return predecessor on path from 'pathStart' block
+pub fn get_prev_block_on_path(cx: &Ctx<'_>, mth: MethodId, block: BlockId, path_start: BlockId) -> Option<BlockId> {
+	let preds = BlockSet::from(cx, mth, BlockNode::get_predecessors(cx, block).iter().copied());
+	if preds.contains(cx, path_start) {
+		return Some(path_start);
+	}
+	let mut dfs = DFSIteration::new(cx, mth, path_start, clean_successors_func());
+	loop {
+		let next = dfs.next(cx);
+		let Some(next) = next else {
+			return None;
+		};
+		if preds.contains(cx, next) {
+			return Some(next);
+		}
+	}
+}
+
+/// Visit blocks on any path from start to end.
+/// Only one path will be visited!
+pub fn visit_blocks_on_path(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	start: BlockId,
+	end: BlockId,
+	mut visitor: impl FnMut(&Ctx<'_>, BlockId),
+) -> bool {
+	visitor(cx, start);
+	if start == end {
+		return true;
+	}
+	if list_contains_block(cx, BlockNode::get_clean_successors(cx, start), end) {
+		visitor(cx, end);
+		return true;
+	}
+	// DFS on clean successors
+	let mut visited = new_blocks_bit_set(cx, mth);
+	let mut queue: VecDeque<BlockId> = VecDeque::new();
+	queue.push_back(start);
+	loop {
+		let current = queue.back().copied();
+		let Some(current) = current else {
+			return false;
+		};
+		let mut added = false;
+		for &next in BlockNode::get_clean_successors(cx, current) {
+			if next == end {
+				queue.pop_front().expect("NoSuchElementException"); // start already visited
+				queue.push_back(next);
+				for &b in queue.iter() {
+					visitor(cx, b);
+				}
+				return true;
+			}
+			let id = BlockNode::get_id(cx, next);
+			if !visited.get_int(id) {
+				visited.set_int(id);
+				queue.push_back(next);
+				added = true;
+				break;
+			}
+		}
+		if !added {
+			queue.pop_back();
+			if queue.is_empty() {
+				return false;
+			}
+		}
+	}
+}
+
+pub fn collect_all_predecessors(cx: &Ctx<'_>, mth: MethodId, start_block: BlockId) -> JList<BlockId> {
+	let mut list = JList::with_capacity(basic_blocks(cx, mth).len());
+	let next_func = predecessors_func();
+	visit_dfs_method_node_block_node_function_consumer(cx, mth, start_block, next_func, &mut |_cx, b| list.add(b));
+	list
+}
+
+pub fn collect_all_successors(cx: &Ctx<'_>, mth: MethodId, start_block: BlockId, clean: bool) -> JList<BlockId> {
+	let mut list = JList::with_capacity(basic_blocks(cx, mth).len());
+	let next_func = if clean { clean_successors_func() } else { successors_func() };
+	visit_dfs_method_node_block_node_function_consumer(cx, mth, start_block, next_func, &mut |_cx, b| list.add(b));
+	list
+}
+
+pub fn collect_all_successors_until_method_node_block_node_boolean_predicate(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	start_block: BlockId,
+	clean: bool,
+	mut stop_condition: impl FnMut(&Ctx<'_>, BlockId) -> bool,
+) -> JList<BlockId> {
+	let mut blocks = JList::new();
+	collect_all_successors_until_method_node_list_block_node_boolean_predicate(
+		cx,
+		mth,
+		&mut blocks,
+		start_block,
+		clean,
+		&mut stop_condition,
+	);
+	blocks
+}
+
+fn collect_all_successors_until_method_node_list_block_node_boolean_predicate(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	blocks: &mut JList<BlockId>,
+	current_block: BlockId,
+	clean: bool,
+	stop_condition: &mut dyn FnMut(&Ctx<'_>, BlockId) -> bool,
+) {
+	if list_contains_block(cx, blocks, current_block) {
+		return;
+	}
+
+	blocks.add(current_block);
+
+	if stop_condition(cx, current_block) {
+		return;
+	}
+
+	let successors =
+		if clean { BlockNode::get_clean_successors(cx, current_block) } else { BlockNode::get_successors(cx, current_block) };
+	for &successor in successors {
+		collect_all_successors_until_method_node_list_block_node_boolean_predicate(
+			cx,
+			mth,
+			blocks,
+			successor,
+			clean,
+			stop_condition,
+		);
+	}
+}
+
+pub fn get_bottom_common_predecessor_method_node_list_set(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	blocks: &[BlockId],
+	contained_blocks: &HashSet<BlockId>,
+) -> Option<BlockId> {
+	get_bottom_common_predecessor_method_node_list_set_boolean(cx, mth, blocks, contained_blocks, false)
+}
+
+pub fn get_bottom_common_predecessor_method_node_list_set_boolean(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	blocks: &[BlockId],
+	_contained_blocks: &HashSet<BlockId>,
+	add_top_block: bool,
+) -> Option<BlockId> {
+	if blocks.is_empty() {
+		return None;
+	}
+
+	let mut visited_predecessors_by_all = hash_set_from(cx, &collect_all_predecessors(cx, mth, blocks[0]));
+
+	if add_top_block {
+		let top_block = get_bottom_block_list(cx, blocks);
+		match top_block {
+			None => {
+				// TODO: These nodes are not connected so there will be no common successor ????
+				// return null;
+			}
+			Some(top_block) => {
+				visited_predecessors_by_all.add(BlockKey::of(cx, top_block));
+			}
+		}
+	}
+
+	for i in 1..blocks.len() {
+		let next_block = blocks[i];
+		let predecessors = collect_all_predecessors(cx, mth, next_block);
+		visited_predecessors_by_all.retain(|k| list_contains_block(cx, &predecessors, k.block));
+	}
+
+	get_bottom_block_list(cx, &set_to_list(&visited_predecessors_by_all))
+}
+
+pub fn get_top_common_successor_method_node_list_boolean(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	blocks: &[BlockId],
+	clean_only: bool,
+) -> Option<BlockId> {
+	get_top_common_successor_method_node_list_boolean_boolean(cx, mth, blocks, clean_only, false)
+}
+
+pub fn get_top_common_successor_method_node_list_boolean_boolean(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	blocks: &[BlockId],
+	clean_only: bool,
+	add_top_block: bool,
+) -> Option<BlockId> {
+	if blocks.is_empty() {
+		return None;
+	}
+
+	let mut visited_successors_by_all = hash_set_from(cx, &collect_all_successors(cx, mth, blocks[0], clean_only));
+
+	if add_top_block {
+		let top_block = get_top_block(cx, blocks);
+		match top_block {
+			None => {
+				// TODO: These nodes are not connected so there will be no common successor ????
+				// return null;
+			}
+			Some(top_block) => {
+				visited_successors_by_all.add(BlockKey::of(cx, top_block));
+			}
+		}
+	}
+
+	for i in 1..blocks.len() {
+		let next_block = blocks[i];
+		let successors = collect_all_successors(cx, mth, next_block, clean_only);
+		visited_successors_by_all.retain(|k| list_contains_block(cx, &successors, k.block));
+	}
+
+	get_top_block(cx, &set_to_list(&visited_successors_by_all))
+}
+
+pub fn visit_dfs_method_node_consumer(cx: &Ctx<'_>, mth: MethodId, mut visitor: impl FnMut(&Ctx<'_>, BlockId)) {
+	visit_dfs_method_node_block_node_function_consumer(cx, mth, enter_block(cx, mth), successors_func(), &mut visitor);
+}
+
+pub fn visit_reverse_dfs(cx: &Ctx<'_>, mth: MethodId, mut visitor: impl FnMut(&Ctx<'_>, BlockId)) {
+	visit_dfs_method_node_block_node_function_consumer(cx, mth, exit_block(cx, mth), predecessors_func(), &mut visitor);
+}
+
+fn visit_dfs_method_node_block_node_function_consumer(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	start_block: BlockId,
+	next_func: NextFunc,
+	visitor: &mut dyn FnMut(&Ctx<'_>, BlockId),
+) {
+	let mut dfs_iteration = DFSIteration::new(cx, mth, start_block, next_func);
+	loop {
+		let next = dfs_iteration.next(cx);
+		let Some(next) = next else {
+			return;
+		};
+		visitor(cx, next);
+	}
+}
+
+/// Read-only, but takes `&mut Ctx` because it shares the private traversal with
+/// `visit_predecessors_until` (whose predicate may mutate the body).
+pub fn collect_predecessors(cx: &mut Ctx<'_>, mth: MethodId, start: BlockId, stop_blocks: &[BlockId]) -> JList<BlockId> {
+	let mut bs = new_blocks_bit_set(cx, mth);
+	if !stop_blocks.is_empty() {
+		bs.or(&blocks_to_bit_set(cx, mth, stop_blocks));
+	}
+	let mut list = JList::new();
+	traverse_predecessors(cx, start, &mut bs, &mut |_cx, block| {
+		list.add(block);
+		false
+	});
+	list
+}
+
+pub fn visit_predecessors_until(
+	cx: &mut Ctx<'_>,
+	mth: MethodId,
+	start: BlockId,
+	mut visitor: impl FnMut(&mut Ctx<'_>, BlockId) -> bool,
+) {
+	let mut visited = new_blocks_bit_set(cx, mth);
+	traverse_predecessors(cx, start, &mut visited, &mut visitor);
+}
+
+/// Up BFS.
+/// To stop return true from predicate
+fn traverse_predecessors(
+	cx: &mut Ctx<'_>,
+	start: BlockId,
+	visited: &mut BitSet,
+	visitor: &mut dyn FnMut(&mut Ctx<'_>, BlockId) -> bool,
+) {
+	let mut queue: VecDeque<BlockId> = VecDeque::new();
+	queue.push_back(start);
+	loop {
+		let current = queue.pop_front();
+		let Some(current) = current else {
+			return;
+		};
+		if visitor(cx, current) {
+			return;
+		}
+		// re-read after the visitor (it may change the graph)
+		let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, current).to_vec();
+		for next in preds {
+			let id = BlockNode::get_id(cx, next);
+			if !visited.get_int(id) {
+				visited.set_int(id);
+				queue.push_back(next);
+			}
+		}
+	}
+}
+
+/// Collect blocks from all possible execution paths from 'start' to 'end'
+///
+/// Iteration order of the returned set is Java's only if `JavaHash for BlockId` == `cid` (see
+/// module guide_gaps); the return type follows the OWNERSHIP.tsv `Set<BlockNode>` convention.
+pub fn get_all_paths_blocks(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> HashSet<BlockId> {
+	let mut set = HashSet::new();
+	set.add(start);
+	if start != end {
+		add_predecessors(cx, &mut set, end, start);
+	}
+	set
+}
+
+/// Collect blocks from one possible execution path from 'start' to 'end' containing no instructions
+pub fn get_one_empty_path(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> Option<JList<BlockId>> {
+	collect_path_until(cx, start, end, false, |cx, b| {
+		BlockNode::get_instructions(cx, b).is_empty() || BlockNode::java_equals(cx, b, end)
+	})
+}
+
+/// Collect blocks from one possible execution path from 'start' to 'end'
+pub fn get_one_path(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> Option<JList<BlockId>> {
+	collect_path_until(cx, start, end, false, |_cx, _b| true)
+}
+
+fn add_predecessors(cx: &Ctx<'_>, set: &mut HashSet<BlockId>, from: BlockId, until: BlockId) {
+	set.add(from);
+	for &pred in BlockNode::get_predecessors(cx, from) {
+		if pred != until && !set.contains(&pred) {
+			add_predecessors(cx, set, pred, until);
+		}
+	}
+}
+
+fn traverse_successors_until_block_node_block_node_bit_set_boolean(
+	cx: &Ctx<'_>,
+	from: BlockId,
+	until: BlockId,
+	visited: &mut BitSet,
+	clean: bool,
+) -> bool {
+	traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(cx, from, until, visited, clean, &mut |_cx, _b| {
+		true
+	})
+}
+
+///
+/// Traverse succcessors until a node is found
+///
+/// @param from    the source node to begin traversing
+/// @param until   the destination node to halt traversing
+/// @param visited the set of visited blocks so far
+/// @param clean   use only clean successors
+/// @param pred    a predicate that must be true to traverse a block (until or a reachable dominator
+///                of until must satisfy pred)
+/// @return true if there is a path from `from` to `until` or a dominator of `until` through blocks
+///         that satisfy `pred`, false otherwise
+fn traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(
+	cx: &Ctx<'_>,
+	from: BlockId,
+	until: BlockId,
+	visited: &mut BitSet,
+	clean: bool,
+	pred: &mut dyn FnMut(&Ctx<'_>, BlockId) -> bool,
+) -> bool {
+	let nodes = if clean { BlockNode::get_clean_successors(cx, from) } else { BlockNode::get_successors(cx, from) };
+	for &s in nodes {
+		if !pred(cx, s) {
+			// Only explore blocks such that the predicate holds
+			continue;
+		}
+		if s == until {
+			return true;
+		}
+		if s == from {
+			// ignore possible block self loop
+			continue;
+		}
+		let id = BlockNode::get_pos(cx, s);
+		if !visited.get_int(id) {
+			visited.set_int(id);
+			if BlockNode::is_dominator(cx, until, s) {
+				return true;
+			}
+			if traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(cx, s, until, visited, clean, pred) {
+				return true;
+			}
+		}
+	}
+	false
+}
+
+///
+/// Traverse succcessors until a node is found, collecting the path to the node
+///
+/// @param from  the source node to begin traversing
+/// @param until the destination node to halt traversing
+/// @param clean use only clean successors
+/// @param pred  a predicate that must be true to traverse a block (until must satisfy pred)
+/// @return the list of blocks satisfying pred on a path between from and until (inclusive), or null
+///         if no such path exists
+pub fn collect_path_until(
+	cx: &Ctx<'_>,
+	from: BlockId,
+	until: BlockId,
+	clean: bool,
+	mut pred: impl FnMut(&Ctx<'_>, BlockId) -> bool,
+) -> Option<JList<BlockId>> {
+	let path = internal_collect_path_until(cx, from, until, &mut BitSet::new(), clean, &mut pred);
+	let Some(mut path) = path else {
+		return None;
+	};
+	path.add(from);
+	// Java `Collections.reverse(path)`
+	let mut items = path.into_items();
+	items.reverse();
+	Some(JList::from(items))
+}
+
+///
+/// Traverse succcessors until a node is found, collecting the path to the node
+///
+/// @param from    the source node to begin traversing
+/// @param until   the destination node to halt traversing
+/// @param visited the set of visited blocks so far
+/// @param clean   use only clean successors
+/// @param pred    a predicate that must be true to traverse a block (until must satisfy pred)
+/// @return the list of blocks satisfying pred on a path between from (exclusive) and until
+///         (inclusive) in reverse order, or null if no such path exists
+fn internal_collect_path_until(
+	cx: &Ctx<'_>,
+	from: BlockId,
+	until: BlockId,
+	visited: &mut BitSet,
+	clean: bool,
+	pred: &mut dyn FnMut(&Ctx<'_>, BlockId) -> bool,
+) -> Option<JList<BlockId>> {
+	let nodes = if clean { BlockNode::get_clean_successors(cx, from) } else { BlockNode::get_successors(cx, from) };
+	for &s in nodes {
+		if !pred(cx, s) {
+			// Only explore blocks such that the predicate holds
+			continue;
+		}
+		if s == until {
+			let mut path = JList::new();
+			path.add(s);
+			return Some(path);
+		}
+		let id = BlockNode::get_pos(cx, s);
+		if !visited.get_int(id) {
+			visited.set_int(id);
+			let path = internal_collect_path_until(cx, s, until, visited, clean, pred);
+			if let Some(mut path) = path {
+				path.add(s);
+				return Some(path);
+			}
+		}
+	}
+	None
+}
+
+/// Search at least one path from startBlocks to end
+pub fn at_least_one_path_exists(cx: &Ctx<'_>, start_blocks: &[BlockId], end: BlockId) -> bool {
+	for &start_block in start_blocks {
+		if is_path_exists_block_node_block_node(cx, start_block, end) {
+			return true;
+		}
+	}
+	false
+}
+
+/// Check if exist path from every startBlocks to end
+pub fn is_all_path_exists(cx: &Ctx<'_>, start_blocks: &[BlockId], end: BlockId) -> bool {
+	for &start_block in start_blocks {
+		if !is_path_exists_block_node_block_node(cx, start_block, end) {
+			return false;
+		}
+	}
+	true
+}
+
+pub fn is_path_exists_block_node_block_node(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> bool {
+	if start == end || list_contains_block(cx, BlockNode::get_clean_successors(cx, start), end) {
+		return true;
+	}
+	traverse_successors_until_block_node_block_node_bit_set_boolean(cx, start, end, &mut BitSet::new(), true)
+}
+
+pub fn is_any_path_exists(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> bool {
+	if start == end
+		|| BlockNode::is_dominator(cx, end, start)
+		|| list_contains_block(cx, BlockNode::get_successors(cx, start), end)
+	{
+		return true;
+	}
+	traverse_successors_until_block_node_block_node_bit_set_boolean(cx, start, end, &mut BitSet::new(), false)
+}
+
+pub fn is_path_exists_block_node_block_node_predicate(
+	cx: &Ctx<'_>,
+	start: BlockId,
+	end: BlockId,
+	mut pred: impl FnMut(&Ctx<'_>, BlockId) -> bool,
+) -> bool {
+	if start == end {
+		return true;
+	}
+	traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(cx, start, end, &mut BitSet::new(), false, &mut pred)
+}
+
+pub fn get_top_block(cx: &Ctx<'_>, blocks: &[BlockId]) -> Option<BlockId> {
+	if blocks.len() == 1 {
+		return Some(blocks[0]);
+	}
+	for &from in blocks {
+		let mut top = true;
+		for &to in blocks {
+			if from != to && !is_any_path_exists(cx, from, to) {
+				top = false;
+				break;
+			}
+		}
+		if top {
+			return Some(from);
+		}
+	}
+	None
+}
+
+/// Search last block in control flow graph from input set.
+pub fn get_bottom_block_list(cx: &Ctx<'_>, blocks: &[BlockId]) -> Option<BlockId> {
+	get_bottom_block_list_boolean(cx, blocks, false)
+}
+
+pub fn get_bottom_block_list_boolean(cx: &Ctx<'_>, blocks: &[BlockId], clean: bool) -> Option<BlockId> {
+	if blocks.len() == 1 {
+		return Some(blocks[0]);
+	}
+	// attempt 1: look for a block dominated by every other block
+	// don't do this if clean, since dominators always consider all successors
+	if !clean {
+		for &bottom_candidate in blocks {
+			let mut bottom = true;
+			for &from in blocks {
+				if bottom_candidate != from && !BlockNode::is_dominator(cx, bottom_candidate, from) {
+					bottom = false;
+					break;
+				}
+			}
+			if bottom {
+				return Some(bottom_candidate);
+			}
+		}
+	}
+
+	// attempt 2: look for a block with a path from every other block
+	for &bottom_candidate in blocks {
+		let mut bottom = true;
+		for &from in blocks {
+			if clean {
+				if bottom_candidate != from && !is_path_exists_block_node_block_node(cx, from, bottom_candidate) {
+					bottom = false;
+					break;
+				}
+			} else {
+				if bottom_candidate != from && !is_any_path_exists(cx, from, bottom_candidate) {
+					bottom = false;
+					break;
+				}
+			}
+		}
+		if bottom {
+			return Some(bottom_candidate);
+		}
+	}
+	None
+}
+
+pub fn is_only_one_path_exists(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> bool {
+	if start == end {
+		return true;
+	}
+	if !BlockNode::is_dominator(cx, end, start) {
+		return false;
+	}
+	let mut current_node = start;
+	while BlockNode::get_clean_successors(cx, current_node).len() == 1 {
+		current_node = BlockNode::get_clean_successors(cx, current_node)[0];
+		if current_node == end {
+			return true;
+		}
+	}
+	false
+}
+
+/// Search for first node which not dominated by dom, starting from start
+pub fn traverse_while_dominates(cx: &Ctx<'_>, dom: BlockId, start: BlockId) -> Option<BlockId> {
+	for &node in BlockNode::get_clean_successors(cx, start) {
+		if !BlockNode::is_dominator(cx, node, dom) {
+			return Some(node);
+		} else {
+			let out = traverse_while_dominates(cx, dom, node);
+			if out.is_some() {
+				return out;
+			}
+		}
+	}
+	None
+}
+
+/// Search the lowest common ancestor in dominator tree for input set.
+pub fn get_common_dominator(cx: &Ctx<'_>, mth: MethodId, blocks: &[BlockId]) -> Option<BlockId> {
+	let mut doms = new_blocks_bit_set(cx, mth);
+	// collect all dominators from input set
+	doms.set_int_int(0, basic_blocks(cx, mth).len() as i32);
+	for &b in blocks {
+		doms.and(BlockNode::get_doms(cx, b));
+	}
+	// exclude all dominators of immediate dominator (including self)
+	let mut combine = new_blocks_bit_set(cx, mth);
+	combine.or(&doms);
+	for_each_block_from_bit_set(cx, mth, Some(&doms), |cx, block| {
+		let idom = BlockNode::get_i_dom(cx, block);
+		if let Some(idom) = idom {
+			combine.and_not(BlockNode::get_doms(cx, idom));
+			combine.clear_int(BlockNode::get_id(cx, idom));
+		}
+	});
+	bit_set_to_one_block(cx, mth, Some(&combine))
+}
+
+/// Return the dominace frontier of an edge - the blocks for which any path to the block must pass
+/// through this edge
+///
+/// Java returns `target.getDomFrontier()` itself (aliased); both Java callers
+/// (LoopRegionMaker.java:323,551) only read it via `bitSetToBlocks`, so a copy is returned.
+pub fn get_dom_frontier_through_edge(cx: &Ctx<'_>, edge: &Edge) -> Option<BitSet> {
+	let target = edge.get_target();
+
+	if BlockNode::get_predecessors(cx, target).len() > 1 {
+		// If the target node has other incoming edges, the dominance frontier is a single block
+		let mut dominance_frontier = BitSet::new();
+		dominance_frontier.set_int(BlockNode::get_pos(cx, target));
+		Some(dominance_frontier)
+	} else {
+		// Otherwise the dominance frontier is equivalent to the domiance frontier of the target
+		BlockNode::get_dom_frontier(cx, target).cloned()
+	}
+}
+
+/// Return common cross block for input set.
+///
+/// @return could be one of the giving blocks. null if cross is a method exit block.
+pub fn get_path_cross_method_node_collection(cx: &mut Ctx<'_>, mth: MethodId, blocks: &[BlockId]) -> Option<BlockId> {
+	let mut dom_front_bs = new_blocks_bit_set(cx, mth);
+	let mut tmp_bs = new_blocks_bit_set(cx, mth); // store block itself and its domFrontier
+	let mut first = true;
+	for &b in blocks {
+		tmp_bs.clear();
+		tmp_bs.set_int(BlockNode::get_id(cx, b));
+		tmp_bs.or(BlockNode::get_dom_frontier(cx, b).expect("NPE: b.getDomFrontier()"));
+		if first {
+			dom_front_bs.or(&tmp_bs);
+			first = false;
+		} else {
+			dom_front_bs.and(&tmp_bs);
+		}
+	}
+	dom_front_bs.clear_int(BlockNode::get_id(cx, exit_block(cx, mth)));
+	if dom_front_bs.is_empty() {
+		return None;
+	}
+	let one_block = bit_set_to_one_block(cx, mth, Some(&dom_front_bs));
+	if one_block.is_some() {
+		return one_block;
+	}
+	let mut excluded = new_blocks_bit_set(cx, mth);
+	// exclude method exit and loop start blocks
+	excluded.set_int(BlockNode::get_id(cx, exit_block(cx, mth)));
+	// exclude loop start blocks
+	let loops: Vec<LoopId> = MethodNode::get_loops(cx, mth).to_vec();
+	for l in loops {
+		excluded.set_int(BlockNode::get_id(cx, LoopInfo::get_start(cx, l)));
+	}
+	if !MethodNode::is_no_exception_handlers(cx, mth) {
+		// exclude exception handlers paths
+		let handlers: Vec<HandlerId> = MethodNode::get_exception_handlers(cx, mth).to_vec();
+		for h in handlers {
+			add_exc_handler(cx, mth, h, &mut excluded);
+		}
+	}
+	dom_front_bs.and_not(&excluded);
+	let one_block = bit_set_to_one_block(cx, mth, Some(&dom_front_bs));
+	if one_block.is_some() {
+		return one_block;
+	}
+	let mut combined_df = new_blocks_bit_set(cx, mth);
+	let mut k: i32 = basic_blocks(cx, mth).len() as i32;
+	loop {
+		// collect dom frontier blocks from current set until only one block left
+		for_each_block_from_bit_set(cx, mth, Some(&dom_front_bs), |cx, block| {
+			let dom_frontier = BlockNode::get_dom_frontier(cx, block).expect("NPE: block.getDomFrontier()");
+			if !dom_frontier.is_empty() {
+				combined_df.or(dom_frontier);
+			}
+		});
+		combined_df.and_not(&excluded);
+		let cardinality = combined_df.cardinality();
+		if cardinality == 1 {
+			return bit_set_to_one_block(cx, mth, Some(&combined_df));
+		}
+		if cardinality == 0 {
+			return None;
+		}
+		let k_old = k;
+		k = k.wrapping_sub(1);
+		if k_old < 0 {
+			let mut sb = JStrBuilder::new();
+			sb.append_str("Path cross not found for ");
+			sb.append(&blocks_to_jstring(cx, blocks));
+			sb.append_str(", limit reached: ");
+			sb.append_str(&basic_blocks(cx, mth).len().to_string());
+			let msg = sb.build();
+			cx.root.arenas.methods[mth].notification_attr_node.add_warn_comment_string(msg);
+			return None;
+		}
+		// replace domFrontBS with combinedDF
+		dom_front_bs.clear();
+		dom_front_bs.or(&combined_df);
+		combined_df.clear();
+	}
+}
+
+fn add_exc_handler(cx: &mut Ctx<'_>, mth: MethodId, handler: HandlerId, set: &mut BitSet) {
+	let handler_block = ExceptionHandler::get_handler_block(cx, handler);
+	let Some(handler_block) = handler_block else {
+		let mut sb = JStrBuilder::new();
+		sb.append_str("Null handler block in: ");
+		sb.append(&ExceptionHandler::to_jstring(cx, handler));
+		let msg = sb.build();
+		cx.root.arenas.methods[mth].notification_attr_node.add_debug_comment(msg);
+		return;
+	};
+	set.set_int(BlockNode::get_id(cx, handler_block));
+}
+
+pub fn get_path_cross_method_node_block_node_block_node(
+	cx: &mut Ctx<'_>,
+	mth: MethodId,
+	b1: Option<BlockId>,
+	b2: Option<BlockId>,
+) -> Option<BlockId> {
+	if b1 == b2 {
+		return b1;
+	}
+	let (Some(b1), Some(b2)) = (b1, b2) else {
+		return None;
+	};
+	get_path_cross_method_node_collection(cx, mth, &[b1, b2])
+}
+
+/// Collect all block dominated by 'dominator', starting from 'start'
+pub fn collect_blocks_dominated_by(cx: &Ctx<'_>, mth: MethodId, dominator: BlockId, start: BlockId) -> JList<BlockId> {
+	let mut result = JList::new();
+	collect_while_dominates(cx, dominator, start, &mut |b| result.add(b), &mut new_blocks_bit_set(cx, mth), false);
+	result
+}
+
+/// Collect all block dominated by 'dominator', starting from 'start', including exception handlers
+pub fn collect_blocks_dominated_by_with_exc_handlers(
+	cx: &Ctx<'_>,
+	mth: MethodId,
+	dominator: BlockId,
+	start: BlockId,
+) -> LinkedHashSet<BlockId> {
+	let mut result = LinkedHashSet::new();
+	collect_while_dominates(
+		cx,
+		dominator,
+		start,
+		&mut |b| {
+			result.insert(b);
+		},
+		&mut new_blocks_bit_set(cx, mth),
+		true,
+	);
+	result
+}
+
+/// `Collection<BlockNode> result` is either an `ArrayList` or a `LinkedHashSet`; `result.add(node)`
+/// is passed as `add`.
+fn collect_while_dominates(
+	cx: &Ctx<'_>,
+	dominator: BlockId,
+	child: BlockId,
+	result: &mut dyn FnMut(BlockId),
+	visited: &mut BitSet,
+	include_exc_handlers: bool,
+) {
+	if visited.get_int(BlockNode::get_id(cx, child)) {
+		return;
+	}
+	visited.set_int(BlockNode::get_id(cx, child));
+	let successors =
+		if include_exc_handlers { BlockNode::get_successors(cx, child) } else { BlockNode::get_clean_successors(cx, child) };
+	for &node in successors {
+		if BlockNode::is_dominator(cx, node, dominator) {
+			result(node);
+			collect_while_dominates(cx, dominator, node, result, visited, include_exc_handlers);
+		}
+	}
+}
+
+/// Visit blocks on path without branching or merging paths.
+pub fn visit_single_path(cx: &Ctx<'_>, start_block: Option<BlockId>, mut visitor: impl FnMut(&Ctx<'_>, BlockId)) {
+	let Some(start_block) = start_block else {
+		return;
+	};
+	visitor(cx, start_block);
+	let mut next = get_next_single_path_block(cx, Some(start_block));
+	while let Some(n) = next {
+		visitor(cx, n);
+		next = get_next_single_path_block(cx, Some(n));
+	}
+}
+
+pub fn get_next_single_path_block(cx: &Ctx<'_>, block: Option<BlockId>) -> Option<BlockId> {
+	let block = match block {
+		Some(block) if BlockNode::get_predecessors(cx, block).len() <= 1 => block,
+		_ => return None,
+	};
+	let successors = BlockNode::get_successors(cx, block);
+	if successors.len() == 1 {
+		Some(successors[0])
+	} else {
+		None
+	}
+}
+
+pub fn build_simple_path(cx: &Ctx<'_>, block: Option<BlockId>) -> JList<BlockId> {
+	let Some(block) = block else {
+		return JList::empty_list();
+	};
+	let mut list = JList::new();
+	if BlockNode::get_clean_successors(cx, block).len() >= 2 {
+		return JList::empty_list();
+	}
+	list.add(block);
+
+	let mut current_block = get_next_block(cx, block);
+	while let Some(cb) = current_block {
+		if !(BlockNode::get_clean_successors(cx, cb).len() < 2 && BlockNode::get_predecessors(cx, cb).len() == 1) {
+			break;
+		}
+		list.add(cb);
+		current_block = get_next_block(cx, cb);
+	}
+	list
+}
+
+/// Set 'SKIP' flag for all synthetic predecessors from start block.
+pub fn skip_pred_synthetic_paths(cx: &mut Ctx<'_>, block: BlockId) {
+	let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, block).to_vec();
+	for pred in preds {
+		let matches = {
+			let p = &cx.body().blocks[pred];
+			p.contains_a_flag(AFlag::SYNTHETIC)
+				&& !p.contains_a_flag(AFlag::EXC_TOP_SPLITTER)
+				&& !p.contains_a_flag(AFlag::EXC_BOTTOM_SPLITTER)
+		} && BlockNode::get_instructions(cx, pred).is_empty();
+		if matches {
+			cx.body_mut().blocks[pred].add_a_flag(AFlag::DONT_GENERATE);
+			skip_pred_synthetic_paths(cx, pred);
+		}
+	}
+}
+
+/// Follow empty blocks and return end of path block (first not empty).
+/// Return start block if no such path.
+pub fn follow_empty_path_block_node(cx: &Ctx<'_>, start: BlockId) -> BlockId {
+	follow_empty_path_block_node_boolean(cx, start, false)
+}
+
+/// Java `Boolean reverse` (boxed; no Java caller passes null).
+pub fn follow_empty_path_block_node_boolean(cx: &Ctx<'_>, start: BlockId, reverse: bool) -> BlockId {
+	follow_empty_path_block_node_boolean_boolean(cx, start, reverse, true)
+}
+
+pub fn follow_empty_path_block_node_boolean_boolean(cx: &Ctx<'_>, start: BlockId, reverse: bool, clean_only: bool) -> BlockId {
+	let mut start = start;
+	loop {
+		let next = get_next_block_on_empty_path_block_node_boolean_boolean(cx, start, reverse, clean_only);
+		let Some(next) = next else {
+			return start;
+		};
+		start = next;
+	}
+}
+
+pub fn follow_empty_up_path_within_set_block_node_collection(
+	cx: &Ctx<'_>,
+	start: BlockId,
+	traversable_blocks: &[BlockId],
+) -> JList<BlockId> {
+	// Java `new LinkedList<>()`
+	let mut results = JList::new();
+	follow_empty_up_path_within_set_list_block_node_collection_collection(
+		cx,
+		&mut results,
+		start,
+		traversable_blocks,
+		&mut HashSet::new(),
+	);
+	results
+}
+
+/// `traversedBlocks` is the `HashSet` created by the 2-arg overload (its only Java caller).
+pub fn follow_empty_up_path_within_set_list_block_node_collection_collection(
+	cx: &Ctx<'_>,
+	results: &mut JList<BlockId>,
+	start: BlockId,
+	traversable_blocks: &[BlockId],
+	traversed_blocks: &mut HashSet<BlockId>,
+) {
+	let mut start = start;
+	let predecessors: JList<BlockId> =
+		list_utils::filter(BlockNode::get_predecessors(cx, start), |&b| list_contains_block(cx, traversable_blocks, b));
+	for &predecessor in predecessors.iter() {
+		if !list_contains_block(cx, traversable_blocks, predecessor) || traversed_blocks.contains(&predecessor) {
+			continue;
+		}
+		traversed_blocks.add(predecessor);
+		if BlockNode::get_instructions(cx, predecessor).is_empty() {
+			follow_empty_up_path_within_set_list_block_node_collection_collection(
+				cx,
+				results,
+				start,
+				traversable_blocks,
+				traversed_blocks,
+			);
+		} else {
+			results.add(predecessor);
+		}
+		start = predecessor;
+	}
+	let _ = start;
+}
+
+pub fn visit_blocks_on_empty_path_block_node_consumer(cx: &Ctx<'_>, start: BlockId, visitor: impl FnMut(&Ctx<'_>, BlockId)) {
+	visit_blocks_on_empty_path_block_node_consumer_boolean(cx, start, visitor, false);
+}
+
+pub fn visit_blocks_on_empty_path_block_node_consumer_boolean(
+	cx: &Ctx<'_>,
+	start: BlockId,
+	mut visitor: impl FnMut(&Ctx<'_>, BlockId),
+	reverse: bool,
+) {
+	let mut start = start;
+	loop {
+		let next = get_next_block_on_empty_path_block_node_boolean(cx, start, reverse);
+		let Some(next) = next else {
+			return;
+		};
+		visitor(cx, next);
+		start = next;
+	}
+}
+
+#[allow(dead_code)]
+fn get_next_block_on_empty_path_block_node(cx: &Ctx<'_>, block: BlockId) -> Option<BlockId> {
+	get_next_block_on_empty_path_block_node_boolean(cx, block, false)
+}
+
+fn get_next_block_on_empty_path_block_node_boolean(cx: &Ctx<'_>, block: BlockId, reverse: bool) -> Option<BlockId> {
+	get_next_block_on_empty_path_block_node_boolean_boolean(cx, block, reverse, true)
+}
+
+fn get_next_block_on_empty_path_block_node_boolean_boolean(
+	cx: &Ctx<'_>,
+	block: BlockId,
+	reverse: bool,
+	clean_only: bool,
+) -> Option<BlockId> {
+	if !BlockNode::get_instructions(cx, block).is_empty()
+		|| (!reverse && BlockNode::get_predecessors(cx, block).len() > 1)
+		|| (reverse && BlockNode::get_clean_successors(cx, block).len() > 1)
+	{
+		return None;
+	}
+	let next_blocks = if reverse {
+		BlockNode::get_predecessors(cx, block)
+	} else if clean_only {
+		BlockNode::get_clean_successors(cx, block)
+	} else {
+		BlockNode::get_successors(cx, block)
+	};
+	if next_blocks.len() != 1 {
+		return None;
+	}
+	Some(next_blocks[0])
+}
+
+/// Return true if on path from start to end no instructions and no branches.
+pub fn is_empty_simple_path(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> bool {
+	if start == end && BlockNode::get_instructions(cx, start).is_empty() {
+		return true;
+	}
+	if !BlockNode::get_instructions(cx, start).is_empty() || BlockNode::get_clean_successors(cx, start).len() != 1 {
+		return false;
+	}
+	let mut block = get_next_block(cx, start);
+	while let Some(b) = block {
+		if !(b != end
+			&& BlockNode::get_clean_successors(cx, b).len() < 2
+			&& BlockNode::get_predecessors(cx, b).len() == 1
+			&& BlockNode::get_instructions(cx, b).is_empty())
+		{
+			break;
+		}
+		block = get_next_block(cx, b);
+	}
+	block == Some(end)
+}
+
+/// Return predecessor of synthetic block or same block otherwise.
+pub fn skip_synthetic_predecessor(cx: &Ctx<'_>, block: BlockId) -> BlockId {
+	if BlockNode::is_synthetic(cx, block)
+		&& BlockNode::get_instructions(cx, block).is_empty()
+		&& BlockNode::get_predecessors(cx, block).len() == 1
+	{
+		return BlockNode::get_predecessors(cx, block)[0];
+	}
+	block
+}
+
+pub fn is_all_blocks_empty(cx: &Ctx<'_>, blocks: &[BlockId]) -> bool {
+	if utils::is_empty_collection(Some(blocks)) {
+		return true;
+	}
+	for &block in blocks {
+		if !BlockNode::get_instructions(cx, block).is_empty() {
+			return false;
+		}
+	}
+	true
+}
+
+pub fn collect_all_insns(cx: &Ctx<'_>, blocks: &[BlockId]) -> JList<InsnId> {
+	let mut insns = JList::new();
+	for &block in blocks {
+		insns.add_all(BlockNode::get_instructions(cx, block).iter().copied());
+	}
+	insns
+}
+
+/// Return limited number of instructions from method.
+/// Return empty list if method contains more than limit.
+pub fn collect_insns_with_limit(cx: &Ctx<'_>, blocks: &[BlockId], limit: i32) -> JList<InsnId> {
+	// Java `new ArrayList<>(limit)`: negative capacity throws.
+	if limit < 0 {
+		let mut sb = JStrBuilder::new();
+		sb.append_str("Illegal Capacity: ");
+		sb.append_str(&limit.to_string());
+		throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, sb.build()));
+	}
+	let mut insns = JList::with_capacity(limit as usize);
+	for &block in blocks {
+		let block_insns = BlockNode::get_instructions(cx, block);
+		let block_size = block_insns.len() as i32;
+		if block_size == 0 {
+			continue;
+		}
+		if (insns.len() as i32).wrapping_add(block_size) > limit {
+			return JList::empty_list();
+		}
+		insns.add_all(block_insns.iter().copied());
+	}
+	insns
+}
+
+/// Return insn if it is only one instruction in this method. Return null otherwise.
+pub fn get_only_one_insn_from_mth(cx: &Ctx<'_>, mth: MethodId) -> Option<InsnId> {
+	if MethodNode::is_no_code(&*cx.root, mth) {
+		return None;
+	}
+	let mut insn: Option<InsnId> = None;
+	for &block in basic_blocks(cx, mth) {
+		let block_insns = BlockNode::get_instructions(cx, block);
+		let block_size = block_insns.len();
+		if block_size == 0 {
+			continue;
+		}
+		if block_size > 1 {
+			return None;
+		}
+		if insn.is_some() {
+			return None;
+		}
+		insn = Some(block_insns[0]);
+	}
+	insn
+}
+
+pub fn is_first_insn(cx: &Ctx<'_>, mth: MethodId, insn: InsnId) -> bool {
+	let start_block = follow_empty_path_block_node(cx, enter_block(cx, mth));
+	// JAVA: `startBlock != null` always true — followEmptyPath returns its non-null argument or a
+	// successor taken from a list.
+	if !BlockNode::get_instructions(cx, start_block).is_empty() {
+		return BlockNode::get_instructions(cx, start_block)[0] == insn;
+	}
+	// handle branching with empty blocks
+	let block = get_block_by_insn_method_node_insn_node(cx, mth, Some(insn));
+	let Some(block) = block else {
+		let mut sb = JStrBuilder::new();
+		sb.append_str("Insn not found in method: ");
+		sb.append(&InsnNode::to_jstring(cx, insn));
+		throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
+	};
+	if BlockNode::get_instructions(cx, block)[0] != insn {
+		return false;
+	}
+	let all_paths_blocks = get_all_paths_blocks(cx, enter_block(cx, mth), block);
+	for &path_block in all_paths_blocks.iter() {
+		if !BlockNode::get_instructions(cx, path_block).is_empty() && path_block != block {
+			return false;
+		}
+	}
+	true
+}
+
+/// Replace insn by index i in block,
+/// for proper copy attributes, assume attributes are not overlap
+pub fn replace_insn_method_node_block_node_int_insn_node(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, i: i32, insn: InsnId) {
+	let prev_insn = BlockNode::get_instructions(cx, block)[i as usize];
+	InsnNode::copy_attributes_from_insn_node(cx, insn, prev_insn);
+	InsnNode::inherit_metadata(cx, insn, prev_insn);
+	let prev_offset = InsnNode::get_offset(cx, prev_insn);
+	InsnNode::set_offset(cx, insn, prev_offset);
+	BlockNode::get_instructions_mut(cx, block).set(i as usize, insn);
+
+	let result = InsnNode::get_result(cx, insn);
+	let prev_result = InsnNode::get_result(cx, prev_insn);
+	let same = match (result, prev_result) {
+		(Some(result), Some(prev_result)) => RegisterArg::same_reg_and_s_var(cx, result, prev_result),
+		_ => false,
+	};
+	if same {
+		// Don't unbind result for same register.
+		// Unbind will remove arg from PHI and not add it back on rebind.
+		insn_remover::unbind_all_args(cx, Some(mth), prev_insn);
+	} else {
+		insn_remover::unbind_insn(cx, Some(mth), prev_insn);
+	}
+	InsnNode::rebind_args(cx, insn);
+}
+
+pub fn replace_insn_method_node_block_node_insn_node_insn_node(
+	cx: &mut Ctx<'_>,
+	mth: MethodId,
+	block: BlockId,
+	old_insn: InsnId,
+	new_insn: InsnId,
+) -> bool {
+	let size = BlockNode::get_instructions(cx, block).len();
+	for i in 0..size {
+		let instruction = BlockNode::get_instructions(cx, block)[i];
+		if instruction == old_insn {
+			replace_insn_method_node_block_node_int_insn_node(cx, mth, block, i as i32, new_insn);
+			return true;
+		}
+	}
+	false
+}
+
+pub fn remove_instructions(cx: &mut Ctx<'_>, blocks: &[BlockRef]) {
+	for block in blocks {
+		BlockRef::get_instructions_mut(cx, block.clone()).clear();
+	}
+}
+
+pub fn insert_before_insn(cx: &mut Ctx<'_>, block: BlockId, insn: InsnId, new_insn: InsnId) -> bool {
+	let index = get_insn_index_in_block(cx, block, insn);
+	if index == -1 {
+		return false;
+	}
+	BlockNode::get_instructions_mut(cx, block).insert(index as usize, new_insn);
+	true
+}
+
+pub fn insert_after_insn(cx: &mut Ctx<'_>, block: BlockId, insn: InsnId, new_insn: InsnId) -> bool {
+	let index = get_insn_index_in_block(cx, block, insn);
+	if index == -1 {
+		return false;
+	}
+	BlockNode::get_instructions_mut(cx, block).insert((index + 1) as usize, new_insn);
+	true
+}
+
+pub fn get_insn_index_in_block(cx: &Ctx<'_>, block: BlockId, insn: InsnId) -> i32 {
+	let instructions = BlockNode::get_instructions(cx, block);
+	let size = instructions.len();
+	for i in 0..size {
+		if instructions[i] == insn {
+			return i as i32;
+		}
+	}
+	-1
+}
+
+pub fn replace_insn_method_node_insn_node_insn_node(cx: &mut Ctx<'_>, mth: MethodId, old_insn: InsnId, new_insn: InsnId) -> bool {
+	// Java for-each over `mth.getBasicBlocks()`; replaceInsn never changes the block list.
+	let blocks: Vec<BlockId> = basic_blocks(cx, mth).to_vec();
+	for block in blocks {
+		if replace_insn_method_node_block_node_insn_node_insn_node(cx, mth, block, old_insn, new_insn) {
+			return true;
+		}
+	}
+	false
+}
+
+pub fn get_top_splitter_for_handler(cx: &Ctx<'_>, handler_block: BlockId) -> BlockId {
+	let block = get_block_with_flag(cx, BlockNode::get_predecessors(cx, handler_block), AFlag::EXC_TOP_SPLITTER);
+	let Some(block) = block else {
+		let mut sb = JStrBuilder::new();
+		sb.append_str("Can't find top splitter block for handler:");
+		sb.append(&BlockNode::to_jstring(cx, handler_block));
+		throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, sb.build()));
+	};
+	block
+}
+
+/// Return out block of try catch, by finding where try branch meets catch branch.
+/// It traverse domFrontier start from handler block, find the first frontier
+/// whose predecessor is try end.
+/// <br>
+/// It could return null if they never meets, but this doesn't mean that catch
+/// ends at the method exit.
+/// (see TestSwitchWithTryCatch and ExcHandlersRegionMaker#processExcHandler).
+pub fn get_try_and_handler_cross_block(cx: &Ctx<'_>, mth: MethodId, handler: HandlerId) -> Option<BlockId> {
+	let start = ExceptionHandler::get_handler_block(cx, handler).expect("NPE: handler.getHandlerBlock()");
+	let top_splitter = get_top_splitter_for_handler(cx, start);
+	let try_block = ExceptionHandler::get_try_block(cx, handler).expect("NPE: handler.getTryBlock()");
+	let all_handlers: Vec<HandlerId> = TryCatchBlockAttr::get_handlers(cx, try_block).to_vec();
+	let mut handler_exits_candidate: Vec<BlockId> =
+		bit_set_to_blocks(cx, mth, BlockNode::get_dom_frontier(cx, start)).into_items();
+	let mut visited = new_blocks_bit_set(cx, mth);
+	while !handler_exits_candidate.is_empty() {
+		let frontier = handler_exits_candidate.remove(0);
+		if visited.get_int(BlockNode::get_pos(cx, frontier)) {
+			continue;
+		}
+		visited.set_int(BlockNode::get_pos(cx, frontier));
+		// In some cases, handler's domFrontier is in the half of catch block
+		// instead of the end, so we need to make sure frontier's predecessor
+		// comes from try branch end:
+		// 1. not from handler branch, doesn't exist path from handler to pred
+		// 2. from try branch, exists path from topSplitter to pred
+		// 3. skip method exit
+		for &pred in BlockNode::get_predecessors(cx, frontier) {
+			let pred_from_handler = all_handlers.iter().any(|&h| {
+				let h_block = ExceptionHandler::get_handler_block(cx, h).expect("NPE: h.getHandlerBlock()");
+				is_path_exists_block_node_block_node(cx, h_block, pred)
+			});
+			if !pred_from_handler
+				&& is_path_exists_block_node_block_node(cx, top_splitter, pred)
+				&& Some(frontier) != MethodNode::get_exit_block(cx, mth)
+			{
+				return Some(frontier);
+			}
+		}
+		// if not found, add this frontier's frontier to candidate list
+		handler_exits_candidate.extend(bit_set_to_blocks(cx, mth, BlockNode::get_dom_frontier(cx, frontier)).into_items());
+	}
+	None
+}
+
+pub fn get_block_with_flag(cx: &Ctx<'_>, blocks: &[BlockId], flag: AFlag) -> Option<BlockId> {
+	for &block in blocks {
+		if cx.body().blocks[block].contains_a_flag(flag) {
+			return Some(block);
+		}
+	}
+	None
+}
+
+pub fn get_catch_attr_for_insn(cx: &Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<AttrRef<CatchAttr>> {
+	let catch_attr = cx.body().insns[insn].get::<CatchAttr>(&a_type::EXC_CATCH);
+	if catch_attr.is_some() {
+		return catch_attr;
+	}
+	let block = get_block_by_insn_method_node_insn_node(cx, mth, Some(insn));
+	let Some(block) = block else {
+		return None;
+	};
+	cx.body().blocks[block].get::<CatchAttr>(&a_type::EXC_CATCH)
+}
+
+pub fn is_equal_paths(cx: &Ctx<'_>, b1: Option<BlockId>, b2: Option<BlockId>) -> bool {
+	if b1 == b2 {
+		return true;
+	}
+	let (Some(b1), Some(b2)) = (b1, b2) else {
+		return false;
+	};
+	is_equal_return_blocks(cx, b1, b2) || is_empty_synthetic_path(cx, b1, b2) || is_duplicate_block_path(cx, b1, b2)
+}
+
+fn is_empty_synthetic_path(cx: &Ctx<'_>, b1: BlockId, b2: BlockId) -> bool {
+	let n1 = follow_empty_path_block_node(cx, b1);
+	let n2 = follow_empty_path_block_node(cx, b2);
+	n1 == n2 || is_equal_return_blocks(cx, n1, n2)
+}
+
+pub fn is_equal_return_blocks(cx: &Ctx<'_>, b1: BlockId, b2: BlockId) -> bool {
+	if !BlockNode::is_return_block(cx, b1) || !BlockNode::is_return_block(cx, b2) {
+		return false;
+	}
+	let b1_insns = BlockNode::get_instructions(cx, b1);
+	let b2_insns = BlockNode::get_instructions(cx, b2);
+	if b1_insns.len() != 1 || b2_insns.len() != 1 {
+		return false;
+	}
+	let i1 = b1_insns[0];
+	let i2 = b2_insns[0];
+	if InsnNode::get_args_count(cx, i1) != InsnNode::get_args_count(cx, i2) {
+		return false;
+	}
+	if InsnNode::get_args_count(cx, i1) == 0 {
+		return true;
+	}
+	let first_arg = InsnNode::get_arg(cx, i1, 0);
+	let second_arg = InsnNode::get_arg(cx, i2, 0);
+	if InsnArg::is_same_const(cx, first_arg, second_arg) {
+		return true;
+	}
+	if cx.body().insns[i1].get_source_line() != cx.body().insns[i2].get_source_line() {
+		return false;
+	}
+	InsnArg::java_equals(cx, first_arg, second_arg)
+}
+
+pub fn is_duplicate_block_path(cx: &Ctx<'_>, first: BlockId, second: BlockId) -> bool {
+	if BlockNode::get_successors(cx, first).len() == 1
+		&& BlockNode::get_successors(cx, second).len() == 1
+		&& BlockNode::java_equals(cx, BlockNode::get_successors(cx, first)[0], BlockNode::get_successors(cx, second)[0])
+	{
+		return is_same_insns_blocks(cx, first, second);
+	}
+	false
+}
+
+pub fn is_same_insns_blocks(cx: &Ctx<'_>, first: BlockId, second: BlockId) -> bool {
+	let first_insns = BlockNode::get_instructions(cx, first);
+	let second_insns = BlockNode::get_instructions(cx, second);
+	if first_insns.len() != second_insns.len() {
+		return false;
+	}
+	let len = first_insns.len();
+	for i in 0..len {
+		let first_insn = first_insns[i];
+		let second_insn = second_insns[i];
+		if !is_insn_deep_equals(cx, first_insn, second_insn) {
+			return false;
+		}
+	}
+	true
+}
+
+fn is_insn_deep_equals(cx: &Ctx<'_>, first: InsnId, second: InsnId) -> bool {
+	if first == second {
+		return true;
+	}
+	InsnNode::is_same(cx, first, second)
+		&& args_list_equals(cx, InsnNode::get_arguments(cx, first), InsnNode::get_arguments(cx, second))
+		&& result_is_same_reg(cx, InsnNode::get_result(cx, first), InsnNode::get_result(cx, second))
+}
+
+/// `Objects.equals(List<InsnArg>, List<InsnArg>)` → `AbstractList.equals`: same size and
+/// element-wise `e1.equals(e2)` (both lists are never null: `InsnNode.arguments` is final).
+fn args_list_equals(cx: &Ctx<'_>, a: &[ArgId], b: &[ArgId]) -> bool {
+	if a.len() != b.len() {
+		return false;
+	}
+	a.iter().zip(b.iter()).all(|(&x, &y)| InsnArg::java_equals(cx, x, y))
+}
+
+fn result_is_same_reg(cx: &Ctx<'_>, first: Option<ArgId>, second: Option<ArgId>) -> bool {
+	let (Some(first), Some(second)) = (first, second) else {
+		return first == second;
+	};
+	RegisterArg::get_reg_num(cx, first) == RegisterArg::get_reg_num(cx, second)
+}

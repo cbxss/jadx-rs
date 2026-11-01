@@ -1,0 +1,1213 @@
+// Ported from jadx-core/src/main/java/jadx/core/dex/nodes/RootNode.java
+
+use std::borrow::Cow;
+
+use jadx_input_api::api::plugins::input::data::i_class_data::IClassData;
+use jadx_input_api::api::plugins::input::i_code_loader::ICodeLoader;
+
+use crate::api::decompilation_mode::DecompilationMode;
+use crate::api::i_code_cache::ICodeCache;
+use crate::api::i_code_writer::ICodeWriter;
+use crate::api::impl_::passes::decompile_pass_wrapper::DecompilePassWrapper;
+use crate::api::impl_::passes::prepare_pass_wrapper::PreparePassWrapper;
+use crate::api::jadx_args::JadxArgs;
+use crate::api::jadx_decompiler::JadxDecompiler;
+use crate::api::plugins::pass::jadx_pass::JadxPass;
+use crate::api::plugins::pass::types::jadx_decompile_pass::{self, JadxDecompilePass};
+use crate::api::plugins::pass::types::jadx_pass_type::JadxPassType;
+use crate::api::plugins::pass::types::jadx_prepare_pass::{self, JadxPreparePass};
+use crate::api::resource_file::ResourceFile;
+use crate::api::resource_type::ResourceType;
+use crate::api::resources_loader::{self, ResourcesLoader};
+use crate::core::clsp::clsp_graph::ClspGraph;
+use crate::core::dex::attributes::attribute_storage::AttributeStorage;
+use crate::core::dex::info::class_info::{self, ClassInfo};
+use crate::core::dex::info::const_storage::ConstStorage;
+use crate::core::dex::info::field_info::FieldInfo;
+use crate::core::dex::info::info_storage::InfoStorage;
+use crate::core::dex::info::method_info::MethodInfo;
+use crate::core::dex::info::package_info::PackageInfo;
+use crate::core::dex::instructions::args::arg_type::{self, ArgType, WildcardBound};
+use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::i_code_data_update_listener::ICodeDataUpdateListener;
+use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::dex::nodes::package_node::PackageNode;
+use crate::core::dex::nodes::utils::method_utils::MethodUtils;
+use crate::core::dex::nodes::utils::select_from_duplicates;
+use crate::core::dex::nodes::utils::type_utils::TypeUtils;
+use crate::core::dex::visitors::depth_traversal;
+use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
+use crate::core::dex::visitors::typeinference::type_compare::TypeCompare;
+use crate::core::dex::visitors::typeinference::type_update::TypeUpdate;
+use crate::core::export::gradle_info_storage::GradleInfoStorage;
+use crate::core::jadx;
+use crate::core::process_class::ProcessClass;
+use crate::core::utils::cache_storage::CacheStorage;
+use crate::core::utils::debug_checks;
+use crate::core::utils::errors_counter::{self, ErrorsCounter};
+use crate::core::utils::exceptions::jadx_runtime_exception;
+use crate::core::utils::pass_merge::PassMerge;
+use crate::core::utils::string_utils::StringUtils;
+use crate::core::utils::utils;
+use crate::core::utils::android::android_resources_utils;
+use crate::core::xmlgen::i_res_table_parser::IResTableParser;
+use crate::core::xmlgen::manifest_attributes::ManifestAttributes;
+use crate::core::xmlgen::resource_storage::ResourceStorage;
+use crate::core::xmlgen::entry::resource_entry::ResourceEntry;
+use crate::core::xmlgen::entry::values_parser::ValuesParser;
+use crate::ir::context::{Ctx, RootArenas, Unit};
+use crate::ir::{Arena, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
+use crate::java::object::{JavaObject, ObjectIdentity};
+use crate::ir::shared::WeakShared;
+use crate::java::exceptions::{self, java_try, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, RUNTIME_EXCEPTION};
+use crate::java::io::InputStream;
+use crate::java::list::ArrayListItr;
+use crate::java::util::{HashMap, HashSet};
+use crate::java::{JList, JResult, JStr, JStrBuilder, JavaHash};
+
+/// Java `HashMap<ClassInfo, ..>` key (`clsMap`, `Collectors.groupingBy(ClassNode::getClassInfo)`):
+/// the fields `ClassInfo.equals` / `hashCode` read (`this == obj`, then `type.equals`; hash =
+/// `type.hashCode()`). `ClassInfo.type` is final, so the key never changes while held.
+struct ClassInfoKey {
+	id: ClassInfoId,
+	type_: ArgType,
+}
+
+impl ClassInfoKey {
+	fn of(root: &RootNode, id: ClassInfoId) -> ClassInfoKey {
+		ClassInfoKey { id, type_: ClassInfo::get_type(root, id) }
+	}
+}
+
+impl PartialEq for ClassInfoKey {
+	fn eq(&self, o: &ClassInfoKey) -> bool {
+		if self.id == o.id {
+			return true;
+		}
+		self.type_ == o.type_
+	}
+}
+
+impl Eq for ClassInfoKey {}
+
+impl JavaHash for ClassInfoKey {
+	fn java_hash(&self) -> i32 {
+		self.type_.java_hash()
+	}
+}
+
+/// Java `public class RootNode`.
+///
+/// Root-scope owner (PORTING.md "Object graph and ownership"): `arenas` (not a Java field, see
+/// `ir/context.rs` `RootArenas`) holds every root object; `units` (not a Java field) holds the
+/// decompilation units that `Ctx::with_unit` checks out via `take_unit` / `put_unit`.
+pub struct RootNode {
+	/// Not a Java field: storage for every root-scope object (`ir/context.rs`).
+	pub arenas: RootArenas,
+	/// Not a Java field: decompilation units; `None` while checked out into a `Ctx`.
+	units: Arena<UnitId, Option<Unit>>,
+
+	args: JadxArgs,
+	errors_counter: ErrorsCounter,
+	string_utils: StringUtils,
+	const_values: ConstStorage,
+	info_storage: InfoStorage,
+	cache_storage: CacheStorage,
+	type_update: TypeUpdate,
+	/// `None` until Java's assignment line: `new MethodUtils(this)` receives `this` during
+	/// construction (PORTING.md resolved question 13c).
+	method_utils: Option<MethodUtils>,
+	type_utils: TypeUtils,
+	attributes: AttributeStorage,
+
+	code_data_update_listeners: Vec<Box<dyn ICodeDataUpdateListener>>,
+	gradle_info_storage: GradleInfoStorage,
+
+	/// Java `Map<ClassInfo, ClassNode> clsMap = new HashMap<>()`: keyed by `ClassInfo.equals`.
+	cls_map: HashMap<ClassInfoKey, ClassId>,
+	raw_cls_map: HashMap<JStr, ClassId>,
+	classes: Vec<ClassId>,
+
+	pkg_map: HashMap<JStr, PackageId>,
+	packages: Vec<PackageId>,
+
+	pre_decompile_passes: Vec<Shared<dyn IDexTreeVisitor>>,
+	process_classes: ProcessClass,
+
+	clsp: Option<ClspGraph>,
+	app_package: Option<JStr>,
+	app_res_class: Option<ClassId>,
+
+	/// Optional decompiler reference
+	///
+	/// Back-reference to the owner (`JadxDecompiler.root`): `WeakShared`, upgraded on each use
+	/// (PORTING.md resolved question 13b; OWNERSHIP.tsv `Option<JadxDecompiler>` `borrowed?`).
+	decompiler: Option<WeakShared<JadxDecompiler>>,
+
+	/// Stored by Java callees (`BinaryXMLParser.manifestAttributes`, `ResXmlGen`) → `Shared` from
+	/// its `new` (PORTING.md resolved question 13h).
+	manifest_attributes: Option<Shared<ManifestAttributes>>,
+
+	/// Not a Java field: `Object.hashCode()` identity (`InMemoryUsageInfoCache` compares
+	/// `root.hashCode()`; PORTING.md "Identity hash of non-arena objects").
+	java_identity: ObjectIdentity,
+}
+
+crate::java_object!(RootNode, "jadx.core.dex.nodes.RootNode", identity = java_identity);
+
+impl RootNode {
+	/// Java `public RootNode(JadxDecompiler decompiler)`.
+	pub fn new_jadx_decompiler(decompiler: Shared<JadxDecompiler>) -> RootNode {
+		// JAVA: this(decompiler, decompiler.getArgs());
+		let _weak: WeakShared<JadxDecompiler> = decompiler.downgrade();
+		todo!(
+			"RootNode.java:108: Java shares one JadxArgs object between JadxDecompiler and RootNode \
+			 (decompiler.getArgs(); later getArgs().setCodeData(..) is read by notifyCodeDataListeners). \
+			 Guide gap: JadxDecompiler.args and RootNode.args are both owned JadxArgs in OWNERSHIP.tsv; \
+			 needs overrides rows making both Shared<JadxArgs> (then \
+			 new_jadx_decompiler_jadx_args(Some(weak), args_handle))"
+		)
+	}
+
+	/// Deprecated. Prefer `RootNode(JadxDecompiler)`
+	#[deprecated]
+	pub fn new_jadx_args(args: JadxArgs) -> RootNode {
+		RootNode::new_jadx_decompiler_jadx_args(None, args)
+	}
+
+	/// Java `private RootNode(@Nullable JadxDecompiler decompiler, JadxArgs args)`.
+	fn new_jadx_decompiler_jadx_args(decompiler: Option<WeakShared<JadxDecompiler>>, args: JadxArgs) -> RootNode {
+		// field initializers (Java runs them before the constructor body)
+		let errors_counter = ErrorsCounter::new();
+		let info_storage = InfoStorage::new();
+		let cache_storage = CacheStorage::new();
+		let attributes = AttributeStorage::new();
+		let code_data_update_listeners: Vec<Box<dyn ICodeDataUpdateListener>> = Vec::new();
+		let gradle_info_storage = GradleInfoStorage::new();
+		let cls_map: HashMap<ClassInfoKey, ClassId> = HashMap::new();
+		let raw_cls_map: HashMap<JStr, ClassId> = HashMap::new();
+		let classes: Vec<ClassId> = Vec::new();
+		let pkg_map: HashMap<JStr, PackageId> = HashMap::new();
+		let packages: Vec<PackageId> = Vec::new();
+
+		// constructor body
+		let pre_decompile_passes: Vec<Shared<dyn IDexTreeVisitor>> = jadx::get_pre_decompile_passes_list().into_items();
+		let process_classes = ProcessClass::new(jadx::get_passes_list(&args).into_items());
+		let string_utils = StringUtils::new(&args);
+		let const_values = ConstStorage::new(&args);
+		// JAVA: new TypeUpdate(this) — the ported TypeUpdate::new takes no root (OWNERSHIP.tsv
+		// `/*&RootNode param*/`).
+		let type_update = TypeUpdate::new();
+		// JAVA: new MethodUtils(this) — assigned below once `this` exists (resolved question 13c).
+		// JAVA: new TypeUtils(this) — the ported TypeUtils::new takes no root.
+		let type_utils = TypeUtils::new();
+		let mut root = RootNode {
+			arenas: RootArenas {
+				classes: Arena::new(),
+				methods: Arena::new(),
+				fields: Arena::new(),
+				packages: Arena::new(),
+				class_infos: Arena::new(),
+				method_infos: Arena::new(),
+				field_infos: Arena::new(),
+				clsp_classes: Arena::new(),
+				clsp_methods: Arena::new(),
+			},
+			units: Arena::new(),
+			args,
+			errors_counter,
+			string_utils,
+			const_values,
+			info_storage,
+			cache_storage,
+			type_update,
+			method_utils: None,
+			type_utils,
+			attributes,
+			code_data_update_listeners,
+			gradle_info_storage,
+			cls_map,
+			raw_cls_map,
+			classes,
+			pkg_map,
+			packages,
+			pre_decompile_passes,
+			process_classes,
+			clsp: None,
+			app_package: None,
+			app_res_class: None,
+			decompiler,
+			manifest_attributes: None,
+			java_identity: ObjectIdentity::new(),
+		};
+		// JAVA: this.methodUtils = new MethodUtils(this);
+		let method_utils = MethodUtils::new(&root);
+		root.method_utils = Some(method_utils);
+		root
+	}
+
+	/// Not a Java member: `Ctx::with_unit` (ir/context.rs) checks a unit out of the root.
+	/// Checking out a unit that is already out is Java's re-entry deadlock.
+	pub fn take_unit(&mut self, unit: UnitId) -> Unit {
+		match self.units[unit].take() {
+			Some(u) => u,
+			None => exceptions::throw(JavaThrowable::new(&ILLEGAL_STATE_EXCEPTION, "Unit already checked out")),
+		}
+	}
+
+	/// Not a Java member: returns a unit checked out by `take_unit`.
+	pub fn put_unit(&mut self, unit: Unit) {
+		let id = unit.id;
+		self.units[id] = Some(unit);
+	}
+
+	/// Not a Java member: run `f` with the unit holding `cls` checked out (Java calls class
+	/// methods that touch method bodies directly on the `ClassNode`).
+	fn with_class_unit<R>(&mut self, cls: ClassId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+		let _ = cls;
+		let unit_id: UnitId = todo!(
+			"RootNode.java:384: guide gap: ir/context.rs specifies neither when Units are allocated into \
+			 RootNode.units nor the ClassNode -> UnitId lookup (no ClassNode field / RootNode map for it)"
+		);
+		#[allow(unreachable_code)]
+		{
+			let mut unit = self.take_unit(unit_id);
+			let r = f(&mut Ctx { root: &mut *self, unit: &mut unit, mth: None });
+			self.put_unit(unit);
+			r
+		}
+	}
+
+	pub fn init(&mut self) {
+		if self.args.is_deobfuscation_on() || !self.args.get_rename_flags().is_empty() {
+			let alias_provider = self.args.get_alias_provider();
+			alias_provider.get().init(self);
+		}
+		if self.args.is_deobfuscation_on() {
+			let rename_condition = self.args.get_rename_condition();
+			rename_condition.get().init(self);
+		}
+	}
+
+	pub fn load_classes(&mut self, loaded_inputs: &[Shared<dyn ICodeLoader>]) {
+		for code_loader in loaded_inputs {
+			code_loader.get().visit_classes(&mut |cls: Shared<dyn IClassData>| {
+				let r = java_try(|| {
+					let cls_node = ClassNode::new_root_node_i_class_data(&mut *self, cls.clone());
+					self.add_class_node(cls_node);
+					Ok(())
+				});
+				match r {
+					Ok(()) => {}
+					Err(e) if e.is_instance_of(&EXCEPTION) => {
+						self.add_dummy_class(&cls, e);
+					}
+					Err(e) => exceptions::throw(e),
+				}
+				utils::check_thread_interrupt();
+			});
+		}
+	}
+
+	pub fn finish_class_load(&mut self) {
+		if self.classes.len() != self.cls_map.len() {
+			// class name duplication detected
+			self.fix_duplicated_classes();
+		}
+		self.classes = self.cls_map.values().copied().collect();
+
+		// print stats for loaded classes
+		let mut mth_count: i32 = 0;
+		for &c in self.classes.iter() {
+			mth_count = mth_count.wrapping_add(ClassNode::get_methods(self, c).len() as i32);
+		}
+		let mut insns_count: i32 = 0;
+		for &c in self.classes.iter() {
+			for &m in ClassNode::get_methods(self, c).iter() {
+				insns_count = insns_count.wrapping_add(MethodNode::get_insns_count(self, m));
+			}
+		}
+		tracing::info!(
+			"Loaded classes: {}, methods: {}, instructions: {}",
+			self.classes.len(),
+			mth_count,
+			insns_count
+		);
+
+		// sort classes by name, expect top classes before inner
+		let mut classes = std::mem::take(&mut self.classes);
+		classes.sort_by(|a, b| ClassNode::get_raw_name(self, *a).java_cmp(&ClassNode::get_raw_name(self, *b)));
+		self.classes = classes;
+
+		if self.args.is_move_inner_classes() {
+			// detect and move inner classes
+			self.init_inner_classes();
+		}
+		// sort packages
+		let mut packages = std::mem::take(&mut self.packages);
+		packages.sort_by(|a, b| PackageNode::compare_to(self, *a, *b));
+		self.packages = packages;
+	}
+
+	fn add_dummy_class(&mut self, class_data: &Shared<dyn IClassData>, exc: JavaThrowable) {
+		let r = java_try(|| {
+			let type_str: JStr = class_data.get().get_type();
+			let mut name: Option<JStr> = None;
+			match java_try(|| {
+				let cls_info = class_info::from_name(&mut *self, &type_str);
+				// JAVA: if (clsInfo != null) — always true: ClassInfo.fromName never returns null
+				Ok(ClassInfo::get_short_name(self, cls_info))
+			}) {
+				Ok(short_name) => {
+					name = Some(short_name);
+				}
+				Err(e) if e.is_instance_of(&EXCEPTION) => {
+					tracing::error!(error = %e, "Failed to get name for class with type {}", type_str);
+				}
+				Err(e) => exceptions::throw(e),
+			}
+			let name: JStr = match name {
+				Some(n) if !n.is_empty() => n,
+				_ => {
+					let mut sb = JStrBuilder::new();
+					sb.append_str("CLASS_").append(&type_str);
+					sb.build()
+				}
+			};
+			let access_flags = class_data.get().get_access_flags();
+			let cls_node = ClassNode::add_synthetic_class_root_node_string_int(&mut *self, &name, access_flags);
+			errors_counter::error(&mut *self, cls_node, JStr::from("Load error"), Some(exc.clone()));
+			Ok(())
+		});
+		match r {
+			Ok(()) => {}
+			Err(inner_exc) if inner_exc.is_instance_of(&EXCEPTION) => {
+				// JAVA: logs `exc` (the load error), not `innerExc`
+				tracing::error!(
+					error = %exc,
+					"Failed to load class from file: {}",
+					class_data.get().get_input_file_name()
+				);
+			}
+			Err(inner_exc) => exceptions::throw(inner_exc),
+		}
+	}
+
+	fn fix_duplicated_classes(&mut self) {
+		// Collectors.groupingBy(ClassNode::getClassInfo) -> HashMap<ClassInfo, List<ClassNode>>
+		let mut groups: HashMap<ClassInfoKey, JList<ClassId>> = HashMap::new();
+		for &cls in self.classes.iter() {
+			let key = ClassInfoKey::of(self, ClassNode::get_class_info(self, cls));
+			groups.compute_if_absent(key, |_| JList::new()).add(cls);
+		}
+		let entries: Vec<(ClassInfoId, JList<ClassId>)> = groups
+			.iter()
+			.filter(|(_, v)| v.len() > 1)
+			.map(|(k, v)| (k.id, v.clone()))
+			.collect();
+		for (cls_info, dup_cls_list) in entries {
+			let selected_cls: ClassId =
+				select_from_duplicates::process(self, &dup_cls_list).expect("NPE: SelectFromDuplicates.process");
+
+			// keep only selected class in classes maps
+			let key = ClassInfoKey::of(self, cls_info);
+			self.cls_map.insert(key, selected_cls);
+			let raw_name = ClassNode::get_raw_name(self, selected_cls);
+			self.raw_cls_map.insert(raw_name, selected_cls);
+
+			let selected_source: Option<JStr> = ClassNode::get_input_file_name(self, selected_cls);
+			let mut source_names: Vec<JStr> = dup_cls_list
+				.iter()
+				.map(|c| ClassNode::get_input_file_name(self, *c).expect("NPE: sorted() on null input file name"))
+				.collect();
+			source_names.sort_by(|a, b| a.java_cmp(b));
+			let mut sb = JStrBuilder::new();
+			for (i, s) in source_names.iter().enumerate() {
+				if i > 0 {
+					sb.append_str("\n  ");
+				}
+				sb.append(s);
+			}
+			let sources: JStr = sb.build();
+			tracing::warn!(
+				"Found duplicated class: {}, count: {}, sources:\n  {}\n Keep class with source: {}, others will be removed.",
+				ClassInfo::to_jstring(self, cls_info),
+				dup_cls_list.len(),
+				sources,
+				match &selected_source {
+					Some(s) => s.clone(),
+					None => JStr::from("null"),
+				}
+			);
+			let mut msg = JStrBuilder::new();
+			msg.append_str("Classes with same name are omitted, all sources:\n  ")
+				.append(&sources)
+				.append_char('\n' as u16);
+			ClassNode::add_warn_comment_string(self, selected_cls, msg.build());
+		}
+	}
+
+	pub fn add_class_node(&mut self, cls_node: ClassId) {
+		self.classes.push(cls_node);
+		let key = ClassInfoKey::of(self, ClassNode::get_class_info(self, cls_node));
+		self.cls_map.insert(key, cls_node);
+		let raw_name = ClassNode::get_raw_name(self, cls_node);
+		self.raw_cls_map.insert(raw_name, cls_node);
+	}
+
+	pub fn load_resources(&mut self, res_loader: &ResourcesLoader, resources: &mut [ResourceFile]) {
+		let arsc: Option<usize> = RootNode::get_resource_file(resources);
+		let arsc: usize = match arsc {
+			Some(a) => a,
+			None => {
+				tracing::debug!("'resources.arsc' or 'resources.pb' file not found");
+				return;
+			}
+		};
+		let r = java_try(|| {
+			let parser: Shared<dyn IResTableParser> = {
+				let arsc: &ResourceFile = &resources[arsc];
+				resources_loader::decode_stream(
+					arsc,
+					|_size: i64, is: &mut dyn InputStream| -> JResult<Shared<dyn IResTableParser>> {
+						res_loader.decode_table(&mut *self, arsc, is)
+					},
+				)?
+			};
+			// JAVA: if (parser != null) — decodeTable never returns null (ResourcesLoader port)
+			{
+				let p = parser.get();
+				self.process_resources(p.get_res_storage());
+			}
+			self.update_obfuscated_files(&*parser.get(), resources);
+			self.init_manifest_attributes().get().update_attributes(&*parser.get());
+			Ok(())
+		});
+		match r {
+			Ok(()) => {}
+			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				tracing::error!(error = %e, "Failed to parse 'resources.pb'/'.arsc' file");
+			}
+			Err(e) => exceptions::throw(e),
+		}
+	}
+
+	/// Java `private @Nullable ResourceFile getResourceFile(List<ResourceFile> resources)`.
+	/// Returns the index of the found element in `resources` (Java returns the object itself):
+	/// `loadResources` later mutates `resources` (`setAlias`), which a held `&ResourceFile` would
+	/// forbid. Reads no instance state.
+	fn get_resource_file(resources: &[ResourceFile]) -> Option<usize> {
+		for (i, rf) in resources.iter().enumerate() {
+			if rf.get_type() == ResourceType::ARSC {
+				return Some(i);
+			}
+		}
+		None
+	}
+
+	pub fn process_resources(&mut self, res_storage: &ResourceStorage) {
+		self.const_values.set_resources_names(res_storage.get_resources_names());
+		self.app_package = res_storage.get_app_package().cloned();
+		self.app_res_class = Some(android_resources_utils::search_app_res_class(self, res_storage));
+	}
+
+	pub fn init_class_path(&mut self) {
+		let r = java_try(|| {
+			if self.clsp.is_none() {
+				let mut new_clsp = ClspGraph::new();
+				if self.args.is_load_jadx_cls_set_file() {
+					new_clsp.load_cls_set_file(&mut *self)?;
+				}
+				let classes: Vec<ClassId> = self.classes.clone();
+				new_clsp.add_app(&mut *self, &classes);
+				new_clsp.init_cache(self);
+				self.clsp = Some(new_clsp);
+			}
+			Ok(())
+		});
+		match r {
+			Ok(()) => {}
+			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				exceptions::throw(jadx_runtime_exception::new_string_throwable(
+					Some(JStr::from("Error loading jadx class set")),
+					Some(e),
+				));
+			}
+			Err(e) => exceptions::throw(e),
+		}
+	}
+
+	fn update_obfuscated_files(&self, parser: &dyn IResTableParser, resources: &mut [ResourceFile]) {
+		if self.args.is_skip_resources() {
+			return;
+		}
+		let use_headers = self.args.is_use_headers_for_detect_resource_extensions();
+		let start: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:285");
+		let mut renamed_count: i32 = 0;
+		let res_storage: &ResourceStorage = parser.get_res_storage();
+		let _ = (parser.get_strings(), res_storage.get_resources_names());
+		let mut values_parser: ValuesParser = todo!(
+			"RootNode.java:288: new ValuesParser(parser.getStrings(), ..) shares the parser's BinaryXMLStrings \
+			 object; ValuesParser::new takes BinaryXMLStrings by value and BinaryXMLStrings is not Clone"
+		);
+		#[allow(unreachable_code)]
+		{
+			let mut entry_names: HashMap<JStr, Shared<ResourceEntry>> = HashMap::new();
+			for res_entry in res_storage.get_resources().iter() {
+				let val: Option<JStr> = values_parser.get_simple_value_string(&*res_entry.get());
+				if let Some(val) = val {
+					entry_names.insert(val, res_entry.clone());
+				}
+			}
+			for resource in resources.iter_mut() {
+				let res_entry: Option<Shared<ResourceEntry>> = entry_names.get(resource.get_original_name()).cloned();
+				if let Some(res_entry) = res_entry {
+					if resource.set_alias(&*res_entry.get(), use_headers) {
+						renamed_count = renamed_count.wrapping_add(1);
+					}
+				}
+			}
+			if tracing::enabled!(tracing::Level::DEBUG) {
+				tracing::debug!(
+					"Renamed obfuscated resources: {}, duration: {}ms",
+					renamed_count,
+					{
+						let now: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:305");
+						now.wrapping_sub(start)
+					}
+				);
+			}
+		}
+	}
+
+	fn init_inner_classes(&mut self) {
+		// move inner classes
+		let mut inner: Vec<ClassId> = Vec::new();
+		for &cls in self.classes.iter() {
+			if ClassInfo::is_inner(self, ClassNode::get_class_info(self, cls)) {
+				inner.push(cls);
+			}
+		}
+		let mut updated: Vec<ClassId> = Vec::new();
+		for &cls in inner.iter() {
+			let cls_info = ClassNode::get_class_info(self, cls);
+			let parent = self.resolve_parent_class(cls_info);
+			match parent {
+				None => {
+					updated.push(cls);
+					ClassNode::not_inner(self, cls);
+				}
+				Some(parent) => {
+					ClassNode::add_inner_class(self, parent, cls);
+				}
+			}
+		}
+		// reload names for inner classes of updated parents
+		for &upd_cls in updated.iter() {
+			let inner_classes: Vec<ClassId> = ClassNode::get_inner_classes(self, upd_cls).to_vec();
+			for inner_cls in inner_classes {
+				let info = ClassNode::get_class_info(self, inner_cls);
+				ClassInfo::update_names(self, info);
+			}
+		}
+		let packages: Vec<PackageId> = self.packages.clone();
+		for pkg in packages {
+			// removeIf(cls -> cls.getClassInfo().isInner()): predicate values computed first (same
+			// order), then applied — the predicate only reads.
+			let flags: Vec<bool> = self.arenas.packages[pkg]
+				.get_classes()
+				.iter()
+				.map(|c| ClassInfo::is_inner(self, ClassNode::get_class_info(self, *c)))
+				.collect();
+			let mut i = 0usize;
+			self.arenas.packages[pkg].get_classes_mut().remove_if(|_| {
+				let f = flags[i];
+				i += 1;
+				f
+			});
+		}
+	}
+
+	pub fn merge_passes(&mut self, custom_passes: &HashMap<JadxPassType, Vec<Shared<dyn JadxPass>>>) {
+		let mode = self.args.get_decompilation_mode();
+		if mode == DecompilationMode::FALLBACK || mode == DecompilationMode::SIMPLE {
+			// for predefined modes ignore custom (and plugin) passes
+			return;
+		}
+
+		PassMerge::new(&mut self.pre_decompile_passes).merge(
+			custom_passes.get(&*jadx_prepare_pass::TYPE).map(|v| v.as_slice()),
+			|p| {
+				let _ = &p;
+				let pass: Shared<dyn JadxPreparePass> = todo!(
+					"RootNode.java:347: cast (JadxPreparePass) p on a Shared<dyn JadxPass> handle: no cross-trait \
+					 downcast is specified for Shared"
+				);
+				#[allow(unreachable_code)]
+				Shared::new(PreparePassWrapper::new(pass)).upcast(|a| a as _)
+			},
+		);
+		PassMerge::new(self.process_classes.get_passes_mut()).merge(
+			custom_passes.get(&*jadx_decompile_pass::TYPE).map(|v| v.as_slice()),
+			|p| {
+				let _ = &p;
+				let pass: Shared<dyn JadxDecompilePass> = todo!(
+					"RootNode.java:349: cast (JadxDecompilePass) p on a Shared<dyn JadxPass> handle: no cross-trait \
+					 downcast is specified for Shared"
+				);
+				#[allow(unreachable_code)]
+				Shared::new(DecompilePassWrapper::new(pass)).upcast(|a| a as _)
+			},
+		);
+
+		if self.args.is_run_debug_checks() {
+			self.pre_decompile_passes = debug_checks::insert_passes(&self.pre_decompile_passes);
+			self.process_classes = ProcessClass::new(debug_checks::insert_passes(self.process_classes.get_passes()));
+		}
+		let disabled_passes: &JList<JStr> = self.args.get_disabled_passes();
+		if !disabled_passes.is_empty() {
+			let mut disabled_set: HashSet<JStr> = HashSet::new();
+			for p in disabled_passes.iter() {
+				disabled_set.add(p.clone());
+			}
+			let filter = |p: &Shared<dyn IDexTreeVisitor>| -> bool {
+				if disabled_set.contains(&p.get().get_name()) {
+					tracing::debug!("Disable pass: {}", p.get().get_name());
+					return true;
+				}
+				false
+			};
+			self.pre_decompile_passes.retain(|p| !filter(p));
+			self.process_classes.get_passes_mut().retain(|p| !filter(p));
+		}
+	}
+
+	pub fn run_pre_decompile_stage(&mut self) {
+		let debug_enabled = tracing::enabled!(tracing::Level::DEBUG);
+		let passes: Vec<Shared<dyn IDexTreeVisitor>> = self.pre_decompile_passes.clone();
+		for pass in passes {
+			utils::check_thread_interrupt();
+			let start: i64 = if debug_enabled {
+				todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:374")
+			} else {
+				0
+			};
+			match java_try(|| pass.get().init(&mut *self)) {
+				Ok(()) => {}
+				Err(e) if e.is_instance_of(&EXCEPTION) => {
+					// JAVA: pass.getClass().getSimpleName() — `java_simple_name()`, not `getName()`
+					// (PORTING.md "getSimpleName() is not getName()").
+					tracing::error!(error = %e, "Visitor init failed: {}", pass.get_ref().java_simple_name());
+				}
+				Err(e) => exceptions::throw(e),
+			}
+			let classes: Vec<ClassId> = self.classes.clone();
+			for cls in classes {
+				if ClassNode::is_inner(self, cls) {
+					continue;
+				}
+				self.with_class_unit(cls, |cx| {
+					depth_traversal::visit_i_dex_tree_visitor_class_node(&mut *pass.get(), cx, cls);
+				});
+			}
+			if debug_enabled {
+				// JAVA: '{}' with pass -> AbstractVisitor.toString() == getName()
+				tracing::debug!(
+					"Prepare pass: '{}' - {}ms",
+					pass.get().get_name(),
+					{
+						let now: i64 = todo!("needs crate::java::lang::System::current_time_millis: RootNode.java:387");
+						now.wrapping_sub(start)
+					}
+				);
+			}
+		}
+	}
+
+	pub fn run_pre_decompile_stage_for_class(cx: &mut Ctx<'_>, cls: ClassId) {
+		let passes: Vec<Shared<dyn IDexTreeVisitor>> = cx.root.pre_decompile_passes.clone();
+		for pass in passes {
+			depth_traversal::visit_i_dex_tree_visitor_class_node(&mut *pass.get(), cx, cls);
+		}
+	}
+
+	// TODO: make better API for reload passes lists
+	pub fn reset_passes(&mut self) {
+		self.pre_decompile_passes.clear();
+		self.pre_decompile_passes.extend(jadx::get_pre_decompile_passes_list().into_items());
+
+		self.process_classes.get_passes_mut().clear();
+		let passes = jadx::get_passes_list(&self.args).into_items();
+		self.process_classes.get_passes_mut().extend(passes);
+	}
+
+	pub fn restart_visitors(&mut self) {
+		let classes: Vec<ClassId> = self.classes.clone();
+		for cls in classes {
+			self.with_class_unit(cls, |cx| ClassNode::unload(cx, cls));
+			ClassNode::clear_attributes(self, cls);
+			ClassNode::unload_from_cache(self, cls);
+		}
+		self.run_pre_decompile_stage();
+	}
+
+	pub fn get_classes(&self) -> &[ClassId] {
+		&self.classes
+	}
+
+	/// Always a new list (`getClasses(false)`): `JList` (resolved question 6).
+	pub fn get_classes_without_inner(&self) -> JList<ClassId> {
+		JList::from(self.get_classes_boolean(false).into_owned())
+	}
+
+	/// `includeInner` → the internal list (live view); otherwise a new list. The return depends on
+	/// the argument, so neither `&[T]` nor `JList` alone fits (resolved question 6): read-only
+	/// `Cow` (`Borrowed` = Java's field, `Owned` = Java's `new ArrayList`).
+	pub fn get_classes_boolean(&self, include_inner: bool) -> Cow<'_, [ClassId]> {
+		if include_inner {
+			return Cow::Borrowed(&self.classes);
+		}
+		let mut not_inner_classes: Vec<ClassId> = Vec::new();
+		for &cls in self.classes.iter() {
+			if !ClassInfo::is_inner(self, ClassNode::get_class_info(self, cls)) {
+				not_inner_classes.push(cls);
+			}
+		}
+		Cow::Owned(not_inner_classes)
+	}
+
+	pub fn get_packages(&self) -> &[PackageId] {
+		&self.packages
+	}
+
+	pub fn resolve_package_string(&self, full_pkg: &JStr) -> Option<PackageId> {
+		self.pkg_map.get(full_pkg).copied()
+	}
+
+	pub fn resolve_package_package_info(&self, pkg_info: Option<&PackageInfo>) -> Option<PackageId> {
+		match pkg_info {
+			None => None,
+			Some(pkg_info) => self.pkg_map.get(&pkg_info.get_full_name()).copied(),
+		}
+	}
+
+	pub fn add_package(&mut self, pkg: PackageId) {
+		let full_name = self.arenas.packages[pkg].get_pkg_info().get_full_name();
+		self.pkg_map.insert(full_name, pkg);
+		self.packages.push(pkg);
+	}
+
+	pub fn remove_package(&mut self, pkg: PackageId) {
+		let full_name = self.arenas.packages[pkg].get_pkg_info().get_full_name();
+		if self.pkg_map.remove(&full_name).is_some() {
+			// packages.remove(pkg): first element equal by PackageNode.equals
+			let idx = self.packages.iter().position(|p| PackageNode::java_equals(self, *p, pkg));
+			if let Some(idx) = idx {
+				self.packages.remove(idx);
+			}
+			let parent_pkg: Option<PackageId> = self.arenas.packages[pkg].get_parent_pkg();
+			if let Some(parent_pkg) = parent_pkg {
+				let idx = self.arenas.packages[parent_pkg]
+					.get_sub_packages()
+					.iter()
+					.position(|p| PackageNode::java_equals(self, *p, pkg));
+				if let Some(idx) = idx {
+					self.arenas.packages[parent_pkg].get_sub_packages_mut().remove_at(idx);
+				}
+				if self.arenas.packages[parent_pkg].is_empty() {
+					self.remove_package(parent_pkg);
+				}
+			}
+			// for-each over pkg.getSubPackages(): removePackage(subPkg) removes subPkg from this
+			// list (Java's skip/CME behavior kept via ArrayListItr).
+			let mut it = ArrayListItr::new(self.arenas.packages[pkg].get_sub_packages());
+			while it.has_next(self.arenas.packages[pkg].get_sub_packages()) {
+				let sub_pkg: PackageId = it.next(self.arenas.packages[pkg].get_sub_packages());
+				self.remove_package(sub_pkg);
+			}
+		}
+	}
+
+	pub fn sort_packages(&mut self) {
+		// Collections.sort(packages) (PackageNode.compareTo)
+		let mut packages = std::mem::take(&mut self.packages);
+		packages.sort_by(|a, b| PackageNode::compare_to(self, *a, *b));
+		self.packages = packages;
+	}
+
+	pub fn remove_cls_from_package(&mut self, pkg: PackageId, cls: ClassId) {
+		// pkg.getClasses().remove(cls): first element equal by ClassNode.equals
+		let idx = self.arenas.packages[pkg]
+			.get_classes()
+			.iter()
+			.position(|c| ClassNode::java_equals(self, *c, cls));
+		let removed = match idx {
+			Some(idx) => {
+				self.arenas.packages[pkg].get_classes_mut().remove_at(idx);
+				true
+			}
+			None => false,
+		};
+		if removed && self.arenas.packages[pkg].is_empty() {
+			self.remove_package(pkg);
+		}
+	}
+
+	/// Update sub packages
+	pub fn run_packages_update(&mut self) {
+		let packages: Vec<PackageId> = self.get_packages().to_vec();
+		for pkg in packages {
+			if self.arenas.packages[pkg].is_root() {
+				PackageNode::update_packages(self, pkg);
+			}
+		}
+	}
+
+	pub fn resolve_class_class_info(&self, cls_info: ClassInfoId) -> Option<ClassId> {
+		self.cls_map.get(&ClassInfoKey::of(self, cls_info)).copied()
+	}
+
+	pub fn resolve_class_arg_type(&mut self, cls_type: &ArgType) -> Option<ClassId> {
+		if !cls_type.is_type_known() || cls_type.is_generic_type() {
+			return None;
+		}
+		if cls_type.get_wildcard_bound() == Some(WildcardBound::UNBOUND) {
+			return None;
+		}
+		let mut cls_type: ArgType = cls_type.clone();
+		if cls_type.is_generic() {
+			cls_type = arg_type::object(&cls_type.get_object());
+		}
+		let cls_info = class_info::from_type(self, &cls_type);
+		self.resolve_class_class_info(cls_info)
+	}
+
+	pub fn resolve_class_string(&mut self, full_name: &JStr) -> Option<ClassId> {
+		let cls_info = class_info::from_name(self, full_name);
+		self.resolve_class_class_info(cls_info)
+	}
+
+	pub fn resolve_raw_class(&self, raw_full_name: &JStr) -> Option<ClassId> {
+		self.raw_cls_map.get(raw_full_name).copied()
+	}
+
+	/// Find and correct the parent of an inner class.
+	///
+	/// Sometimes inner ClassInfo generated wrong parent info.
+	/// e.g. inner is `Cls$mth$1`, current parent = `Cls$mth`, real parent = `Cls`
+	pub fn resolve_parent_class(&mut self, cls_info: ClassInfoId) -> Option<ClassId> {
+		let parent_info: Option<ClassInfoId> = ClassInfo::get_parent_class(self, cls_info);
+		// JAVA: resolveClass(null) -> clsMap.get(null) -> null
+		let mut parent_node: Option<ClassId> = match parent_info {
+			Some(p) => self.resolve_class_class_info(p),
+			None => None,
+		};
+		if parent_node.is_none() {
+			if let Some(parent_info) = parent_info {
+				let par_cls_name: JStr = ClassInfo::get_full_name(self, parent_info);
+				// strip last part as method name
+				let sep: i32 = par_cls_name.last_index_of_char('.' as u16);
+				if sep > 0 && sep != (par_cls_name.len_utf16() as i32).wrapping_sub(1) {
+					let mth_name: JStr = par_cls_name.substring_from(sep.wrapping_add(1));
+					let upper_par_cls_name: JStr = par_cls_name.substring(0, sep);
+					let tmp_parent: Option<ClassId> = self.resolve_class_string(&upper_par_cls_name);
+					if let Some(tmp_parent) = tmp_parent {
+						if ClassNode::search_method_by_short_name(self, tmp_parent, &mth_name).is_some() {
+							parent_node = Some(tmp_parent);
+							ClassInfo::convert_to_inner(self, cls_info, tmp_parent);
+						}
+					}
+				}
+			}
+		}
+		parent_node
+	}
+
+	/// Searches for ClassNode by its full name (original or alias name)
+	///
+	/// Warning: This method has a runtime of O(n) (n = number of classes).
+	/// If you need to call it more than once consider `build_full_alias_class_cache()` instead
+	pub fn search_class_by_full_alias(&self, full_name: &JStr) -> Option<ClassId> {
+		for &cls in self.classes.iter() {
+			let class_info = ClassNode::get_class_info(self, cls);
+			if ClassInfo::get_full_name(self, class_info) == *full_name
+				|| ClassInfo::get_alias_full_name(self, class_info) == *full_name
+			{
+				return Some(cls);
+			}
+		}
+		None
+	}
+
+	pub fn build_full_alias_class_cache(&self) -> HashMap<JStr, ClassId> {
+		let mut class_name_cache: HashMap<JStr, ClassId> = HashMap::with_capacity(self.classes.len());
+		for &cls in self.classes.iter() {
+			let class_info = ClassNode::get_class_info(self, cls);
+			let full_name: JStr = ClassInfo::get_full_name(self, class_info);
+			let alias: JStr = ClassInfo::get_alias_full_name(self, class_info);
+			class_name_cache.insert(full_name.clone(), cls);
+			// JAVA: alias != null — always true: ClassInfo.getAliasFullName never returns null
+			if full_name != alias {
+				class_name_cache.insert(alias, cls);
+			}
+		}
+		class_name_cache
+	}
+
+	pub fn search_class_by_short_name(&self, short_name: &JStr) -> JList<ClassId> {
+		let mut list: JList<ClassId> = JList::new();
+		for &cls in self.classes.iter() {
+			if ClassInfo::get_short_name(self, ClassNode::get_class_info(self, cls)) == *short_name {
+				list.add(cls);
+			}
+		}
+		list
+	}
+
+	pub fn resolve_method(&mut self, mth: MethodInfoId) -> Option<MethodId> {
+		let decl_class = MethodInfo::get_decl_class(self, mth);
+		let cls: ClassId = self.resolve_class_class_info(decl_class)?;
+		let method_node: Option<MethodId> = ClassNode::search_method(self, cls, mth);
+		if method_node.is_some() {
+			return method_node;
+		}
+		let signature = MethodInfo::make_signature_boolean(self, mth, false);
+		self.deep_resolve_method(cls, &signature)
+	}
+
+	pub fn resolve_direct_method(&self, raw_cls_name: &JStr, mth_short_id: &JStr) -> MethodId {
+		let cls_node: Option<ClassId> = self.resolve_raw_class(raw_cls_name);
+		let cls_node = match cls_node {
+			Some(c) => c,
+			None => {
+				let mut msg = JStrBuilder::new();
+				msg.append_str("Class not found: ").append(raw_cls_name);
+				exceptions::throw(JavaThrowable::new(&RUNTIME_EXCEPTION, msg.build()));
+			}
+		};
+		let method_node: Option<MethodId> = ClassNode::search_method_by_short_id(self, cls_node, mth_short_id);
+		match method_node {
+			Some(m) => m,
+			None => {
+				let mut msg = JStrBuilder::new();
+				msg.append_str("Method not found: ").append(raw_cls_name).append_str(".").append(mth_short_id);
+				exceptions::throw(JavaThrowable::new(&RUNTIME_EXCEPTION, msg.build()));
+			}
+		}
+	}
+
+	fn deep_resolve_method(&mut self, cls: ClassId, signature: &JStr) -> Option<MethodId> {
+		for &m in ClassNode::get_methods(self, cls).iter() {
+			if MethodInfo::get_short_id(self, MethodNode::get_method_info(self, m)).starts_with(signature) {
+				return Some(m);
+			}
+		}
+		let mut found: Option<MethodId>;
+		let super_class: Option<ArgType> = ClassNode::get_super_class(self, cls);
+		if let Some(super_class) = super_class {
+			let super_node: Option<ClassId> = self.resolve_class_arg_type(&super_class);
+			if let Some(super_node) = super_node {
+				found = self.deep_resolve_method(super_node, signature);
+				if found.is_some() {
+					return found;
+				}
+			}
+		}
+		let interfaces: Vec<ArgType> = ClassNode::get_interfaces(self, cls).to_vec();
+		for i_face_type in interfaces.iter() {
+			let i_face_node: Option<ClassId> = self.resolve_class_arg_type(i_face_type);
+			if let Some(i_face_node) = i_face_node {
+				found = self.deep_resolve_method(i_face_node, signature);
+				if found.is_some() {
+					return found;
+				}
+			}
+		}
+		None
+	}
+
+	pub fn resolve_field(&mut self, field: FieldInfoId) -> Option<FieldId> {
+		let decl_class = FieldInfo::get_decl_class(self, field);
+		let cls: ClassId = self.resolve_class_class_info(decl_class)?;
+		let field_node: Option<FieldId> = ClassNode::search_field(self, cls, field);
+		if field_node.is_some() {
+			return field_node;
+		}
+		self.deep_resolve_field(cls, field)
+	}
+
+	fn deep_resolve_field(&mut self, cls: ClassId, field_info: FieldInfoId) -> Option<FieldId> {
+		let field: Option<FieldId> = ClassNode::search_field_by_name_and_type(self, cls, field_info);
+		if field.is_some() {
+			return field;
+		}
+		let super_class: Option<ArgType> = ClassNode::get_super_class(self, cls);
+		if let Some(super_class) = super_class {
+			let super_node: Option<ClassId> = self.resolve_class_arg_type(&super_class);
+			if let Some(super_node) = super_node {
+				let found = self.deep_resolve_field(super_node, field_info);
+				if found.is_some() {
+					return found;
+				}
+			}
+		}
+		let interfaces: Vec<ArgType> = ClassNode::get_interfaces(self, cls).to_vec();
+		for i_face_type in interfaces.iter() {
+			let i_face_node: Option<ClassId> = self.resolve_class_arg_type(i_face_type);
+			if let Some(i_face_node) = i_face_node {
+				let found = self.deep_resolve_field(i_face_node, field_info);
+				if found.is_some() {
+					return found;
+				}
+			}
+		}
+		None
+	}
+
+	pub fn get_process_classes(&self) -> &ProcessClass {
+		&self.process_classes
+	}
+
+	pub fn get_process_classes_mut(&mut self) -> &mut ProcessClass {
+		&mut self.process_classes
+	}
+
+	pub fn get_passes(&self) -> &[Shared<dyn IDexTreeVisitor>] {
+		self.process_classes.get_passes()
+	}
+
+	pub fn get_pre_decompile_passes(&self) -> &[Shared<dyn IDexTreeVisitor>] {
+		&self.pre_decompile_passes
+	}
+
+	pub fn init_passes(&mut self) {
+		// JAVA: processClasses.initPasses(this) — `processClasses` lives inside this RootNode, so
+		// the call takes the root and reads `root.get_process_classes()` itself.
+		ProcessClass::init_passes(self);
+	}
+
+	pub fn make_code_writer(&self) -> Shared<dyn ICodeWriter> {
+		let jadx_args: &JadxArgs = &self.args;
+		(jadx_args.get_code_writer_provider())(jadx_args)
+	}
+
+	pub fn register_code_data_update_listener(&mut self, listener: Box<dyn ICodeDataUpdateListener>) {
+		self.code_data_update_listeners.push(listener);
+	}
+
+	pub fn notify_code_data_listeners(&mut self) {
+		let code_data = self.args.get_code_data();
+		// Guide gap: listeners (RenameVisitor `codeData -> process(root)`) need the root, but
+		// ICodeDataUpdateListener::updated takes no root and the list lives in this RootNode.
+		for l in self.code_data_update_listeners.iter_mut() {
+			l.updated(code_data.clone());
+		}
+	}
+
+	/// Real null before `initClassPath`, only dereferenced by readers (resolved question 14b):
+	/// non-null getter. `init_class_path` checks `self.clsp` directly.
+	pub fn get_clsp(&self) -> &ClspGraph {
+		self.clsp.as_ref().expect("NPE: RootNode.clsp")
+	}
+
+	pub fn get_errors_counter(&self) -> &ErrorsCounter {
+		&self.errors_counter
+	}
+
+	pub fn get_errors_counter_mut(&mut self) -> &mut ErrorsCounter {
+		&mut self.errors_counter
+	}
+
+	pub fn get_app_package(&self) -> Option<&JStr> {
+		self.app_package.as_ref()
+	}
+
+	pub fn get_app_res_class(&self) -> Option<ClassId> {
+		self.app_res_class
+	}
+
+	pub fn get_string_utils(&self) -> &StringUtils {
+		&self.string_utils
+	}
+
+	pub fn get_const_values(&self) -> &ConstStorage {
+		&self.const_values
+	}
+
+	pub fn get_const_values_mut(&mut self) -> &mut ConstStorage {
+		&mut self.const_values
+	}
+
+	pub fn get_info_storage(&self) -> &InfoStorage {
+		&self.info_storage
+	}
+
+	pub fn get_info_storage_mut(&mut self) -> &mut InfoStorage {
+		&mut self.info_storage
+	}
+
+	pub fn get_cache_storage(&self) -> &CacheStorage {
+		&self.cache_storage
+	}
+
+	pub fn get_cache_storage_mut(&mut self) -> &mut CacheStorage {
+		&mut self.cache_storage
+	}
+
+	pub fn get_args(&self) -> &JadxArgs {
+		&self.args
+	}
+
+	pub fn get_decompiler(&self) -> Option<Shared<JadxDecompiler>> {
+		self.decompiler.as_ref().map(|d| d.upgrade())
+	}
+
+	pub fn get_type_update(&self) -> &TypeUpdate {
+		&self.type_update
+	}
+
+	pub fn get_type_compare(&self) -> Shared<TypeCompare> {
+		self.type_update.get_type_compare()
+	}
+
+	pub fn get_code_cache(&self) -> Shared<dyn ICodeCache> {
+		self.args.get_code_cache()
+	}
+
+	pub fn get_method_utils(&self) -> &MethodUtils {
+		self.method_utils.as_ref().expect("NPE: RootNode.methodUtils read during construction")
+	}
+
+	pub fn get_type_utils(&self) -> &TypeUtils {
+		&self.type_utils
+	}
+
+	pub fn get_attributes(&self) -> &AttributeStorage {
+		&self.attributes
+	}
+
+	pub fn get_attributes_mut(&mut self) -> &mut AttributeStorage {
+		&mut self.attributes
+	}
+
+	pub fn get_gradle_info_storage(&self) -> &GradleInfoStorage {
+		&self.gradle_info_storage
+	}
+
+	pub fn get_gradle_info_storage_mut(&mut self) -> &mut GradleInfoStorage {
+		&mut self.gradle_info_storage
+	}
+
+	pub fn init_manifest_attributes(&mut self) -> Shared<ManifestAttributes> {
+		// JAVA: synchronized(this)
+		let attrs: Shared<ManifestAttributes> = match &self.manifest_attributes {
+			Some(attrs) => attrs.clone(),
+			None => {
+				let attrs = Shared::new(ManifestAttributes::new(self.args.get_security()));
+				self.manifest_attributes = Some(attrs.clone());
+				attrs
+			}
+		};
+		attrs
+	}
+}
