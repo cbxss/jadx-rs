@@ -346,7 +346,7 @@ jadx.tests.integration.conditions.TestTernaryOneBranchInConstructor	test()	pass
 jadx.tests.integration.conditions.TestTernaryOneBranchInConstructor	test2()	pass
 jadx.tests.integration.conditions.TestTernaryOneBranchInConstructor2	test()	pass
 jadx.tests.integration.debuginfo.TestLineNumbers	test()	pass
-jadx.tests.integration.debuginfo.TestLineNumbers2	dx-j8	fail
+jadx.tests.integration.debuginfo.TestLineNumbers2	dx-j8	pass
 jadx.tests.integration.debuginfo.TestLineNumbers2	java-8	n/a
 jadx.tests.integration.debuginfo.TestLineNumbers3	dx-j8	pass
 jadx.tests.integration.debuginfo.TestLineNumbers3	java-8	n/a
@@ -506,12 +506,12 @@ jadx.tests.integration.invoke.TestOverloadedInvoke	dx-j8	pass
 jadx.tests.integration.invoke.TestOverloadedInvoke	java-8	n/a
 jadx.tests.integration.invoke.TestOverloadedMethodInvoke	test()	pass
 jadx.tests.integration.invoke.TestOverloadedMethodInvoke2	test()	pass
-jadx.tests.integration.invoke.TestPolymorphicInvoke	d8-j11	fail
-jadx.tests.integration.invoke.TestPolymorphicInvoke	dx-j8	fail
+jadx.tests.integration.invoke.TestPolymorphicInvoke	d8-j11	pass
+jadx.tests.integration.invoke.TestPolymorphicInvoke	dx-j8	pass
 jadx.tests.integration.invoke.TestPolymorphicInvoke	java-11	n/a
 jadx.tests.integration.invoke.TestPolymorphicInvoke	java-8	n/a
 jadx.tests.integration.invoke.TestPolymorphicInvoke	testSmali()	pass
-jadx.tests.integration.invoke.TestPolymorphicRangeInvoke	dx-j8	fail
+jadx.tests.integration.invoke.TestPolymorphicRangeInvoke	dx-j8	pass
 jadx.tests.integration.invoke.TestRawCustomInvoke	test()	pass
 jadx.tests.integration.invoke.TestRawCustomInvoke	testSmali()	pass
 jadx.tests.integration.invoke.TestSuperInvoke	test()	pass
@@ -537,7 +537,7 @@ jadx.tests.integration.java8.TestLambdaInstance2	test()	pass
 jadx.tests.integration.java8.TestLambdaInstance3	test()	n/a
 jadx.tests.integration.java8.TestLambdaInstance3	testRaung()	n/a
 jadx.tests.integration.java8.TestLambdaResugar	d8-j11-desugar	pass
-jadx.tests.integration.java8.TestLambdaReturn	d8-j11-desugar	fail
+jadx.tests.integration.java8.TestLambdaReturn	d8-j11-desugar	pass
 jadx.tests.integration.java8.TestLambdaReturn	dx-j8	pass
 jadx.tests.integration.java8.TestLambdaReturn	testNoDebug()	pass
 jadx.tests.integration.java8.TestLambdaStatic	test()	pass
@@ -775,11 +775,11 @@ jadx.tests.integration.others.TestWrongCode	test()	pass
 jadx.tests.integration.others.TestWrongCode	testNoDebug()	pass
 jadx.tests.integration.others.TestWrongCode2	test()	pass
 jadx.tests.integration.others.TestWrongCode2	testNoDebug()	pass
-jadx.tests.integration.rename.TestAnonymousInline	test()	fail
+jadx.tests.integration.rename.TestAnonymousInline	test()	pass
 jadx.tests.integration.rename.TestConstReplace	test()	pass
 jadx.tests.integration.rename.TestFieldRenameFormat	test()	pass
 jadx.tests.integration.rename.TestFieldWithGenericRename	test()	pass
-jadx.tests.integration.rename.TestRenameEnum	test()	fail
+jadx.tests.integration.rename.TestRenameEnum	test()	pass
 jadx.tests.integration.rename.TestUserRenames	test()	pass
 jadx.tests.integration.rename.TestUsingSourceFileName	testAlwaysUseSourceName()	pass
 jadx.tests.integration.rename.TestUsingSourceFileName	testAlwaysUseSourceNameWithDeobf()	pass

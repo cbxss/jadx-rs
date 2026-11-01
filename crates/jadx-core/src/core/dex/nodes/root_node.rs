@@ -320,6 +320,20 @@ impl RootNode {
 		self.get_class_unit(cls)
 	}
 
+	/// Not a Java member: `cls` changed its top parent (`ClassNode.notInner`) and now resolves to
+	/// the unit top `new_top` instead of `old_top`. Java keeps every loaded method body on its
+	/// `MethodNode`, so bodies loaded before the change (the class, its inner classes, classes
+	/// inlined into it) must stay reachable: the new top keeps the old top's unit, if one was
+	/// allocated and the new top has none yet.
+	pub fn keep_class_unit_on_top_change(&mut self, old_top: ClassId, new_top: ClassId) {
+		if old_top == new_top {
+			return;
+		}
+		if let Some(&id) = self.class_units.get(&old_top) {
+			self.class_units.entry(new_top).or_insert(id);
+		}
+	}
+
 	/// Not a Java member: run `f` with the unit holding `cls` checked out (Java calls class
 	/// methods that touch method bodies directly on the `ClassNode`). The unit is put back even
 	/// when `f` throws (the throw then continues unwinding).

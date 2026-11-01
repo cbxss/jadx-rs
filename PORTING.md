@@ -550,7 +550,7 @@ API's names in snake_case. External types have no `TYPES.tsv` row; this table is
 | Swing/AWT GUI types (`JComponent`, `JFrame`, `Icon`, `ImageIcon`, `KeyStroke`; `TreeNode`) | `java::ext::gui`: uninhabited `pub enum X {}`; `TreeNode` = empty marker trait. GUI-only default bodies → `unreachable!("GUI-only: <File>:<line>")` |
 | `BufferedImage` + `ImageIO` (9-patch) | `java::awt::image::BufferedImage`, `javax::imageio::{read, write_png}` (hand-written PNG codec on miniz_oxide: the reader must consume exactly the bytes the JDK does); local time via `chrono` |
 | `java.awt.Color` | keep the `(r, g, b)` tuple port |
-| baksmali (`SmaliUtils.getSmaliCode`) | jadx's own `SmaliPrinter` over the dex-input readers (divergence) |
+| baksmali (`SmaliUtils.getSmaliCode`) | local baksmali-style printer in `smali_utils.rs` (`print_method`/`format_insn`: dex mnemonics plus resolved refs) over the dex-input readers, not `SmaliPrinter` (divergence) |
 | `new SimpleDateFormat("HH:mm:ss").format(new Date())` | `java::text::format_local_time_hh_mm_ss()` |
 | `jadx.commons.app.*` | ported: crate `jadx-app-commons` (`jadx_app_commons::commons::app::…`); `ProjectDirectories.from` → `directories::ProjectDirs::from` |
 | slf4j `LOG.x(..)` | `tracing::x!`, same text; target = `module_path!()` (Java logger `X.class` → X's Rust module via `port-map.tsv`); `isDebugEnabled()` → `tracing::enabled!(Level::DEBUG)` |

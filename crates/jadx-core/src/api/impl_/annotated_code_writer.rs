@@ -267,11 +267,8 @@ impl AnnotatedCodeWriter {
 		let code = buf_mut(this).build();
 		this.buf = None;
 		let d = data_mut(this);
-		// AnnotatedCodeInfo takes `Map<Integer, Integer>`; its Rust signature is a `HashMap`.
-		let mut line_map: HashMap<i32, i32> = HashMap::new();
-		for (k, v) in std::mem::take(&mut d.line_map) {
-			line_map.insert(k, v);
-		}
+		// Java passes its `TreeMap` lineMap by reference (sorted `getLineMapping()` order).
+		let line_map = std::mem::take(&mut d.line_map);
 		let annotations = std::mem::take(&mut d.annotations);
 		Shared::new(AnnotatedCodeInfo::new(code, line_map, annotations)).upcast(|a| a as _)
 	}

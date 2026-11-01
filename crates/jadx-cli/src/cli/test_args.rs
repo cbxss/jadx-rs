@@ -17,7 +17,8 @@
 //! - `step=...` (+ `step.cd.*`): actions run after the save, in order, emulating what the Java test
 //!   did between code generations: `codeData` (replace code data, then `reloadCodeData()`),
 //!   `aliasCls|aliasMth|aliasFld` (IR alias changes), `reload <cls> <n>` (`ClassNode.reloadCode()`),
-//!   `notInner <cls>`, `decompile <cls> <n>`. Code-producing steps write `<out>/steps/<n>.java` and
+//!   `notInner <cls>`, `decompile <cls> <n> [<dontUnload>]` (`DONT_UNLOAD_CLASS` set on the Java class
+//!   at decompile time, default `true`). Code-producing steps write `<out>/steps/<n>.java` and
 //!   `<n>.meta`.
 //!
 //! In this mode the decompiler runs like Java's `IntegrationTest` does: `AnnotatedCodeWriter` (the
@@ -70,7 +71,6 @@ use jadx_core::api::plugins::resources::i_resources_loader::IResourcesLoader;
 use jadx_core::api::resource_file::{self, ResourceFile};
 use jadx_core::api::resource_type::ResourceType;
 use jadx_core::api::resources_loader::{ResourcesLoadCx, ResourcesLoader};
-use jadx_core::api::usage::impl_::empty_usage_info_cache::EmptyUsageInfoCache;
 use jadx_core::core::dex::attributes::a_flag::AFlag;
 use jadx_core::core::dex::attributes::i_attribute_node::IAttributeNode;
 use jadx_core::core::dex::info::class_info::ClassInfo;
@@ -123,7 +123,9 @@ pub enum Step {
 	AliasFld(String, String, String),
 	Reload(String, String),
 	NotInner(String),
-	Decompile(String, String),
+	/// class, step number, add `DONT_UNLOAD_CLASS` (Java `decompileAndCheck`; not for the top parent
+	/// `decompile()` of `getClassNodeFromFiles`)
+	Decompile(String, String, bool),
 }
 
 /// Removes `--test-args <file>` from `args`, returning the parsed spec.
@@ -172,7 +174,7 @@ pub fn extract(args: &mut Vec<JStr>) -> Option<TestSpec> {
 				"aliasFld" => Step::AliasFld(p(1), p(2), p(3)),
 				"reload" => Step::Reload(p(1), p(2)),
 				"notInner" => Step::NotInner(p(1)),
-				"decompile" => Step::Decompile(p(1), p(2)),
+				"decompile" => Step::Decompile(p(1), p(2), p(3) != "false"),
 				o => panic!("--test-args: unknown step {o}"),
 			}),
 			"step.cd.comment" | "step.cd.rename" => {
@@ -474,7 +476,8 @@ pub fn run(args: &[JStr], spec: &TestSpec) -> i32 {
 		let added = Arc::new(Mutex::new(Vec::new()));
 		let cache = RecordingCodeCache { inner: InMemoryCodeCache::new(), added: added.clone() };
 		jadx_args.set_code_cache(Shared::new(cache).upcast(|a| a as _));
-		jadx_args.set_usage_info_cache(Shared::new(EmptyUsageInfoCache::new()).upcast(|a| a as _));
+		// no EmptyUsageInfoCache (JadxCLI sets one): IntegrationTest keeps the JadxArgs default
+		// InMemoryUsageInfoCache, needed by ClassNode.reloadCode() (restoreUsageData)
 		jadx_args.set_plugin_loader(Shared::new(JadxBasePluginLoader::new()).upcast(|a| a as _));
 		jadx_args.set_files_getter(Shared::new(JadxFilesGetter::instance()).upcast(|a| a as _));
 		// Java JadxArgs default (IntegrationTest keeps it), also needed for the metadata dump
@@ -621,11 +624,13 @@ fn run_steps(jadx: &Shared<JadxDecompiler>, steps: &[Step], code_data: Option<&S
 				let code = root.with_class_unit(id, |cx| ClassNode::reload_code(cx, id));
 				write(root, n, &code);
 			}
-			Step::Decompile(cls, n) => {
+			Step::Decompile(cls, n, dont_unload) => {
 				let root = d.get_root_mut();
 				let id = resolve_cls(root, cls);
 				// Java IntegrationTest.decompileAndCheck: 'cls.add(AFlag.DONT_UNLOAD_CLASS)' before decompile
-				root.arenas.classes[id].add_a_flag(AFlag::DONT_UNLOAD_CLASS);
+				if *dont_unload {
+					root.arenas.classes[id].add_a_flag(AFlag::DONT_UNLOAD_CLASS);
+				}
 				let code = root.with_class_unit(id, |cx| ClassNode::decompile(cx, id));
 				write(root, n, &code);
 			}

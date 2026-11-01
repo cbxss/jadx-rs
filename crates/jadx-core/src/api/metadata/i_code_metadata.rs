@@ -6,7 +6,6 @@ use crate::api::metadata::i_code_annotation::{AnnType, ICodeAnnotation};
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::metadata::impl_::code_metadata_storage;
 use crate::ir::Shared;
-use crate::java::util::HashMap;
 
 /// Java `public interface ICodeMetadata`.
 ///
@@ -77,7 +76,7 @@ pub trait ICodeMetadata {
 	fn get_as_map(&self) -> &BTreeMap<i32, Shared<dyn ICodeAnnotation>>;
 
 	/// Java `Map<Integer, Integer> getLineMapping()`.
-	fn get_line_mapping(&self) -> &HashMap<i32, i32>;
+	fn get_line_mapping(&self) -> &BTreeMap<i32, i32>;
 }
 
 thread_local! {
