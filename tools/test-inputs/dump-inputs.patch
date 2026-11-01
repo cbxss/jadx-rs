@@ -1,0 +1,195 @@
+diff --git a/jadx-core/src/test/java/jadx/tests/api/IntegrationTest.java b/jadx-core/src/test/java/jadx/tests/api/IntegrationTest.java
+index 0ab59fb6..a61b8d60 100644
+--- a/jadx-core/src/test/java/jadx/tests/api/IntegrationTest.java
++++ b/jadx-core/src/test/java/jadx/tests/api/IntegrationTest.java
+@@ -269,7 +269,12 @@ protected JadxDecompiler loadFiles(List<File> inputFiles) {
+ 		JadxDecompiler d = new JadxDecompiler(args);
+ 		try {
+ 			insertResources(d);
+-			d.load();
++			TestInputDump.begin(this, args, inputFiles, isJavaInput());
++			try {
++				d.load();
++			} finally {
++				TestInputDump.end();
++			}
+ 			return d;
+ 		} catch (Exception e) {
+ 			LOG.error("Load failed", e);
+diff --git a/jadx-core/src/test/java/jadx/tests/api/TestInputDump.java b/jadx-core/src/test/java/jadx/tests/api/TestInputDump.java
+new file mode 100644
+index 00000000..9a6c9d09
+--- /dev/null
++++ b/jadx-core/src/test/java/jadx/tests/api/TestInputDump.java
+@@ -0,0 +1,129 @@
++package jadx.tests.api;
++
++import java.io.File;
++import java.lang.reflect.Field;
++import java.lang.reflect.Modifier;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.Paths;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.List;
++import java.util.Map;
++
++import jadx.api.JadxArgs;
++
++/**
++ * jadx-rs test-input dump. When env JADX_TEST_INPUT_DUMP is set, each loadFiles() call writes
++ * <root>/<test class>/<test method>[-N]/ with the DEX files jadx loaded (via DexFileLoader) and
++ * meta.txt (test identity, input files, every JadxArgs field). Inputs only: never decompiled output.
++ */
++final class TestInputDump {
++	private TestInputDump() {
++	}
++
++	static void begin(IntegrationTest test, JadxArgs args, List<File> inputFiles, boolean javaInput) throws Exception {
++		String root = System.getenv("JADX_TEST_INPUT_DUMP");
++		if (root == null) {
++			return;
++		}
++		Class<?> testCls = test.getClass();
++		String method = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
++				.walk(frames -> {
++					List<String> found = new ArrayList<>();
++					frames.forEach(f -> {
++						try {
++							if (f.getDeclaringClass().isAssignableFrom(testCls)
++									&& isTestMethod(f.getDeclaringClass().getDeclaredMethod(f.getMethodName()))) {
++								found.add(f.getMethodName());
++							}
++						} catch (NoSuchMethodException ignored) {
++							// not a no-arg method
++						}
++					});
++					return found.isEmpty() ? "unknown" : found.get(found.size() - 1);
++				});
++		Path base = Paths.get(root, testCls.getName(), method);
++		Path dir = base;
++		for (int i = 2; Files.exists(dir); i++) {
++			dir = Paths.get(base + "-" + i);
++		}
++		Files.createDirectories(dir);
++		StringBuilder sb = new StringBuilder();
++		sb.append("test_class=").append(testCls.getName()).append('\n');
++		sb.append("test_method=").append(method).append('\n');
++		sb.append("java_input=").append(javaInput).append('\n');
++		sb.append("java_version=").append(System.getProperty("java.version")).append('\n');
++		sb.append("method_annotations=").append(methodAnnotations(testCls, method)).append('\n');
++		for (File f : inputFiles) {
++			sb.append("input_file=").append(f.getName()).append('\n');
++		}
++		for (Class<?> c = args.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
++			for (Field fld : c.getDeclaredFields()) {
++				if (Modifier.isStatic(fld.getModifiers())) {
++					continue;
++				}
++				fld.setAccessible(true);
++				Object v = fld.get(args);
++				if (v == null || v instanceof CharSequence || v instanceof Number || v instanceof Boolean
++						|| v instanceof Enum || v instanceof Collection || v instanceof Map || v instanceof File
++						|| v instanceof Path) {
++					sb.append("arg.").append(fld.getName()).append('=').append(v).append('\n');
++				} else {
++					sb.append("arg.").append(fld.getName()).append("=<").append(v.getClass().getName()).append(">\n");
++				}
++			}
++		}
++		// test harness state (profile: target java version, dex converter, java input, compile/check flags)
++		for (Class<?> c = testCls; c != null && c != Object.class; c = c.getSuperclass()) {
++			for (Field fld : c.getDeclaredFields()) {
++				if (Modifier.isStatic(fld.getModifiers()) || fld.getType() == JadxArgs.class) {
++					continue;
++				}
++				fld.setAccessible(true);
++				Object v = fld.get(test);
++				if (v == null || v instanceof CharSequence || v instanceof Number || v instanceof Boolean
++						|| v instanceof Enum) {
++					sb.append("test.").append(c.getSimpleName()).append('.').append(fld.getName()).append('=').append(v)
++							.append('\n');
++				} else {
++					sb.append("test.").append(c.getSimpleName()).append('.').append(fld.getName()).append("=<")
++							.append(v.getClass().getName()).append(">\n");
++				}
++			}
++		}
++		Files.writeString(dir.resolve("meta.txt"), sb.toString());
++		System.setProperty("jadx.dump.dir", dir.toString());
++	}
++
++	private static boolean isTestMethod(java.lang.reflect.Method m) {
++		for (java.lang.annotation.Annotation a : m.getAnnotations()) {
++			String n = a.annotationType().getSimpleName();
++			if (n.equals("Test") || n.equals("TestWithProfiles") || n.equals("ParameterizedTest")
++					|| n.equals("TestTemplate") || n.equals("RepeatedTest")) {
++				return true;
++			}
++		}
++		return false;
++	}
++
++	private static String methodAnnotations(Class<?> testCls, String method) {
++		for (Class<?> c = testCls; c != null; c = c.getSuperclass()) {
++			try {
++				java.lang.reflect.Method m = c.getDeclaredMethod(method);
++				StringBuilder sb = new StringBuilder();
++				for (java.lang.annotation.Annotation a : m.getAnnotations()) {
++					sb.append(sb.length() == 0 ? "" : " ").append(a);
++				}
++				return sb.toString();
++			} catch (NoSuchMethodException e) {
++				// try superclass
++			}
++		}
++		return "";
++	}
++
++	static void end() {
++		System.clearProperty("jadx.dump.dir");
++	}
++}
+diff --git a/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java b/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
+index 6f9acc9e..b9058ce6 100644
+--- a/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
++++ b/jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexFileLoader.java
+@@ -115,9 +115,37 @@ private DexReader loadSingleDex(String fileName, byte[] content, int offset) {
+ 		if (options.isVerifyChecksum()) {
+ 			DexCheckSum.verify(fileName, content, offset);
+ 		}
++		dumpDex(content, offset);
+ 		return new DexReader(getNextUniqId(), fileName, content, offset);
+ 	}
+ 
++	/**
++	 * jadx-rs test-input dump: when system property 'jadx.dump.dir' is set, save every loaded DEX.
++	 */
++	private static synchronized void dumpDex(byte[] content, int offset) {
++		String dir = System.getProperty("jadx.dump.dir");
++		if (dir == null) {
++			return;
++		}
++		try {
++			int size = (content[offset + 32] & 0xff) | (content[offset + 33] & 0xff) << 8
++					| (content[offset + 34] & 0xff) << 16 | (content[offset + 35] & 0xff) << 24;
++			if (size <= 0 || offset + size > content.length) {
++				size = content.length - offset;
++			}
++			java.nio.file.Path d = java.nio.file.Paths.get(dir);
++			java.nio.file.Files.createDirectories(d);
++			long n;
++			try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(d)) {
++				n = s.filter(f -> f.toString().endsWith(".dex")).count();
++			}
++			java.nio.file.Files.write(d.resolve(String.format("classes%03d.dex", n)),
++					java.util.Arrays.copyOfRange(content, offset, offset + size));
++		} catch (Exception e) {
++			throw new RuntimeException("DEX dump failed", e);
++		}
++	}
++
+ 	/**
+ 	 * Since DEX v41, several sub DEX structures can be stored inside container of a single DEX file
+ 	 * Use {@link DexFileLoader#loadDexReaders(String, byte[])} instead.
