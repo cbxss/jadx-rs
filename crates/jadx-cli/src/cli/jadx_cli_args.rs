@@ -1,0 +1,1376 @@
+// Ported from jadx-cli/src/main/java/jadx/cli/JadxCLIArgs.java
+//!
+//! `public class JadxCLIArgs implements IJadxConfig`: command line options of the jadx CLI.
+//!
+//! JCommander (`@Parameter`, `@DynamicParameter`, `IStringConverter`) is an external reflection
+//! library: the annotations carry no runtime behavior in this file (they are read by
+//! `JCommanderWrapper`), so each field keeps its annotation as a doc comment. The converter
+//! classes keep their `convert` bodies as inherent methods; binding them to JCommander is
+//! `JCommanderWrapper`'s job.
+//!
+//! Java's generic `<T extends JadxCLIArgs>` static methods are ported for `T = JadxCLIArgs`: the
+//! only subclasses (`JadxGUIArgs`, `JadxSettingsData`) live in jadx-gui, outside the port scope.
+//!
+//! Fields are `pub`: Java `protected` fields are read directly by `LogHelper`, `JadxCLI` and the
+//! jadx-gui subclasses (same package / subclass access).
+
+use std::path::{Path, PathBuf};
+
+use jadx_java::java::exceptions::{java_try, throw, EXCEPTION};
+use jadx_java::java::file::path::JPath;
+use jadx_java::java::io::File;
+use jadx_java::java::util::{EnumSet, HashMap, HashSet, JavaEnum};
+use jadx_java::java::{JList, JStr, JStrBuilder};
+use jadx_java::shared::Shared;
+
+use jadx_core::api::args::generated_renames_mapping_file_mode::{self, GeneratedRenamesMappingFileMode};
+use jadx_core::api::args::integer_format::IntegerFormat;
+use jadx_core::api::args::resource_name_source::ResourceNameSource;
+use jadx_core::api::args::use_source_name_as_class_name_alias::{self, UseSourceNameAsClassNameAlias};
+use jadx_core::api::args::user_renames_mappings_mode::{self, UserRenamesMappingsMode};
+use jadx_core::api::comments_level::CommentsLevel;
+use jadx_core::api::decompilation_mode::DecompilationMode;
+use jadx_core::api::jadx_args::{self, JadxArgs, OutputFormatEnum, RenameEnum, UseKotlinMethodsForVarNames};
+use jadx_core::api::jadx_decompiler;
+use jadx_core::core::deobf::conditions::deobf_whitelist;
+use jadx_core::core::export::export_gradle_type::ExportGradleType;
+use jadx_core::core::utils::exceptions::jadx_args_validate_exception;
+use jadx_core::core::utils::exceptions::jadx_runtime_exception;
+use jadx_core::core::utils::files::file_utils;
+use jadx_core::core::utils::utils;
+
+use crate::cli::config::i_jadx_config::IJadxConfig;
+use crate::cli::config::jadx_config_adapter::JadxConfigAdapter;
+use crate::cli::j_commander_wrapper::JCommanderWrapper;
+use crate::cli::log_helper::{self, LogLevelEnum};
+
+// JAVA: private static final Logger LOG = LoggerFactory.getLogger(JadxCLIArgs.class);
+// -> `tracing` macros (PORTING.md).
+
+pub struct JadxCLIArgs {
+	/// `@JadxConfigExclude @Parameter(description = "<input files> (.apk, .dex, .jar, .class, .smali, .zip, .aar, .arsc, .aab, .xapk, .apkm, .jadx.kts)")`
+	pub files: Vec<JStr>,
+
+	/// `@JadxConfigExclude @Parameter(names = { "-d", "--output-dir" }, description = "output directory")`
+	pub out_dir: Option<JStr>,
+
+	/// `@JadxConfigExclude @Parameter(names = { "-ds", "--output-dir-src" }, description = "output directory for sources")`
+	pub out_dir_src: Option<JStr>,
+
+	/// `@JadxConfigExclude @Parameter(names = { "-dr", "--output-dir-res" }, description = "output directory for resources")`
+	pub out_dir_res: Option<JStr>,
+
+	/// `@Parameter(names = { "-r", "--no-res" }, description = "do not decode resources")`
+	pub skip_resources: bool,
+
+	/// `@Parameter(names = { "-s", "--no-src" }, description = "do not decompile source code")`
+	pub skip_sources: bool,
+
+	/// `@Parameter(names = { "-j", "--threads-count" }, description = "processing threads count")`
+	pub threads_count: i32,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--single-class" }, description = "decompile a single class, full name, raw or alias")`
+	// JAVA: initialized to null and null-checked by SingleClassMode; OWNERSHIP.tsv says `JStr`
+	// (needs an overrides.tsv row, see guide_gaps), so `Option<JStr>` here.
+	pub single_class: Option<JStr>,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--single-class-output" }, description = "file or dir for write if decompile a single class")`
+	// JAVA: initialized to null (same table note as `single_class`).
+	pub single_class_output: Option<JStr>,
+
+	/// `@Parameter(names = { "--output-format" }, description = "can be 'java' or 'json'")`
+	pub output_format: JStr,
+
+	/// `@Parameter(names = { "-e", "--export-gradle" }, description = "save as gradle project (set '--export-gradle-type' to 'auto')")`
+	pub export_as_gradle_project: bool,
+
+	/// `@Parameter(names = { "--export-gradle-type" }, description = "Gradle project template for export:"
+	/// + "\n 'auto' - detect automatically" + "\n 'android-app' - Android Application (apk)"
+	/// + "\n 'android-library' - Android Library (aar)" + "\n 'simple-java' - simple Java",
+	/// converter = ExportGradleTypeConverter.class)`
+	pub export_gradle_type: Option<ExportGradleType>,
+
+	/// `@Parameter(names = { "-m", "--decompilation-mode" }, description = "code output mode:"
+	/// + "\n 'auto' - trying best options (default)"
+	/// + "\n 'restructure' - restore code structure (normal java code)"
+	/// + "\n 'simple' - simplified instructions (linear, with goto's)"
+	/// + "\n 'fallback' - raw instructions without modifications",
+	/// converter = DecompilationModeConverter.class)`
+	pub decompilation_mode: DecompilationMode,
+
+	/// `@Parameter(names = { "--show-bad-code" }, description = "show inconsistent code (incorrectly decompiled)")`
+	pub show_inconsistent_code: bool,
+
+	/// `@Parameter(names = { "--no-xml-pretty-print" }, description = "do not prettify XML")`
+	pub skip_xml_pretty_print: bool,
+
+	/// `@Parameter(names = { "--no-imports" }, description = "disable use of imports, always write entire package name")`
+	pub use_imports: bool,
+
+	/// `@Parameter(names = { "--no-debug-info" }, description = "disable debug info parsing and processing")`
+	pub debug_info: bool,
+
+	/// `@Parameter(names = { "--add-debug-lines" }, description = "add comments with debug line numbers if available")`
+	pub add_debug_lines: bool,
+
+	/// `@Parameter(names = { "--no-inline-anonymous" }, description = "disable anonymous classes inline")`
+	pub inline_anonymous_classes: bool,
+
+	/// `@Parameter(names = { "--no-inline-methods" }, description = "disable methods inline")`
+	pub inline_methods: bool,
+
+	/// `@Parameter(names = { "--no-move-inner-classes" }, description = "disable move inner classes into parent")`
+	pub move_inner_classes: bool,
+
+	/// `@Parameter(names = { "--no-inline-kotlin-lambda" }, description = "disable inline for Kotlin lambdas")`
+	pub allow_inline_kotlin_lambda: bool,
+
+	/// `@Parameter(names = "--no-finally", description = "don't extract finally block")`
+	pub extract_finally: bool,
+
+	/// `@Parameter(names = "--no-restore-switch-over-string", description = "don't restore switch over string")`
+	pub restore_switch_over_string: bool,
+
+	/// `@Parameter(names = "--no-replace-consts", description = "don't replace constant value with matching constant field")`
+	pub replace_consts: bool,
+
+	/// `@Parameter(names = { "--escape-unicode" }, description = "escape non latin characters in strings (with \\u)")`
+	pub escape_unicode: bool,
+
+	/// `@Parameter(names = { "--respect-bytecode-access-modifiers" }, description = "don't change original access modifiers")`
+	pub respect_bytecode_access_modifiers: bool,
+
+	/// `@Parameter(names = { "--mappings-path" }, description = "deobfuscation mappings file or directory.
+	/// Allowed formats: Tiny and Tiny v2 (both '.tiny'), Enigma (.mapping) or Enigma directory")`
+	pub user_renames_mappings_path: Option<PathBuf>,
+
+	/// `@Parameter(names = { "--mappings-mode" }, description = "set mode for handling the deobfuscation mapping file:"
+	/// + "\n 'read' - just read, user can always save manually (default)"
+	/// + "\n 'read-and-autosave-every-change' - read and autosave after every change"
+	/// + "\n 'read-and-autosave-before-closing' - read and autosave before exiting the app or closing the project"
+	/// + "\n 'ignore' - don't read or save (can be used to skip loading mapping files referenced in the project file)")`
+	pub user_renames_mappings_mode: UserRenamesMappingsMode,
+
+	/// `@Parameter(names = { "--deobf" }, description = "activate deobfuscation")`
+	pub deobfuscation_on: bool,
+
+	/// `@Parameter(names = { "--deobf-min" }, description = "min length of name, renamed if shorter")`
+	pub deobfuscation_min_length: i32,
+
+	/// `@Parameter(names = { "--deobf-max" }, description = "max length of name, renamed if longer")`
+	pub deobfuscation_max_length: i32,
+
+	/// `@Parameter(names = { "--deobf-whitelist" }, description = "space separated list of classes (full name)
+	/// and packages (ends with '.*') to exclude from deobfuscation")`
+	pub deobfuscation_whitelist_str: JStr,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--deobf-cfg-file" }, description = "deobfuscation mappings file
+	/// used for JADX auto-generated names (in the JOBF file format)," + " default: same dir and name as input file
+	/// with '.jobf' extension")`
+	pub generated_renames_mapping_file: Option<JStr>,
+
+	/// `@Parameter(names = { "--deobf-cfg-file-mode" }, description = "set mode for handling the JADX
+	/// auto-generated names' deobfuscation map file:" + "\n 'read' - read if found, don't save (default)"
+	/// + "\n 'read-or-save' - read if found, save otherwise (don't overwrite)"
+	/// + "\n 'overwrite' - don't read, always save" + "\n 'ignore' - don't read and don't save",
+	/// converter = DeobfuscationMapFileModeConverter.class)`
+	pub generated_renames_mapping_file_mode: GeneratedRenamesMappingFileMode,
+
+	/// `@SuppressWarnings("DeprecatedIsStillUsed") @Parameter(names = { "--deobf-use-sourcename" },
+	/// description = "use source file name as class name alias." + "\nDEPRECATED, use
+	/// \"--use-source-name-as-class-name-alias\" instead", hidden = true) @Deprecated`
+	pub deobfuscation_use_source_name_as_alias: Option<bool>,
+
+	/// `@Parameter(names = { "--deobf-res-name-source" }, description = "better name source for resources:"
+	/// + "\n 'auto' - automatically select best name (default)" + "\n 'resources' - use resources names"
+	/// + "\n 'code' - use R class fields names", converter = ResourceNameSourceConverter.class)`
+	pub resource_name_source: ResourceNameSource,
+
+	/// `@Parameter(names = { "--use-source-name-as-class-name-alias" }, description = "use source name as class name alias:"
+	/// + "\n 'always' - always use source name if it's available"
+	/// + "\n 'if-better' - use source name if it seems better than the current one"
+	/// + "\n 'never' - never use source name, even if it's available",
+	/// converter = UseSourceNameAsClassNameConverter.class)`
+	pub use_source_name_as_class_name_alias: Option<UseSourceNameAsClassNameAlias>,
+
+	/// `@Parameter(names = { "--source-name-repeat-limit" }, description = "allow using source name if it appears less than a limit number")`
+	pub source_name_repeat_limit: i32,
+
+	/// `@Parameter(names = { "--use-kotlin-methods-for-var-names" }, description = "use kotlin intrinsic methods
+	/// to rename variables, values: disable, apply, apply-and-hide", converter = UseKotlinMethodsForVarNamesConverter.class)`
+	pub use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames,
+
+	/// `@Parameter(names = { "--use-headers-for-detect-resource-extensions" }, description = "Use headers for
+	/// detect resource extensions if resource obfuscated")`
+	pub use_headers_for_detect_resource_extensions: bool,
+
+	/// `@Parameter(names = { "--rename-flags" }, description = "fix options (comma-separated list of):"
+	/// + "\n 'case' - fix case sensitivity issues (according to --fs-case-sensitive option),"
+	/// + "\n 'valid' - rename java identifiers to make them valid,"
+	/// + "\n 'printable' - remove non-printable chars from identifiers,"
+	/// + "\nor single 'none' - to disable all renames" + "\nor single 'all' - to enable all (default)",
+	/// listConverter = RenameConverter.class)`
+	pub rename_flags: EnumSet<RenameEnum>,
+
+	/// `@Parameter(names = { "--integer-format" }, description = "how integers are displayed:"
+	/// + "\n 'auto' - automatically select (default)" + "\n 'decimal' - use decimal"
+	/// + "\n 'hexadecimal' - use hexadecimal", converter = IntegerFormatConverter.class)`
+	pub integer_format: IntegerFormat,
+
+	/// `@Parameter(names = { "--type-update-limit" }, description = "type update limit count (per one instruction)")`
+	pub type_updates_limit_count: i32,
+
+	/// `@Parameter(names = { "--fs-case-sensitive" }, description = "treat filesystem as case sensitive, false by default")`
+	pub fs_case_sensitive: bool,
+
+	/// `@Parameter(names = { "--cfg" }, description = "save methods control flow graph to dot file")`
+	pub cfg_output: bool,
+
+	/// `@Parameter(names = { "--raw-cfg" }, description = "save methods control flow graph (use raw instructions)")`
+	pub raw_cfg_output: bool,
+
+	/// `@Parameter(names = { "--call-graph" }, description = "save app call graph in format: 'dot' or 'json'",
+	/// converter = CallGraphSaveModeConverter.class)`
+	pub call_graph_save_mode: CallGraphSaveMode,
+
+	/// `@Parameter(names = { "-f", "--fallback" }, description = "set '--decompilation-mode' to 'fallback' (deprecated)")`
+	pub fallback_mode: bool,
+
+	/// `@Parameter(names = { "--use-dx" }, description = "use dx/d8 to convert java bytecode")`
+	pub use_dx: bool,
+
+	/// `@Parameter(names = { "--comments-level" }, description = "set code comments level, values: error, warn,
+	/// info, debug, user-only, none", converter = CommentsLevelConverter.class)`
+	pub comments_level: CommentsLevel,
+
+	/// `@Parameter(names = { "--log-level" }, description = "set log level, values: quiet, progress, error,
+	/// warn, info, debug", converter = LogLevelConverter.class)`
+	pub log_level: LogLevelEnum,
+
+	/// `@JadxConfigExclude @Parameter(names = { "-v", "--verbose" }, description = "verbose output (set --log-level to DEBUG)")`
+	pub verbose: bool,
+
+	/// `@JadxConfigExclude @Parameter(names = { "-q", "--quiet" }, description = "turn off output (set --log-level to QUIET)")`
+	pub quiet: bool,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--disable-plugins" }, description = "comma separated list of plugin ids to disable")`
+	pub disable_plugins: JStr,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--config" }, defaultValueDescription = "<config-ref>",
+	/// description = "load configuration from file, <config-ref> can be:" + "\n path to '.json' file"
+	/// + "\n short name - uses file with this name from config directory"
+	/// + "\n 'none' - to disable config loading")`
+	pub config: JStr,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--save-config" }, defaultValueDescription = "<config-ref>",
+	/// description = "save current options into configuration file and exit, <config-ref> can be:"
+	/// + "\n empty - for default config" + "\n path to '.json' file"
+	/// + "\n short name - file will be saved in config directory")`
+	// JAVA: initialized to null and checked `!= null` (JadxCLIArgs.java:406); OWNERSHIP.tsv says
+	// `JStr` (needs an overrides.tsv row, see guide_gaps), so `Option<JStr>` here.
+	pub save_config: Option<JStr>,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--print-files" }, description = "print files and directories used by jadx (config, cache, temp)")`
+	pub print_files: bool,
+
+	/// `@JadxConfigExclude @Parameter(names = { "--version" }, description = "print jadx version")`
+	pub print_version: bool,
+
+	/// `@JadxConfigExclude @Parameter(names = { "-h", "--help" }, description = "print this help", help = true)`
+	pub print_help: bool,
+
+	/// `@DynamicParameter(names = "-P", description = "Plugin options", hidden = true)`
+	pub plugin_options: HashMap<JStr, JStr>,
+}
+
+impl IJadxConfig for JadxCLIArgs {}
+
+impl JadxCLIArgs {
+	/// Java implicit default constructor (field initializers in declaration order).
+	pub fn new() -> JadxCLIArgs {
+		JadxCLIArgs {
+			// Collections.emptyList()
+			files: Vec::new(),
+			out_dir: None,
+			out_dir_src: None,
+			out_dir_res: None,
+			skip_resources: false,
+			skip_sources: false,
+			threads_count: *jadx_args::DEFAULT_THREADS_COUNT,
+			single_class: None,
+			single_class_output: None,
+			output_format: JStr::from("java"),
+			export_as_gradle_project: false,
+			export_gradle_type: None,
+			decompilation_mode: DecompilationMode::AUTO,
+			show_inconsistent_code: false,
+			skip_xml_pretty_print: false,
+			use_imports: true,
+			debug_info: true,
+			add_debug_lines: false,
+			inline_anonymous_classes: true,
+			inline_methods: true,
+			move_inner_classes: true,
+			allow_inline_kotlin_lambda: true,
+			extract_finally: true,
+			restore_switch_over_string: true,
+			replace_consts: true,
+			escape_unicode: false,
+			respect_bytecode_access_modifiers: false,
+			user_renames_mappings_path: None,
+			user_renames_mappings_mode: user_renames_mappings_mode::get_default(),
+			deobfuscation_on: false,
+			deobfuscation_min_length: 3,
+			deobfuscation_max_length: 64,
+			deobfuscation_whitelist_str: deobf_whitelist::DEFAULT_STR.clone(),
+			generated_renames_mapping_file: None,
+			generated_renames_mapping_file_mode: generated_renames_mapping_file_mode::get_default(),
+			deobfuscation_use_source_name_as_alias: None,
+			resource_name_source: ResourceNameSource::AUTO,
+			use_source_name_as_class_name_alias: None,
+			source_name_repeat_limit: 10,
+			use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames::APPLY,
+			use_headers_for_detect_resource_extensions: false,
+			// EnumSet.allOf(RenameEnum.class)
+			rename_flags: todo!("JadxCLIArgs.java:262: needs crate::java::util::EnumSet::all_of: EnumSet.allOf(RenameEnum.class)"),
+			integer_format: IntegerFormat::AUTO,
+			type_updates_limit_count: 10,
+			fs_case_sensitive: false,
+			cfg_output: false,
+			raw_cfg_output: false,
+			call_graph_save_mode: CallGraphSaveMode::NONE,
+			fallback_mode: false,
+			use_dx: false,
+			comments_level: CommentsLevel::INFO,
+			log_level: LogLevelEnum::PROGRESS,
+			verbose: false,
+			quiet: false,
+			disable_plugins: JStr::from(""),
+			config: JStr::from(""),
+			save_config: None,
+			print_files: false,
+			print_version: false,
+			print_help: false,
+			plugin_options: HashMap::new(),
+		}
+	}
+
+	/// Obsolete method without config support,
+	/// prefer [`process_args_string_arr_t_jadx_config_adapter`]
+	///
+	/// Java `public boolean processArgs(String[] args)`: `return processArgs(args, this, null) != null;`
+	pub fn process_args_string_arr(&mut self, args: &[JStr]) -> bool {
+		// JAVA: `this` is passed and JCommander mutates it in place (aliased through
+		// JCommanderWrapper). `self`'s state is moved into a `Shared` handle for the call and moved
+		// back on every outcome (result, early stop, throw), so `this` keeps Java's parsed values.
+		let this: Shared<JadxCLIArgs> = Shared::new(std::mem::replace(self, JadxCLIArgs::new()));
+		let r = java_try(|| Ok(process_args_string_arr_t_jadx_config_adapter(args, this.clone(), None)));
+		*self = std::mem::replace(&mut *this.get(), JadxCLIArgs::new());
+		match r {
+			Ok(result) => result.is_some(),
+			Err(e) => throw(e),
+		}
+	}
+
+	/// Java `public boolean process(JCommanderWrapper jcw)`.
+	pub fn process(&self, jcw: &JCommanderWrapper) -> bool {
+		if jcw.process_commands() {
+			return false;
+		}
+		if self.print_help {
+			jcw.print_usage();
+			return false;
+		}
+		if self.print_version {
+			println!("{}", jadx_decompiler::get_version());
+			return false;
+		}
+		// unknown options added to 'files', run checks
+		for file_name in &self.files {
+			if file_name.starts_with(&JStr::from("-")) {
+				throw(jadx_args_validate_exception::new_string(Some(
+					JStr::from("Unknown option: ").concat(file_name),
+				)));
+			}
+		}
+		true
+	}
+
+	/// Java `public void verify()`.
+	pub fn verify(&self) {
+		if self.threads_count <= 0 {
+			let mut msg = JStrBuilder::new();
+			msg.append_str("Threads count must be positive, got: ");
+			msg.append_str(&self.threads_count.to_string());
+			throw(jadx_args_validate_exception::new_string(Some(msg.build())));
+		}
+	}
+
+	/// Java `public JadxArgs toJadxArgs()`.
+	pub fn to_jadx_args(&self) -> JadxArgs {
+		let mut args = JadxArgs::new();
+		// Collectors.toList() -> ArrayList
+		args.set_input_files(JList::from(
+			self.files
+				.iter()
+				// JAVA: FileUtils.toFile(null) -> null; list elements are never null (they come
+				// from JCommander's unknown options), so the result is always present.
+				.map(|f| file_utils::to_file(Some(f)).expect("NPE: FileUtils.toFile"))
+				.collect::<Vec<File>>(),
+		));
+		args.set_out_dir(file_utils::to_file(self.out_dir.as_ref()));
+		args.set_out_dir_src(file_utils::to_file(self.out_dir_src.as_ref()));
+		args.set_out_dir_res(file_utils::to_file(self.out_dir_res.as_ref()));
+		args.set_output_format(OutputFormatEnum::value_of(self.output_format.to_upper_case()));
+		args.set_threads_count(self.threads_count);
+		args.set_skip_sources(self.skip_sources);
+		args.set_skip_resources(self.skip_resources);
+		if self.fallback_mode {
+			args.set_decompilation_mode(DecompilationMode::FALLBACK);
+		} else {
+			args.set_decompilation_mode(self.decompilation_mode);
+		}
+		args.set_show_inconsistent_code(self.show_inconsistent_code);
+		args.set_cfg_output(self.cfg_output);
+		args.set_raw_cfg_output(self.raw_cfg_output);
+		args.set_replace_consts(self.replace_consts);
+		if let Some(user_renames_mappings_path) = &self.user_renames_mappings_path {
+			args.set_user_renames_mappings_path(Some(user_renames_mappings_path.clone()));
+		}
+		args.set_user_renames_mappings_mode(self.user_renames_mappings_mode);
+		args.set_deobfuscation_on(self.deobfuscation_on);
+		// JAVA: FileUtils.toFile(generatedRenamesMappingFile) is null when the option is unset.
+		args.set_generated_renames_mapping_file(file_utils::to_file(self.generated_renames_mapping_file.as_ref()));
+		args.set_generated_renames_mapping_file_mode(self.generated_renames_mapping_file_mode);
+		args.set_deobfuscation_min_length(self.deobfuscation_min_length);
+		args.set_deobfuscation_max_length(self.deobfuscation_max_length);
+		// JAVA: Arrays.asList(split) is a fixed-size list (add/remove throw UOE); the shared core has
+		// no fixed-size JList, so a plain one is passed (see guide_gaps).
+		args.set_deobfuscation_whitelist(JList::from(self.deobfuscation_whitelist_str.split(&JStr::from(" "))));
+		args.set_use_source_name_as_class_name_alias(self.get_use_source_name_as_class_name_alias());
+		args.set_use_headers_for_detect_resource_extensions(self.use_headers_for_detect_resource_extensions);
+		args.set_source_name_repeat_limit(self.source_name_repeat_limit);
+		args.set_use_kotlin_methods_for_var_names(self.use_kotlin_methods_for_var_names);
+		args.set_resource_name_source(self.resource_name_source);
+		args.set_escape_unicode(self.escape_unicode);
+		args.set_respect_bytecode_acc_modifiers(self.respect_bytecode_access_modifiers);
+		args.set_export_gradle_type(self.export_gradle_type);
+		if self.export_as_gradle_project && self.export_gradle_type.is_none() {
+			args.set_export_gradle_type(Some(ExportGradleType::AUTO));
+		}
+		args.set_skip_xml_pretty_print(self.skip_xml_pretty_print);
+		args.set_use_imports(self.use_imports);
+		args.set_debug_info(self.debug_info);
+		args.set_insert_debug_lines(self.add_debug_lines);
+		args.set_inline_anonymous_classes(self.inline_anonymous_classes);
+		args.set_inline_methods(self.inline_methods);
+		args.set_move_inner_classes(self.move_inner_classes);
+		args.set_allow_inline_kotlin_lambda(self.allow_inline_kotlin_lambda);
+		args.set_extract_finally(self.extract_finally);
+		args.set_restore_switch_over_string(self.restore_switch_over_string);
+		args.set_rename_flags(self.build_enum_set_for_rename_flags());
+		args.set_fs_case_sensitive(self.fs_case_sensitive);
+		args.set_comments_level(self.comments_level);
+		args.set_integer_format(self.integer_format);
+		args.set_type_updates_limit_count(self.type_updates_limit_count);
+		args.set_use_dx_input(self.use_dx);
+		// JAVA: the map object itself is shared with JadxArgs (aliasing); no Java caller mutates
+		// either side afterwards, so a copy is stored.
+		args.set_plugin_options(self.plugin_options.clone());
+		let mut disabled_plugins: HashSet<JStr> = HashSet::new();
+		for s in self.disable_plugins.split(&JStr::from(",")) {
+			disabled_plugins.add(s.trim());
+		}
+		args.set_disabled_plugins(disabled_plugins);
+		args
+	}
+
+	/// Java `private EnumSet<RenameEnum> buildEnumSetForRenameFlags()`.
+	fn build_enum_set_for_rename_flags(&self) -> EnumSet<RenameEnum> {
+		let mut set: EnumSet<RenameEnum> = EnumSet::none_of();
+		set.add_all(&self.rename_flags);
+		set
+	}
+
+	pub fn get_files(&self) -> &[JStr] {
+		&self.files
+	}
+
+	pub fn set_files(&mut self, files: Vec<JStr>) {
+		self.files = files;
+	}
+
+	pub fn get_out_dir(&self) -> Option<&JStr> {
+		self.out_dir.as_ref()
+	}
+
+	pub fn get_out_dir_src(&self) -> Option<&JStr> {
+		self.out_dir_src.as_ref()
+	}
+
+	pub fn get_out_dir_res(&self) -> Option<&JStr> {
+		self.out_dir_res.as_ref()
+	}
+
+	pub fn get_single_class(&self) -> Option<&JStr> {
+		self.single_class.as_ref()
+	}
+
+	pub fn get_single_class_output(&self) -> Option<&JStr> {
+		self.single_class_output.as_ref()
+	}
+
+	pub fn is_skip_resources(&self) -> bool {
+		self.skip_resources
+	}
+
+	pub fn set_skip_resources(&mut self, skip_resources: bool) {
+		self.skip_resources = skip_resources;
+	}
+
+	pub fn is_skip_sources(&self) -> bool {
+		self.skip_sources
+	}
+
+	pub fn set_skip_sources(&mut self, skip_sources: bool) {
+		self.skip_sources = skip_sources;
+	}
+
+	pub fn get_threads_count(&self) -> i32 {
+		self.threads_count
+	}
+
+	pub fn set_threads_count(&mut self, threads_count: i32) {
+		self.threads_count = threads_count;
+	}
+
+	pub fn is_fallback_mode(&self) -> bool {
+		self.fallback_mode
+	}
+
+	pub fn is_use_dx(&self) -> bool {
+		self.use_dx
+	}
+
+	pub fn set_use_dx(&mut self, use_dx: bool) {
+		self.use_dx = use_dx;
+	}
+
+	pub fn get_decompilation_mode(&self) -> DecompilationMode {
+		self.decompilation_mode
+	}
+
+	pub fn set_decompilation_mode(&mut self, decompilation_mode: DecompilationMode) {
+		self.decompilation_mode = decompilation_mode;
+	}
+
+	pub fn is_show_inconsistent_code(&self) -> bool {
+		self.show_inconsistent_code
+	}
+
+	pub fn set_show_inconsistent_code(&mut self, show_inconsistent_code: bool) {
+		self.show_inconsistent_code = show_inconsistent_code;
+	}
+
+	pub fn is_use_imports(&self) -> bool {
+		self.use_imports
+	}
+
+	pub fn set_use_imports(&mut self, use_imports: bool) {
+		self.use_imports = use_imports;
+	}
+
+	pub fn is_debug_info(&self) -> bool {
+		self.debug_info
+	}
+
+	pub fn set_debug_info(&mut self, debug_info: bool) {
+		self.debug_info = debug_info;
+	}
+
+	pub fn is_add_debug_lines(&self) -> bool {
+		self.add_debug_lines
+	}
+
+	pub fn set_add_debug_lines(&mut self, add_debug_lines: bool) {
+		self.add_debug_lines = add_debug_lines;
+	}
+
+	pub fn is_inline_anonymous_classes(&self) -> bool {
+		self.inline_anonymous_classes
+	}
+
+	pub fn set_inline_anonymous_classes(&mut self, inline_anonymous_classes: bool) {
+		self.inline_anonymous_classes = inline_anonymous_classes;
+	}
+
+	pub fn is_inline_methods(&self) -> bool {
+		self.inline_methods
+	}
+
+	pub fn set_inline_methods(&mut self, inline_methods: bool) {
+		self.inline_methods = inline_methods;
+	}
+
+	pub fn is_move_inner_classes(&self) -> bool {
+		self.move_inner_classes
+	}
+
+	pub fn set_move_inner_classes(&mut self, move_inner_classes: bool) {
+		self.move_inner_classes = move_inner_classes;
+	}
+
+	pub fn is_allow_inline_kotlin_lambda(&self) -> bool {
+		self.allow_inline_kotlin_lambda
+	}
+
+	pub fn set_allow_inline_kotlin_lambda(&mut self, allow_inline_kotlin_lambda: bool) {
+		self.allow_inline_kotlin_lambda = allow_inline_kotlin_lambda;
+	}
+
+	pub fn is_extract_finally(&self) -> bool {
+		self.extract_finally
+	}
+
+	pub fn set_extract_finally(&mut self, extract_finally: bool) {
+		self.extract_finally = extract_finally;
+	}
+
+	pub fn is_restore_switch_over_string(&self) -> bool {
+		self.restore_switch_over_string
+	}
+
+	pub fn set_restore_switch_over_string(&mut self, restore_switch_over_string: bool) {
+		self.restore_switch_over_string = restore_switch_over_string;
+	}
+
+	pub fn get_user_renames_mappings_path(&self) -> Option<&Path> {
+		self.user_renames_mappings_path.as_deref()
+	}
+
+	pub fn set_user_renames_mappings_path(&mut self, user_renames_mappings_path: Option<PathBuf>) {
+		self.user_renames_mappings_path = user_renames_mappings_path;
+	}
+
+	pub fn get_user_renames_mappings_mode(&self) -> UserRenamesMappingsMode {
+		self.user_renames_mappings_mode
+	}
+
+	pub fn set_user_renames_mappings_mode(&mut self, user_renames_mappings_mode: UserRenamesMappingsMode) {
+		self.user_renames_mappings_mode = user_renames_mappings_mode;
+	}
+
+	pub fn is_deobfuscation_on(&self) -> bool {
+		self.deobfuscation_on
+	}
+
+	pub fn set_deobfuscation_on(&mut self, deobfuscation_on: bool) {
+		self.deobfuscation_on = deobfuscation_on;
+	}
+
+	pub fn get_deobfuscation_min_length(&self) -> i32 {
+		self.deobfuscation_min_length
+	}
+
+	pub fn set_deobfuscation_min_length(&mut self, deobfuscation_min_length: i32) {
+		self.deobfuscation_min_length = deobfuscation_min_length;
+	}
+
+	pub fn get_deobfuscation_max_length(&self) -> i32 {
+		self.deobfuscation_max_length
+	}
+
+	pub fn set_deobfuscation_max_length(&mut self, deobfuscation_max_length: i32) {
+		self.deobfuscation_max_length = deobfuscation_max_length;
+	}
+
+	pub fn get_deobfuscation_whitelist_str(&self) -> &JStr {
+		&self.deobfuscation_whitelist_str
+	}
+
+	pub fn set_deobfuscation_whitelist_str(&mut self, deobfuscation_whitelist_str: JStr) {
+		self.deobfuscation_whitelist_str = deobfuscation_whitelist_str;
+	}
+
+	pub fn get_generated_renames_mapping_file(&self) -> Option<&JStr> {
+		self.generated_renames_mapping_file.as_ref()
+	}
+
+	pub fn set_generated_renames_mapping_file(&mut self, generated_renames_mapping_file: Option<JStr>) {
+		self.generated_renames_mapping_file = generated_renames_mapping_file;
+	}
+
+	pub fn get_generated_renames_mapping_file_mode(&self) -> GeneratedRenamesMappingFileMode {
+		self.generated_renames_mapping_file_mode
+	}
+
+	pub fn set_generated_renames_mapping_file_mode(
+		&mut self,
+		generated_renames_mapping_file_mode: GeneratedRenamesMappingFileMode,
+	) {
+		self.generated_renames_mapping_file_mode = generated_renames_mapping_file_mode;
+	}
+
+	pub fn get_source_name_repeat_limit(&self) -> i32 {
+		self.source_name_repeat_limit
+	}
+
+	pub fn set_source_name_repeat_limit(&mut self, source_name_repeat_limit: i32) {
+		self.source_name_repeat_limit = source_name_repeat_limit;
+	}
+
+	/// Java `public UseSourceNameAsClassNameAlias getUseSourceNameAsClassNameAlias()`.
+	// noinspection deprecation
+	#[allow(deprecated)]
+	pub fn get_use_source_name_as_class_name_alias(&self) -> UseSourceNameAsClassNameAlias {
+		if let Some(use_source_name_as_class_name_alias) = self.use_source_name_as_class_name_alias {
+			use_source_name_as_class_name_alias
+		} else if let Some(deobfuscation_use_source_name_as_alias) = self.deobfuscation_use_source_name_as_alias {
+			use_source_name_as_class_name_alias::create(deobfuscation_use_source_name_as_alias)
+		} else {
+			use_source_name_as_class_name_alias::get_default()
+		}
+	}
+
+	pub fn set_use_source_name_as_class_name_alias(
+		&mut self,
+		use_source_name_as_class_name_alias: Option<UseSourceNameAsClassNameAlias>,
+	) {
+		self.use_source_name_as_class_name_alias = use_source_name_as_class_name_alias;
+	}
+
+	/// @deprecated Use [`Self::get_use_source_name_as_class_name_alias`] instead.
+	#[deprecated(note = "Use get_use_source_name_as_class_name_alias() instead.")]
+	pub fn is_deobfuscation_use_source_name_as_alias(&self) -> bool {
+		self.get_use_source_name_as_class_name_alias().to_boolean()
+	}
+
+	pub fn set_deobfuscation_use_source_name_as_alias(&mut self, deobfuscation_use_source_name_as_alias: Option<bool>) {
+		self.deobfuscation_use_source_name_as_alias = deobfuscation_use_source_name_as_alias;
+	}
+
+	pub fn get_resource_name_source(&self) -> ResourceNameSource {
+		self.resource_name_source
+	}
+
+	pub fn set_resource_name_source(&mut self, resource_name_source: ResourceNameSource) {
+		self.resource_name_source = resource_name_source;
+	}
+
+	pub fn get_use_kotlin_methods_for_var_names(&self) -> UseKotlinMethodsForVarNames {
+		self.use_kotlin_methods_for_var_names
+	}
+
+	pub fn set_use_kotlin_methods_for_var_names(&mut self, use_kotlin_methods_for_var_names: UseKotlinMethodsForVarNames) {
+		self.use_kotlin_methods_for_var_names = use_kotlin_methods_for_var_names;
+	}
+
+	pub fn get_integer_format(&self) -> IntegerFormat {
+		self.integer_format
+	}
+
+	pub fn set_integer_format(&mut self, integer_format: IntegerFormat) {
+		self.integer_format = integer_format;
+	}
+
+	pub fn get_type_updates_limit_count(&self) -> i32 {
+		self.type_updates_limit_count
+	}
+
+	pub fn set_type_updates_limit_count(&mut self, type_updates_limit_count: i32) {
+		self.type_updates_limit_count = type_updates_limit_count;
+	}
+
+	pub fn is_escape_unicode(&self) -> bool {
+		self.escape_unicode
+	}
+
+	pub fn set_escape_unicode(&mut self, escape_unicode: bool) {
+		self.escape_unicode = escape_unicode;
+	}
+
+	pub fn is_cfg_output(&self) -> bool {
+		self.cfg_output
+	}
+
+	pub fn set_cfg_output(&mut self, cfg_output: bool) {
+		self.cfg_output = cfg_output;
+	}
+
+	pub fn is_raw_cfg_output(&self) -> bool {
+		self.raw_cfg_output
+	}
+
+	pub fn set_raw_cfg_output(&mut self, raw_cfg_output: bool) {
+		self.raw_cfg_output = raw_cfg_output;
+	}
+
+	pub fn get_call_graph_save_mode(&self) -> CallGraphSaveMode {
+		self.call_graph_save_mode
+	}
+
+	pub fn set_call_graph_save_mode(&mut self, call_graph_save_mode: CallGraphSaveMode) {
+		self.call_graph_save_mode = call_graph_save_mode;
+	}
+
+	pub fn is_replace_consts(&self) -> bool {
+		self.replace_consts
+	}
+
+	pub fn set_replace_consts(&mut self, replace_consts: bool) {
+		self.replace_consts = replace_consts;
+	}
+
+	pub fn is_respect_bytecode_access_modifiers(&self) -> bool {
+		self.respect_bytecode_access_modifiers
+	}
+
+	pub fn set_respect_bytecode_access_modifiers(&mut self, respect_bytecode_access_modifiers: bool) {
+		self.respect_bytecode_access_modifiers = respect_bytecode_access_modifiers;
+	}
+
+	pub fn is_export_as_gradle_project(&self) -> bool {
+		self.export_as_gradle_project
+	}
+
+	pub fn set_export_as_gradle_project(&mut self, export_as_gradle_project: bool) {
+		self.export_as_gradle_project = export_as_gradle_project;
+	}
+
+	pub fn is_skip_xml_pretty_print(&self) -> bool {
+		self.skip_xml_pretty_print
+	}
+
+	pub fn set_skip_xml_pretty_print(&mut self, skip_xml_pretty_print: bool) {
+		self.skip_xml_pretty_print = skip_xml_pretty_print;
+	}
+
+	pub fn is_rename_case_sensitive(&self) -> bool {
+		self.rename_flags.contains(RenameEnum::CASE)
+	}
+
+	pub fn is_rename_valid(&self) -> bool {
+		self.rename_flags.contains(RenameEnum::VALID)
+	}
+
+	pub fn is_rename_printable(&self) -> bool {
+		self.rename_flags.contains(RenameEnum::PRINTABLE)
+	}
+
+	pub fn is_fs_case_sensitive(&self) -> bool {
+		self.fs_case_sensitive
+	}
+
+	pub fn set_fs_case_sensitive(&mut self, fs_case_sensitive: bool) {
+		self.fs_case_sensitive = fs_case_sensitive;
+	}
+
+	pub fn is_use_headers_for_detect_resource_extensions(&self) -> bool {
+		self.use_headers_for_detect_resource_extensions
+	}
+
+	pub fn set_use_headers_for_detect_resource_extensions(&mut self, use_headers_for_detect_resource_extensions: bool) {
+		self.use_headers_for_detect_resource_extensions = use_headers_for_detect_resource_extensions;
+	}
+
+	pub fn get_comments_level(&self) -> CommentsLevel {
+		self.comments_level
+	}
+
+	pub fn set_comments_level(&mut self, comments_level: CommentsLevel) {
+		self.comments_level = comments_level;
+	}
+
+	pub fn get_log_level(&self) -> LogLevelEnum {
+		self.log_level
+	}
+
+	pub fn set_log_level(&mut self, log_level: LogLevelEnum) {
+		self.log_level = log_level;
+	}
+
+	pub fn get_plugin_options(&self) -> &HashMap<JStr, JStr> {
+		&self.plugin_options
+	}
+
+	pub fn set_plugin_options(&mut self, plugin_options: HashMap<JStr, JStr>) {
+		self.plugin_options = plugin_options;
+	}
+
+	pub fn get_disable_plugins(&self) -> &JStr {
+		&self.disable_plugins
+	}
+
+	pub fn set_disable_plugins(&mut self, disable_plugins: JStr) {
+		self.disable_plugins = disable_plugins;
+	}
+
+	pub fn set_export_gradle_type(&mut self, export_gradle_type: Option<ExportGradleType>) {
+		self.export_gradle_type = export_gradle_type;
+	}
+
+	pub fn set_output_format(&mut self, output_format: JStr) {
+		self.output_format = output_format;
+	}
+
+	pub fn get_rename_flags(&self) -> &EnumSet<RenameEnum> {
+		&self.rename_flags
+	}
+
+	pub fn set_rename_flags(&mut self, rename_flags: EnumSet<RenameEnum>) {
+		self.rename_flags = rename_flags;
+	}
+
+	pub fn get_config(&self) -> &JStr {
+		&self.config
+	}
+}
+
+/// Java `public static <T extends JadxCLIArgs> @Nullable T processArgs(String[] args, T argsObj,
+/// @Nullable JadxConfigAdapter<T> configAdapter)` (ported for `T = JadxCLIArgs`, see module doc).
+///
+/// `argsObj` is aliased (the caller's object, JCommander writes into it through
+/// `JCommanderWrapper`), so it is a `Shared` handle; the returned handle is `argsObj` itself or
+/// the loaded config object.
+pub fn process_args_string_arr_t_jadx_config_adapter(
+	args: &[JStr],
+	args_obj: Shared<JadxCLIArgs>,
+	mut config_adapter: Option<&mut JadxConfigAdapter<JadxCLIArgs>>,
+) -> Option<Shared<JadxCLIArgs>> {
+	let mut args_obj: Shared<JadxCLIArgs> = args_obj;
+	let jcw = JCommanderWrapper::new(args_obj.clone());
+	if !jcw.parse(args) {
+		return None;
+	}
+	apply_args(&mut args_obj.get());
+
+	// process commands and early exit flags
+	// JAVA: `process` re-enters `argsObj` through `jcw` (printUsage): read guard only.
+	if !args_obj.get_ref().process(&jcw) {
+		return None;
+	}
+	if let Some(config_adapter) = config_adapter.as_deref_mut() {
+		let print_files = args_obj.get_ref().print_files;
+		if print_files {
+			print_files_and_dirs(&config_adapter.get_default_config_file_name());
+			return None;
+		}
+		let config_ref: JStr = args_obj.get_ref().config.clone();
+		if !config_ref.equals_ignore_case(&JStr::from("none")) {
+			// load config file and merge with command line args
+			let jcw_ref = &jcw;
+			let args_obj_ref = &mut args_obj;
+			match java_try(|| {
+				config_adapter.use_config_ref(config_ref);
+				let config_obj: Option<JadxCLIArgs> = config_adapter.load();
+				if let Some(mut config_obj) = config_obj {
+					jcw_ref.override_provided(&mut config_obj);
+					*args_obj_ref = Shared::new(config_obj);
+				}
+				Ok(())
+			}) {
+				Ok(()) => {}
+				// catch (Exception e)
+				Err(e) if e.is_instance_of(&EXCEPTION) => {
+					// LOG.error(msg, e): message, then the throwable's stack trace (DIVERGENCES.md
+					// `Utils.getStackTrace` fixed frame form).
+					tracing::error!(
+						"Config load failed, continue with default values\n{}",
+						utils::get_full_stack_trace(&e)
+					);
+				}
+				Err(e) => {
+					let _: JResultUnit = e.rethrow();
+				}
+			}
+		}
+	}
+	// verify result object
+	args_obj.get_ref().verify();
+	apply_args(&mut args_obj.get());
+
+	// save config if requested
+	let save_config_set = args_obj.get_ref().save_config.is_some();
+	if save_config_set {
+		save_config(&args_obj.get_ref(), config_adapter);
+		return None;
+	}
+	Some(args_obj)
+}
+
+/// `e.rethrow()` in a `catch` whose Java body cannot return a value: an unchecked throwable
+/// unwinds; `catch (Exception e)` already took every checked one.
+type JResultUnit = jadx_java::java::JResult<()>;
+
+/// Java `private static <T extends JadxCLIArgs> void applyArgs(T argsObj)`.
+fn apply_args(args_obj: &mut JadxCLIArgs) {
+	// apply log levels
+	log_helper::init_log_level(args_obj);
+	log_helper::apply_log_levels();
+}
+
+/// Java `private static void printFilesAndDirs(String defaultConfigFileName)`.
+fn print_files_and_dirs(default_config_file_name: &JStr) {
+	println!("Files and directories used by jadx:");
+	let _ = default_config_file_name;
+	todo!("JadxCLIArgs.java:442: JadxCommonFiles.getConfigDir().resolve(defaultConfigFileName).toAbsolutePath(): jadx.commons.app.JadxCommonFiles is outside port-map.tsv");
+	#[allow(unreachable_code)]
+	{
+		todo!("JadxCLIArgs.java:443: JadxCommonFiles.getConfigDir().toAbsolutePath(): jadx.commons.app.JadxCommonFiles is outside port-map.tsv");
+		todo!("JadxCLIArgs.java:444: JadxCommonFiles.getCacheDir().toAbsolutePath(): jadx.commons.app.JadxCommonFiles is outside port-map.tsv");
+		todo!("JadxCLIArgs.java:445: JadxTempFiles.getTempRootDir().getParent().toAbsolutePath(): jadx.commons.app.JadxTempFiles is outside port-map.tsv");
+	}
+}
+
+/// Java `private static <T extends JadxCLIArgs> void saveConfig(T argsObj, @Nullable JadxConfigAdapter<T> configAdapter)`.
+fn save_config(args_obj: &JadxCLIArgs, config_adapter: Option<&mut JadxConfigAdapter<JadxCLIArgs>>) {
+	let Some(config_adapter) = config_adapter else {
+		throw(jadx_runtime_exception::new_string(Some(JStr::from(
+			"Config adapter set to null, can't save config",
+		))));
+	};
+	// JAVA: argsObj.saveConfig is non-null here (the only caller checks `!= null`).
+	config_adapter.use_config_ref(args_obj.save_config.clone().expect("NPE: saveConfig"));
+	config_adapter.save(args_obj);
+	let config_path: &Path = config_adapter.get_config_path().expect("NPE: configPath");
+	println!("Config saved to {}", config_path.to_absolute_path().to_jstring());
+}
+
+/// Java `public enum CallGraphSaveMode`.
+#[allow(clippy::upper_case_acronyms)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CallGraphSaveMode {
+	NONE,
+	DOT,
+	JSON,
+}
+
+impl JavaEnum for CallGraphSaveMode {
+	const VALUES: &'static [Self] = &[CallGraphSaveMode::NONE, CallGraphSaveMode::DOT, CallGraphSaveMode::JSON];
+
+	fn ordinal(self) -> usize {
+		self as usize
+	}
+}
+
+impl CallGraphSaveMode {
+	/// Java compiler-generated `CallGraphSaveMode.valueOf(String)` (`Enum.valueOf`): exact name
+	/// lookup; a miss throws `IllegalArgumentException` with the JDK message.
+	pub fn value_of(name: JStr) -> CallGraphSaveMode {
+		for &e in Self::VALUES {
+			if name == e.name() {
+				return e;
+			}
+		}
+		jadx_java::jthrow!(
+			jadx_java::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION,
+			"No enum constant jadx.cli.JadxCLIArgs.CallGraphSaveMode.{}",
+			name
+		);
+	}
+
+	/// Java `Enum.name()`.
+	pub fn name(self) -> &'static str {
+		match self {
+			CallGraphSaveMode::NONE => "NONE",
+			CallGraphSaveMode::DOT => "DOT",
+			CallGraphSaveMode::JSON => "JSON",
+		}
+	}
+
+	/// Java `Enum.toString()` (not overridden: `name()`).
+	pub fn to_jstring(self) -> JStr {
+		JStr::from(self.name())
+	}
+}
+
+/// Java `static class RenameConverter implements IStringConverter<Set<RenameEnum>>`.
+pub(crate) struct RenameConverter {
+	param_name: JStr,
+}
+
+impl RenameConverter {
+	/// Java `RenameConverter(String paramName)`.
+	pub(crate) fn new(param_name: JStr) -> RenameConverter {
+		RenameConverter { param_name }
+	}
+
+	/// Java `@Override public Set<RenameEnum> convert(String value)`.
+	pub(crate) fn convert(&self, value: &JStr) -> EnumSet<RenameEnum> {
+		if value.equals_ignore_case(&JStr::from("NONE")) {
+			return EnumSet::none_of();
+		}
+		if value.equals_ignore_case(&JStr::from("ALL")) {
+			todo!("JadxCLIArgs.java:971: needs crate::java::util::EnumSet::all_of: EnumSet.allOf(RenameEnum.class)");
+		}
+		let mut set: EnumSet<RenameEnum> = EnumSet::none_of();
+		for s in value.split(&JStr::from(",")) {
+			match java_try(|| {
+				set.add(RenameEnum::value_of(s.trim().to_upper_case_root()));
+				Ok(())
+			}) {
+				Ok(()) => {}
+				// catch (Exception e)
+				Err(e) if e.is_instance_of(&EXCEPTION) => {
+					let mut msg = JStrBuilder::new();
+					msg.append_char(b'\'' as u16);
+					msg.append(&s);
+					msg.append_str("' is unknown for parameter ");
+					msg.append(&self.param_name);
+					msg.append_str(", possible values are ");
+					msg.append(&enum_values_string(RenameEnum::VALUES, RenameEnum::name));
+					throw(jadx_args_validate_exception::new_string(Some(msg.build())));
+				}
+				Err(e) => {
+					let _: JResultUnit = e.rethrow();
+				}
+			}
+		}
+		set
+	}
+}
+
+/// Java `public static class CommentsLevelConverter extends BaseEnumConverter<CommentsLevel>`.
+pub struct CommentsLevelConverter;
+
+impl CommentsLevelConverter {
+	/// `super(CommentsLevel::valueOf, CommentsLevel::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<CommentsLevel> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::CommentsLevelConverter,
+			Box::new(CommentsLevel::value_of),
+			Box::new(|| CommentsLevel::VALUES.into()),
+			CommentsLevel::name,
+		)
+	}
+}
+
+/// Java `public static class UseKotlinMethodsForVarNamesConverter extends BaseEnumConverter<UseKotlinMethodsForVarNames>`.
+pub struct UseKotlinMethodsForVarNamesConverter;
+
+impl UseKotlinMethodsForVarNamesConverter {
+	/// `super(UseKotlinMethodsForVarNames::valueOf, UseKotlinMethodsForVarNames::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<UseKotlinMethodsForVarNames> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::UseKotlinMethodsForVarNamesConverter,
+			Box::new(UseKotlinMethodsForVarNames::value_of),
+			Box::new(|| UseKotlinMethodsForVarNames::VALUES.into()),
+			UseKotlinMethodsForVarNames::name,
+		)
+	}
+}
+
+/// Java `public static class DeobfuscationMapFileModeConverter extends BaseEnumConverter<GeneratedRenamesMappingFileMode>`.
+pub struct DeobfuscationMapFileModeConverter;
+
+impl DeobfuscationMapFileModeConverter {
+	/// `super(GeneratedRenamesMappingFileMode::valueOf, GeneratedRenamesMappingFileMode::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<GeneratedRenamesMappingFileMode> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::DeobfuscationMapFileModeConverter,
+			Box::new(GeneratedRenamesMappingFileMode::value_of),
+			Box::new(|| GeneratedRenamesMappingFileMode::VALUES.into()),
+			GeneratedRenamesMappingFileMode::name,
+		)
+	}
+}
+
+/// Java `public static class ResourceNameSourceConverter extends BaseEnumConverter<ResourceNameSource>`.
+pub struct ResourceNameSourceConverter;
+
+impl ResourceNameSourceConverter {
+	/// `super(ResourceNameSource::valueOf, ResourceNameSource::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<ResourceNameSource> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::ResourceNameSourceConverter,
+			Box::new(ResourceNameSource::value_of),
+			Box::new(|| ResourceNameSource::VALUES.into()),
+			ResourceNameSource::name,
+		)
+	}
+}
+
+/// Java `public static class UseSourceNameAsClassNameConverter extends BaseEnumConverter<UseSourceNameAsClassNameAlias>`.
+pub struct UseSourceNameAsClassNameConverter;
+
+impl UseSourceNameAsClassNameConverter {
+	/// `super(UseSourceNameAsClassNameAlias::valueOf, UseSourceNameAsClassNameAlias::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<UseSourceNameAsClassNameAlias> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::UseSourceNameAsClassNameConverter,
+			Box::new(UseSourceNameAsClassNameAlias::value_of),
+			Box::new(|| UseSourceNameAsClassNameAlias::VALUES.into()),
+			UseSourceNameAsClassNameAlias::name,
+		)
+	}
+}
+
+/// Java `public static class DecompilationModeConverter extends BaseEnumConverter<DecompilationMode>`.
+pub struct DecompilationModeConverter;
+
+impl DecompilationModeConverter {
+	/// `super(DecompilationMode::valueOf, DecompilationMode::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<DecompilationMode> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::DecompilationModeConverter,
+			Box::new(DecompilationMode::value_of),
+			Box::new(|| DecompilationMode::VALUES.into()),
+			DecompilationMode::name,
+		)
+	}
+}
+
+/// Java `public static class ExportGradleTypeConverter extends BaseEnumConverter<ExportGradleType>`.
+pub struct ExportGradleTypeConverter;
+
+impl ExportGradleTypeConverter {
+	/// `super(ExportGradleType::valueOf, ExportGradleType::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<ExportGradleType> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::ExportGradleTypeConverter,
+			Box::new(ExportGradleType::value_of),
+			Box::new(|| ExportGradleType::VALUES.into()),
+			ExportGradleType::name,
+		)
+	}
+}
+
+/// Java `public static class LogLevelConverter extends BaseEnumConverter<LogHelper.LogLevelEnum>`.
+pub struct LogLevelConverter;
+
+impl LogLevelConverter {
+	/// `super(LogHelper.LogLevelEnum::valueOf, LogHelper.LogLevelEnum::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<LogLevelEnum> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::LogLevelConverter,
+			Box::new(LogLevelEnum::value_of),
+			Box::new(|| LogLevelEnum::VALUES.into()),
+			LogLevelEnum::name,
+		)
+	}
+}
+
+/// Java `public static class IntegerFormatConverter extends BaseEnumConverter<IntegerFormat>`.
+pub struct IntegerFormatConverter;
+
+impl IntegerFormatConverter {
+	/// `super(IntegerFormat::valueOf, IntegerFormat::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<IntegerFormat> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::IntegerFormatConverter,
+			Box::new(IntegerFormat::value_of),
+			Box::new(|| IntegerFormat::VALUES.into()),
+			IntegerFormat::name,
+		)
+	}
+}
+
+/// Java `public static class CallGraphSaveModeConverter extends BaseEnumConverter<CallGraphSaveMode>`.
+pub struct CallGraphSaveModeConverter;
+
+impl CallGraphSaveModeConverter {
+	/// `super(CallGraphSaveMode::valueOf, CallGraphSaveMode::values);`
+	#[allow(clippy::new_ret_no_self)]
+	pub fn new() -> BaseEnumConverter<CallGraphSaveMode> {
+		BaseEnumConverter::new_kind(
+			BaseEnumConverterKind::CallGraphSaveModeConverter,
+			Box::new(CallGraphSaveMode::value_of),
+			Box::new(|| CallGraphSaveMode::VALUES.into()),
+			CallGraphSaveMode::name,
+		)
+	}
+}
+
+/// Java `public abstract static class BaseEnumConverter<E extends Enum<E>> implements IStringConverter<E>`.
+///
+/// Abstract base (PORTING.md resolved questions 2/5): `kind` records the subclass; the subclasses
+/// add no fields and override nothing, so every method body lives here.
+pub struct BaseEnumConverter<E: Copy + 'static> {
+	pub(crate) kind: BaseEnumConverterKind,
+	parse: Box<dyn Fn(JStr) -> E>,
+	values: Box<dyn Fn() -> Box<[E]>>,
+	/// Java `Enum.name()` of `E` (the shared `JavaEnum` has no `name()`, see guide_gaps).
+	name: fn(E) -> &'static str,
+}
+
+/// Subclasses of `BaseEnumConverter` (TYPES.tsv implementors); the base is abstract.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BaseEnumConverterKind {
+	CommentsLevelConverter,
+	UseKotlinMethodsForVarNamesConverter,
+	DeobfuscationMapFileModeConverter,
+	ResourceNameSourceConverter,
+	UseSourceNameAsClassNameConverter,
+	DecompilationModeConverter,
+	ExportGradleTypeConverter,
+	LogLevelConverter,
+	IntegerFormatConverter,
+	CallGraphSaveModeConverter,
+}
+
+impl<E: Copy + 'static> BaseEnumConverter<E> {
+	/// Java `public BaseEnumConverter(Function<String, E> parse, Supplier<E[]> values)` (`super(..)`).
+	pub(crate) fn new_kind(
+		kind: BaseEnumConverterKind,
+		parse: Box<dyn Fn(JStr) -> E>,
+		values: Box<dyn Fn() -> Box<[E]>>,
+		name: fn(E) -> &'static str,
+	) -> BaseEnumConverter<E> {
+		BaseEnumConverter { kind, parse, values, name }
+	}
+
+	/// Java `@Override public E convert(String value)`.
+	pub fn convert(&self, value: &JStr) -> E {
+		match java_try(|| Ok((self.parse)(string_as_enum_name(value)))) {
+			Ok(v) => v,
+			// catch (Exception e)
+			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				let mut msg = JStrBuilder::new();
+				msg.append_char(b'\'' as u16);
+				msg.append(value);
+				msg.append_str("' is unknown, possible values are: ");
+				msg.append(&enum_values_string(&(self.values)(), self.name));
+				throw(jadx_args_validate_exception::new_string(Some(msg.build())));
+			}
+			Err(e) => match e.rethrow() {
+				Ok(v) => v,
+				Err(e) => throw(e),
+			},
+		}
+	}
+}
+
+/// Java `public static String enumValuesString(Enum<?>[] values)`.
+///
+/// `name` is `Enum.name()` of the element type, passed explicitly because the shared `JavaEnum`
+/// has no `name()` (see guide_gaps).
+pub fn enum_values_string<E: Copy>(values: &[E], name: fn(E) -> &'static str) -> JStr {
+	// Stream.of(values).map(v -> v.name().replace('_', '-').toLowerCase(Locale.ROOT))
+	//     .collect(Collectors.joining(", "))
+	let mut sb = JStrBuilder::new();
+	let mut first = true;
+	for &v in values {
+		let s = JStr::from(name(v)).replace(&JStr::from("_"), &JStr::from("-")).to_lower_case_root();
+		if !first {
+			sb.append_str(", ");
+		}
+		first = false;
+		sb.append(&s);
+	}
+	sb.build()
+}
+
+/// Java `private static String stringAsEnumName(String value)`.
+fn string_as_enum_name(value: &JStr) -> JStr {
+	// inverse of enumValuesString conversion
+	value.replace(&JStr::from("-"), &JStr::from("_")).to_upper_case_root()
+}

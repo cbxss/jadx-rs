@@ -1,0 +1,318 @@
+// Ported from jadx-core/src/main/java/jadx/core/utils/tasks/TaskExecutor.java
+
+//! `TaskExecutor`: schedule and execute tasks combined into stages (parallel or sequential).
+//!
+//! - `Runnable` / `List<? extends Runnable>` follow the `ITaskExecutor` trait mapping:
+//!   `Box<dyn FnOnce() + 'a>` / `Vec<Box<dyn FnOnce() + 'a>>`.
+//! - `ExecutorService` / `Executors` (java.util.concurrent) have no shared core type yet
+//!   (guide_gap: needs crate::java::util::concurrent::ExecutorService (handle type), owned and
+//!   clonable so `getInternalExecutor` can hand out the live reference). The field and signatures
+//!   keep the bare type name `ExecutorService` exactly as `i_task_executor.rs` names it (no import:
+//!   the path does not exist yet), and every call into it is a `todo!`.
+//! - `executorSync` is only a monitor for `synchronized` blocks: dropped (single-threaded),
+//!   each block keeps a `// JAVA: synchronized(executorSync)` comment. guide_gap: this class is
+//!   genuinely concurrent (`execute` must not block; `terminate` is called from other threads;
+//!   `stopExecution` runs on the stage thread and `wrapTask`/`terminateWithError` on pool
+//!   threads). Once `ExecutorService` exists, `executor`/`terminateError` need a `Mutex` (the
+//!   `executorSync` monitor) and `stop_execution`, `terminate_with_error`, `wrap_task` and
+//!   `run_stages` must take `&self`.
+//! - Tasks are `FnOnce` because the `ITaskExecutor` trait (`i_task_executor.rs`) takes
+//!   `Box<dyn FnOnce() + 'a>`; OWNERSHIP.tsv `TaskExecutor.ExecStage.tasks` says `Fn`. guide_gap:
+//!   with `FnOnce` the stages are consumed by `run_stages`, so a second `execute()` re-runs nothing
+//!   (Java re-runs every stage) and stages after a `terminating` break / panic are dropped.
+//!   Fixing it needs the trait switched to `Fn` (coordinator decision).
+
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+
+use crate::api::jadx_args::DEFAULT_THREADS_COUNT;
+use crate::api::utils::tasks::i_task_executor::ITaskExecutor;
+use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+use crate::java::exceptions::{self, java_try, ERROR, EXCEPTION, ILLEGAL_STATE_EXCEPTION, INTERRUPTED_EXCEPTION};
+// needs crate::java::util::concurrent::ExecutorService (handle type): bare name, as in i_task_executor.rs
+use crate::java::util::JavaEnum;
+use crate::java::JavaThrowable;
+
+/// Java `private enum ExecType`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ExecType {
+	PARALLEL,
+	SEQUENTIAL,
+}
+
+impl JavaEnum for ExecType {
+	const VALUES: &'static [Self] = &[ExecType::PARALLEL, ExecType::SEQUENTIAL];
+
+	fn ordinal(self) -> usize {
+		match self {
+			ExecType::PARALLEL => 0,
+			ExecType::SEQUENTIAL => 1,
+		}
+	}
+}
+
+impl ExecType {
+	#[allow(dead_code)]
+	fn name(self) -> &'static str {
+		match self {
+			ExecType::PARALLEL => "PARALLEL",
+			ExecType::SEQUENTIAL => "SEQUENTIAL",
+		}
+	}
+}
+
+/// Java `private static final class ExecStage`.
+struct ExecStage<'a> {
+	r#type: ExecType,
+	tasks: Vec<Box<dyn FnOnce() + 'a>>,
+}
+
+impl<'a> ExecStage<'a> {
+	fn new(r#type: ExecType, tasks: Vec<Box<dyn FnOnce() + 'a>>) -> ExecStage<'a> {
+		ExecStage { r#type, tasks }
+	}
+
+	fn get_type(&self) -> ExecType {
+		self.r#type
+	}
+
+	fn get_tasks(&self) -> &[Box<dyn FnOnce() + 'a>] {
+		&self.tasks
+	}
+}
+
+/// Java `public class TaskExecutor implements ITaskExecutor`.
+pub struct TaskExecutor<'a> {
+	stages: Vec<ExecStage<'a>>,
+	threads_count: AtomicI32,
+	progress: AtomicI32,
+	running: AtomicBool,
+	terminating: AtomicBool,
+	// JAVA: private final Object executorSync = new Object(); -- monitor only (synchronized dropped)
+	executor: Option<ExecutorService>,
+	tasks_count: i32,
+	terminate_error: Option<JavaThrowable>,
+}
+
+impl<'a> TaskExecutor<'a> {
+	/// Java implicit default constructor with field initializers.
+	pub fn new() -> TaskExecutor<'a> {
+		TaskExecutor {
+			stages: Vec::new(),
+			threads_count: AtomicI32::new(*DEFAULT_THREADS_COUNT),
+			progress: AtomicI32::new(0),
+			running: AtomicBool::new(false),
+			terminating: AtomicBool::new(false),
+			executor: None,
+			tasks_count: 0,
+			terminate_error: None,
+		}
+	}
+
+	/// Java `private void stopExecution()`.
+	fn stop_execution(&mut self) {
+		// JAVA: synchronized (executorSync)
+		self.running.store(false, Ordering::SeqCst);
+		self.terminating.store(true, Ordering::SeqCst);
+		if self.executor.is_some() {
+			let _executor = self.executor.as_ref().unwrap();
+			todo!("TaskExecutor.java:119: needs crate::java::util::concurrent::ExecutorService (executor.shutdown())");
+			#[allow(unreachable_code)]
+			{
+				self.executor = None;
+			}
+		}
+	}
+
+	/// Java `private void terminateWithError(Error error)`.
+	fn terminate_with_error(&mut self, error: JavaThrowable) {
+		if self.terminating.load(Ordering::SeqCst) {
+			return;
+		}
+		self.terminate_error = Some(error);
+		self.terminate();
+		// JAVA: @SuppressWarnings("DataFlowIssue") executor.shutdownNow(); -- NPE if executor is null
+		let _executor = self.executor.as_ref().expect("NPE: TaskExecutor.executor");
+		todo!("TaskExecutor.java:149: needs crate::java::util::concurrent::ExecutorService (executor.shutdownNow())")
+	}
+
+	/// Java `private void runStages()`.
+	///
+	/// Tasks are `FnOnce`, so the stages are moved out of `self.stages` when run (Java keeps the
+	/// list; a second `execute()` would re-run the same stages).
+	fn run_stages(&mut self) {
+		let result = java_try(|| {
+			let stages = std::mem::take(&mut self.stages);
+			for stage in stages {
+				let threads = std::cmp::min(stage.get_tasks().len() as i32, self.threads_count.load(Ordering::SeqCst));
+				if stage.get_type() == ExecType::SEQUENTIAL || threads == 1 {
+					for task in stage.tasks {
+						self.wrap_task(task);
+					}
+				} else {
+					let _ = threads;
+					todo!("TaskExecutor.java:176: needs crate::java::util::concurrent::{{Executors, ExecutorService}} (newFixedThreadPool(threads, Utils.simpleThreadFactory(\"task-p\")), parallelExecutor.execute(() -> wrapTask(task)) per task, shutdown(), awaitExecutorTermination(parallelExecutor))");
+				}
+				if self.terminating.load(Ordering::SeqCst) {
+					break;
+				}
+			}
+			Ok(())
+		});
+		// JAVA: finally { stopExecution(); }
+		self.stop_execution();
+		if let Err(e) = result {
+			exceptions::throw(e);
+		}
+	}
+
+	/// Java `private void wrapTask(Runnable task)`.
+	fn wrap_task(&mut self, task: Box<dyn FnOnce() + 'a>) {
+		if self.terminating.load(Ordering::SeqCst) {
+			return;
+		}
+		let progress = &self.progress;
+		match java_try(|| {
+			task();
+			progress.fetch_add(1, Ordering::SeqCst);
+			Ok(())
+		}) {
+			Ok(()) => {}
+			Err(e) if e.is_instance_of(&ERROR) => {
+				self.terminate_with_error(e);
+			}
+			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				tracing::error!(error = %e, "Unhandled task exception:");
+			}
+			Err(e) => exceptions::throw(e),
+		}
+	}
+}
+
+impl<'a> Default for TaskExecutor<'a> {
+	fn default() -> Self {
+		TaskExecutor::new()
+	}
+}
+
+impl<'a> ITaskExecutor<'a> for TaskExecutor<'a> {
+	/// Java `public void addParallelTasks(List<? extends Runnable> parallelTasks)`.
+	fn add_parallel_tasks(&mut self, parallel_tasks: Vec<Box<dyn FnOnce() + 'a>>) {
+		if parallel_tasks.is_empty() {
+			return;
+		}
+		self.tasks_count = self.tasks_count.wrapping_add(parallel_tasks.len() as i32);
+		self.stages.push(ExecStage::new(ExecType::PARALLEL, parallel_tasks));
+	}
+
+	/// Java `public void addSequentialTasks(List<? extends Runnable> seqTasks)`.
+	fn add_sequential_tasks(&mut self, seq_tasks: Vec<Box<dyn FnOnce() + 'a>>) {
+		if seq_tasks.is_empty() {
+			return;
+		}
+		self.tasks_count = self.tasks_count.wrapping_add(seq_tasks.len() as i32);
+		self.stages.push(ExecStage::new(ExecType::SEQUENTIAL, seq_tasks));
+	}
+
+	/// Java `public void addSequentialTask(Runnable seqTask)`.
+	fn add_sequential_task(&mut self, seq_task: Box<dyn FnOnce() + 'a>) {
+		// JAVA: Collections.singletonList(seqTask)
+		self.add_sequential_tasks(vec![seq_task]);
+	}
+
+	/// Java `public int getTasksCount()`.
+	fn get_tasks_count(&self) -> i32 {
+		self.tasks_count
+	}
+
+	/// Java `public void setThreadsCount(int count)`.
+	fn set_threads_count(&self, count: i32) {
+		self.threads_count.store(count, Ordering::SeqCst);
+	}
+
+	/// Java `public int getThreadsCount()`.
+	fn get_threads_count(&self) -> i32 {
+		self.threads_count.load(Ordering::SeqCst)
+	}
+
+	/// Java `public void execute()`.
+	fn execute(&mut self) {
+		// JAVA: synchronized (executorSync)
+		if self.running.load(Ordering::SeqCst) || self.executor.is_some() {
+			crate::jthrow!(ILLEGAL_STATE_EXCEPTION, "Already executing");
+		}
+		let executor: ExecutorService = todo!(
+			"TaskExecutor.java:106: needs crate::java::util::concurrent::{{Executors, ExecutorService}} (Executors.newFixedThreadPool(1, Utils.simpleThreadFactory(\"task-s\")))"
+		);
+		#[allow(unreachable_code)]
+		{
+			self.executor = Some(executor);
+			self.running.store(true, Ordering::SeqCst);
+			self.terminating.store(false, Ordering::SeqCst);
+			self.progress.store(0, Ordering::SeqCst);
+			todo!("TaskExecutor.java:110: needs crate::java::util::concurrent::ExecutorService (executor.execute(this::runStages))");
+		}
+	}
+
+	/// Java `public int getProgress()`.
+	fn get_progress(&self) -> i32 {
+		self.progress.load(Ordering::SeqCst)
+	}
+
+	/// Java `public void terminate()`.
+	fn terminate(&self) {
+		self.terminating.store(true, Ordering::SeqCst);
+	}
+
+	/// Java `public boolean isTerminating()`.
+	fn is_terminating(&self) -> bool {
+		self.terminating.load(Ordering::SeqCst)
+	}
+
+	/// Java `public boolean isRunning()`.
+	fn is_running(&self) -> bool {
+		self.running.load(Ordering::SeqCst)
+	}
+
+	/// Java `public void awaitTermination()`.
+	fn await_termination(&self) {
+		let active_executor = self.executor.as_ref();
+		if let Some(active_executor) = active_executor {
+			if self.running.load(Ordering::SeqCst) {
+				await_executor_termination(active_executor);
+			}
+		}
+		let error = self.terminate_error.clone();
+		if let Some(error) = error {
+			exceptions::throw(error);
+		}
+	}
+
+	/// Java `public @Nullable ExecutorService getInternalExecutor()`.
+	fn get_internal_executor(&self) -> Option<&ExecutorService> {
+		self.executor.as_ref()
+	}
+}
+
+/// Java `public static void awaitExecutorTermination(ExecutorService executor)`.
+pub fn await_executor_termination(executor: &ExecutorService) {
+	match java_try(|| {
+		let _ = executor;
+		let complete: bool = todo!(
+			"TaskExecutor.java:209: needs crate::java::util::concurrent::ExecutorService (executor.awaitTermination(10, TimeUnit.DAYS))"
+		);
+		#[allow(unreachable_code)]
+		{
+			if !complete {
+				crate::jthrow!(JADX_RUNTIME_EXCEPTION, "Executor timeout");
+			}
+			Ok(())
+		}
+	}) {
+		Ok(()) => {}
+		Err(e) if e.is_instance_of(&INTERRUPTED_EXCEPTION) => {
+			todo!("TaskExecutor.java:214: needs java.lang.Thread (Thread.currentThread().interrupt())")
+		}
+		// JAVA: method declares no checked exceptions; anything else is unchecked and propagates
+		Err(e) => exceptions::throw(e),
+	}
+}

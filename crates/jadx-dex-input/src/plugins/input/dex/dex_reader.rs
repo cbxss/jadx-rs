@@ -1,0 +1,96 @@
+// Ported from jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/DexReader.java
+
+// NOTE (guide gap): `jadx_java::java` has no `nio` module yet (`java.nio.ByteBuffer`). Same shape
+// as `jadx-core/.../binary_xml_strings.rs`: `jadx_java::java::nio::ByteBuffer` with
+// `ByteBuffer::wrap(Vec<u8>)`, `.array()` and the little-endian reads. Phase 4 reports the
+// missing module.
+use jadx_input_api::api::plugins::input::data::i_class_data::IClassData;
+use jadx_java::java::nio::ByteBuffer;
+use jadx_java::java::JStr;
+use jadx_java::shared::Shared;
+
+use crate::plugins::input::dex::sections::annotations::annotations_parser::AnnotationsParser;
+use crate::plugins::input::dex::sections::dex_class_data::DexClassData;
+use crate::plugins::input::dex::sections::dex_header::DexHeader;
+use crate::plugins::input::dex::sections::section_reader::SectionReader;
+
+/// Java `public class DexReader`.
+///
+/// Fields (OWNERSHIP.tsv, all `final`): `uniqId: i32`, `inputFileName: JStr`, `buf: ByteBuffer`,
+/// `header: DexHeader` (owned, never null).
+pub struct DexReader {
+	uniq_id: i32,
+	input_file_name: JStr,
+	buf: ByteBuffer,
+	header: DexHeader,
+}
+
+impl DexReader {
+	/// Java `public DexReader(int uniqId, String inputFileName, byte[] content, int offset)`.
+	/// Single constructor, so it is `new` (no `DexReader` row in OVERLOADS.tsv).
+	pub fn new(uniq_id: i32, input_file_name: JStr, content: Vec<u8>, offset: i32) -> DexReader {
+		let buf = ByteBuffer::wrap(content);
+		// JAVA: this.header = new DexHeader(new SectionReader(this, offset));
+		// The header is read through a `SectionReader` that keeps a reference to the `DexReader`
+		// being constructed (`SectionReader.dexReader`, used later by `DexClassData` and
+		// `getHeader()`). `this` is not a complete value yet, and the struct cannot hold a
+		// back-reference to itself without a shared handle. Needs the `DexReader` / `SectionReader`
+		// ownership decision (see the guide gap in the report).
+		let header: DexHeader = todo!(
+			"DexReader.java:33-34: header read via SectionReader(this, offset) needs a back-reference to the partially constructed DexReader"
+		);
+		DexReader { uniq_id, input_file_name, buf, header }
+	}
+
+	/// Java `public void visitClasses(Consumer<IClassData> consumer)`.
+	pub fn visit_classes(&self, consumer: &mut dyn FnMut(Shared<dyn IClassData>)) {
+		let count = self.header.get_class_defs_size();
+		if count == 0 {
+			return;
+		}
+		let class_defs_off = self.header.get_class_defs_off();
+		// JAVA: SectionReader in = new SectionReader(this, classDefsOff);
+		// `in` is aliased: `classData` keeps the same object and sees the `shiftOffset` below.
+		let in_ = Shared::new(SectionReader::new_dex_reader_int(self, class_defs_off));
+		// JAVA: new AnnotationsParser(in.copy(), in.copy());
+		// One guard for both copies: a second `in_.get()` while the first guard lives deadlocks.
+		let annotations_parser = {
+			let in_ref = in_.get();
+			AnnotationsParser::new(in_ref.copy(), in_ref.copy())
+		};
+		// JAVA: DexClassData classData = new DexClassData(in, annotationsParser);
+		let class_data: Shared<dyn IClassData> =
+			Shared::new(DexClassData::new(in_.clone(), annotations_parser)).upcast(|a| a as _);
+		for _ in 0..count {
+			// JAVA: consumer.accept(classData);
+			consumer(class_data.clone());
+			// JAVA: in.shiftOffset(DexClassData.SIZE);
+			in_.get().shift_offset(DexClassData::SIZE);
+		}
+	}
+
+	/// Java `public ByteBuffer getBuf()`.
+	pub fn get_buf(&self) -> &ByteBuffer {
+		&self.buf
+	}
+
+	/// Java `public DexHeader getHeader()`.
+	pub fn get_header(&self) -> &DexHeader {
+		&self.header
+	}
+
+	/// Java `public String getInputFileName()`.
+	pub fn get_input_file_name(&self) -> &JStr {
+		&self.input_file_name
+	}
+
+	/// Java `public int getUniqId()`.
+	pub fn get_uniq_id(&self) -> i32 {
+		self.uniq_id
+	}
+
+	/// Java `public String toString()`: `return inputFileName;`.
+	pub fn to_jstring(&self) -> JStr {
+		self.input_file_name.clone()
+	}
+}

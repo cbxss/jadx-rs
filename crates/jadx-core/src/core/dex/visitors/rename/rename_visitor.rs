@@ -1,0 +1,453 @@
+// Ported from jadx-core/src/main/java/jadx/core/dex/visitors/rename/RenameVisitor.java
+
+use crate::api::data::i_code_data::ICodeData;
+use crate::api::deobf::i_alias_provider::IAliasProvider;
+use crate::api::jadx_args::JadxArgs;
+use crate::core::consts;
+use crate::core::deobf::name_mapper;
+use crate::core::dex::attributes::a_flag::AFlag;
+use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
+use crate::core::dex::attributes::nodes::method_override_attr::MethodOverrideAttr;
+use crate::core::dex::attributes::nodes::rename_reason_attr::RenameReasonAttr;
+use crate::core::dex::info::class_info::ClassInfo;
+use crate::core::dex::info::field_info::FieldInfo;
+use crate::core::dex::info::method_info::MethodInfo;
+use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::field_node::FieldNode;
+use crate::core::dex::nodes::i_code_data_update_listener::ICodeDataUpdateListener;
+use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::dex::nodes::package_node::PackageNode;
+use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::visitors::abstract_visitor;
+use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
+use crate::core::dex::visitors::rename::user_renames;
+use crate::core::utils::string_utils;
+use crate::ir::context::{Attr, Ctx};
+use crate::ir::{AttrRef, ClassId, FieldId, MethodId, PackageId, Shared};
+use crate::java::lang::Character;
+use crate::java::util::HashSet;
+use crate::java::{JResult, JStr, JStrBuilder};
+
+/// Java `private static final Pattern ANONYMOUS_CLASS_PATTERN = Pattern.compile("^\\d+$");`
+/// used only through `matcher(clsName).matches()`. Without `UNICODE_CHARACTER_CLASS`, Java's `\d`
+/// is exactly `[0-9]`, so `^\d+$` with `matches()` is "non-empty and every UTF-16 unit is an ASCII
+/// digit". Ported as that predicate (no regex engine in `crate::java`).
+fn anonymous_class_pattern_matches(s: &JStr) -> bool {
+	let units = s.as_utf16();
+	!units.is_empty() && units.iter().all(|&c| (b'0' as u16..=b'9' as u16).contains(&c))
+}
+
+/// Java `public class RenameVisitor extends AbstractVisitor`. No instance fields.
+#[derive(Clone, Default)]
+pub struct RenameVisitor;
+
+crate::java_object!(RenameVisitor, "jadx.core.dex.visitors.rename.RenameVisitor");
+
+impl RenameVisitor {
+	/// Java implicit default constructor.
+	pub fn new() -> RenameVisitor {
+		RenameVisitor
+	}
+
+	/// Java `AbstractVisitor.toString()`: `return getName();`.
+	pub fn to_jstring(&self) -> JStr {
+		abstract_visitor::to_jstring(self)
+	}
+
+	/// Java `private void process(RootNode root)`.
+	fn process(&self, root: &mut RootNode) {
+		user_renames::apply(root);
+		check_names(root);
+	}
+}
+
+impl IDexTreeVisitor for RenameVisitor {
+	/// Java `@Override public String getName() { return "RenameVisitor"; }`.
+	fn get_name(&self) -> JStr {
+		JStr::from("RenameVisitor")
+	}
+
+	/// Java `@Override public void init(RootNode root)`.
+	fn init(&mut self, root: &mut RootNode) -> JResult<()> {
+		let input_files_empty = root.get_args().get_input_files().is_empty();
+		if input_files_empty {
+			return Ok(());
+		}
+		self.process(root);
+		// root.registerCodeDataUpdateListener(codeData -> process(root));
+		root.register_code_data_update_listener(Box::new(ProcessListener(self.clone())));
+		Ok(())
+	}
+
+	/// Java `AbstractVisitor.visit(ClassNode)`: no op implementation.
+	fn visit_class_node(&mut self, cx: &mut Ctx<'_>, cls: ClassId) -> JResult<bool> {
+		abstract_visitor::visit_class_node(cx, cls)
+	}
+
+	/// Java `AbstractVisitor.visit(MethodNode)`: no op implementation.
+	fn visit_method_node(&mut self, cx: &mut Ctx<'_>, mth: MethodId) -> JResult<()> {
+		abstract_visitor::visit_method_node(cx, mth)
+	}
+}
+
+/// The listener object Java creates for the lambda `codeData -> process(root)`.
+struct ProcessListener(#[allow(dead_code)] RenameVisitor);
+
+impl ICodeDataUpdateListener for ProcessListener {
+	fn updated(&mut self, _code_data: Option<Shared<dyn ICodeData>>) {
+		// Java: process(root) on the captured `root`. Guide gap: once the listener signature gives a
+		// RootNode, the body is `self.0.process(root)` (user_renames::apply + check_names).
+		todo!(
+			"RenameVisitor.java:40: lambda captures `root`, but ICodeDataUpdateListener.updated has no \
+			 RootNode parameter and the listener lives inside RootNode (see i_code_data_update_listener.rs)"
+		)
+	}
+}
+
+/// Java `IAliasProvider.forClass(cls)` through the shared handle; the guard is dropped before the
+/// caller mutates `root`.
+fn alias_for_class(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, cls: ClassId) -> JStr {
+	alias_provider.get().for_class(root, cls)
+}
+
+fn alias_for_package(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, pkg: PackageId) -> JStr {
+	alias_provider.get().for_package(root, pkg)
+}
+
+fn alias_for_field(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, fld: FieldId) -> JStr {
+	alias_provider.get().for_field(root, fld)
+}
+
+fn alias_for_method(alias_provider: &Shared<dyn IAliasProvider>, root: &RootNode, mth: MethodId) -> JStr {
+	alias_provider.get().for_method(root, mth)
+}
+
+fn add_class_attr(root: &mut RootNode, cls: ClassId, attr: RenameReasonAttr) {
+	let attr: AttrRef<dyn Attr> = Shared::new(attr).upcast(|a| a as _);
+	root.arenas.classes[cls].add_attr_i_jadx_attribute(attr);
+}
+
+fn add_field_attr(root: &mut RootNode, fld: FieldId, attr: RenameReasonAttr) {
+	let attr: AttrRef<dyn Attr> = Shared::new(attr).upcast(|a| a as _);
+	root.arenas.fields[fld].add_attr_i_jadx_attribute(attr);
+}
+
+fn add_method_attr(root: &mut RootNode, mth: MethodId, attr: RenameReasonAttr) {
+	let attr: AttrRef<dyn Attr> = Shared::new(attr).upcast(|a| a as _);
+	root.arenas.methods[mth].add_attr_i_jadx_attribute(attr);
+}
+
+/// Java `new RenameReasonAttr(cls)` (the `AttrNode` base of the class node).
+fn class_reason(root: &RootNode, cls: ClassId) -> RenameReasonAttr {
+	RenameReasonAttr::new_attr_node(&root.arenas.classes[cls].notification_attr_node.line_attr_node.attr_node)
+}
+
+/// Java `private static void checkNames(RootNode root)`.
+///
+/// Java holds `JadxArgs args = root.getArgs()`; since callees mutate `root`, the flags are re-read
+/// from `root.get_args()` at each use (same object, same values).
+fn check_names(root: &mut RootNode) {
+	if root.get_args().get_rename_flags().is_empty() {
+		return;
+	}
+
+	let alias_provider: Shared<dyn IAliasProvider> = root.get_args().get_alias_provider();
+
+	// List<ClassNode> classes = root.getClasses(true); (the live list; no class is added or removed
+	// below, so a snapshot of the IDs iterates the same elements)
+	let classes: Vec<ClassId> = root.get_classes_boolean(true).to_vec();
+	for &cls in classes.iter() {
+		check_class_name(&alias_provider, root, cls);
+		check_fields(&alias_provider, root, cls);
+		check_methods(&alias_provider, root, cls);
+	}
+	let mut pkg_updated = false;
+	// root.getPackages() is not structurally changed by setLeafAlias/setFullAlias(.., false).
+	let packages: Vec<PackageId> = root.get_packages().to_vec();
+	for &pkg in packages.iter() {
+		pkg_updated |= check_package(root, &alias_provider, pkg);
+	}
+	if !root.get_args().is_fs_case_sensitive() && root.get_args().is_rename_case_sensitive() {
+		// check for package directory conflicts on case insensitive filesystems
+		let mut pkg_paths: HashSet<JStr> = HashSet::new();
+		let packages: Vec<PackageId> = root.get_packages().to_vec();
+		for &pkg in packages.iter() {
+			let pkg_path = root.arenas.packages[pkg].get_alias_pkg_info().get_full_name().to_lower_case();
+			if !pkg_paths.add(pkg_path) {
+				let alias = alias_for_package(&alias_provider, root, pkg);
+				PackageNode::set_leaf_alias(root, pkg, &alias, false);
+				pkg_updated = true;
+				// verify the new name also doesn't conflict
+				if !pkg_paths.add(root.arenas.packages[pkg].get_alias_pkg_info().get_full_name().to_lower_case()) {
+					let alias = alias_for_package(&alias_provider, root, pkg);
+					PackageNode::set_leaf_alias(root, pkg, &alias, false);
+				}
+			}
+		}
+	}
+	if pkg_updated {
+		root.run_packages_update();
+	}
+	if !root.get_args().is_fs_case_sensitive() && root.get_args().is_rename_case_sensitive() {
+		// check for class file conflicts on case insensitive filesystems (run after package rename)
+		let mut cls_full_paths: HashSet<JStr> = HashSet::with_capacity(classes.len());
+		for &cls in classes.iter() {
+			let cls_info = ClassNode::get_class_info(root, cls);
+			if !cls_full_paths.add(ClassInfo::get_alias_full_path(root, cls_info).to_lower_case()) {
+				let alias = alias_for_class(&alias_provider, root, cls);
+				ClassInfo::change_short_name(root, cls_info, Some(&alias));
+				let mut attr = class_reason(root, cls);
+				attr.append(&JStr::from("case insensitive filesystem"));
+				add_class_attr(root, cls, attr);
+				// verify the new name also doesn't conflict
+				if !cls_full_paths.add(ClassInfo::get_alias_full_path(root, cls_info).to_lower_case()) {
+					let alias = alias_for_class(&alias_provider, root, cls);
+					ClassInfo::change_short_name(root, cls_info, Some(&alias));
+				}
+			}
+		}
+	}
+	process_root_packages(&alias_provider, root, &classes);
+}
+
+/// Java `private static void checkClassName(IAliasProvider aliasProvider, ClassNode cls, JadxArgs args)`.
+/// `args` is `root.get_args()` (see `check_names`).
+fn check_class_name(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode, cls: ClassId) {
+	if root.arenas.classes[cls].contains_a_flag(AFlag::DONT_RENAME) {
+		return;
+	}
+	let class_info = ClassNode::get_class_info(root, cls);
+	let cls_name = ClassInfo::get_alias_short_name(root, class_info);
+
+	let new_short_name = fix_cls_short_name(root.get_args(), &cls_name);
+	let Some(new_short_name) = new_short_name else {
+		// rename failed, use deobfuscator
+		let alias = alias_for_class(alias_provider, root, cls);
+		ClassNode::rename(root, cls, alias);
+		let mut attr = class_reason(root, cls);
+		attr.not_printable();
+		add_class_attr(root, cls, attr);
+		return;
+	};
+	if new_short_name != cls_name {
+		ClassInfo::change_short_name(root, class_info, Some(&new_short_name));
+		let mut attr = class_reason(root, cls);
+		attr.append(&JStr::from("invalid class name"));
+		add_class_attr(root, cls, attr);
+	}
+	if ClassInfo::is_inner(root, class_info) && root.get_args().is_rename_valid() {
+		// check inner classes names
+		let mut parent_class = ClassInfo::get_parent_class(root, class_info);
+		while let Some(parent) = parent_class {
+			if ClassInfo::get_alias_short_name(root, parent) == new_short_name {
+				let alias = alias_for_class(alias_provider, root, cls);
+				ClassNode::rename(root, cls, alias);
+				let mut attr = class_reason(root, cls);
+				attr.append(&JStr::from("collision with other inner class name"));
+				add_class_attr(root, cls, attr);
+				break;
+			}
+			parent_class = ClassInfo::get_parent_class(root, parent);
+		}
+	}
+}
+
+/// Java `private static boolean checkPackage(JadxArgs args, IAliasProvider aliasProvider, PackageNode pkg)`.
+/// `args` is `root.get_args()` (see `check_names`).
+fn check_package(root: &mut RootNode, alias_provider: &Shared<dyn IAliasProvider>, pkg: PackageId) -> bool {
+	if root.get_args().is_rename_valid() && root.arenas.packages[pkg].get_alias_pkg_info().is_default_pkg() {
+		PackageNode::set_full_alias(root, pkg, &JStr::from(consts::DEFAULT_PACKAGE_NAME), false);
+		return true;
+	}
+	let pkg_name = root.arenas.packages[pkg].get_alias_pkg_info().get_name();
+	let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&pkg_name);
+	let not_printable = root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&pkg_name);
+	if not_valid || not_printable {
+		let alias = alias_for_package(alias_provider, root, pkg);
+		PackageNode::set_leaf_alias(root, pkg, &alias, false);
+		return true;
+	}
+	false
+}
+
+/// Java `@Nullable private static String fixClsShortName(JadxArgs args, String clsName)`.
+fn fix_cls_short_name(args: &JadxArgs, cls_name: &JStr) -> Option<JStr> {
+	if string_utils::is_empty(Some(cls_name)) {
+		return None;
+	}
+	let rename_valid = args.is_rename_valid();
+	if rename_valid {
+		if anonymous_class_pattern_matches(cls_name) {
+			// Consts.ANONYMOUS_CLASS_PREFIX + NameMapper.removeInvalidCharsMiddle(clsName)
+			let mut sb = JStrBuilder::new();
+			sb.append_str(consts::ANONYMOUS_CLASS_PREFIX)
+				.append(&name_mapper::remove_invalid_chars_middle(cls_name));
+			return Some(sb.build());
+		}
+
+		let first_char = cls_name.char_at(0);
+		if first_char == b'$' as u16 || Character::is_digit(first_char as i32) {
+			// 'C' + NameMapper.removeInvalidCharsMiddle(clsName)
+			let mut sb = JStrBuilder::new();
+			sb.append_char(b'C' as u16).append(&name_mapper::remove_invalid_chars_middle(cls_name));
+			return Some(sb.build());
+		}
+	}
+	let mut clean_cls_name: JStr = if args.is_rename_printable() {
+		name_mapper::remove_non_printable_characters(cls_name)
+	} else {
+		cls_name.clone()
+	};
+	if clean_cls_name.is_empty() {
+		return None;
+	}
+	if rename_valid {
+		clean_cls_name = name_mapper::remove_invalid_chars(cls_name, &JStr::from("C"));
+		if !name_mapper::is_valid_identifier(&clean_cls_name) {
+			// 'C' + cleanClsName
+			let mut sb = JStrBuilder::new();
+			sb.append_char(b'C' as u16).append(&clean_cls_name);
+			return Some(sb.build());
+		}
+	}
+	Some(clean_cls_name)
+}
+
+/// Java `private static void checkFields(IAliasProvider aliasProvider, ClassNode cls, JadxArgs args)`.
+/// `args` is `root.get_args()` (see `check_names`).
+fn check_fields(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode, cls: ClassId) {
+	let mut names: HashSet<JStr> = HashSet::new();
+	// cls.getFields() is not structurally changed by renames/attrs.
+	let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
+	for &field in fields.iter() {
+		let field_info = FieldNode::get_field_info(root, field);
+		let field_name = FieldInfo::get_alias(root, field_info);
+		let not_unique = !names.add(field_name.clone());
+		let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&field_name);
+		let not_printable =
+			root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&field_name);
+		if not_unique || not_valid || not_printable {
+			let alias = alias_for_field(alias_provider, root, field);
+			FieldNode::rename(root, field, alias);
+			let attr = RenameReasonAttr::new_attr_node_boolean_boolean(
+				&root.arenas.fields[field].notification_attr_node.line_attr_node.attr_node,
+				not_valid,
+				not_printable,
+			);
+			add_field_attr(root, field, attr);
+			if not_unique {
+				let mut attr = RenameReasonAttr::new_attr_node(
+					&root.arenas.fields[field].notification_attr_node.line_attr_node.attr_node,
+				);
+				attr.append(&JStr::from("collision with other field name"));
+				add_field_attr(root, field, attr);
+			}
+		}
+	}
+}
+
+/// Java `private static void checkMethods(IAliasProvider aliasProvider, ClassNode cls, JadxArgs args)`.
+/// `args` is `root.get_args()` (see `check_names`).
+fn check_methods(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode, cls: ClassId) {
+	let cls_methods: Vec<MethodId> = ClassNode::get_methods(root, cls).to_vec();
+	let mut methods: Vec<MethodId> = Vec::with_capacity(cls_methods.len());
+	for &method in cls_methods.iter() {
+		if !MethodNode::get_access_flags(root, method).is_constructor() {
+			methods.push(method);
+		}
+	}
+	for &mth in methods.iter() {
+		let alias = MethodNode::get_alias(root, mth);
+		let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&alias);
+		let not_printable = root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&alias);
+		if not_valid || not_printable {
+			let new_alias = alias_for_method(alias_provider, root, mth);
+			MethodNode::rename(root, mth, new_alias);
+			let attr = RenameReasonAttr::new_attr_node_boolean_boolean(
+				&root.arenas.methods[mth].notification_attr_node.line_attr_node.attr_node,
+				not_valid,
+				not_printable,
+			);
+			add_method_attr(root, mth, attr);
+		}
+	}
+	// Rename methods with same signature
+	if root.get_args().is_rename_valid() {
+		let mut names: HashSet<JStr> = HashSet::with_capacity(methods.len());
+		for &mth in methods.iter() {
+			let signature =
+				MethodInfo::make_signature_boolean_boolean(root, MethodNode::get_method_info(root, mth), true, false);
+			if !names.add(signature) && can_rename(root, mth) {
+				let new_alias = alias_for_method(alias_provider, root, mth);
+				MethodNode::rename(root, mth, new_alias);
+				add_method_attr(
+					root,
+					mth,
+					RenameReasonAttr::new_string(JStr::from("collision with other method in class")),
+				);
+			}
+		}
+	}
+}
+
+/// Java `private static boolean canRename(MethodNode mth)`.
+fn can_rename(root: &RootNode, mth: MethodId) -> bool {
+	if root.arenas.methods[mth].contains_a_flag(AFlag::DONT_RENAME) {
+		return false;
+	}
+	let override_attr: Option<AttrRef<MethodOverrideAttr>> =
+		root.arenas.methods[mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
+	if let Some(override_attr) = override_attr {
+		let related: Vec<MethodId> = override_attr.get_ref().get_related_mth_nodes().iter().copied().collect();
+		for related_mth in related {
+			if related_mth != mth
+				&& ClassNode::java_equals(
+					root,
+					MethodNode::get_parent_class(root, mth),
+					MethodNode::get_parent_class(root, related_mth),
+				) {
+				// ignore rename if exists related method from same class (bridge method in most cases)
+				// such rename will also rename current method and will not help to resolve name collision
+				return false;
+			}
+		}
+	}
+	true
+}
+
+/// Java `private static void processRootPackages(IAliasProvider aliasProvider, RootNode root, List<ClassNode> classes)`.
+fn process_root_packages(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode, classes: &[ClassId]) {
+	let root_pkgs: HashSet<JStr> = collect_root_pkgs(root);
+	// root.getCacheStorage().setRootPkgs(rootPkgs); neither side mutates the set afterwards.
+	root.get_cache_storage_mut().set_root_pkgs(root_pkgs.clone());
+
+	if root.get_args().is_rename_valid() {
+		// rename field if collide with any root package
+		for &cls in classes.iter() {
+			let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
+			for &field in fields.iter() {
+				if root_pkgs.contains(&FieldNode::get_alias(root, field)) {
+					let alias = alias_for_field(alias_provider, root, field);
+					FieldNode::rename(root, field, alias);
+					add_field_attr(
+						root,
+						field,
+						RenameReasonAttr::new_string(JStr::from("collision with root package name")),
+					);
+				}
+			}
+		}
+	}
+}
+
+/// Java `private static Set<String> collectRootPkgs(RootNode root)`.
+fn collect_root_pkgs(root: &RootNode) -> HashSet<JStr> {
+	let mut root_pkgs: HashSet<JStr> = HashSet::new();
+	for &pkg in root.get_packages().iter() {
+		if root.arenas.packages[pkg].is_root() {
+			root_pkgs.add(root.arenas.packages[pkg].get_pkg_info().get_name());
+		}
+	}
+	root_pkgs
+}

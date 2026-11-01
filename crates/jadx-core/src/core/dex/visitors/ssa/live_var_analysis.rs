@@ -1,0 +1,162 @@
+// Ported from jadx-core/src/main/java/jadx/core/dex/visitors/ssa/LiveVarAnalysis.java
+
+use crate::core::dex::instructions::args::insn_arg::InsnArg;
+use crate::core::dex::instructions::args::register_arg::RegisterArg;
+use crate::core::dex::nodes::block_node::BlockNode;
+use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::core::dex::nodes::method_node::MethodNode;
+use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+use crate::ir::context::Ctx;
+use crate::ir::{BlockId, MethodId};
+use crate::java::util::BitSet;
+use crate::jthrow;
+
+/// Java `public class LiveVarAnalysis`.
+///
+/// Java `private static final Logger LOG = LoggerFactory.getLogger(LiveVarAnalysis.class);`
+/// → `tracing` macros.
+pub struct LiveVarAnalysis {
+	mth: MethodId,
+
+	uses: Option<Box<[BitSet]>>,
+	defs: Option<Box<[BitSet]>>,
+	live_in: Option<Box<[BitSet]>>,
+	assign_blocks: Option<Box<[BitSet]>>,
+}
+
+/// Java `mth.getBasicBlocks()` (snapshot of IDs; the analysis never changes the block list).
+fn basic_blocks(cx: &Ctx<'_>, mth: MethodId) -> Vec<BlockId> {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec()
+}
+
+impl LiveVarAnalysis {
+	/// Java `public LiveVarAnalysis(MethodNode mth)`.
+	pub fn new(mth: MethodId) -> LiveVarAnalysis {
+		LiveVarAnalysis {
+			mth,
+			uses: None,
+			defs: None,
+			live_in: None,
+			assign_blocks: None,
+		}
+	}
+
+	/// Java `public void runAnalysis()`.
+	pub fn run_analysis(&mut self, cx: &mut Ctx<'_>) {
+		let bb_count = MethodNode::get_basic_blocks(cx, self.mth).expect("NPE: mth.getBasicBlocks()").len() as i32;
+		let regs_count = MethodNode::get_regs_count(cx.root, self.mth);
+		self.uses = Some(init_bit_set_array(bb_count, regs_count));
+		self.defs = Some(init_bit_set_array(bb_count, regs_count));
+		self.assign_blocks = Some(init_bit_set_array(regs_count, bb_count));
+		self.fill_basic_block_info(cx);
+		self.process_live_info(cx);
+	}
+
+	/// Java `public BitSet getAssignBlocks(int regNum)`.
+	pub fn get_assign_blocks(&self, reg_num: i32) -> &BitSet {
+		&self.assign_blocks.as_ref().expect("NPE: assignBlocks")[reg_num as usize]
+	}
+
+	/// Java `public boolean isLive(int blockId, int regNum)`.
+	pub fn is_live_int_int(&self, block_id: i32, reg_num: i32) -> bool {
+		let live_in = self.live_in.as_ref().expect("NPE: liveIn");
+		if block_id >= live_in.len() as i32 {
+			tracing::warn!("LiveVarAnalysis: out of bounds block: {}, max: {}", block_id, live_in.len());
+			return false;
+		}
+		live_in[block_id as usize].get_int(reg_num)
+	}
+
+	/// Java `public boolean isLive(BlockNode block, int regNum)`.
+	pub fn is_live_block_node_int(&self, cx: &Ctx<'_>, block: BlockId, reg_num: i32) -> bool {
+		self.is_live_int_int(BlockNode::get_id(cx, block), reg_num)
+	}
+
+	/// Java `private void fillBasicBlockInfo()`.
+	fn fill_basic_block_info(&mut self, cx: &mut Ctx<'_>) {
+		for block in basic_blocks(cx, self.mth) {
+			let block_id = BlockNode::get_id(cx, block);
+			// Java `BitSet gen = uses[blockId]; BitSet kill = defs[blockId];` — aliases into the
+			// arrays; indexed in place below.
+			let insns = BlockNode::get_instructions(cx, block).to_vec();
+			for insn in insns {
+				let args = InsnNode::get_arguments(cx, insn).to_vec();
+				for arg in args {
+					if InsnArg::is_register(cx, arg) {
+						let reg_num = RegisterArg::get_reg_num(cx, arg);
+						let kill = &self.defs.as_ref().expect("NPE: defs")[block_id as usize];
+						if !kill.get_int(reg_num) {
+							let gen = &mut self.uses.as_mut().expect("NPE: uses")[block_id as usize];
+							gen.set_int(reg_num);
+						}
+					}
+				}
+				let result = InsnNode::get_result(cx, insn);
+				if let Some(result) = result {
+					let reg_num = RegisterArg::get_reg_num(cx, result);
+					let kill = &mut self.defs.as_mut().expect("NPE: defs")[block_id as usize];
+					kill.set_int(reg_num);
+					self.assign_blocks.as_mut().expect("NPE: assignBlocks")[reg_num as usize].set_int(block_id);
+				}
+			}
+		}
+	}
+
+	/// Java `private void processLiveInfo()`.
+	fn process_live_info(&mut self, cx: &mut Ctx<'_>) {
+		let bb_count = MethodNode::get_basic_blocks(cx, self.mth).expect("NPE: mth.getBasicBlocks()").len() as i32;
+		let regs_count = MethodNode::get_regs_count(cx.root, self.mth);
+		let mut live_in_blocks = init_bit_set_array(bb_count, regs_count);
+		let blocks = basic_blocks(cx, self.mth);
+		let blocks_count = blocks.len() as i32;
+		let iterations_limit = blocks_count.wrapping_mul(10);
+		let mut changed: bool;
+		let mut k: i32 = 0;
+		loop {
+			changed = false;
+			for &block in &blocks {
+				let block_id = BlockNode::get_id(cx, block);
+				let mut new_in = BitSet::new_int(regs_count);
+				for &successor in BlockNode::get_successors(cx, block) {
+					new_in.or(&live_in_blocks[BlockNode::get_id(cx, successor) as usize]);
+				}
+				new_in.and_not(&self.defs.as_ref().expect("NPE: defs")[block_id as usize]);
+				new_in.or(&self.uses.as_ref().expect("NPE: uses")[block_id as usize]);
+				let prev_in = &live_in_blocks[block_id as usize];
+				if !(*prev_in == new_in) {
+					changed = true;
+					live_in_blocks[block_id as usize] = new_in;
+				}
+			}
+			let k_prev = k;
+			k = k.wrapping_add(1);
+			if k_prev > iterations_limit {
+				jthrow!(
+					JADX_RUNTIME_EXCEPTION,
+					"Live variable analysis reach iterations limit, blocks count: {}",
+					blocks_count
+				);
+			}
+			if !changed {
+				break;
+			}
+		}
+
+		self.live_in = Some(live_in_blocks);
+	}
+}
+
+/// Java `private static BitSet[] initBitSetArray(int length, int bitsCount)`.
+fn init_bit_set_array(length: i32, bits_count: i32) -> Box<[BitSet]> {
+	// Java `new BitSet[length]` throws NegativeArraySizeException for length < 0.
+	if length < 0 {
+		panic!("NegativeArraySizeException: {}", length);
+	}
+	let mut array: Vec<BitSet> = Vec::with_capacity(length as usize);
+	let mut i = 0;
+	while i < length {
+		array.push(BitSet::new_int(bits_count));
+		i += 1;
+	}
+	array.into_boxed_slice()
+}
