@@ -116,7 +116,7 @@ impl FixAccessModifiers {
 		for use_mth in use_in_mth {
 			let inline_attr: Option<AttrRef<MethodInlineAttr>> =
 				root.arenas.methods[use_mth].get::<MethodInlineAttr>(&a_type::METHOD_INLINE);
-			let is_inline: bool = inline_attr.is_some() && !inline_attr.as_ref().unwrap().get().not_needed();
+			let is_inline: bool = inline_attr.is_some() && !inline_attr.as_ref().unwrap().get_ref().not_needed();
 			let is_candidate_for_inline: bool =
 				root.arenas.methods[use_mth].contains_a_flag(AFlag::METHOD_CANDIDATE_FOR_INLINE);
 

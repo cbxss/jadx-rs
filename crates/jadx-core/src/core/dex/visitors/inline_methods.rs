@@ -101,7 +101,7 @@ impl InlineMethods {
 				}
 			}
 			let mia: AttrRef<MethodInlineAttr> = mia.expect("NPE: mia");
-			if mia.get().not_needed() {
+			if mia.get_ref().not_needed() {
 				return Ok(());
 			}
 			self.inline_method(cx, mth, call_mth, &mia, block, insn);

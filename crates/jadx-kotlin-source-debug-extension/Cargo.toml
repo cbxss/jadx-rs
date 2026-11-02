@@ -9,3 +9,6 @@ jadx-java = { path = "../jadx-java" }
 jadx-input-api = { path = "../jadx-input-api" }
 jadx-core = { path = "../jadx-core" }
 tracing = "0.1"
+
+[dev-dependencies]
+jadx-dex-input = { path = "../jadx-dex-input" }

@@ -170,6 +170,7 @@ name = "jadx-core"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "jadx-dex-input",
  "jadx-input-api",
  "jadx-java",
  "jadx-zip",
@@ -221,8 +222,10 @@ name = "jadx-kotlin-metadata"
 version = "0.1.0"
 dependencies = [
  "jadx-core",
+ "jadx-dex-input",
  "jadx-input-api",
  "jadx-java",
+ "jadx-java-input",
  "tracing",
 ]
 
@@ -231,6 +234,7 @@ name = "jadx-kotlin-source-debug-extension"
 version = "0.1.0"
 dependencies = [
  "jadx-core",
+ "jadx-dex-input",
  "jadx-input-api",
  "jadx-java",
  "tracing",

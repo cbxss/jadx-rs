@@ -169,7 +169,7 @@ impl AttributeStorage {
 	/// Java `public void add(IJadxAttribute attr)`.
 	pub fn add_i_jadx_attribute(&mut self, attr: AttrRef<dyn Attr>) {
 		self.write_attributes(|map| {
-			let key = attr.get().get_attr_type();
+			let key = attr.get_ref().get_attr_type();
 			map.insert(key, attr);
 		});
 	}
@@ -178,7 +178,7 @@ impl AttributeStorage {
 	pub fn add_list(&mut self, list: &[AttrRef<dyn Attr>]) {
 		self.write_attributes(|map| {
 			for attr in list.iter() {
-				let key = attr.get().get_attr_type();
+				let key = attr.get_ref().get_attr_type();
 				map.insert(key, attr.clone());
 			}
 		});
@@ -342,7 +342,7 @@ impl AttributeStorage {
 			AttributeStorageKind::AttributeStorage => {
 				if !self.attributes.is_empty() {
 					self.write_attributes(|map| {
-						let type_: AttrTypeKey = attr.get().get_attr_type();
+						let type_: AttrTypeKey = attr.get_ref().get_attr_type();
 						let a: Option<&AttrRef<dyn Attr>> = map.get(&type_);
 						// Java: a == attr (identity; a null `a` never equals non-null `attr`)
 						if a.is_some_and(|a| a.ptr_eq(attr)) {
@@ -378,7 +378,7 @@ impl AttributeStorage {
 		}
 		self.write_attributes(|map| {
 			// Java: map.entrySet().removeIf(entry -> !entry.getValue().keepLoaded())
-			map.retain(|_, v| v.get().keep_loaded()); // keep entries that are not removed
+			map.retain(|_, v| v.get_ref().keep_loaded()); // keep entries that are not removed
 		});
 	}
 
@@ -400,7 +400,7 @@ impl AttributeStorage {
 		// insertion order (DIVERGENCES.md). toString() sorts the result.
 		for a in self.attributes.values() {
 			// Java a.toAttrString(); core attributes rendering IR override to_attr_string_cx.
-			list.add(a.get().to_attr_string_cx(cx));
+			list.add(a.get_ref().to_attr_string_cx(cx));
 		}
 		list
 	}
