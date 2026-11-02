@@ -296,9 +296,12 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
       overload with the element's tier method
       (`utils::list_to_string_iterable_function(it, |t| t.java_to_string_no_cx())`).
     - An interface stringified anywhere takes the tier covering all implementors as a supertrait
-      (`ITypeConstraint: JavaToString`, `ITypeBound: JavaToString`, `ICodeAnnotation:
-      JavaToStringRoot`, `IJadxEvent: JavaToStringRoot`). Ref-enum interfaces (`Container`,
-      `BlockRef`, `CodeNodeRef`) implement it in the interface's file by matching on the variant.
+      (`ITypeConstraint: JavaToString`, `ICodeAnnotation: JavaToStringRoot`, `IJadxEvent:
+      JavaToStringRoot`). Ref-enum interfaces (`Container`, `BlockRef`, `CodeNodeRef`) implement it
+      in the interface's file by matching on the variant. Exception: `ITypeBound` has no supertrait;
+      its implementors' `toString()` call `getType()` (`&mut Ctx`: lazy root caches), so the trait
+      carries `java_to_string_cx(&self, cx: &mut Ctx)` and `TypeBoundKey`/`TypeInfo` render with
+      `&mut Ctx`.
     - Stringifying is data access: a method that renders takes the context its tier needs
       (`CodeMetadataStorage::to_jstring(&self, root)`, `IJadxEvents::send(&self, root, event)`).
     - Exception: compile-time-`false` debug branches (pattern table). `DEBUG_EVENTS`

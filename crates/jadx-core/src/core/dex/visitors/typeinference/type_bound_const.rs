@@ -58,6 +58,11 @@ impl ITypeBound for TypeBoundConst {
 	fn get_arg_cx(&self, _cx: &Ctx<'_>) -> Option<ArgId> {
 		self.get_arg()
 	}
+
+	/// Java `public String toString()`.
+	fn java_to_string_cx(&self, _cx: &mut Ctx<'_>) -> JStr {
+		self.to_jstring()
+	}
 }
 
 impl PartialEq for TypeBoundConst {

@@ -604,12 +604,14 @@ impl TypeUpdate {
 			};
 			if !self.check_bound(&*cx.root, candidate_type, &*bound, &bound_type) {
 				if consts::DEBUG_TYPE_INFERENCE {
+					let ssa_var_str = SSAVar::to_jstring(cx, ssa_var);
+					let bound_str = type_bound_to_string(cx, &*bound);
 					tracing::debug!(
 						"Reject type '{}' for {} by bound: {} from {}",
 						candidate_type,
-						SSAVar::to_jstring(cx, ssa_var),
+						ssa_var_str,
 						bound_type,
-						type_bound_to_string(cx, &*bound)
+						bound_str
 					);
 				}
 				return false;
@@ -1171,7 +1173,7 @@ fn as_type_bound_dynamic(bound: &dyn ITypeBound) -> Option<&dyn ITypeBoundDynami
 }
 
 /// Java `"" + bound` on an `ITypeBound` (string concatenation calls its `toString()`).
-/// `ITypeBound: JavaToString` (PORTING.md resolved question 11).
-fn type_bound_to_string(cx: &Ctx<'_>, bound: &dyn ITypeBound) -> JStr {
-	bound.java_to_string(cx)
+/// `&mut Ctx`: the dynamic bounds' `toString()` call `getType()` (see `ITypeBound::java_to_string_cx`).
+fn type_bound_to_string(cx: &mut Ctx<'_>, bound: &dyn ITypeBound) -> JStr {
+	bound.java_to_string_cx(cx)
 }

@@ -105,6 +105,11 @@ impl ITypeBound for TypeBoundCheckCastAssign {
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
 		Some(self)
 	}
+
+	/// Java `public String toString()`.
+	fn java_to_string_cx(&self, cx: &mut Ctx<'_>) -> JStr {
+		self.to_jstring(cx)
+	}
 }
 
 impl JavaToString for TypeBoundCheckCastAssign {

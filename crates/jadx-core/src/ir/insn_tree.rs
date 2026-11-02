@@ -16,7 +16,13 @@
 //! `RegisterArg.sVar` (Java's copy points at the source method's `SSAVar`, which has no ID in the
 //! target body; every Java consumer of such a copy replaces or ignores those registers, see
 //! `Attach::ssa_var`); the then/else blocks of a copied condition's `IfNode` are kept unread (see
-//! `Attach::body_ref`); any other kept body ID hits `todo!("cross-body attr copy: InsnTree ...")`.
+//! `Attach::body_ref`). The other kept body IDs (switch/fill-array/phi payloads) never occur in a
+//! stored insn (see `Attach::body_ref`).
+//! Attribute handles are cloned as-is (Java's copy shares the attribute objects), except
+//! `EXC_CATCH`: its `CatchAttr` holds source `HandlerId`s, so a copy into another body gets
+//! `InsnTree.catch_views` instead (a foreign `CatchAttr` with the handlers' display data taken at
+//! `copy_from`, see `catch_attr::ForeignHandler`).
+//! `REGION_REF` / `LOOP_LABEL` sit only on SWITCH / BREAK insns, which are never stored.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,12 +32,15 @@ use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::attributes::a_type;
+use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::regions::conditions::compare::Compare;
 use crate::core::dex::regions::conditions::if_condition::IfCondition;
+use crate::core::dex::trycatch::catch_attr::{CatchAttr, ForeignHandler};
 use crate::core::utils::insn_utils;
 use crate::ir::arena::ArenaId;
 use crate::ir::context::{Ctx, JavaToStringRoot};
-use crate::ir::{Arena, ArgId, CodeVarId, CompareId, CondId, Epoch, InsnId, MethodId, SsaVarId, UnitId};
+use crate::ir::{Arena, ArgId, AttrRef, Shared, CodeVarId, CompareId, CondId, Epoch, InsnId, MethodId, SsaVarId, UnitId};
 use crate::java::{JStr, JStrBuilder};
 
 /// ID translation used while copying an insn tree between a method body and an `InsnTree`.
@@ -105,6 +114,10 @@ pub struct InsnTree {
 	pub compares: Arena<CompareId, Compare>,
 	/// Snapshot of every source `SSAVar` the tree's registers reference (see `ForeignSsaVar`).
 	pub ssa_var_views: HashMap<SsaVarId, Arc<ForeignSsaVar>>,
+	/// `EXC_CATCH` of a tree-local insn as seen from another body: a foreign `CatchAttr`
+	/// (`CatchAttr::foreign`) snapshotted at `copy_from`, one shared handle per insn as Java shares
+	/// the one `CatchAttr` object between all copies.
+	pub catch_views: HashMap<InsnId, AttrRef<CatchAttr>>,
 	pub root: InsnId,
 }
 
@@ -311,10 +324,9 @@ impl IdMap for Attach<'_> {
 				// reads them. The kept BlockIds are not valid in this body.
 				return;
 			}
-			todo!(
-				"cross-body attr copy: InsnTree {what}: Java shares the source body's object (block, \
-				 switch/array data) with the copy; it has no ID in the target body"
-			);
+			// Switch/fill-array/phi payloads: no stored insn holds one (fixVisibilityOfInlineCode,
+			// wrapped insns have results, copyWithoutResult drops them).
+			unreachable!("InsnTree: cross-body copy of {what}");
 		}
 	}
 }
@@ -371,9 +383,21 @@ impl InsnTree {
 			current_arg: None,
 		};
 		let mut insns = Arena::new();
+		let mut catch_views: HashMap<InsnId, AttrRef<CatchAttr>> = HashMap::new();
 		for id in insn_order {
 			let copy = body.insns[id].detached_copy(&mut detach);
-			insns.alloc(copy);
+			let local = insns.alloc(copy);
+			if let Some(catch_attr) = body.insns[id].get::<CatchAttr>(&a_type::EXC_CATCH) {
+				let view = if catch_attr.get().get_foreign_handlers().is_some() {
+					// already a copy from a third body: keep sharing its snapshot
+					catch_attr
+				} else {
+					let handlers: Vec<ForeignHandler> =
+						catch_attr.get().get_handlers().iter().map(|&h| ForeignHandler::snapshot(cx, h)).collect();
+					Shared::new(CatchAttr::foreign(handlers))
+				};
+				catch_views.insert(local, view);
+			}
 		}
 		let mut args = Arena::new();
 		for id in arg_order {
@@ -392,7 +416,7 @@ impl InsnTree {
 			let copy = body.compares[id].detached_copy(&mut detach);
 			compares.alloc(copy);
 		}
-		InsnTree { src_mth, src_epoch: body.epoch, insns, args, conds, compares, ssa_var_views, root }
+		InsnTree { src_mth, src_epoch: body.epoch, insns, args, conds, compares, ssa_var_views, catch_views, root }
 	}
 
 	/// Materializes the stored insn in `cx.mth`'s body (fresh IDs, appended) and returns the root's
@@ -417,8 +441,13 @@ impl InsnTree {
 			.ids()
 			.map(|id| {
 				attach.in_compare_insn = compare_insns.contains(&id);
-				let copy = self.insns[id].detached_copy(&mut attach);
+				let mut copy = self.insns[id].detached_copy(&mut attach);
 				attach.in_compare_insn = false;
+				if !same_body {
+					if let Some(view) = self.catch_views.get(&id) {
+						copy.add_attr_i_jadx_attribute(view.clone().upcast(|a| a as _));
+					}
+				}
 				copy
 			})
 			.collect();

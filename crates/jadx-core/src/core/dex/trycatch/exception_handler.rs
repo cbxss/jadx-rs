@@ -134,10 +134,14 @@ impl ExceptionHandler {
 
 	/// Java `public ArgType getArgType()`.
 	pub fn get_arg_type(cx: &Ctx<'_>, this: HandlerId) -> ArgType {
-		if Self::is_catch_all(cx, this) {
+		Self::arg_type_of(cx, Self::get_catch_types(cx, this))
+	}
+
+	/// Body of `getArgType()` over a `catchTypes` list (also used for a `ForeignHandler` snapshot).
+	pub(crate) fn arg_type_of(cx: &Ctx<'_>, types: &[ClassInfoId]) -> ArgType {
+		if Self::is_catch_all_of(cx, types) {
 			return arg_type::THROWABLE.clone();
 		}
-		let types: &[ClassInfoId] = Self::get_catch_types(cx, this);
 		if types.len() == 1 {
 			ClassInfo::get_type(&*cx.root, *types.iter().next().expect("NoSuchElementException"))
 		} else {
@@ -147,7 +151,11 @@ impl ExceptionHandler {
 
 	/// Java `public boolean isCatchAll()`.
 	pub fn is_catch_all(cx: &Ctx<'_>, this: HandlerId) -> bool {
-		let catch_types = &cx.body().handlers[this].catch_types;
+		Self::is_catch_all_of(cx, &cx.body().handlers[this].catch_types)
+	}
+
+	/// Body of `isCatchAll()` over a `catchTypes` list.
+	fn is_catch_all_of(cx: &Ctx<'_>, catch_types: &[ClassInfoId]) -> bool {
 		if catch_types.is_empty() {
 			return true;
 		}
@@ -340,7 +348,7 @@ impl ExceptionHandler {
 
 	/// Body of `catchTypeStr()`:
 	/// `catchTypes.isEmpty() ? "all" : Utils.listToString(catchTypes, " | ", ClassInfo::getShortName)`.
-	fn catch_types_to_str(cx: &Ctx<'_>, catch_types: &[ClassInfoId]) -> JStr {
+	pub(crate) fn catch_types_to_str(cx: &Ctx<'_>, catch_types: &[ClassInfoId]) -> JStr {
 		if catch_types.is_empty() {
 			JStr::from("all")
 		} else {

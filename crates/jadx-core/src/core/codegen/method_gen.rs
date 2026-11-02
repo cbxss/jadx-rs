@@ -772,6 +772,24 @@ impl<'a> MethodGen<'a> {
 			Some(a) => a,
 		};
 		code.add_string(&JStr::from("     // Catch:"));
+		if let Some(foreign) = catch_attr.get().get_foreign_handlers() {
+			// Stored insn materialized from another method (InsnTree): the source handlers' data.
+			for handler in foreign {
+				code.add_char(' ' as u16);
+				let handler_type: ArgType = handler.get_arg_type(cx);
+				self.class_gen.use_class_i_code_writer_arg_type(cx.root, code, &handler_type);
+				code.add_string(&JStr::from(" -> "));
+				if raw {
+					code.add_string(&get_label_name_int(handler.get_handler_offset()));
+				} else {
+					let c_id =
+						handler.get_handler_block_c_id().expect("NPE: ExceptionHandler.getHandlerBlock() is null");
+					// getLabelName(BlockNode): "L" + getCId()
+					code.add_string(&JStrBuilder::new().append_str("L").append_str(&c_id.to_string()).build());
+				}
+			}
+			return;
+		}
 		// JAVA: for-each over catchAttr.getHandlers() (the attribute's own list, not modified here).
 		let handlers = catch_attr.get().get_handlers().to_vec();
 		for handler in handlers {

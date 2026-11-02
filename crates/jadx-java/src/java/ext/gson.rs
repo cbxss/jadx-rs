@@ -12,8 +12,9 @@
 //! field converts with [`assign`] / [`FromJValue`] following Gson's type adapters. Divergences
 //! (CLI config only): a type-mismatch message has no ` at line .. path ..` suffix, and since Gson
 //! streams, a document with both a type mismatch and a later syntax error reports the mismatch in
-//! Java and the syntax error here. Lenient reading (`Strictness.LENIENT`, the Gson default when no
-//! strictness is set) is not needed in scope and is a `todo!`.
+//! Java and the syntax error here. Lenient reading (`Strictness.LENIENT`, what `fromJson` uses when no
+//! strictness is set) is not ported and is a `todo!` (see `check_lenient`); no in-scope caller reaches
+//! it (every in-scope Gson sets `Strictness.STRICT` via `GsonUtils.defaultGsonBuilder()`).
 
 use crate::java::exceptions::{
 	throw, ThrowableClass, EOF_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, ILLEGAL_STATE_EXCEPTION, IO_EXCEPTION,
@@ -1800,7 +1801,14 @@ impl JsonReader {
 		if self.strictness != Strictness::LENIENT {
 			return Err(self.syntax_error("Use JsonReader.setStrictness(Strictness.LENIENT) to accept malformed JSON"));
 		}
-		todo!("Gson lenient JSON reading (Strictness.LENIENT): not used in port scope")
+		// Lenient reading is not ported. It is still reachable through this module's public API
+		// (`GsonBuilder::new()` without `set_strictness` -> `read_tree` switches the LEGACY_STRICT
+		// reader to LENIENT; `JsonReader::set_strictness(LENIENT)`), so this is a missing feature, not
+		// an invariant. No in-scope caller reaches it: every in-scope Gson is built from
+		// `GsonUtils.defaultGsonBuilder()` (`setStrictness(Strictness.STRICT)`): `JadxConfigAdapter`
+		// (CLI config), `XApkLoader` / `ApkmUtils` (manifests), and the write-only `JsonCodeGen` /
+		// `JsonMappingGen`; `CallGraphExportJson` also sets STRICT and only writes.
+		todo!("JsonReader.java checkLenient: Gson lenient reading (Strictness.LENIENT) not ported; no in-scope caller")
 	}
 
 	fn location_string(&self) -> String {
