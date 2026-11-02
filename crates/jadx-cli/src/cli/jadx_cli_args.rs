@@ -1142,18 +1142,18 @@ impl CallGraphSaveMode {
 }
 
 /// Java `static class RenameConverter implements IStringConverter<Set<RenameEnum>>`.
-pub(crate) struct RenameConverter {
+pub struct RenameConverter {
 	param_name: JStr,
 }
 
 impl RenameConverter {
 	/// Java `RenameConverter(String paramName)`.
-	pub(crate) fn new(param_name: JStr) -> RenameConverter {
+	pub fn new(param_name: JStr) -> RenameConverter {
 		RenameConverter { param_name }
 	}
 
 	/// Java `@Override public Set<RenameEnum> convert(String value)`.
-	pub(crate) fn convert(&self, value: &JStr) -> EnumSet<RenameEnum> {
+	pub fn convert(&self, value: &JStr) -> EnumSet<RenameEnum> {
 		if value.equals_ignore_case(&JStr::from("NONE")) {
 			return EnumSet::none_of();
 		}

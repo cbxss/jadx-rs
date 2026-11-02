@@ -1,7 +1,5 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/attributes/nodes/MethodTypeVarsAttr.java
 
-use std::sync::LazyLock;
-
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey;
 use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJadxAttribute;
 
@@ -12,19 +10,25 @@ use crate::ir::{AttrRef, Shared};
 use crate::java::util::HashSet;
 use crate::java::{JStr, JStrBuilder};
 
-/// Java `private static final MethodTypeVarsAttr EMPTY = new MethodTypeVarsAttr(Collections.emptySet());`
-///
-/// Java's `this == EMPTY` identity is kept by the `is_empty_instance` flag below: `EMPTY` is the
-/// only object created with the flag set, and `build` returns it for every empty set, so the flag
-/// is exactly Java's `this == EMPTY` for every object reachable from `build`.
-// JAVA: Collections.emptySet() is an immutable set; core has no immutable HashSet, so the set is
-// a plain empty `HashSet` (mutation through `get_type_vars` is not guarded, see guide_gaps).
-static EMPTY: LazyLock<AttrRef<MethodTypeVarsAttr>> = LazyLock::new(|| {
-	Shared::new(MethodTypeVarsAttr {
+thread_local! {
+	/// Java `private static final MethodTypeVarsAttr EMPTY = new MethodTypeVarsAttr(Collections.emptySet());`
+	///
+	/// Java's `this == EMPTY` identity is kept by the `is_empty_instance` flag below: `EMPTY` is the
+	/// only object created with the flag set, and `build` returns it for every empty set, so the flag
+	/// is exactly Java's `this == EMPTY` for every object reachable from `build`.
+	// JAVA: Collections.emptySet() is an immutable set; core has no immutable HashSet, so the set is
+	// a plain empty `HashSet` (mutation through `get_type_vars` is not guarded, see guide_gaps).
+	// JAVA: one process-wide instance. Here it is one instance per thread: a `Shared` panics on
+	// contention instead of blocking (jadx-java/src/shared.rs), so a process-wide handle attached to
+	// methods of independent decompilers on different threads (e.g. parallel `cargo test`) raced on
+	// its borrow flag and panicked with `re-entrant Shared access`. Nothing compares this object by
+	// identity except `toString()`, which reads `is_empty_instance`, so per-thread copies are
+	// observably the same as Java's single `EMPTY`.
+	static EMPTY: AttrRef<MethodTypeVarsAttr> = Shared::new(MethodTypeVarsAttr {
 		type_vars: HashSet::new(),
 		is_empty_instance: true,
-	})
-});
+	});
+}
 
 /// Java `public class MethodTypeVarsAttr implements IJadxAttribute`.
 ///
@@ -88,10 +92,11 @@ impl MethodTypeVarsAttr {
 ///
 /// Java static method, so a free function. `isEmpty(typeVars)` (`Utils.isEmpty(Collection)`) is
 /// `col == null || col.isEmpty()`; the parameter is never null here, so only `is_empty()` remains.
-/// Returns the shared `EMPTY` handle for an empty set, otherwise a new attribute object.
+/// Returns the shared `EMPTY` handle (this thread's, see `EMPTY`) for an empty set, otherwise a
+/// new attribute object.
 pub fn build(type_vars: HashSet<ArgType>) -> AttrRef<MethodTypeVarsAttr> {
 	if type_vars.is_empty() {
-		return EMPTY.clone();
+		return EMPTY.with(|empty| empty.clone());
 	}
 	Shared::new(MethodTypeVarsAttr::new(type_vars))
 }
