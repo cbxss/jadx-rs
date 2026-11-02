@@ -1,0 +1,342 @@
+== in.tiny2 TINY_2_FILE
+src official dst [named, inter] max 2 min -1
+nsId official -1
+nsId named 0
+nsId bogus -2
+nsName -1 official 0 named
+class src=a/A dst=[com/x/Alpha, c_1] comment=class comment name-1=a/A name0=com/x/Alpha nameNs=com/x/Alpha tree=true
+  field src=f1 dst=[count, field_1] comment=field comment name-1=f1 desc=I owner=a/A desc0=I dstDesc0=I desc-1=I
+  field src=f2 dst=[other, null] comment=null name-1=f2 desc=La/B; owner=a/A desc0=Lcom/x/Beta; dstDesc0=Lcom/x/Beta; desc-1=La/B;
+  method src=m1 dst=[make, method_1] comment=method comment name-1=m1 desc=(ILa/B;)La/A; owner=a/A desc0=(ILcom/x/Beta;)Lcom/x/Alpha; dstDesc0=(ILcom/x/Beta;)Lcom/x/Alpha;
+    arg -1 1 src=null dst=[first, null] comment=null name-1=null method=m1
+    arg -1 2 src=null dst=[second, arg_2] comment=arg comment name-1=null method=m1
+    var -1 3 5 -1 src=null dst=[tmp, null] comment=var comment name-1=null method=m1
+    var 2 4 7 -1 src=srcv dst=[idx, null] comment=null name-1=srcv method=m1
+  method src=m2 dst=[run, null] comment=null name-1=m2 desc=()V owner=a/A desc0=()V dstDesc0=()V
+class src=a/B dst=[com/x/Beta, null] comment=null name-1=a/B name0=com/x/Beta nameNs=com/x/Beta tree=true
+class src=a/C dst=[null, c_3] comment=null name-1=a/C name0=null nameNs=null tree=true
+  method src=m3 dst=[go, null] comment=null name-1=m3 desc=(I)V owner=a/C desc0=(I)V dstDesc0=(I)V
+  method src=m3 dst=[goLong, null] comment=null name-1=m3 desc=(J)V owner=a/C desc0=(J)V dstDesc0=(J)V
+getClass a/A class a/A
+getClass nope null
+getClass com/x/Alpha@0 class a/A
+getClass a/A@-1 class a/A
+identity true
+getField f1 I field f1 I
+getField f1 null field f1 I
+getField f1 J null
+getField f2 null field f2 La/B;
+getField nope null null
+getMethod m1 null method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;) method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;)La/A; method m1 (ILa/B;)La/A;
+getMethod m1 (I)V null
+getMethod m1 (ILa/B;)La/A;X null
+getMethod m2 ()V method m2 ()V
+getMethod nope ()V null
+getField count@0 field f1 I
+getField count@0 I field f1 I
+getMethod make@0 method m1 (ILa/B;)La/A;
+getMethod make@0 (I method m1 (ILa/B;)La/A;
+getMethod make@0 full method m1 (ILa/B;)La/A;
+getMethod m1@-1 method m1 (ILa/B;)La/A;
+tree.getField field f1 I
+tree.getField@0 field f1 I
+tree.getMethod method m1 (ILa/B;)La/A;
+tree.getMethod@0 method m1 (ILa/B;)La/A;
+tree.getMethod nope null
+member identity true
+getDstName -1 !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 2
+getDstName max !java.lang.ArrayIndexOutOfBoundsException: Index 2 out of bounds for length 2
+a/C getMethod m3 null method m3 (I)V
+a/C getMethod m3 (J)V method m3 (J)V
+a/C getMethod m3 (J) method m3 (J)V
+a/C getMethod m3 (I) method m3 (I)V
+a/C getMethod m3 (Z)V null
+a/C getMethod goLong@0 method m3 (J)V
+mapClassName a/A@0 com/x/Alpha
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 a/A
+mapDesc (Lcom/x/Alpha;[Lcom/x/Beta;ILa/Z;)La/C;
+mapDesc range (Lcom/x/Alpha;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A
+== in.tiny1 TINY_FILE
+src official dst [named] max 1 min -1
+nsId official -1
+nsId named 0
+nsId bogus -2
+nsName -1 official 0 named
+class src=a/A dst=[com/x/Alpha] comment=null name-1=a/A name0=com/x/Alpha nameNs=com/x/Alpha tree=true
+  field src=f1 dst=[count] comment=null name-1=f1 desc=I owner=a/A desc0=I dstDesc0=I desc-1=I
+  field src=f2 dst=[other] comment=null name-1=f2 desc=La/B; owner=a/A desc0=Lcom/x/Beta; dstDesc0=Lcom/x/Beta; desc-1=La/B;
+  method src=m1 dst=[make] comment=null name-1=m1 desc=(ILa/B;)La/A; owner=a/A desc0=(ILcom/x/Beta;)Lcom/x/Alpha; dstDesc0=(ILcom/x/Beta;)Lcom/x/Alpha;
+  method src=m2 dst=[run] comment=null name-1=m2 desc=()V owner=a/A desc0=()V dstDesc0=()V
+class src=a/B dst=[com/x/Beta] comment=null name-1=a/B name0=com/x/Beta nameNs=com/x/Beta tree=true
+getClass a/A class a/A
+getClass nope null
+getClass com/x/Alpha@0 class a/A
+getClass a/A@-1 class a/A
+identity true
+getField f1 I field f1 I
+getField f1 null field f1 I
+getField f1 J null
+getField f2 null field f2 La/B;
+getField nope null null
+getMethod m1 null method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;) method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;)La/A; method m1 (ILa/B;)La/A;
+getMethod m1 (I)V null
+getMethod m1 (ILa/B;)La/A;X null
+getMethod m2 ()V method m2 ()V
+getMethod nope ()V null
+getField count@0 field f1 I
+getField count@0 I field f1 I
+getMethod make@0 method m1 (ILa/B;)La/A;
+getMethod make@0 (I method m1 (ILa/B;)La/A;
+getMethod make@0 full method m1 (ILa/B;)La/A;
+getMethod m1@-1 method m1 (ILa/B;)La/A;
+tree.getField field f1 I
+tree.getField@0 field f1 I
+tree.getMethod method m1 (ILa/B;)La/A;
+tree.getMethod@0 method m1 (ILa/B;)La/A;
+tree.getMethod nope null
+member identity true
+getDstName -1 !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 1
+getDstName max !java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 1
+mapClassName a/A@0 com/x/Alpha
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 a/A
+mapDesc (Lcom/x/Alpha;[Lcom/x/Beta;ILa/Z;)La/C;
+mapDesc range (Lcom/x/Alpha;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A
+== in.mapping ENIGMA_FILE
+src source dst [target] max 1 min -1
+nsId source -1
+nsId target 0
+nsId bogus -2
+nsName -1 source 0 target
+class src=a/A dst=[com/x/Alpha] comment=class comment name-1=a/A name0=com/x/Alpha nameNs=com/x/Alpha tree=true
+  field src=f1 dst=[count] comment=field comment name-1=f1 desc=I owner=a/A desc0=I dstDesc0=I desc-1=I
+  method src=m1 dst=[make] comment=null name-1=m1 desc=(ILa/B;)La/A; owner=a/A desc0=(ILcom/x/Beta;)Lcom/x/Alpha; dstDesc0=(ILcom/x/Beta;)Lcom/x/Alpha;
+    arg -1 1 src=null dst=[first] comment=null name-1=null method=m1
+    arg -1 2 src=null dst=[second] comment=arg comment name-1=null method=m1
+class src=a/A$Inner dst=[com/x/Alpha$Nested] comment=null name-1=a/A$Inner name0=com/x/Alpha$Nested nameNs=com/x/Alpha$Nested tree=true
+  field src=x dst=[y] comment=null name-1=x desc=J owner=a/A$Inner desc0=J dstDesc0=J desc-1=J
+class src=a/B dst=[com/x/Beta] comment=null name-1=a/B name0=com/x/Beta nameNs=com/x/Beta tree=true
+getClass a/A class a/A
+getClass nope null
+getClass com/x/Alpha@0 class a/A
+getClass a/A@-1 class a/A
+identity true
+getField f1 I field f1 I
+getField f1 null field f1 I
+getField f1 J null
+getField f2 null null
+getField nope null null
+getMethod m1 null method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;) method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;)La/A; method m1 (ILa/B;)La/A;
+getMethod m1 (I)V null
+getMethod m1 (ILa/B;)La/A;X null
+getMethod m2 ()V null
+getMethod nope ()V null
+getField count@0 field f1 I
+getField count@0 I field f1 I
+getMethod make@0 method m1 (ILa/B;)La/A;
+getMethod make@0 (I method m1 (ILa/B;)La/A;
+getMethod make@0 full method m1 (ILa/B;)La/A;
+getMethod m1@-1 method m1 (ILa/B;)La/A;
+tree.getField field f1 I
+tree.getField@0 field f1 I
+tree.getMethod method m1 (ILa/B;)La/A;
+tree.getMethod@0 method m1 (ILa/B;)La/A;
+tree.getMethod nope null
+member identity true
+getDstName -1 !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 1
+getDstName max !java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 1
+mapClassName a/A@0 com/x/Alpha
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 a/A
+mapDesc (Lcom/x/Alpha;[Lcom/x/Beta;ILa/Z;)La/C;
+mapDesc range (Lcom/x/Alpha;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A
+== in.txt PROGUARD_FILE
+src source dst [target] max 1 min -1
+nsId source -1
+nsId target 0
+nsId bogus -2
+nsName -1 source 0 target
+class src=com/x/Alpha dst=[a/A] comment=null name-1=com/x/Alpha name0=a/A nameNs=a/A tree=true
+  field src=count dst=[f1] comment=null name-1=count desc=I owner=com/x/Alpha desc0=I dstDesc0=I desc-1=I
+  field src=other dst=[f2] comment=null name-1=other desc=La/B; owner=com/x/Alpha desc0=La/B; dstDesc0=La/B; desc-1=La/B;
+  method src=make dst=[m1] comment=null name-1=make desc=(ILa/B;)Lcom/x/Alpha; owner=com/x/Alpha desc0=(ILa/B;)La/A; dstDesc0=(ILa/B;)La/A;
+  method src=run dst=[m2] comment=null name-1=run desc=()V owner=com/x/Alpha desc0=()V dstDesc0=()V
+class src=com/x/Beta dst=[a/B] comment=null name-1=com/x/Beta name0=a/B nameNs=a/B tree=true
+getClass a/A null
+getClass nope null
+getClass com/x/Alpha@0 null
+getClass a/A@-1 null
+identity false
+mapClassName a/A@0 a/A
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 com/x/Alpha
+mapDesc (La/A;[La/B;ILa/Z;)La/C;
+mapDesc range (La/A;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A
+== in.srg SRG_FILE
+src source dst [target] max 1 min -1
+nsId source -1
+nsId target 0
+nsId bogus -2
+nsName -1 source 0 target
+class src=a/A dst=[com/x/Alpha] comment=null name-1=a/A name0=com/x/Alpha nameNs=com/x/Alpha tree=true
+  field src=f1 dst=[count] comment=null name-1=f1 desc=null owner=a/A desc0=null dstDesc0=null desc-1=null
+  method src=m1 dst=[make] comment=null name-1=m1 desc=(ILa/B;)La/A; owner=a/A desc0=(ILcom/x/Beta;)Lcom/x/Alpha; dstDesc0=(ILcom/x/Beta;)Lcom/x/Alpha;
+class src=a/B dst=[com/x/Beta] comment=null name-1=a/B name0=com/x/Beta nameNs=com/x/Beta tree=true
+getClass a/A class a/A
+getClass nope null
+getClass com/x/Alpha@0 class a/A
+getClass a/A@-1 class a/A
+identity true
+getField f1 I field f1 null
+getField f1 null field f1 null
+getField f1 J field f1 null
+getField f2 null null
+getField nope null null
+getMethod m1 null method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;) method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;)La/A; method m1 (ILa/B;)La/A;
+getMethod m1 (I)V null
+getMethod m1 (ILa/B;)La/A;X null
+getMethod m2 ()V null
+getMethod nope ()V null
+getField count@0 field f1 null
+getField count@0 I field f1 null
+getMethod make@0 method m1 (ILa/B;)La/A;
+getMethod make@0 (I method m1 (ILa/B;)La/A;
+getMethod make@0 full method m1 (ILa/B;)La/A;
+getMethod m1@-1 method m1 (ILa/B;)La/A;
+tree.getField field f1 null
+tree.getField@0 field f1 null
+tree.getMethod method m1 (ILa/B;)La/A;
+tree.getMethod@0 method m1 (ILa/B;)La/A;
+tree.getMethod nope null
+member identity true
+getDstName -1 !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 1
+getDstName max !java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 1
+mapClassName a/A@0 com/x/Alpha
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 a/A
+mapDesc (Lcom/x/Alpha;[Lcom/x/Beta;ILa/Z;)La/C;
+mapDesc range (Lcom/x/Alpha;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A
+== in.tsrg TSRG_2_FILE
+src obf dst [srg] max 1 min -1
+nsId obf -1
+nsId srg 0
+nsId bogus -2
+nsName -1 obf 0 srg
+class src=a/A dst=[com/x/Alpha] comment=null name-1=a/A name0=com/x/Alpha nameNs=com/x/Alpha tree=true
+  field src=f1 dst=[count] comment=null name-1=f1 desc=I owner=a/A desc0=I dstDesc0=I desc-1=I
+  method src=m1 dst=[make] comment=null name-1=m1 desc=(ILa/B;)La/A; owner=a/A desc0=(ILcom/x/Beta;)Lcom/x/Alpha; dstDesc0=(ILcom/x/Beta;)Lcom/x/Alpha;
+    arg -1 1 src=o dst=[first] comment=null name-1=o method=m1
+  method src=m2 dst=[run] comment=null name-1=m2 desc=()V owner=a/A desc0=()V dstDesc0=()V
+class src=a/B dst=[com/x/Beta] comment=null name-1=a/B name0=com/x/Beta nameNs=com/x/Beta tree=true
+getClass a/A class a/A
+getClass nope null
+getClass com/x/Alpha@0 class a/A
+getClass a/A@-1 class a/A
+identity true
+getField f1 I field f1 I
+getField f1 null field f1 I
+getField f1 J null
+getField f2 null null
+getField nope null null
+getMethod m1 null method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;) method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;)La/A; method m1 (ILa/B;)La/A;
+getMethod m1 (I)V null
+getMethod m1 (ILa/B;)La/A;X null
+getMethod m2 ()V method m2 ()V
+getMethod nope ()V null
+getField count@0 field f1 I
+getField count@0 I field f1 I
+getMethod make@0 method m1 (ILa/B;)La/A;
+getMethod make@0 (I method m1 (ILa/B;)La/A;
+getMethod make@0 full method m1 (ILa/B;)La/A;
+getMethod m1@-1 method m1 (ILa/B;)La/A;
+tree.getField field f1 I
+tree.getField@0 field f1 I
+tree.getMethod method m1 (ILa/B;)La/A;
+tree.getMethod@0 method m1 (ILa/B;)La/A;
+tree.getMethod nope null
+member identity true
+getDstName -1 !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 1
+getDstName max !java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 1
+mapClassName a/A@0 com/x/Alpha
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 a/A
+mapDesc (Lcom/x/Alpha;[Lcom/x/Beta;ILa/Z;)La/C;
+mapDesc range (Lcom/x/Alpha;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A
+== in.jobf JOBF_FILE
+src source dst [target] max 1 min -1
+nsId source -1
+nsId target 0
+nsId bogus -2
+nsName -1 source 0 target
+class src=a/A dst=[a/Alpha] comment=null name-1=a/A name0=a/Alpha nameNs=a/Alpha tree=true
+  field src=f1 dst=[count] comment=null name-1=f1 desc=I owner=a/A desc0=I dstDesc0=I desc-1=I
+  method src=m1 dst=[make] comment=null name-1=m1 desc=(ILa/B;)La/A; owner=a/A desc0=(ILa/Beta;)La/Alpha; dstDesc0=(ILa/Beta;)La/Alpha;
+class src=a/B dst=[a/Beta] comment=null name-1=a/B name0=a/Beta nameNs=a/Beta tree=true
+getClass a/A class a/A
+getClass nope null
+getClass com/x/Alpha@0 null
+getClass a/A@-1 class a/A
+identity true
+getField f1 I field f1 I
+getField f1 null field f1 I
+getField f1 J null
+getField f2 null null
+getField nope null null
+getMethod m1 null method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;) method m1 (ILa/B;)La/A;
+getMethod m1 (ILa/B;)La/A; method m1 (ILa/B;)La/A;
+getMethod m1 (I)V null
+getMethod m1 (ILa/B;)La/A;X null
+getMethod m2 ()V null
+getMethod nope ()V null
+getField count@0 field f1 I
+getField count@0 I field f1 I
+getMethod make@0 method m1 (ILa/B;)La/A;
+getMethod make@0 (I null
+getMethod make@0 full null
+getMethod m1@-1 method m1 (ILa/B;)La/A;
+tree.getField field f1 I
+tree.getField@0 null
+tree.getMethod method m1 (ILa/B;)La/A;
+tree.getMethod@0 null
+tree.getMethod nope null
+member identity true
+getDstName -1 !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 1
+getDstName max !java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 1
+mapClassName a/A@0 a/Alpha
+mapClassName a/A@-1 a/A
+mapClassName a/Z@0 a/Z
+mapClassName com/x/Alpha 0->-1 com/x/Alpha
+mapDesc (La/Alpha;[La/Beta;ILa/Z;)La/C;
+mapDesc range (La/Alpha;)V
+mapDesc same La/A;
+mapDesc bad !java.lang.IllegalArgumentException: invalid descriptor: (La/A

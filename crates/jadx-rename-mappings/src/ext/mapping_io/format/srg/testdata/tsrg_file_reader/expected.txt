@@ -1,0 +1,1481 @@
+=== plain a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+arg -1 0 p1
+! java.io.IOException: missing name columns in line 4
+=== plain a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== plain tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== noheader a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+arg -1 0 p1
+! java.io.IOException: missing name columns in line 4
+=== noheader a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== noheader tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== multi a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+arg -1 0 p1
+! java.io.IOException: missing name columns in line 4
+=== multi a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== multi tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== nomark a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+arg -1 0 p1
+! java.io.IOException: missing name columns in line 4
+=== nomark a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+=== nomark tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+=== nocontent a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+end
+=== nocontent a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+end
+=== nocontent tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+end
+=== noclass a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+class c
+end
+=== noclass a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+class b
+class a
+class c
+end
+=== noclass tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+class b
+end
+=== noelem a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== noelem a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+class b
+elem CLASS
+class a
+elem CLASS
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== noelem tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== nomember a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+method c (I)V
+class c
+dst CLASS 0 com/C
+elem CLASS
+method d ()V
+end
+=== nomember a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+method c (I)V
+class b
+elem CLASS
+method d ()La;
+class a
+elem CLASS
+field e null
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== nomember tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+field c I
+method d (I)V
+method e ()V
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== noarg a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+arg -1 0 p1
+arg -1 1 null
+class c
+dst CLASS 0 com/C
+elem CLASS
+method d ()V
+dst METHOD 0 m
+elem METHOD
+end
+=== noarg a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== noarg tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+arg -1 1 a
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== ns a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+header
+ns obf [srg]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+arg -1 0 p1
+! java.io.IOException: missing name columns in line 4
+=== ns a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+header
+ns obf [srg]
+content
+class a
+dst CLASS 0 net/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class a
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+end
+=== ns tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== nssrcempty a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+! java.lang.IllegalArgumentException: provided source namespace must not be null or empty
+=== nssrcempty a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+! java.lang.IllegalArgumentException: provided source namespace must not be null or empty
+=== nssrcempty tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== nsdstempty a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+! java.lang.IllegalArgumentException: provided target namespace must not be null or empty
+=== nsdstempty a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+! java.lang.IllegalArgumentException: provided target namespace must not be null or empty
+=== nsdstempty tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+header
+ns obf [srg, mcp]
+content
+class a
+dst CLASS 0 net/Foo
+dst CLASS 1 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dst FIELD 1 f1
+elem FIELD
+field c I
+dst FIELD 0 field_2
+dst FIELD 1 f2
+elem FIELD
+method d (I)V
+dst METHOD 0 func_1
+dst METHOD 1 m1
+elem METHOD
+arg -1 0 o
+dst METHOD_ARG 0 p
+dst METHOD_ARG 1 q
+elem METHOD_ARG
+arg -1 1 a
+dst METHOD_ARG 0 b
+dst METHOD_ARG 1 c
+elem METHOD_ARG
+method e ()V
+dst METHOD 0 g
+dst METHOD 1 h
+elem METHOD
+class b
+dst CLASS 0 x
+dst CLASS 1 y
+elem CLASS
+end
+=== getns a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+getns [source, target]
+=== getns a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+getns [source, target]
+=== getns tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+getns [obf, srg, mcp]
+=== plain tsrg2 left right\na b\n\tc d\n\te I f\n
+header
+ns left [right]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+dst FIELD 0 d
+elem FIELD
+field e I
+dst FIELD 0 f
+elem FIELD
+end
+=== noclass tsrg2 left right\na b\n\tc d\n\te I f\n
+header
+ns left [right]
+content
+class a
+end
+=== getns tsrg2 left right\na b\n\tc d\n\te I f\n
+getns [left, right]
+=== plain tsrg2 left\na\n\tc\n\te I\n\tm ()V\n\t\t0 x\n
+header
+ns left []
+content
+class a
+elem CLASS
+! java.io.IOException: missing member-desc-a/member-name-b in line 3
+=== noclass tsrg2 left\na\n\tc\n\te I\n\tm ()V\n\t\t0 x\n
+header
+ns left []
+content
+class a
+end
+=== getns tsrg2 left\na\n\tc\n\te I\n\tm ()V\n\t\t0 x\n
+getns [left]
+=== plain tsrg2\na b\n
+! java.io.IOException: no source namespace in TSRG v2 header
+=== noclass tsrg2\na b\n
+! java.io.IOException: no source namespace in TSRG v2 header
+=== getns tsrg2\na b\n
+getns []
+=== plain tsrg2 a \na b\n
+! java.io.IOException: empty destination namespace in TSRG v2 header
+=== noclass tsrg2 a \na b\n
+! java.io.IOException: empty destination namespace in TSRG v2 header
+=== getns tsrg2 a \na b\n
+getns [a, ]
+=== plain tsrg2 a b c\nx y\n
+header
+ns a [b, c]
+content
+class x
+dst CLASS 0 y
+! java.io.IOException: missing name columns in line 2
+=== noclass tsrg2 a b c\nx y\n
+header
+ns a [b, c]
+content
+class x
+end
+=== getns tsrg2 a b c\nx y\n
+getns [a, b, c]
+=== plain tsrg2 a b c\nx y z\n\tf g\n
+header
+ns a [b, c]
+content
+class x
+dst CLASS 0 y
+dst CLASS 1 z
+elem CLASS
+! java.io.IOException: missing name columns in line 3
+=== noclass tsrg2 a b c\nx y z\n\tf g\n
+header
+ns a [b, c]
+content
+class x
+end
+=== getns tsrg2 a b c\nx y z\n\tf g\n
+getns [a, b, c]
+=== plain tsrg2 a b c\nx y z\n\tf g \n
+header
+ns a [b, c]
+content
+class x
+dst CLASS 0 y
+dst CLASS 1 z
+elem CLASS
+! java.io.IOException: missing field-name-b in line 3
+=== noclass tsrg2 a b c\nx y z\n\tf g \n
+header
+ns a [b, c]
+content
+class x
+end
+=== getns tsrg2 a b c\nx y z\n\tf g \n
+getns [a, b, c]
+=== plain tsrg2 a b c\nx y z\n\tf  g h\n
+header
+ns a [b, c]
+content
+class x
+dst CLASS 0 y
+dst CLASS 1 z
+elem CLASS
+! java.io.IOException: empty field-desc-a in line 3
+=== noclass tsrg2 a b c\nx y z\n\tf  g h\n
+header
+ns a [b, c]
+content
+class x
+end
+=== getns tsrg2 a b c\nx y z\n\tf  g h\n
+getns [a, b, c]
+=== plain tsrg2 a b c\nx y z\n\tf g h i\n
+header
+ns a [b, c]
+content
+class x
+dst CLASS 0 y
+dst CLASS 1 z
+elem CLASS
+field f g
+dst FIELD 0 h
+dst FIELD 1 i
+elem FIELD
+end
+=== noclass tsrg2 a b c\nx y z\n\tf g h i\n
+header
+ns a [b, c]
+content
+class x
+end
+=== getns tsrg2 a b c\nx y z\n\tf g h i\n
+getns [a, b, c]
+=== plain tsrg2 a b c\nx y \n
+header
+ns a [b, c]
+content
+class x
+dst CLASS 0 y
+! java.io.IOException: missing destination name in line 2
+=== noclass tsrg2 a b c\nx y \n
+header
+ns a [b, c]
+content
+class x
+end
+=== getns tsrg2 a b c\nx y \n
+getns [a, b, c]
+=== plain \tfoo bar\na b\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== noclass \tfoo bar\na b\n
+header
+ns source [target]
+content
+class a
+end
+=== getns \tfoo bar\na b\n
+getns [source, target]
+=== plain a b\n\t\tc d\n\te f\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+end
+=== noclass a b\n\t\tc d\n\te f\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\t\tc d\n\te f\n
+getns [source, target]
+=== plain a b\n\tc \n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+! java.io.IOException: missing field-name-b in line 2
+=== noclass a b\n\tc \n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tc \n
+getns [source, target]
+=== plain a b\n\tc\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing member-desc-a/member-name-b in line 2
+=== noclass a b\n\tc\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tc\n
+getns [source, target]
+=== plain a b\n\t (I)V x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing member-name-a in line 2
+=== noclass a b\n\t (I)V x\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\t (I)V x\n
+getns [source, target]
+=== plain a b\n\tm ()V n\n\t\tx y\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+method m ()V
+dst METHOD 0 n
+elem METHOD
+! java.io.IOException: invalid number in line 3: x
+=== noclass a b\n\tm ()V n\n\t\tx y\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tm ()V n\n\t\tx y\n
+getns [source, target]
+=== plain a b\n\tm ()V n\n\t\t-1 y\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+method m ()V
+dst METHOD 0 n
+elem METHOD
+! java.io.IOException: missing/invalid parameter-lv-index in line 3
+=== noclass a b\n\tm ()V n\n\t\t-1 y\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tm ()V n\n\t\t-1 y\n
+getns [source, target]
+=== plain a b\n\tm ()V n\n\t\t0\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+method m ()V
+dst METHOD 0 n
+elem METHOD
+! java.io.IOException: missing parameter-name-a column in line 3
+=== noclass a b\n\tm ()V n\n\t\t0\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tm ()V n\n\t\t0\n
+getns [source, target]
+=== plain a b\n\tm ()V n\n\t\t0 \n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+method m ()V
+dst METHOD 0 n
+elem METHOD
+arg -1 0 null
+! java.io.IOException: missing name columns in line 3
+=== noclass a b\n\tm ()V n\n\t\t0 \n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tm ()V n\n\t\t0 \n
+getns [source, target]
+=== plain a b\n\tm ()V\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+method m ()V
+! java.io.IOException: missing name columns in line 2
+=== noclass a b\n\tm ()V\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\tm ()V\n
+getns [source, target]
+=== plain a b \n
+header
+ns source [target]
+content
+class a
+elem CLASS
+! java.io.IOException: missing field-name-b in line 1
+=== noclass a b \n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b \n
+getns [source, target]
+=== plain a b c #x\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+! java.io.IOException: missing method-name-b in line 1
+=== noclass a b c #x\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b c #x\n
+getns [source, target]
+=== plain a b #c\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+! java.io.IOException: missing field-name-b in line 1
+=== noclass a b #c\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b #c\n
+getns [source, target]
+=== plain a b c d #e\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b c
+dst METHOD 0 d
+elem METHOD
+end
+=== noclass a b c d #e\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b c d #e\n
+getns [source, target]
+=== plain a b c d e\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b c
+dst METHOD 0 d
+elem METHOD
+end
+=== noclass a b c d e\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b c d e\n
+getns [source, target]
+=== plain a  b c\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+! java.io.IOException: missing method-name-b in line 1
+=== noclass a  b c\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a  b c\n
+getns [source, target]
+=== plain  a b c\n
+header
+ns source [target]
+content
+class  
+elem CLASS
+! java.io.IOException: missing method-name-b in line 1
+=== noclass  a b c\n
+header
+ns source [target]
+content
+class  
+end
+=== getns  a b c\n
+getns [source, target]
+=== plain a b c\n# comment here\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+class #
+elem CLASS
+field comment null
+dst FIELD 0 here
+elem FIELD
+end
+=== noclass a b c\n# comment here\n
+header
+ns source [target]
+content
+class a
+class #
+end
+=== getns a b c\n# comment here\n
+getns [source, target]
+=== plain # c\na b\n
+header
+ns source [target]
+content
+class #
+dst CLASS 0 c
+elem CLASS
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== noclass # c\na b\n
+header
+ns source [target]
+content
+class #
+class a
+end
+=== getns # c\na b\n
+getns [source, target]
+=== plain a b\n#\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class #
+! java.io.IOException: missing name columns in line 2
+=== noclass a b\n#\n
+header
+ns source [target]
+content
+class a
+class #
+end
+=== getns a b\n#\n
+getns [source, target]
+=== plain \na b\n
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass \na b\n
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== getns \na b\n
+getns [source, target]
+=== plain 
+header
+ns source [target]
+content
+end
+=== noclass 
+header
+ns source [target]
+content
+end
+=== getns 
+getns [source, target]
+=== plain x
+header
+ns source [target]
+content
+class x
+! java.io.IOException: missing name columns in line 1
+=== noclass x
+header
+ns source [target]
+content
+class x
+end
+=== getns x
+getns [source, target]
+=== plain x/\n
+header
+ns source [target]
+content
+end
+=== noclass x/\n
+header
+ns source [target]
+content
+end
+=== getns x/\n
+getns [source, target]
+=== plain  \n
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass  \n
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== getns  \n
+getns [source, target]
+=== plain \n\n
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass \n\n
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== getns \n\n
+getns [source, target]
+=== plain a b\n\n\n\tc d\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== noclass a b\n\n\n\tc d\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\n\n\n\tc d\n
+getns [source, target]
+=== plain a b c\n\tc d\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+end
+=== noclass a b c\n\tc d\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b c\n\tc d\n
+getns [source, target]
+=== plain a b\nc d e\nc f g\nh i j\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+elem CLASS
+field d null
+dst FIELD 0 e
+elem FIELD
+field f null
+dst FIELD 0 g
+elem FIELD
+class h
+elem CLASS
+field i null
+dst FIELD 0 j
+elem FIELD
+end
+=== noclass a b\nc d e\nc f g\nh i j\n
+header
+ns source [target]
+content
+class a
+class c
+class h
+end
+=== getns a b\nc d e\nc f g\nh i j\n
+getns [source, target]
+=== plain a b\r\n\tc d\r\n\te (I)V f\r\n\t\t0 g\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+dst FIELD 0 d
+elem FIELD
+method e (I)V
+dst METHOD 0 f
+elem METHOD
+arg -1 0 g
+! java.io.IOException: missing name columns in line 4
+=== noclass a b\r\n\tc d\r\n\te (I)V f\r\n\t\t0 g\r\n
+header
+ns source [target]
+content
+class a
+end
+=== getns a b\r\n\tc d\r\n\te (I)V f\r\n\t\t0 g\r\n
+getns [source, target]
+=== plain tsrg2 a b\r\nc d\r\n
+header
+ns a [b]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+end
+=== noclass tsrg2 a b\r\nc d\r\n
+header
+ns a [b]
+content
+class c
+end
+=== getns tsrg2 a b\r\nc d\r\n
+getns [a, b]
+=== multi tsrg2 a b\nc d\n\te f\n
+header
+ns a [b]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+end
+header
+ns a [b]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+end
+=== multi a b c\nd e f\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+class d
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+end
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+class d
+elem CLASS
+field e null
+dst FIELD 0 f
+elem FIELD
+end

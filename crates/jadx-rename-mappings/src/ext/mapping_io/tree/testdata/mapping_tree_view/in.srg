@@ -1,0 +1,4 @@
+CL: a/A com/x/Alpha
+CL: a/B com/x/Beta
+FD: a/A/f1 com/x/Alpha/count
+MD: a/A/m1 (ILa/B;)La/A; com/x/Alpha/make (ILcom/x/Beta;)Lcom/x/Alpha;

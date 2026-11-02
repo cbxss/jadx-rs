@@ -1,0 +1,178 @@
+== basic
+flags [NEEDS_MULTIPLE_PASSES, NEEDS_ELEMENT_UNIQUENESS]
+getFlags
+visitHeader
+visitNamespaces b [a, c]
+getFlags
+visitMetadata k v
+visitContent
+visitClass pkg/B
+visitDstName CLASS 0 pkg/A
+visitDstName CLASS 1 pkg/C
+visitElementContent CLASS
+visitComment CLASS class comment
+visitField g Lpkg/B;
+visitDstName FIELD 0 f
+visitElementContent FIELD
+visitField nodesc null
+visitDstName FIELD 0 nodesc
+visitDstName FIELD 1 nd1
+visitElementContent FIELD
+visitMethod n (Lpkg/B;Lpkg/D;)Lpkg/B;
+visitDstName METHOD 0 m
+visitDstName METHOD 1 o
+visitElementContent METHOD
+visitComment METHOD mc
+visitMethodArg 0 1 y
+visitDstName METHOD_ARG 0 x
+visitElementContent METHOD_ARG
+visitMethodArg 1 2 null
+visitDstName METHOD_ARG 0 null
+visitDstName METHOD_ARG 1 z
+visitElementContent METHOD_ARG
+visitMethodVar 3 4 5 6 lw
+visitDstName METHOD_VAR 0 lv
+visitElementContent METHOD_VAR
+visitMethod <init> ()V
+visitDstName METHOD 0 <init>
+visitElementContent METHOD
+visitClass pkg/D
+visitDstName CLASS 0 pkg/D
+visitDstName CLASS 1 pkg/DC
+visitElementContent CLASS
+visitMethod keep (Lpkg/D;)V
+visitDstName METHOD 0 keep
+visitElementContent METHOD
+visitEnd
+== drop
+flags [NEEDS_MULTIPLE_PASSES, NEEDS_ELEMENT_UNIQUENESS]
+getFlags
+visitHeader
+visitNamespaces b [a, c]
+getFlags
+visitMetadata k v
+visitContent
+visitClass pkg/B
+visitDstName CLASS 0 pkg/A
+visitDstName CLASS 1 pkg/C
+visitElementContent CLASS
+visitComment CLASS class comment
+visitField g Lpkg/B;
+visitDstName FIELD 0 f
+visitElementContent FIELD
+visitMethod n (Lpkg/B;Lpkg/D;)Lpkg/B;
+visitDstName METHOD 0 m
+visitDstName METHOD 1 o
+visitElementContent METHOD
+visitComment METHOD mc
+visitMethodArg 0 1 y
+visitDstName METHOD_ARG 0 x
+visitElementContent METHOD_ARG
+visitMethodArg 1 2 null
+visitDstName METHOD_ARG 0 null
+visitDstName METHOD_ARG 1 z
+visitElementContent METHOD_ARG
+visitMethodVar 3 4 5 6 lw
+visitDstName METHOD_VAR 0 lv
+visitElementContent METHOD_VAR
+visitMethod <init> ()V
+visitDstName METHOD 0 <init>
+visitElementContent METHOD
+visitEnd
+== descs
+flags [NEEDS_MULTIPLE_PASSES, NEEDS_ELEMENT_UNIQUENESS, NEEDS_DST_FIELD_DESC]
+getFlags
+visitHeader
+visitNamespaces c [b, a]
+getFlags
+visitMetadata k v
+visitContent
+visitClass pkg/C
+visitDstName CLASS 0 pkg/B
+visitDstName CLASS 1 pkg/A
+visitElementContent CLASS
+visitComment CLASS class comment
+visitField f Lpkg/C;
+visitDstName FIELD 0 g
+visitDstDesc FIELD 0 Lpkg/B;
+visitDstName FIELD 1 f
+visitDstDesc FIELD 1 Lpkg/A;
+visitElementContent FIELD
+visitField nd1 null
+visitDstName FIELD 1 nodesc
+visitElementContent FIELD
+visitMethod o (Lpkg/C;Lpkg/DC;)Lpkg/C;
+visitDstName METHOD 0 n
+visitDstName METHOD 1 m
+visitDstDesc METHOD 1 (Lpkg/A;Lpkg/D;)Lpkg/A;
+visitElementContent METHOD
+visitComment METHOD mc
+visitMethodArg 0 1 null
+visitDstName METHOD_ARG 0 y
+visitDstName METHOD_ARG 1 x
+visitElementContent METHOD_ARG
+visitMethodArg 1 2 z
+visitDstName METHOD_ARG 1 null
+visitElementContent METHOD_ARG
+visitMethodVar 3 4 5 6 null
+visitDstName METHOD_VAR 0 lw
+visitDstName METHOD_VAR 1 lv
+visitElementContent METHOD_VAR
+visitMethod <init> ()V
+visitDstName METHOD 1 <init>
+visitDstDesc METHOD 1 ()V
+visitElementContent METHOD
+visitClass pkg/DC
+visitDstName CLASS 1 pkg/D
+visitElementContent CLASS
+visitMethod keep (Lpkg/DC;)V
+visitDstName METHOD 1 keep
+visitDstDesc METHOD 1 (Lpkg/D;)V
+visitElementContent METHOD
+visitEnd
+== passthrough
+flags [NEEDS_MULTIPLE_PASSES, NEEDS_ELEMENT_UNIQUENESS, NEEDS_SRC_FIELD_DESC]
+getFlags
+visitHeader
+visitNamespaces a [b, c]
+visitMetadata k v
+visitContent
+visitClass pkg/A
+visitDstName CLASS 0 pkg/B
+visitDstName CLASS 1 pkg/C
+visitElementContent CLASS
+visitComment CLASS class comment
+visitField f Lpkg/A;
+visitDstName FIELD 0 g
+visitDstDesc FIELD 0 Lpkg/B;
+visitDstDesc FIELD 1 Lpkg/C;
+visitElementContent FIELD
+visitField nodesc null
+visitDstName FIELD 1 nd1
+visitElementContent FIELD
+visitMethod m (Lpkg/A;Lpkg/D;)Lpkg/A;
+visitDstName METHOD 0 n
+visitDstName METHOD 1 o
+visitElementContent METHOD
+visitComment METHOD mc
+visitMethodArg 0 1 x
+visitDstName METHOD_ARG 0 y
+visitElementContent METHOD_ARG
+visitMethodArg 1 2 null
+visitDstName METHOD_ARG 1 z
+visitElementContent METHOD_ARG
+visitMethodVar 3 4 5 6 lv
+visitDstName METHOD_VAR 0 lw
+visitElementContent METHOD_VAR
+visitMethod <init> ()V
+visitElementContent METHOD
+visitClass pkg/D
+visitDstName CLASS 1 pkg/DC
+visitElementContent CLASS
+visitMethod keep (Lpkg/D;)V
+visitElementContent METHOD
+visitEnd
+== invalid
+flags [NEEDS_MULTIPLE_PASSES, NEEDS_ELEMENT_UNIQUENESS]
+EXC java.lang.RuntimeException: invalid new source ns zz: not in [b, c] or a
+getFlags

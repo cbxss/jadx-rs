@@ -1,0 +1,62 @@
+flags [NEEDS_ELEMENT_UNIQUENESS, NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC]
+header false
+content true
+class true
+content true
+field true
+content true
+field false
+method false
+method true
+content true
+arg true
+content true
+arg true
+content true
+var false
+class true
+content true
+class true
+content true
+class true
+content true
+class true
+content true
+class true
+content true
+class true
+content true
+class true
+content true
+closedBeforeEnd false
+end true
+closedAfterEnd true
+--- text
+CLASS a/B x/Foo
+	COMMENT line1
+	COMMENT li\\ne2\ttab\r\0end
+	COMMENT
+	COMMENT last
+	FIELD f count I
+	METHOD m ()V
+		ARG 1 p
+			COMMENT arg c
+		ARG 2
+CLASS c/D y/Outer
+	CLASS E Mid
+		CLASS F Leaf
+		CLASS G
+	CLASS H H
+	CLASS I
+CLASS p/Q
+	CLASS R T
+		CLASS S
+			COMMENT trailing
+CLASS $Lead A
+CLASS a/b n/m
+	CLASS /c o
+		CLASS d
+<EOF>
+--- close
+closed true
+text []

@@ -1,0 +1,9 @@
+CLASS a pkg/Foo
+	COMMENT foo comment
+	FIELD b count I
+	METHOD c run (I)V
+		ARG 1 amount
+	CLASS d Inner
+		FIELD e flag Z
+CLASS pkg/Bar
+	METHOD f g ()V

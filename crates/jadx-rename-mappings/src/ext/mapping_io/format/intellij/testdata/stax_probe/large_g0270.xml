@@ -1,0 +1,349 @@
+<!-- c
+x -->
+<migrationMap>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <![CDATA[zzzzzzz
+]]>
+	<name value="nnnnnnnnnnnnnnnnn"/>
+	<entry oldName="B" newName="cccccccccccccccccccccccccccccccc" type="class"/>
+	<!-- xxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccc" type="class"/>
+	<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccccc" type="class"/>
+	<![CDATA[zzzzzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+text text text &amp;
+	<![CDATA[zzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccccccc" type="class"/>
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	text &amp;
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="c" type="class"/>
+  text text text text text text text text text text &amp;
+	text text &amp;
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccc" type="class"/>
+	<![CDATA[zzzzzzzzzzzzzzzzzz
+]]>
+	text text text &amp;
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccc" type="class"/>
+<![CDATA[zzzzzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="c" type="class"/>
+<![CDATA[zzzzzzz
+]]>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccc" type="class"/>
+<entry
+  oldName="x
+y"
+  newName="q" type="class"
+/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccc" type="class"/>
+	&amp;
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+  text text text text text text text &amp;
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccc" type="class"/>
+  <name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccc" type="class"/>
+text text text text text text text text text text &amp;
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="c" type="class"/>
+<entry oldName="a.B" newName="cccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccc" type="class"/>
+<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+text text text text text text text &amp;
+<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccc" type="class"/>
+<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccc" type="class"/>
+	text text text text text text &amp;
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccc" type="class"/>
+<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccc" type="class"/>
+<![CDATA[zzzzzzzz
+]]>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccc" type="class"/>
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccc" type="class"/>
+<entry oldName="B" newName="cccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.B" newName="ccccccccccccccccccccc" type="class"/>
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <![CDATA[zzzzzzzzzzz
+]]>
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccc" type="class"/>
+<entry
+  oldName="x
+y"
+  newName="q" type="class"
+/>
+  <name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+<entry oldName="a.B" newName="cccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.B" newName="cccccccccccccccccccccccccc" type="class"/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+<entry oldName="a.a.a.B" newName="cccccccc" type="class"/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+	<entry oldName="a.a.a.a.a.B" newName="cccccccc" type="class"/>
+	<![CDATA[zzzzzzzzzz
+]]>
+	<entry oldName="a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+text text text text text text &amp;
+<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccc" type="class"/>
+<name value="n"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccc" type="class"/>
+<entry oldName="a.B" newName="ccccccccccccccccccc" type="class"/>
+	<![CDATA[zzzzzzzzzzz
+]]>
+<!-- xxxxxxxxxxxxxxxxxxxxx
+ -->
+<name value="nnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	<entry oldName="a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccc" type="class"/>
+  <!-- xxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+<entry
+  oldName="x
+y"
+  newName="q" type="class"
+/>
+  <name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+<]entry oldName="a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.B" newName="cccccccccccccccccccccccccccc" type="class"/>
+<!-- xxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <name value="nnnnnnnnnnnnnnnnnnn"/>
+	<![CDATA[zzzzzzzzzzzzzzzzzz
+]]>
+  <entry oldName="a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccc" type="class"/>
+	text text text &amp;
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccc" type="class"/>
+	<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+  <!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  text text text text text text text text text text &amp;
+  text text text text text text text text &amp;
+  <entry oldName="a.a.a.B" newName="ccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccc" type="class"/>
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+<entry oldName="a.a.a.a.a.a.a.B" newName="ccccccccccccc" type="class"/>
+	<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+  <entry oldName="a.a.a.B" newName="ccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccc" type="class"/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+	<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccc" type="class"/>
+<!-- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+ -->
+	<![CDATA[zzzzzzzzzzzzz
+]]>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccc" type="class"/>
+	text text text text text text text text text text &amp;
+  text text text text text &amp;
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.B" newName="cccccccccccccccccccccccc" type="class"/>
+<entry
+  oldName="x
+y"
+  newName="q" type="class"
+/>
+	<![CDATA[zzzzzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+	<entry oldName="a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+  text text text text text text text text text text &amp;
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccc" type="class"/>
+text text text text text text text text text &amp;
+<entry
+  oldName="x
+y"
+  newName="q" type="class"
+/>
+  <![CDATA[zzzzzzzzzzzzzzzzzzzzzzz
+]]>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccc" type="class"/>
+<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccc" type="class"/>
+  <name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="c" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccc" type="class"/>
+  <![CDATA[zzzzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+<entry oldName="a.B" newName="cccccccccccccccccc" type="class"/>
+	<name value="nnnnnnnnnnnnnnnnn"/>
+	<entry oldName="a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <name value="nnnnnnnnnnnnnnnn"/>
+  <entry oldName="a.a.a.a.B" newName="ccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.B" newName="ccccccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccc" type="class"/>
+  <entry oldName="B" newName="ccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccc" type="class"/>
+  <name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+text text text text &amp;
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	<!-- xx
+ -->
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccc" type="class"/>
+	<![CDATA[zzzzzzzzzzzzzzz
+]]>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+	text text text text text text text text text &amp;
+<name value="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+text text text text text &amp;
+	<name value="nnnnnnnnnnnnnnnnnnnnnnn"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccccc" type="class"/>
+<![CDATA[zzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+<![CDATA[zzzzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccc" type="class"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccc" type="class"/>
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccc" type="class"/>
+<entry oldName="a.B" newName="ccccccccccccccccccccccccccccccccccc" type="class"/>
+	<entry
+	  oldName="x
+y"
+  newName="q" type="class"
+/>
+  <entry oldName="a.a.a.a.a.a.a.B" newName="cccccc" type="class"/>
+  <entry
+    oldName="x
+y"
+  newName="q" type="class"
+/>
+	<entry oldName="a.B" newName="ccccccccccccccccccccccccccc" type="class"/>
+  <![CDATA[zzz
+]]>
+<name value="nnn"/>
+  <entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccc" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="c" type="class"/>
+	<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.B" newName="cccccccccccccccccccccccccccccccccccccc" type="class"/>
+  <![CDATA[zzzzzzzzzzzzzzzzzzzzzzzzz
+]]>
+	text text text text text &amp;
+<entry oldName="a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B" newName="ccccccccccccccccccccccccc" type="class"/>
+</migrationMap>

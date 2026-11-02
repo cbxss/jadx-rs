@@ -1,0 +1,2315 @@
+== attr_normalize.xml
+-- plain
+header
+ns source [target]
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+header
+ns source [target]
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class a  b
+end
+-- noelem
+header
+ns source [target]
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a  b
+dst CLASS 0 c
+d
+elem CLASS
+end
+== attr_whitespace.xml
+-- plain
+header
+ns source [target]
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+header
+ns source [target]
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class   a/b  
+class x
+end
+-- noelem
+header
+ns source [target]
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class   a/b  
+dst CLASS 0 c/d
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+== bom.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+== default_ns.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class a
+end
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+== err_bad_version.xml
+-- plain
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- ns
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- multi
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- nomark
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- noclass
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- noelem
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- nocontent
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+-- noheader
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]
+Message: XML version "2.0" is not supported, only XML 1.0 is supported.
+== err_comment_dashes.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,12]
+Message: The string "--" is not permitted within comments.
+== err_cr_only.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing/empty newName attribute at line 3
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+== err_crlf.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing/empty newName attribute at line 3
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: missing/empty newName attribute at line 3
+== err_decl_not_first.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]
+Message: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+== err_depth_inner_root.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 2
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: unexpected depth at line 2
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 2
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 2
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 2
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 2
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: unexpected depth at line 2
+== err_depth_nested.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: unexpected depth at line 3
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: unexpected depth at line 3
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: unexpected depth at line 3
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: unexpected depth at line 3
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: unexpected depth at line 3
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: unexpected depth at line 3
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: unexpected depth at line 3
+== err_depth_root.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 1
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: unexpected depth at line 1
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 1
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 1
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 1
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: unexpected depth at line 1
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: unexpected depth at line 1
+== err_duplicate_attr.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,46]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?entry&oldName
+== err_empty.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Premature end of file.
+== err_junk.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]
+Message: Content is not allowed in prolog.
+== err_lt_in_attr.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]
+Message: The value of attribute "oldName" associated with an element type "entry" must not contain the '<' character.
+== err_lt_in_text.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,7]
+Message: The content of elements must consist of well-formed character data or markup.
+== err_mismatch.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,3]
+Message: The element type "migrationMap" must be terminated by the matching end-tag "</migrationMap>".
+== err_multiline_tag.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: unexpected entry type bogus at line 6
+== err_name_no_value.xml
+-- plain
+header
+ns source [target]
+content
+! java.lang.NullPointerException: Cannot invoke "String.equals(Object)" because "value" is null
+-- ns
+header
+ns official [named]
+content
+! java.lang.NullPointerException: Cannot invoke "String.equals(Object)" because "value" is null
+-- multi
+header
+ns source [target]
+content
+! java.lang.NullPointerException: Cannot invoke "String.equals(Object)" because "value" is null
+-- nomark
+header
+ns source [target]
+content
+! java.lang.NullPointerException: Cannot invoke "String.equals(Object)" because "value" is null
+-- noclass
+header
+ns source [target]
+content
+! java.lang.NullPointerException: Cannot invoke "String.equals(Object)" because "value" is null
+-- noelem
+header
+ns source [target]
+content
+! java.lang.NullPointerException: Cannot invoke "String.equals(Object)" because "value" is null
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+end
+== err_newname_empty.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: missing/empty newName attribute at line 2
+== err_oldname_missing.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: missing/empty oldName attribute at line 2
+== err_second_root.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,2]
+Message: The markup in the document following the root element must be well-formed.
+== err_trailing_text.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,1]
+Message: Content is not allowed in trailing section.
+== err_type_empty.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: missing/empty type attribute at line 2
+== err_type_missing.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: missing/empty type attribute at line 2
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: missing/empty type attribute at line 2
+== err_type_unknown.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type method at line 2
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: unexpected entry type method at line 2
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type method at line 2
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type method at line 2
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type method at line 2
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: unexpected entry type method at line 2
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: unexpected entry type method at line 2
+== err_unbound_prefix.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,48]
+Message: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?q&q:entry
+== err_unclosed.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,1]
+Message: XML document structures must start and end within the same entity.
+== err_undeclared_entity.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+-- noclass
+header
+ns source [target]
+content
+class a
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,22]
+Message: The entity "foo" was referenced, but not declared.
+== err_unquoted_attr.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,16]
+Message: Open quote is expected for attribute "oldName" associated with an  element type  "entry".
+== err_whitespace_only.xml
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]
+Message: Premature end of file.
+== main.xml
+-- plain
+header
+ns source [target]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+header
+ns source [target]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+class a/D$E
+end
+-- noelem
+header
+ns source [target]
+content
+meta name My Map
+meta migrationmap:order 5
+meta description Some & description
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a/b/C
+dst CLASS 0 com/example/Foo
+elem CLASS
+class a/D$E
+dst CLASS 0 com/example/Bar$Baz
+elem CLASS
+end
+== meta_no_value.xml
+-- plain
+header
+ns source [target]
+content
+meta migrationmap:order null
+meta description null
+end
+-- ns
+header
+ns official [named]
+content
+meta migrationmap:order null
+meta description null
+end
+-- multi
+header
+ns source [target]
+content
+meta migrationmap:order null
+meta description null
+end
+header
+ns source [target]
+content
+meta migrationmap:order null
+meta description null
+end
+-- nomark
+header
+ns source [target]
+content
+meta migrationmap:order null
+meta description null
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+meta migrationmap:order null
+meta description null
+end
+-- noelem
+header
+ns source [target]
+content
+meta migrationmap:order null
+meta description null
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+end
+== misc_nodes.xml
+-- plain
+header
+ns source [target]
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+header
+ns source [target]
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class a/b'"
+end
+-- noelem
+header
+ns source [target]
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a/b'"
+dst CLASS 0 c>d
+elem CLASS
+end
+== namespaced.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class a
+end
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+== open_close_entries.xml
+-- plain
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class a
+class c
+end
+-- noelem
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+== packages_only.xml
+-- plain
+header
+ns source [target]
+content
+end
+-- ns
+header
+ns official [named]
+content
+end
+-- multi
+header
+ns source [target]
+content
+end
+header
+ns source [target]
+content
+end
+-- nomark
+header
+ns source [target]
+content
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+end
+-- noelem
+header
+ns source [target]
+content
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+end
+== unnamed.xml
+-- plain
+header
+ns source [target]
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+header
+ns source [target]
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class x
+end
+-- noelem
+header
+ns source [target]
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class x
+dst CLASS 0 y
+elem CLASS
+end
+== writer_output.xml
+-- plain
+header
+ns source [target]
+content
+meta migrationmap:order 0
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+meta migrationmap:order 0
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+meta migrationmap:order 0
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end
+header
+ns source [target]
+content
+meta migrationmap:order 0
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+meta migrationmap:order 0
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+meta migrationmap:order 0
+class a
+class b
+end
+-- noelem
+header
+ns source [target]
+content
+meta migrationmap:order 0
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class a
+dst CLASS 0 com/Foo
+elem CLASS
+class b
+dst CLASS 0 com/Bar
+elem CLASS
+end

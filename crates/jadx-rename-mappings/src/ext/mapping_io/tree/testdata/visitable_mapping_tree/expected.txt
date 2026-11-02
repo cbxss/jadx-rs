@@ -1,0 +1,158 @@
+== initial
+flags []
+src null
+dst []
+visitHeader true
+visitContent true
+visitClass true
+visitEnd true
+== after population
+src source
+dst [target]
+== accept input order
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass pkg/Zed
+visitDstName CLASS 0 pkg/Renamed
+visitElementContent CLASS
+visitComment CLASS zed comment
+visitClass pkg/Alpha
+visitElementContent CLASS
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitField a Ljava/lang/String;
+visitDstName FIELD 0 name
+visitElementContent FIELD
+visitComment FIELD field comment
+visitMethod m (II)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg 1 2 null
+visitDstName METHOD_ARG 0 second
+visitElementContent METHOD_ARG
+visitMethodArg 0 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitMethodVar -1 3 4 -1 null
+visitDstName METHOD_VAR 0 tmp
+visitElementContent METHOD_VAR
+visitComment METHOD_VAR var comment
+visitMethod a ()V
+visitElementContent METHOD
+visitComment METHOD method comment
+visitEnd
+== accept by name
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass pkg/Alpha
+visitElementContent CLASS
+visitField a Ljava/lang/String;
+visitDstName FIELD 0 name
+visitElementContent FIELD
+visitComment FIELD field comment
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitMethod a ()V
+visitElementContent METHOD
+visitComment METHOD method comment
+visitMethod m (II)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg 0 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitMethodArg 1 2 null
+visitDstName METHOD_ARG 0 second
+visitElementContent METHOD_ARG
+visitMethodVar -1 3 4 -1 null
+visitDstName METHOD_VAR 0 tmp
+visitElementContent METHOD_VAR
+visitComment METHOD_VAR var comment
+visitClass pkg/Zed
+visitDstName CLASS 0 pkg/Renamed
+visitElementContent CLASS
+visitComment CLASS zed comment
+visitEnd
+== setters
+setSrc null
+setSrc source
+setDst []
+dst [target]
+== inverted
+src target
+dst [source]
+== accept inverted
+visitHeader
+visitNamespaces target [source]
+visitContent
+visitClass pkg/Renamed
+visitDstName CLASS 0 pkg/Zed
+visitElementContent CLASS
+visitComment CLASS zed comment
+visitClass pkg/Alpha
+visitDstName CLASS 0 pkg/Alpha
+visitElementContent CLASS
+visitField count I
+visitDstName FIELD 0 b
+visitElementContent FIELD
+visitField name Ljava/lang/String;
+visitDstName FIELD 0 a
+visitElementContent FIELD
+visitComment FIELD field comment
+visitMethod run (II)V
+visitDstName METHOD 0 m
+visitElementContent METHOD
+visitMethodArg 1 2 second
+visitElementContent METHOD_ARG
+visitMethodArg 0 1 first
+visitElementContent METHOD_ARG
+visitMethodVar -1 3 4 -1 tmp
+visitElementContent METHOD_VAR
+visitComment METHOD_VAR var comment
+visitMethod a ()V
+visitDstName METHOD 0 a
+visitElementContent METHOD
+visitComment METHOD method comment
+visitEnd
+== accept copy
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass pkg/Zed
+visitDstName CLASS 0 pkg/Renamed
+visitElementContent CLASS
+visitComment CLASS zed comment
+visitClass pkg/Alpha
+visitDstName CLASS 0 pkg/Beta
+visitElementContent CLASS
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitField a Ljava/lang/String;
+visitDstName FIELD 0 name
+visitElementContent FIELD
+visitComment FIELD field comment
+visitMethod m (II)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg 1 2 null
+visitDstName METHOD_ARG 0 second
+visitElementContent METHOD_ARG
+visitMethodArg 0 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitMethodVar -1 3 4 -1 null
+visitDstName METHOD_VAR 0 tmp
+visitElementContent METHOD_VAR
+visitComment METHOD_VAR var comment
+visitMethod a ()V
+visitElementContent METHOD
+visitComment METHOD method comment
+visitClass pkg/New
+visitDstName CLASS 0 pkg/NewName
+visitElementContent CLASS
+visitEnd

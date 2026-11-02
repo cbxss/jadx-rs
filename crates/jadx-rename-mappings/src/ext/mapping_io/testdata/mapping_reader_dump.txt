@@ -1,0 +1,524 @@
+== csrg.csrg
+detect CSRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+reader detect null
+reader getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+reader read
+reader read ! java.io.IOException: invalid/unsupported mapping format
+== csrg_wrong_ext.txt
+detect null
+getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+read ! java.io.IOException: invalid/unsupported mapping format
+reader detect null
+reader getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+reader read
+reader read ! java.io.IOException: invalid/unsupported mapping format
+== edge_marker.xml
+detect INTELLIJ_MIGRATION_MAP_FILE
+namespaces [source, target]
+reader detect INTELLIJ_MIGRATION_MAP_FILE
+reader namespaces [source, target]
+== empty.txt
+detect null
+getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+read ! java.io.IOException: invalid/unsupported mapping format
+reader detect null
+reader getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+reader read
+reader read ! java.io.IOException: invalid/unsupported mapping format
+== empty_dir
+detect null
+getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+read ! java.io.IOException: invalid/unsupported mapping format
+== enigma.mapping
+detect ENIGMA_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+arg -1 1 null
+dst_name METHOD_ARG 0 x
+content METHOD_ARG
+end
+reader detect ENIGMA_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+arg -1 1 null
+dst_name METHOD_ARG 0 x
+content METHOD_ARG
+end
+== enigma_dir
+detect ENIGMA_DIR
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+end
+== jam.jam
+detect JAM_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+reader detect JAM_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+== jobf.jobf
+detect JOBF_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+reader detect JOBF_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+== jobf_pkg.jobf
+detect JOBF_FILE
+namespaces [source, target]
+namespaces source [target]
+end
+reader detect JOBF_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+end
+== late_marker.xml
+detect null
+getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+reader detect null
+reader getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+== malformed.tiny
+detect TINY_FILE
+getNamespaces ! java.nio.charset.MalformedInputException: Input length = 1
+read ! java.nio.charset.MalformedInputException: Input length = 1
+reader detect TINY_FILE
+reader namespaces [official, named]
+reader read
+namespaces official [named]
+class a
+dst_name CLASS 0 b�
+content CLASS
+end
+== migration.xml
+detect INTELLIJ_MIGRATION_MAP_FILE
+namespaces [source, target]
+namespaces source [target]
+metadata name x
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+end
+reader detect INTELLIJ_MIGRATION_MAP_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+metadata name x
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+end
+== proguard.txt
+detect PROGUARD_FILE
+namespaces [source, target]
+namespaces source [target]
+class com/Foo
+dst_name CLASS 0 a
+content CLASS
+field bar I
+dst_name FIELD 0 b
+content FIELD
+method baz ()V
+dst_name METHOD 0 c
+content METHOD
+end
+reader detect PROGUARD_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class com/Foo
+dst_name CLASS 0 a
+content CLASS
+field bar I
+dst_name FIELD 0 b
+content FIELD
+method baz ()V
+dst_name METHOD 0 c
+content METHOD
+end
+== recaf.txt
+detect null
+getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+read ! java.io.IOException: invalid/unsupported mapping format
+reader detect null
+reader getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+reader read
+reader read ! java.io.IOException: invalid/unsupported mapping format
+== short.txt
+detect null
+getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+read ! java.io.IOException: invalid/unsupported mapping format
+reader detect null
+reader getNamespaces ! java.io.IOException: invalid/unsupported mapping format
+reader read
+reader read ! java.io.IOException: invalid/unsupported mapping format
+== srg.srg
+detect SRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+dst_desc FIELD 0 null
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+dst_desc METHOD 0 ()V
+content METHOD
+end
+reader detect SRG_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+dst_desc FIELD 0 null
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+dst_desc METHOD 0 ()V
+content METHOD
+end
+== srg_hash.xsrg
+detect SRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+read ! java.io.IOException: invalid class-/name-b in line 2
+reader detect SRG_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+reader read ! java.io.IOException: invalid class-/name-b in line 2
+== srg_nofd.srg
+detect SRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+end
+reader detect SRG_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+end
+== tiny1.tiny
+detect TINY_FILE
+namespaces [official, named]
+namespaces official [named]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+reader detect TINY_FILE
+reader namespaces [official, named]
+reader read
+namespaces official [named]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+== tiny2.tiny
+detect TINY_2_FILE
+namespaces [official, named]
+namespaces official [named]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+comment CLASS A class comment
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+arg -1 1 null
+dst_name METHOD_ARG 0 x
+content METHOD_ARG
+end
+reader detect TINY_2_FILE
+reader namespaces [official, named]
+reader read
+namespaces official [named]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+comment CLASS A class comment
+field b I
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+arg -1 1 null
+dst_name METHOD_ARG 0 x
+content METHOD_ARG
+end
+== tiny_short_ns.tiny
+detect TINY_FILE
+namespaces [x]
+namespaces x []
+end
+reader detect TINY_FILE
+reader namespaces [x]
+reader read
+namespaces x []
+end
+== tsrg.tsrg
+detect TSRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+reader detect TSRG_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end
+== tsrg2.tsrg
+detect TSRG_2_FILE
+namespaces [left, right]
+namespaces left [right]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+arg -1 1 x
+dst_name METHOD_ARG 0 y
+content METHOD_ARG
+end
+reader detect TSRG_2_FILE
+reader namespaces [left, right]
+reader read
+namespaces left [right]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+arg -1 1 x
+dst_name METHOD_ARG 0 y
+content METHOD_ARG
+end
+== xsrg.xsrg
+detect XSRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+dst_desc FIELD 0 I
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+dst_desc METHOD 0 ()V
+content METHOD
+end
+reader detect XSRG_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b I
+dst_name FIELD 0 bar
+dst_desc FIELD 0 I
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+dst_desc METHOD 0 ()V
+content METHOD
+end
+== xsrg_nofd.xsrg
+detect XSRG_FILE
+namespaces [source, target]
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+end
+reader detect SRG_FILE
+reader namespaces [source, target]
+reader read
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+end
+empty TINY_FILE ! java.io.IOException: invalid/unsupported tiny file: no tiny 1 header
+empty TINY_2_FILE ! java.io.IOException: invalid/unsupported tiny file: no tiny 2 header
+namespaces source [target]
+end
+empty ENIGMA_FILE
+empty ENIGMA_DIR ! java.io.IOException: can't read mapping format Enigma directory using a Reader, use the Path based API
+namespaces source [target]
+end
+empty PROGUARD_FILE
+namespaces source [target]
+end
+empty SRG_FILE
+namespaces source [target]
+end
+empty XSRG_FILE
+namespaces source [target]
+end
+empty JAM_FILE
+namespaces source [target]
+end
+empty CSRG_FILE
+namespaces source [target]
+end
+empty TSRG_FILE
+namespaces source [target]
+end
+empty TSRG_2_FILE
+namespaces source [target]
+end
+empty RECAF_SIMPLE_FILE
+namespaces source [target]
+end
+empty JOBF_FILE
+== recaf explicit
+namespaces source [target]
+class a
+dst_name CLASS 0 com/Foo
+content CLASS
+field b null
+dst_name FIELD 0 bar
+content FIELD
+method c ()V
+dst_name METHOD 0 baz
+content METHOD
+end

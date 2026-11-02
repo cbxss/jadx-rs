@@ -1,0 +1,60 @@
+header false
+content true
+fieldNoDesc false
+var false
+end true
+FILE a.mapping
+CLASS a\n
+\tCLASS e\n
+\t\tCLASS f\n
+<EOF>
+DIR com
+DIR com/example
+FILE com/example/Bar.mapping
+CLASS b com/example/Bar\n
+\tCLASS 1 1\n
+<EOF>
+FILE com/example/Foo.mapping
+CLASS a com/example/Foo\n
+\tCOMMENT multi\n
+\tCOMMENT line\\tcomment\\\\x\n
+\tFIELD f count I\n
+\tMETHOD m run ()V\n
+\t\tARG 1 p\n
+\t\t\tCOMMENT arg c\n
+\tCLASS c Inner\n
+\t\tCLASS d Deep\n
+<EOF>
+FILE nodst.mapping
+CLASS nodst\n
+<EOF>
+DIR old
+FILE old/keep.txt
+k\n
+<EOF>
+DIR pkg
+FILE pkg/x.mapping
+CLASS pkg/x\n
+\tCLASS y Y\n
+<EOF>
+DIR q2
+FILE q2/$Weird.mapping
+CLASS q q2/$Weird\n
+<EOF>
+header false
+DIR com
+FILE com/A.mapping
+CLASS com/A\n
+\tCLASS B\n
+\t\tCLASS C X\n
+\tFIELD a b I\n
+\t\tCLASS D E\n
+\tCLASS Z\n
+<EOF>
+FILE stale.mapping
+CLASS stale\n
+<EOF>
+ERR java.lang.RuntimeException: invalid name: ../../evil
+exists false
+header false
+exists false

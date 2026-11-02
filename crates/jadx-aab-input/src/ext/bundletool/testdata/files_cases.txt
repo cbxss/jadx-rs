@@ -1,0 +1,70 @@
+# empty messages
+Assets|
+NativeLibraries|
+ApexImages|
+TargetedAssetsDirectory|
+TargetedNativeDirectory|
+TargetedApexImage|
+# Assets: one directory, path only
+Assets|0a 0a 0a 08 61 73 73 65 74 73 2f 61
+# Assets: directory with language targeting {value: "en"}
+Assets|0a 12 0a 08 61 73 73 65 74 73 2f 61 12 06 22 04 0a 02 65 6e
+# Assets: two directories, the second with abi targeting {value {alias: ARM64_V8A}} and empty path
+Assets|0a 0a 0a 08 61 73 73 65 74 73 2f 61 0a 08 12 06 0a 04 0a 02 08 03
+# Assets: directory with an empty (present) targeting
+Assets|0a 02 12 00
+# Assets: empty directory element
+Assets|0a 00 0a 00
+# Assets: unknown fields (varint, fixed32, fixed64, length-delimited message, length-delimited string)
+Assets|10 05 1d 01 00 00 00 21 02 00 00 00 00 00 00 80 22 02 08 01 2a 03 61 62 63
+# Assets: directory field with the wrong wire type goes to the unknown fields
+Assets|08 01 0a 00
+# Assets: unknown field inside a directory and inside its targeting
+Assets|0a 08 18 07 12 04 40 01 22 00
+# Assets: targeting read twice merges (abi {} then language {value: "de"})
+Assets|0a 0c 12 02 0a 00 12 06 22 04 0a 02 64 65
+# Assets: all targeting kinds of AssetsDirectoryTargeting
+Assets|0a 23 0a 03 61 2f 62 12 1c 0a 02 0a 00 1a 04 0a 02 08 09 22 04 0a 02 66 72 2a 02 0a 00 32 02 0a 00 3a 02 0a 00
+# Assets: unknown proto3 enum number in Abi.alias
+Assets|0a 08 12 06 0a 04 0a 02 08 63
+# Assets: path with non-ASCII and characters TextFormat escapes
+Assets|0a 0b 0a 09 c3 a9 0a 22 27 5c 09 7f 01
+# Assets: invalid UTF-8 in path
+Assets|0a 03 0a 01 ff
+# Assets: invalid UTF-8 in LanguageTargeting.value
+Assets|0a 07 12 05 22 03 0a 01 c0
+# Assets: truncated
+Assets|0a 05 0a 03 61
+# Assets: tag zero
+Assets|00
+# Assets: negative length
+Assets|0a ff ff ff ff 0f
+# Assets: malformed varint
+Assets|10 ff ff ff ff ff ff ff ff ff ff
+# Assets: invalid wire type
+Assets|0f
+# Assets: end-group tag at top level
+Assets|0c
+# NativeLibraries: lib/arm64-v8a with abi + sanitizer
+NativeLibraries|0a 19 0a 0d 6c 69 62 2f 61 72 6d 36 34 2d 76 38 61 12 08 0a 02 08 03 22 02 08 01
+# NativeLibraries: texture compression format targeting + unknown reserved field 2
+NativeLibraries|0a 0b 0a 03 6c 69 62 12 04 1a 02 08 0a 10 01
+# NativeLibraries: two directories
+NativeLibraries|0a 05 0a 03 6c 69 62 0a 06 12 04 0a 02 08 05
+# NativeLibraries: invalid UTF-8 path
+NativeLibraries|0a 03 0a 01 80
+# ApexImages: image with path, build_info_path and multi_abi targeting
+ApexImages|0a 19 0a 07 78 38 36 2e 69 6d 67 1a 04 78 2e 70 62 12 08 0a 06 0a 04 0a 02 08 04
+# ApexImages: reserved field 2 is unknown
+ApexImages|12 03 61 62 63 0a 00
+# ApexImages: build_info_path only
+ApexImages|0a 03 1a 01 62
+# ApexImages: invalid UTF-8 build_info_path
+ApexImages|0a 03 1a 01 fe
+# direct Targeted* messages
+TargetedAssetsDirectory|0a 01 61 12 00
+TargetedNativeDirectory|0a 01 61 12 02 22 00 18 01
+TargetedApexImage|1a 01 63 0a 01 61 12 02 0a 00
+TargetedApexImage|0a 01 61 0a 01 62
+# group in unknown fields
+TargetedApexImage|2b 08 01 2c

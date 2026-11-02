@@ -1,0 +1,4 @@
+CLASS a com/Foo
+	FIELD b bar I
+	METHOD c baz ()V
+		ARG 1 x

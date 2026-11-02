@@ -1,0 +1,19 @@
+tiny	2	0	official	named	inter
+c	a/A	com/x/Alpha	c_1
+	c	class comment
+	f	I	f1	count	field_1
+		c	field comment
+	f	La/B;	f2	other	
+	m	(ILa/B;)La/A;	m1	make	method_1
+		c	method comment
+		p	1		first	
+		p	2		second	arg_2
+			c	arg comment
+		v	3	5	-1		tmp	
+			c	var comment
+		v	4	7	2	srcv	idx	
+	m	()V	m2	run	
+c	a/B	com/x/Beta	
+c	a/C		c_3
+	m	(I)V	m3	go	
+	m	(J)V	m3	goLong	

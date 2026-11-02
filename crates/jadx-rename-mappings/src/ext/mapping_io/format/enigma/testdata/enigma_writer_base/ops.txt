@@ -1,0 +1,171 @@
+# Visitor call scripts for enigma_writer_base.rs, run against EnigmaFileWriter (mapping-io 0.8.0).
+# One op per line, fields tab-separated; `-` = null; strings use \n \t \r \0 \\ \uXXXX escapes.
+#   === <name>                     new scenario (fresh writer)
+#   C <src>                        visitClass        F <src> <desc>   visitField
+#   M <src> <desc>                 visitMethod       A <pos> <lv> <src>  visitMethodArg
+#   V <row> <lv> <start> <end> <src>  visitMethodVar
+#   D <kind> <ns> <name>           visitDstName      E <kind>         visitElementContent
+#   K <kind> <comment>             visitComment      H                visitHeader + visitNamespaces
+#   X                              visitEnd (close)
+=== basic
+H
+C	a
+D	CLASS	0	com/example/Foo
+D	CLASS	1	ignored/Other
+E	CLASS
+K	CLASS	A class comment
+F	b	I
+D	FIELD	0	counter
+D	FIELD	1	ignored
+E	FIELD
+K	FIELD	field <comment> & "q"
+F	nodesc	-
+M	c	(ILa;)V
+D	METHOD	0	doThing
+E	METHOD
+K	METHOD	method comment
+A	0	1	-
+D	METHOD_ARG	0	amount
+E	METHOD_ARG
+K	METHOD_ARG	arg comment
+A	1	2	src
+E	METHOD_ARG
+V	0	3	0	5	-
+M	nodesc	-
+C	a$b
+D	CLASS	0	com/example/Foo$Inner
+E	CLASS
+M	d	()La;
+D	METHOD	0	getOuter
+E	METHOD
+C	c
+D	CLASS	0	com/example/Bar
+E	CLASS
+F	e	La;
+D	FIELD	0	foo
+E	FIELD
+C	d
+E	CLASS
+M	e	()V
+D	METHOD	0	run
+E	METHOD
+F	f	J
+E	FIELD
+X
+=== missing_outer
+C	x$y$z
+D	CLASS	0	p/Q$R$S
+E	CLASS
+F	f	I
+E	FIELD
+C	x$y$w
+D	CLASS	0	p/Q$R$W
+E	CLASS
+C	x$v
+D	CLASS	0	p/Q$V
+E	CLASS
+X
+=== same_names
+C	x
+D	CLASS	0	x
+E	CLASS
+C	x$y
+D	CLASS	0	x$y
+E	CLASS
+C	x$y$z
+D	CLASS	0	x$y$q
+E	CLASS
+C	k$l
+D	CLASS	0	k$l
+E	CLASS
+C	m$n
+D	CLASS	0	m$nn
+E	CLASS
+X
+=== mismatched_outer
+C	x
+D	CLASS	0	p/Q
+E	CLASS
+C	x$y
+D	CLASS	0	p/Other$Y
+E	CLASS
+C	x$y$z
+D	CLASS	0	Flat
+E	CLASS
+C	x$y$z$w
+D	CLASS	0	A$B
+E	CLASS
+X
+=== prefix_names
+C	a$b
+E	CLASS
+C	a$bc
+E	CLASS
+C	a$b
+E	CLASS
+C	ab
+E	CLASS
+C	a
+E	CLASS
+C	a$b
+E	CLASS
+X
+=== dollar_after_slash
+C	pkg/$Proxy1
+D	CLASS	0	pkg/$Named
+E	CLASS
+C	pkg/$Proxy1$In
+D	CLASS	0	pkg/$Named$In2
+E	CLASS
+C	$a$b
+D	CLASS	0	$c$d
+E	CLASS
+C	a$$b
+D	CLASS	0	a$$c
+E	CLASS
+C	a$
+D	CLASS	0	q$
+E	CLASS
+X
+=== comments
+C	a
+E	CLASS
+K	CLASS	line1\nline2
+K	CLASS	
+K	CLASS	trailing\n
+K	CLASS	\n\nlead
+K	CLASS	a\\b\tc\rd\0e
+K	CLASS	\\start
+K	CLASS	end\t
+K	CLASS	\t\r\0\\
+K	CLASS	x\ty\n\tz\\
+F	f	I
+E	FIELD
+K	FIELD	f1\nf2
+M	m	()V
+E	METHOD
+A	0	0	-
+E	METHOD_ARG
+K	METHOD_ARG	arg\nmulti
+K	METHOD_VAR	var level
+X
+=== unicode
+C	a
+D	CLASS	0	pkg/Fooé😀
+E	CLASS
+K	CLASS	café 😀 lone\ud83d end\ude00x
+F	b	I
+D	FIELD	0	fé\ud800
+E	FIELD
+X
+=== repeat_class
+C	a
+D	CLASS	0	A
+E	CLASS
+C	a
+D	CLASS	0	A2
+E	CLASS
+C	b
+D	CLASS	0	b
+E	CLASS
+X

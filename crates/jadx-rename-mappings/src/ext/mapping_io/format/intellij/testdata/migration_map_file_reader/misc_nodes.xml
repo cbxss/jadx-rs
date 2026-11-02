@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- comment -->
+<!DOCTYPE migrationMap>
+<?pi data?>
+<migrationMap>
+<![CDATA[ text <x> ]]>
+text &lt; &#65; &#x42;
+<!-- c --><?p?>
+<unknown foo="bar"/>
+<entry oldName="a&#46;b&apos;&quot;" newName="c&gt;d" type="class"/>
+</migrationMap>
+<!-- trailing -->

@@ -1,0 +1,161 @@
+# guards before any namespaces
+new
+field f I
+method m ()V
+arg 0 1 x
+var 0 1 0 2 x
+comment CLASS c
+dst CLASS 0 X
+cls A
+dst CLASS 0 X
+reset
+cls B
+dst CLASS 0 X
+
+# first pass: a -> [b, c]
+new
+header
+ns a b c
+meta k1 v1
+meta k2 -
+meta k1 v2
+content
+cls pkg/A
+dst CLASS 0 pkg/Ab
+dst CLASS 1 pkg/Ac
+comment CLASS class comment
+field f -
+dst FIELD 0 fb
+field f I
+dst FIELD 1 fc
+field g Lpkg/A;
+dst FIELD 0 gb
+method m (Lpkg/A;I)V
+dst METHOD 0 mb
+comment METHOD method comment
+arg 1 2 -
+dst METHOD_ARG 0 p2
+arg -1 1 first
+dst METHOD_ARG 1 p1c
+arg 0 -1 first
+arg 0 -1 other
+var -1 3 4 10 -
+dst METHOD_VAR 0 v3
+var 2 3 5 -1 named
+var 2 -1 -1 -1 -
+var -1 3 12 20 later
+var -1 5 -1 -1 x
+var -1 5 3 -1 x
+method n -
+dst METHOD 1 nc
+method n (I)
+method n (I)V
+dst METHOD 0 nb
+method n -
+dst METHOD_ARG 0 bad
+comment METHOD_ARG arg comment
+arg 0 1 -
+dst METHOD_ARG 2 oob
+dst CLASS 5 oob
+dst METHOD -1 oob
+cls pkg/B
+dst CLASS -1 pkg/B
+dst CLASS -1 pkg/Other
+field h I
+dst FIELD -1 hh
+end
+dump
+dump NEEDS_METADATA_UNIQUENESS NEEDS_DST_FIELD_DESC NEEDS_DST_METHOD_DESC
+setsrc b
+setdst c a
+setdst b c b
+setdst c b x
+dump NEEDS_DST_METHOD_DESC
+
+# second pass merging from a destination namespace (pending classes/members)
+header
+ns b a d
+content
+cls pkg/Ab
+dst CLASS 0 pkg/A
+dst CLASS 0 pkg/Wrong
+dst CLASS 1 pkg/Ad
+field fb I
+dst FIELD 1 fd
+field gb Lpkg/Ab;
+dst FIELD 0 g
+dst FIELD 1 gd
+method mb (Lpkg/Ab;I)V
+dst METHOD 0 m
+dst METHOD 1 md
+arg 1 2 -
+dst METHOD_ARG 1 p2d
+method nb (I)V
+dst METHOD 0 n
+method newb (Lpkg/Ab;)V
+dst METHOD 0 newm
+dst METHOD 1 newd
+comment METHOD new method
+field nosrc I
+dst FIELD 1 nosrc_d
+cls pkg/Nb
+dst CLASS 0 pkg/N
+dst CLASS 1 pkg/Nd
+comment CLASS pending class
+field xb Lpkg/Nb;
+dst FIELD 0 x
+method yb ()Lpkg/Ab;
+dst METHOD 0 y
+cls pkg/Qb
+dst CLASS 1 pkg/Qd
+cls pkg/Nb
+dst CLASS 1 pkg/Nd2
+end
+dump NEEDS_DST_FIELD_DESC NEEDS_DST_METHOD_DESC
+
+# namespace errors
+header
+ns zz a
+setsrc q
+ns b a b
+ns c q
+content
+cls X
+end
+dump
+
+# fresh tree: dst contains src
+new
+ns s d s
+setsrc x
+ns s d
+cls C
+field f I
+dst FIELD 0 fd
+end
+dump
+
+# several pending classes: added in HashMap<String, ClassEntry> order of their incoming names
+new
+ns a b
+cls X
+dst CLASS 0 Xb
+end
+ns b a
+cls zeta/Kb
+dst CLASS 0 zeta/K
+cls Ab
+dst CLASS 0 A
+cls com/example/Zb
+dst CLASS 0 com/example/Z
+cls Mb
+dst CLASS 0 M
+cls a/b/c/LongerNameb
+dst CLASS 0 a/b/c/LongerName
+cls Xb
+field fb I
+dst FIELD 0 f
+cls Eb
+dst CLASS 0 E
+end
+dump

@@ -1,0 +1,318 @@
+# empty StringPool
+StringPool|
+# empty SourcePosition
+SourcePosition|
+# empty Source
+Source|
+# empty ToolFingerprint
+ToolFingerprint|
+# empty DynamicRefTable
+DynamicRefTable|
+# empty ResourceTable
+ResourceTable|
+# empty PackageId
+PackageId|
+# empty Package
+Package|
+# empty TypeId
+TypeId|
+# empty Type
+Type|
+# empty Visibility
+Visibility|
+# empty AllowNew
+AllowNew|
+# empty Overlayable
+Overlayable|
+# empty OverlayableItem
+OverlayableItem|
+# empty StagedId
+StagedId|
+# empty EntryId
+EntryId|
+# empty Entry
+Entry|
+# empty ConfigValue
+ConfigValue|
+# empty Value
+Value|
+# empty Item
+Item|
+# empty CompoundValue
+CompoundValue|
+# empty Boolean
+Boolean|
+# empty Reference
+Reference|
+# empty Id
+Id|
+# empty String
+String|
+# empty RawString
+RawString|
+# empty StyledString
+StyledString|
+# empty StyledString.Span
+StyledString.Span|
+# empty FileReference
+FileReference|
+# empty Primitive
+Primitive|
+# empty Primitive.NullType
+Primitive.NullType|
+# empty Primitive.EmptyType
+Primitive.EmptyType|
+# empty Attribute
+Attribute|
+# empty Attribute.Symbol
+Attribute.Symbol|
+# empty Style
+Style|
+# empty Style.Entry
+Style.Entry|
+# empty Styleable
+Styleable|
+# empty Styleable.Entry
+Styleable.Entry|
+# empty Array
+Array|
+# empty Array.Element
+Array.Element|
+# empty Plural
+Plural|
+# empty Plural.Entry
+Plural.Entry|
+# empty XmlNode
+XmlNode|
+# empty XmlElement
+XmlElement|
+# empty XmlNamespace
+XmlNamespace|
+# empty XmlAttribute
+XmlAttribute|
+# empty MacroBody
+MacroBody|
+# empty NamespaceAlias
+NamespaceAlias|
+# empty StyleString
+StyleString|
+# empty StyleString.Span
+StyleString.Span|
+# empty UntranslatableSection
+UntranslatableSection|
+# source position
+SourcePosition|08 0c 10 04
+# source position: uint32 max
+SourcePosition|08 ff ff ff ff 0f 10 80 80 80 80 08
+# source
+Source|08 03 12 04 08 0c 10 04
+# string pool bytes
+StringPool|0a 06 00 01 ff 80 22 5c
+# tool fingerprint
+ToolFingerprint|0a 23 41 6e 64 72 6f 69 64 20 41 73 73 65 74 20 50 61 63 6b 61 67 69 6e 67 20 54 6f 6f 6c 20 28 61 61 70 74 29 12 07 32 2e 31 39 2d c3 a9
+# dynamic ref table
+DynamicRefTable|0a 02 08 7f 12 0b 63 6f 6d 2e 65 78 61 6d 70 6c 65
+# reference all fields
+Reference|08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01
+# reference unknown type enum
+Reference|08 07 10 01
+# reference negative enum
+Reference|08 ff ff ff ff ff ff ff ff ff 01
+# reference is_dynamic empty
+Reference|2a 00
+# reference is_dynamic merged
+Reference|2a 02 08 01 2a 00 10 05
+# string
+String|0a 0e 48 65 6c 6c 6f 0a 22 77 6f 72 6c 64 22 5c
+# string invalid utf8
+String|0a 01 ff
+# raw string
+RawString|0a 06 e6 97 a5 e6 9c ac
+# styled string
+StyledString|0a 09 62 6f 6c 64 20 74 65 78 74 12 07 0a 01 62 10 00 18 03 12 07 0a 01 69 10 05 18 08
+# file reference
+FileReference|0a 13 72 65 73 2f 6c 61 79 6f 75 74 2f 6d 61 69 6e 2e 78 6d 6c 10 03
+# file reference unknown type
+FileReference|0a 05 61 2e 70 6e 67 10 2a
+# id with unknown field
+Id|18 09
+# primitive null
+Primitive|0a 00
+# primitive empty
+Primitive|12 00
+# primitive float
+Primitive|1d 00 00 c0 3f
+# primitive float zero
+Primitive|1d 00 00 00 00
+# primitive float nan
+Primitive|1d 00 00 c0 7f
+# primitive dimension
+Primitive|68 81 20
+# primitive fraction
+Primitive|70 83 80 80 80 08
+# primitive int decimal negative
+Primitive|30 d6 ff ff ff ff ff ff ff ff 01
+# primitive int hex
+Primitive|38 ef fd b6 f5 0d
+# primitive boolean
+Primitive|40 01
+# primitive boolean false
+Primitive|40 00
+# primitive argb8
+Primitive|48 b3 c4 c4 f8 0f
+# primitive rgb8
+Primitive|50 b3 c4 44
+# primitive argb4
+Primitive|58 a3 e2 03
+# primitive rgb4
+Primitive|60 a3 02
+# primitive dimension deprecated
+Primitive|25 00 00 20 40
+# primitive fraction deprecated
+Primitive|2d 00 00 80 3e
+# primitive oneof last wins
+Primitive|40 01 30 07
+# primitive wrong wire type
+Primitive|35 05 00 00 00
+# primitive null then float
+Primitive|0a 00 1d 00 00 40 c0
+# item ref
+Item|0a 25 08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01
+# item str
+Item|12 05 0a 03 61 62 63
+# item raw str
+Item|1a 05 0a 03 72 61 77
+# item styled str
+Item|22 03 0a 01 78
+# item file
+Item|2a 16 0a 12 72 65 73 2f 64 72 61 77 61 62 6c 65 2f 61 2e 70 6e 67 10 01
+# item id
+Item|32 00
+# item prim + flags
+Item|3a 06 48 80 fe 83 f8 0f 40 02 48 01 52 10 63 6f 6d 2e 65 78 61 6d 70 6c 65 2e 66 6c 61 67
+# item oneof switch and back merges
+Item|0a 02 10 05 12 03 0a 01 61 0a 03 1a 01 6e
+# value item
+Value|0a 08 08 03 12 04 08 0c 10 04 12 07 63 6f 6d 6d 65 6e 74 18 01 22 05 12 03 0a 01 76
+# value compound
+Value|2a 04 0a 02 08 02
+# value item then compound
+Value|22 02 32 00 2a 02 2a 00
+# attribute
+Attribute|08 80 80 0c 10 fb ff ff ff ff ff ff ff ff 01 18 64 22 21 0a 08 08 03 12 04 08 0c 10 04 12 03 73 79 6d 1a 0c 10 81 80 88 f8 07 1a 04 69 64 2f 61 20 01 28 10 22 0a 1a 06 1a 04 69 64 2f 62 20 02
+# attribute symbol
+Attribute.Symbol|12 01 63 20 ff ff ff ff 0f 28 01
+# style
+Style|0a 14 10 81 80 ac f8 07 1a 0c 73 74 79 6c 65 2f 50 61 72 65 6e 74 12 08 08 03 12 04 08 0c 10 04 1a 36 0a 08 08 03 12 04 08 0c 10 04 12 01 65 1a 1d 10 98 81 84 08 1a 16 61 6e 64 72 6f 69 64 3a 61 74 74 72 2f 74 65 78 74 43 6f 6c 6f 72 22 08 3a 06 48 80 fe 83 f8 0f 1a 07 22 05 12 03 0a 01 78
+# style entry
+Style.Entry|0a 08 08 03 12 04 08 0c 10 04 12 01 65 1a 1d 10 98 81 84 08 1a 16 61 6e 64 72 6f 69 64 3a 61 74 74 72 2f 74 65 78 74 43 6f 6c 6f 72 22 08 3a 06 48 80 fe 83 f8 0f
+# styleable
+Styleable|0a 10 12 02 63 31 1a 0a 08 01 1a 06 61 74 74 72 2f 61 0a 0a 1a 08 1a 06 61 74 74 72 2f 62
+# styleable entry
+Styleable.Entry|1a 08 1a 06 61 74 74 72 2f 61
+# array
+Array|0a 1a 0a 08 08 03 12 04 08 0c 10 04 12 05 66 69 72 73 74 1a 07 12 05 0a 03 6f 6e 65 0a 06 1a 04 3a 02 30 02
+# array element
+Array.Element|1a 07 3a 05 1d 00 00 50 40
+# plural
+Plural|0a 0f 18 01 22 0b 12 09 0a 07 25 64 20 69 74 65 6d 0a 10 18 05 22 0c 12 0a 0a 08 25 64 20 69 74 65 6d 73 0a 02 18 09
+# plural entry
+Plural.Entry|0a 08 08 03 12 04 08 0c 10 04 12 02 70 63 18 03 22 27 0a 25 08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01
+# macro body
+MacroBody|0a 03 72 61 77 12 11 0a 06 73 74 79 6c 65 64 12 07 0a 01 62 10 00 18 02 1a 0d 08 01 10 ff ff ff ff ff ff ff ff ff 01 22 14 0a 03 61 70 70 12 0b 63 6f 6d 2e 65 78 61 6d 70 6c 65 18 01 2a 04 08 0c 10 04
+# style string
+StyleString|0a 01 78 12 07 0a 01 69 10 01 18 02
+# untranslatable section
+UntranslatableSection|08 80 80 80 80 10 10 80 80 80 80 80 80 80 80 80 01
+# namespace alias
+NamespaceAlias|0a 01 70 12 01 71 18 01
+# compound attr + flags
+CompoundValue|0a 40 08 80 80 0c 10 fb ff ff ff ff ff ff ff ff 01 18 64 22 21 0a 08 08 03 12 04 08 0c 10 04 12 03 73 79 6d 1a 0c 10 81 80 88 f8 07 1a 04 69 64 2f 61 20 01 28 10 22 0a 1a 06 1a 04 69 64 2f 62 20 02 38 01 40 01 4a 01 66
+# compound style
+CompoundValue|12 61 0a 14 10 81 80 ac f8 07 1a 0c 73 74 79 6c 65 2f 50 61 72 65 6e 74 12 08 08 03 12 04 08 0c 10 04 1a 36 0a 08 08 03 12 04 08 0c 10 04 12 01 65 1a 1d 10 98 81 84 08 1a 16 61 6e 64 72 6f 69 64 3a 61 74 74 72 2f 74 65 78 74 43 6f 6c 6f 72 22 08 3a 06 48 80 fe 83 f8 0f 1a 07 22 05 12 03 0a 01 78
+# compound styleable
+CompoundValue|1a 1e 0a 10 12 02 63 31 1a 0a 08 01 1a 06 61 74 74 72 2f 61 0a 0a 1a 08 1a 06 61 74 74 72 2f 62
+# compound array
+CompoundValue|22 24 0a 1a 0a 08 08 03 12 04 08 0c 10 04 12 05 66 69 72 73 74 1a 07 12 05 0a 03 6f 6e 65 0a 06 1a 04 3a 02 30 02
+# compound plural
+CompoundValue|2a 27 0a 0f 18 01 22 0b 12 09 0a 07 25 64 20 69 74 65 6d 0a 10 18 05 22 0c 12 0a 0a 08 25 64 20 69 74 65 6d 73 0a 02 18 09
+# compound macro
+CompoundValue|32 43 0a 03 72 61 77 12 11 0a 06 73 74 79 6c 65 64 12 07 0a 01 62 10 00 18 02 1a 0d 08 01 10 ff ff ff ff ff ff ff ff ff 01 22 14 0a 03 61 70 70 12 0b 63 6f 6d 2e 65 78 61 6d 70 6c 65 18 01 2a 04 08 0c 10 04
+# compound oneof last wins
+CompoundValue|22 24 0a 1a 0a 08 08 03 12 04 08 0c 10 04 12 05 66 69 72 73 74 1a 07 12 05 0a 03 6f 6e 65 0a 06 1a 04 3a 02 30 02 1a 00
+# config value
+ConfigValue|0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f
+# config value reserved field 3
+ConfigValue|1a 02 7a 7a 12 00
+# visibility
+Visibility|08 02 12 08 08 03 12 04 08 0c 10 04 1a 02 76 63 20 01
+# visibility unknown level
+Visibility|08 03
+# allow new
+AllowNew|0a 08 08 03 12 04 08 0c 10 04 12 02 61 6e
+# overlayable
+Overlayable|0a 02 6f 76 12 08 08 03 12 04 08 0c 10 04 1a 0f 6f 76 65 72 6c 61 79 3a 2f 2f 74 68 65 6d 65
+# overlayable item packed policy
+OverlayableItem|0a 08 08 03 12 04 08 0c 10 04 12 02 6f 63 1a 04 01 02 09 14 20 03
+# overlayable item unpacked policy
+OverlayableItem|18 05 18 08 1a 01 07
+# overlayable item negative policy
+OverlayableItem|18 ff ff ff ff ff ff ff ff ff 01
+# staged id
+StagedId|0a 08 08 03 12 04 08 0c 10 04 10 80 80 f4 0f
+# entry
+Entry|0a 02 08 01 12 08 61 70 70 5f 6e 61 6d 65 1a 12 08 02 12 08 08 03 12 04 08 0c 10 04 1a 02 76 63 20 01 22 03 12 01 6e 2a 04 18 01 20 00 32 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 32 2f 0a 02 18 01 12 29 22 27 0a 25 08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01 3a 02 10 07 42 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 4a 02 12 00
+# type
+Type|0a 02 08 02 12 06 73 74 72 69 6e 67 1a ac 01 0a 02 08 01 12 08 61 70 70 5f 6e 61 6d 65 1a 12 08 02 12 08 08 03 12 04 08 0c 10 04 1a 02 76 63 20 01 22 03 12 01 6e 2a 04 18 01 20 00 32 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 32 2f 0a 02 18 01 12 29 22 27 0a 25 08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01 3a 02 10 07 42 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 4a 02 12 00 1a 07 0a 02 08 02 12 01 62
+# package
+Package|0a 02 08 7f 12 0f 63 6f 6d 2e 65 78 61 6d 70 6c 65 2e 61 70 70 1a c4 01 0a 02 08 02 12 06 73 74 72 69 6e 67 1a ac 01 0a 02 08 01 12 08 61 70 70 5f 6e 61 6d 65 1a 12 08 02 12 08 08 03 12 04 08 0c 10 04 1a 02 76 63 20 01 22 03 12 01 6e 2a 04 18 01 20 00 32 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 32 2f 0a 02 18 01 12 29 22 27 0a 25 08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01 3a 02 10 07 42 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 4a 02 12 00 1a 07 0a 02 08 02 12 01 62 1a 0a 12 08 64 72 61 77 61 62 6c 65
+# resource table
+ResourceTable|0a 06 0a 04 70 6f 6f 6c 12 e8 01 0a 02 08 7f 12 0f 63 6f 6d 2e 65 78 61 6d 70 6c 65 2e 61 70 70 1a c4 01 0a 02 08 02 12 06 73 74 72 69 6e 67 1a ac 01 0a 02 08 01 12 08 61 70 70 5f 6e 61 6d 65 1a 12 08 02 12 08 08 03 12 04 08 0c 10 04 1a 02 76 63 20 01 22 03 12 01 6e 2a 04 18 01 20 00 32 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 32 2f 0a 02 18 01 12 29 22 27 0a 25 08 01 10 81 80 84 f8 07 1a 11 61 74 74 72 2f 63 6f 6c 6f 72 50 72 69 6d 61 72 79 20 01 2a 02 08 01 30 10 38 01 3a 02 10 07 42 21 0a 12 08 b6 02 1a 06 65 6e 2d 72 55 53 90 01 e0 03 c0 01 15 12 0b 22 09 12 07 0a 05 48 65 6c 6c 6f 4a 02 12 00 1a 07 0a 02 08 02 12 01 62 1a 0a 12 08 64 72 61 77 61 62 6c 65 12 09 12 07 61 6e 64 72 6f 69 64 1a 07 0a 02 6f 76 1a 01 61 22 0d 0a 05 61 61 70 74 32 12 04 32 2e 31 39 2a 09 0a 02 08 02 12 03 6c 69 62
+# resource table unknown fields
+ResourceTable|48 01 51 88 77 66 55 44 33 22 11 5a 02 08 05 65 01 00 00 00 12 00
+# package id
+PackageId|08 7f
+# type id
+TypeId|08 01
+# entry id
+EntryId|08 ff ff 03
+# boolean
+Boolean|08 01
+# styled string span
+StyledString.Span|0a 01 75 10 01 18 02
+# style string span
+StyleString.Span|0a 01 75 10 01 18 02
+# xml node element
+XmlNode|0a dd 01 0a 39 0a 07 61 6e 64 72 6f 69 64 12 2a 68 74 74 70 3a 2f 2f 73 63 68 65 6d 61 73 2e 61 6e 64 72 6f 69 64 2e 63 6f 6d 2f 61 70 6b 2f 72 65 73 2f 61 6e 64 72 6f 69 64 1a 02 08 02 12 00 1a 0c 4c 69 6e 65 61 72 4c 61 79 6f 75 74 22 62 0a 2a 68 74 74 70 3a 2f 2f 73 63 68 65 6d 61 73 2e 61 6e 64 72 6f 69 64 2e 63 6f 6d 2f 61 70 6b 2f 72 65 73 2f 61 6e 64 72 6f 69 64 12 0c 6c 61 79 6f 75 74 5f 77 69 64 74 68 1a 0c 6d 61 74 63 68 5f 70 61 72 65 6e 74 22 04 08 0c 10 04 28 f4 81 84 08 32 0d 3a 0b 30 ff ff ff ff ff ff ff ff ff 01 22 0c 12 02 69 64 1a 06 40 2b 69 64 2f 78 2a 10 12 0a 0a 20 20 20 20 74 65 78 74 09 1a 02 08 05 2a 0c 0a 0a 1a 08 54 65 78 74 56 69 65 77 1a 04 08 0c 10 04
+# xml node text
+XmlNode|12 0a 0a 20 20 20 20 74 65 78 74 09 1a 02 08 05
+# xml node text then element
+XmlNode|12 01 74 0a 03 1a 01 61
+# xml node element then text
+XmlNode|0a 03 1a 01 61 12 00
+# xml element
+XmlElement|0a 39 0a 07 61 6e 64 72 6f 69 64 12 2a 68 74 74 70 3a 2f 2f 73 63 68 65 6d 61 73 2e 61 6e 64 72 6f 69 64 2e 63 6f 6d 2f 61 70 6b 2f 72 65 73 2f 61 6e 64 72 6f 69 64 1a 02 08 02 12 00 1a 0c 4c 69 6e 65 61 72 4c 61 79 6f 75 74 22 62 0a 2a 68 74 74 70 3a 2f 2f 73 63 68 65 6d 61 73 2e 61 6e 64 72 6f 69 64 2e 63 6f 6d 2f 61 70 6b 2f 72 65 73 2f 61 6e 64 72 6f 69 64 12 0c 6c 61 79 6f 75 74 5f 77 69 64 74 68 1a 0c 6d 61 74 63 68 5f 70 61 72 65 6e 74 22 04 08 0c 10 04 28 f4 81 84 08 32 0d 3a 0b 30 ff ff ff ff ff ff ff ff ff 01 22 0c 12 02 69 64 1a 06 40 2b 69 64 2f 78 2a 10 12 0a 0a 20 20 20 20 74 65 78 74 09 1a 02 08 05 2a 0c 0a 0a 1a 08 54 65 78 74 56 69 65 77
+# xml namespace
+XmlNamespace|0a 07 61 6e 64 72 6f 69 64 12 2a 68 74 74 70 3a 2f 2f 73 63 68 65 6d 61 73 2e 61 6e 64 72 6f 69 64 2e 63 6f 6d 2f 61 70 6b 2f 72 65 73 2f 61 6e 64 72 6f 69 64 1a 02 08 02
+# xml attribute
+XmlAttribute|0a 2a 68 74 74 70 3a 2f 2f 73 63 68 65 6d 61 73 2e 61 6e 64 72 6f 69 64 2e 63 6f 6d 2f 61 70 6b 2f 72 65 73 2f 61 6e 64 72 6f 69 64 12 0c 6c 61 79 6f 75 74 5f 77 69 64 74 68 1a 0c 6d 61 74 63 68 5f 70 61 72 65 6e 74 22 04 08 0c 10 04 28 f4 81 84 08 32 0d 3a 0b 30 ff ff ff ff ff ff ff ff ff 01
+# xml attribute invalid utf8 value
+XmlAttribute|1a 01 c3
+# truncated
+XmlNode| 0a 05 1a 03 61
+# negative length
+ResourceTable|12 ff ff ff ff 0f
+# zero tag
+Item|00
+# bad wire type
+Entry|0f
+# end group mismatch
+Entry|0b 0c
+# malformed varint
+PackageId|08 ff ff ff ff ff ff ff ff ff ff 01
+# nesting 50 nodes (100 levels): ok
+XmlNode|0a f2 01 2a ef 01 0a ec 01 2a e9 01 0a e6 01 2a e3 01 0a e0 01 2a dd 01 0a da 01 2a d7 01 0a d4 01 2a d1 01 0a ce 01 2a cb 01 0a c8 01 2a c5 01 0a c2 01 2a bf 01 0a bc 01 2a b9 01 0a b6 01 2a b3 01 0a b0 01 2a ad 01 0a aa 01 2a a7 01 0a a4 01 2a a1 01 0a 9e 01 2a 9b 01 0a 98 01 2a 95 01 0a 92 01 2a 8f 01 0a 8c 01 2a 89 01 0a 86 01 2a 83 01 0a 80 01 2a 7e 0a 7c 2a 7a 0a 78 2a 76 0a 74 2a 72 0a 70 2a 6e 0a 6c 2a 6a 0a 68 2a 66 0a 64 2a 62 0a 60 2a 5e 0a 5c 2a 5a 0a 58 2a 56 0a 54 2a 52 0a 50 2a 4e 0a 4c 2a 4a 0a 48 2a 46 0a 44 2a 42 0a 40 2a 3e 0a 3c 2a 3a 0a 38 2a 36 0a 34 2a 32 0a 30 2a 2e 0a 2c 2a 2a 0a 28 2a 26 0a 24 2a 22 0a 20 2a 1e 0a 1c 2a 1a 0a 18 2a 16 0a 14 2a 12 0a 10 2a 0e 0a 0c 2a 0a 0a 08 2a 06 12 04 6c 65 61 66
+# nesting 51 nodes: too deep
+XmlNode|0a f8 01 2a f5 01 0a f2 01 2a ef 01 0a ec 01 2a e9 01 0a e6 01 2a e3 01 0a e0 01 2a dd 01 0a da 01 2a d7 01 0a d4 01 2a d1 01 0a ce 01 2a cb 01 0a c8 01 2a c5 01 0a c2 01 2a bf 01 0a bc 01 2a b9 01 0a b6 01 2a b3 01 0a b0 01 2a ad 01 0a aa 01 2a a7 01 0a a4 01 2a a1 01 0a 9e 01 2a 9b 01 0a 98 01 2a 95 01 0a 92 01 2a 8f 01 0a 8c 01 2a 89 01 0a 86 01 2a 83 01 0a 80 01 2a 7e 0a 7c 2a 7a 0a 78 2a 76 0a 74 2a 72 0a 70 2a 6e 0a 6c 2a 6a 0a 68 2a 66 0a 64 2a 62 0a 60 2a 5e 0a 5c 2a 5a 0a 58 2a 56 0a 54 2a 52 0a 50 2a 4e 0a 4c 2a 4a 0a 48 2a 46 0a 44 2a 42 0a 40 2a 3e 0a 3c 2a 3a 0a 38 2a 36 0a 34 2a 32 0a 30 2a 2e 0a 2c 2a 2a 0a 28 2a 26 0a 24 2a 22 0a 20 2a 1e 0a 1c 2a 1a 0a 18 2a 16 0a 14 2a 12 0a 10 2a 0e 0a 0c 2a 0a 0a 08 2a 06 12 04 6c 65 61 66
+# nesting style entries via items
+Style|1a 06 22 04 3a 02 0a 00

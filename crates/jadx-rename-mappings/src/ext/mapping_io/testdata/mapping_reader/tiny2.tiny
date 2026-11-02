@@ -1,0 +1,6 @@
+tiny	2	0	official	named
+c	a	com/Foo
+	c	A class comment
+	f	I	b	bar
+	m	()V	c	baz
+		p	1		x

@@ -1,0 +1,6 @@
+pub mod proto_app_dependencies_res_container_factory;
+pub mod proto_assets_config_res_container_factory;
+pub mod proto_bundle_config_res_container_factory;
+pub mod proto_native_config_res_container_factory;
+pub mod proto_table_res_container_factory;
+pub mod proto_xml_res_container_factory;

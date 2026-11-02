@@ -1,0 +1,4 @@
+v1	official	named
+CLASS	a	com/Foo
+FIELD	a	I	b	bar
+METHOD	a	()V	c	baz

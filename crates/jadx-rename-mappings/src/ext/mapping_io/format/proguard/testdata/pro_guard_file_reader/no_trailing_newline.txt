@@ -1,0 +1,2 @@
+com.A -> a:
+    int a -> b

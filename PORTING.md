@@ -534,15 +534,18 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        discipline.
 19. **Plugins and Kotlin sources.** The jadx-cli runtime plugins are ported like jadx-dex-input:
     crate `crates/<plugin dir name>` (jadx-java-input, jadx-xapk-input, jadx-apkm-input,
-    jadx-apks-input, jadx-kotlin-metadata, jadx-kotlin-source-debug-extension), Rust path =
+    jadx-apks-input, jadx-kotlin-metadata, jadx-kotlin-source-debug-extension,
+    jadx-rename-mappings, jadx-aab-input), Rust path =
     package path minus `jadx/` (`jadx/plugins/kotlin/smap/model/SMAP.kt` →
     `crates/jadx-kotlin-source-debug-extension/src/plugins/kotlin/smap/model/smap.rs`, reached as
     `jadx_kotlin_source_debug_extension::plugins::kotlin::smap::model::smap::SMAP`). `lib.rs` has
     `register_services()` registering the plugin with `ServiceLoader::<dyn JadxPlugin>` exactly as
     jadx-dex-input's (Prep left the body commented out; the porter of `<X>InputPlugin` /
     `<X>Plugin` enables it). Binaries call each crate's `register_services()` once.
-    The Java plugins (java-input, xapk-input) have `TYPES.tsv` / `OWNERSHIP.tsv` /
-    `OVERLOADS.tsv` rows (OwnershipGen `MODULES`). The Kotlin files have none (JavaParser can't
+    The Java plugins (java-input, xapk-input, rename-mappings, aab-input) have `TYPES.tsv` /
+    `OWNERSHIP.tsv` / `OVERLOADS.tsv` rows (OwnershipGen `MODULES`; the rename-mappings/aab-input
+    rows were added to the existing tables without regenerating the hand-tuned rows: new rows
+    appended, only the `implementors` cells of the 10 touched interface rows updated). The Kotlin files have none (JavaParser can't
     read Kotlin): decide types from the Kotlin declaration itself with the rules below — the
     declared nullability (`T?`) is the table's `nullable` column, `val` = final.
 
@@ -752,6 +755,276 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        - **Gson** (xapk `XApkManifest`, apkm `ApkmManifest` via `GsonUtils.buildGson()`):
          `jadx_java::java::ext::gson` ("External libraries" row).
        - **slf4j** in Kotlin (`LoggerFactory.getLogger(X::class.java)`) → `tracing`, as Java.
+       - **mapping-io 0.8.0** (`net.fabricmc:mapping-io`, jadx-rename-mappings): the subset the
+         plugin reaches, hand-written in `crates/jadx-rename-mappings/src/ext/mapping_io/`, package
+         tree mirrored (`net.fabricmc.mappingio.<pkg>.<Class>` → `ext::mapping_io::<pkg>::<snake>`;
+         `mod.rs` re-exports the plugin-facing names below; ported files
+         `use crate::ext::mapping_io::{..}`). One Rust file per Java class of the jar (the inner
+         classes stay in their outer file; `FeatureSetBuilder` / `FeatureSetImpl` live in
+         `format/feature_set.rs`). Reference: the jar
+         (`~/.gradle/caches/modules-2/files-2.1/net.fabricmc/mapping-io/0.8.0/`, no sources jar):
+         decompile it with `/home/cbass/Code/jadx-rs-wt/jadx-java-ref/bin/jadx` or read `javap -c -p`.
+         Behavior, parse errors (`IOException` text with line numbers from `ColumnFileReader`),
+         visit order, output bytes of each writer and every default are copied from there.
+         Formats — all 14 `MappingFormat` constants are readable and writable, exactly as 0.8.0:
+
+         | constant (`name()`) | `name` field | `fileExt` | reader (`MappingReader.read`) | writer (`MappingWriter.create`) |
+         |---|---|---|---|---|
+         | `TINY_FILE` | `Tiny file` | `tiny` | `Tiny1FileReader` | `Tiny1FileWriter` |
+         | `TINY_2_FILE` | `Tiny v2 file` | `tiny` | `Tiny2FileReader` | `Tiny2FileWriter(w, false)` |
+         | `ENIGMA_FILE` | `Enigma file` | `mapping` | `EnigmaFileReader` | `EnigmaFileWriter` |
+         | `ENIGMA_DIR` | `Enigma directory` | null (dir) | `EnigmaDirReader` (Path API only) | `EnigmaDirWriter(path, true)` |
+         | `PROGUARD_FILE` | `ProGuard file` | `txt` | `ProGuardFileReader` | `ProGuardFileWriter` |
+         | `SRG_FILE` | `SRG file` | `srg` | `SrgFileReader` | `SrgFileWriter(w, false)` |
+         | `XSRG_FILE` | `XSRG file` | `xsrg` | `SrgFileReader` | `SrgFileWriter(w, true)` |
+         | `JAM_FILE` | `JAM file` | `jam` | `JamFileReader` | `JamFileWriter` |
+         | `CSRG_FILE` | `CSRG file` | `csrg` | `TsrgFileReader` | `CsrgFileWriter` |
+         | `TSRG_FILE` | `TSRG file` | `tsrg` | `TsrgFileReader` | `TsrgFileWriter(w, false)` |
+         | `TSRG_2_FILE` | `TSRG v2 file` | `tsrg` | `TsrgFileReader` | `TsrgFileWriter(w, true)` |
+         | `INTELLIJ_MIGRATION_MAP_FILE` | `IntelliJ migration map file` | `xml` | `MigrationMapFileReader` (StAX) | `MigrationMapFileWriter` (StAX) |
+         | `RECAF_SIMPLE_FILE` | `Recaf Simple file` | `txt` | `RecafSimpleFileReader` | `RecafSimpleFileWriter` |
+         | `JOBF_FILE` | `JOBF file` | `jobf` | `JobfFileReader` | `JobfFileWriter` |
+
+         `hasWriter` is true for all; `hasSingleFile()` = `fileExt != null`. Auto-detection
+         (`MappingReader.detectFormat`, used when the `rename-mappings.format` option is `AUTO`):
+         a directory → `ENIGMA_DIR` iff `Files.walkFileTree` finds a file ending in `.mapping`,
+         else null; a file → read up to 4096 chars (UTF-8, malformed input replaced, as
+         `InputStreamReader`), fewer than 3 → null; first 3 chars `"v1\t"` → TINY, `"tin"` →
+         TINY_2, `"tsr"` → TSRG_2, `"CLA"` → ENIGMA_FILE, `"PK:"`/`"CL:"`/`"FD:"`/`"MD:"` →
+         `detectSrgOrXsrg` (first `FD:` line split on `' '`: fewer than 5 parts or part 3/4 empty
+         or `#`-prefixed → SRG, else XSRG; no `FD:` line → XSRG iff the extension is `xsrg`),
+         `"CL "`/`"FD "`/`"MD "`/`"MP "` → JAM; otherwise on the whole header: contains
+         `<migrationMap>` → INTELLIJ; starts with `p `/`c `/`f `/`m ` and contains `" = "` →
+         JOBF; contains `" -> "` → PROGUARD; contains `"\n\t"` → TSRG; extension `csrg` → CSRG;
+         else null. `RECAF_SIMPLE_FILE` is never auto-detected. A null format after detection
+         throws `IOException("invalid/unsupported mapping format")`. Single-file formats read
+         through `Files.newBufferedReader(path)` (strict UTF-8: `MalformedInputException`
+         "Input length = N"); writers through `Files.newBufferedWriter(path)` (UTF-8,
+         create/truncate). `MigrationMapFileWriter` output = JDK `XMLStreamWriter`:
+         `<?xml version="1.0" encoding="UTF-8"?>`, empty elements `<name value="…"/>`, attribute
+         escaping `&amp; &lt; &gt; &quot;`, the `"\n"` / `"\n\t"` character runs written by the
+         writer; the reader uses `java::xml` (local names, attribute `value`/`type`/`oldName`/
+         `newName`, `IOException` texts with `getLocation().getLineNumber()`).
+         API (plugin-facing; internal classes follow the same conventions):
+         ```rust
+         // mapping_util.rs — `static final String` → module statics (PORTING.md 19c)
+         pub static NS_SOURCE_FALLBACK: LazyLock<JStr>; // "source"
+         pub static NS_TARGET_FALLBACK: LazyLock<JStr>; // "target"
+         // mapped_element_kind.rs
+         #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+         pub enum MappedElementKind { Class, Field, Method, MethodArg, MethodVar } // + JavaEnum
+         impl MappedElementKind { pub fn level(self) -> i32; /* 0,1,1,2,2 */ pub fn name(self) -> &'static str; }
+         // mapping_flag.rs: enum MappingFlag (8 constants, JavaEnum); `MappingFlag.NONE` → `EnumSet::none_of()`
+         // mapping_visitor.rs — `throws IOException` → JResult; Java defaults kept as trait defaults
+         pub trait MappingVisitor {
+             fn get_flags(&self) -> EnumSet<MappingFlag> { EnumSet::none_of() }
+             fn reset(&mut self) { /* unwinds UNSUPPORTED_OPERATION_EXCEPTION (null message) */ }
+             fn visit_header(&mut self) -> JResult<bool> { Ok(true) }
+             fn visit_namespaces(&mut self, src_namespace: &JStr, dst_namespaces: &[JStr]) -> JResult<()>;
+             fn visit_metadata(&mut self, key: &JStr, value: Option<&JStr>) -> JResult<()> { Ok(()) }
+             fn visit_content(&mut self) -> JResult<bool> { Ok(true) }
+             fn visit_class(&mut self, src_name: &JStr) -> JResult<bool>;
+             fn visit_field(&mut self, src_name: &JStr, src_desc: Option<&JStr>) -> JResult<bool>;
+             fn visit_method(&mut self, src_name: &JStr, src_desc: Option<&JStr>) -> JResult<bool>;
+             fn visit_method_arg(&mut self, arg_position: i32, lv_index: i32, src_name: Option<&JStr>) -> JResult<bool>;
+             fn visit_method_var(&mut self, lvt_row_index: i32, lv_index: i32, start_op_idx: i32,
+                 end_op_idx: i32, src_name: Option<&JStr>) -> JResult<bool>;
+             fn visit_end(&mut self) -> JResult<bool> { Ok(true) }
+             fn visit_dst_name(&mut self, target_kind: MappedElementKind, namespace: i32, name: &JStr) -> JResult<()>;
+             fn visit_dst_desc(&mut self, target_kind: MappedElementKind, namespace: i32, desc: &JStr) -> JResult<()> { Ok(()) }
+             fn visit_element_content(&mut self, target_kind: MappedElementKind) -> JResult<bool> { Ok(true) }
+             fn visit_comment(&mut self, target_kind: MappedElementKind, comment: &JStr) -> JResult<()>;
+         }
+         // mapping_writer.rs — `MappingWriter extends Closeable, MappingVisitor`; every writer's
+         // `visit_end` closes it and returns true (the Java interface default)
+         pub trait MappingWriter: MappingVisitor { fn close(&mut self) -> JResult<()>; }
+         pub fn create_path_mapping_format(file: &Path, format: MappingFormat) -> JResult<Option<Box<dyn MappingWriter>>>;
+         pub fn create_writer_mapping_format(writer: Box<dyn OutputStream>, format: MappingFormat)
+             -> JResult<Option<Box<dyn MappingWriter>>>; // dir format → ILLEGAL_ARGUMENT_EXCEPTION
+                 // "format <name()> is not applicable to a single writer"
+         // mapping_reader.rs (static class → free functions; overloads named by OwnershipGen's rule)
+         pub fn detect_format_path(path: &Path) -> JResult<Option<MappingFormat>>;
+         pub fn detect_format_reader(reader: &mut BufferedReader<'_>) -> JResult<Option<MappingFormat>>;
+         pub fn get_namespaces_path_mapping_format(file: &Path, format: Option<MappingFormat>) -> JResult<JList<JStr>>;
+         pub fn read_path_mapping_format_mapping_visitor(path: &Path, format: Option<MappingFormat>,
+             visitor: &mut dyn MappingVisitor) -> JResult<()>;
+         pub fn read_reader_mapping_format_mapping_visitor(reader: &mut BufferedReader<'_>,
+             format: Option<MappingFormat>, visitor: &mut dyn MappingVisitor) -> JResult<()>;
+             // dir format → IOException "can't read mapping format <name field> using a Reader, use the Path based API"
+         // format/mapping_format.rs
+         #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+         pub enum MappingFormat { TinyFile, Tiny2File, EnigmaFile, EnigmaDir, ProguardFile, SrgFile, XsrgFile,
+             JamFile, CsrgFile, TsrgFile, Tsrg2File, IntellijMigrationMapFile, RecafSimpleFile, JobfFile } // + JavaEnum
+         impl MappingFormat {
+             pub fn values() -> &'static [MappingFormat];   // declaration order (table above)
+             pub fn value_of(name: JStr) -> MappingFormat;  // unwinds ILLEGAL_ARGUMENT_EXCEPTION
+                 // "No enum constant net.fabricmc.mappingio.format.MappingFormat.<name>"
+             pub fn name(self) -> &'static str;             // Enum.name() = toString(): "TINY_FILE"
+             pub fn name_field(self) -> &'static str;       // public field `name`: "Tiny file"
+             pub fn file_ext(self) -> Option<&'static str>;
+             pub fn has_writer(self) -> bool;
+             pub fn has_single_file(self) -> bool;
+             pub fn get_glob_pattern(self) -> JStr;         // "*." + ext; dir → UOE "not applicable to dir based format"
+             pub fn features(self) -> &'static FeatureSet;  // + deprecated fields as fns: has_namespaces,
+                 // has_field_descriptors, supports_comments, supports_args, supports_locals
+         }
+         // adapter/mapping_source_ns_switch.rs
+         pub struct MappingSourceNsSwitch<'a> { .. }
+         impl<'a> MappingSourceNsSwitch<'a> {
+             pub fn new(next: &'a mut dyn MappingVisitor, new_source_ns: JStr) -> Self;  // dropMissingNewSrcName = false
+             pub fn new_drop(next: &'a mut dyn MappingVisitor, new_source_ns: JStr, drop_missing_new_src_name: bool) -> Self;
+         }
+         impl MappingVisitor for MappingSourceNsSwitch<'_> { .. } // ForwardingMappingVisitor semantics
+         // tree/visit_order.rs
+         pub struct VisitOrder { .. }
+         impl VisitOrder { pub fn create_by_input_order() -> VisitOrder; pub fn create_by_name() -> VisitOrder; }
+             // createByName = classesBySrcName (nest-aware alphanumeric), fieldsBySrcNameDesc,
+             // methodsBySrcNameDesc, methodArgsByLvIndex, methodVarsByLvIndex (lvIndex, startOpIdx,
+             // endOpIdx); ALPHANUM = AlphanumericComparator(Locale.ROOT) from tree/alphanumeric_comparator.rs
+         // tree/memory_mapping_tree.rs — `VisitableMappingTree t = new MemoryMappingTree()` is a plain
+         // owned local (Rust type `MemoryMappingTree`) until it is published as a `MappingTreeView`
+         pub struct MemoryMappingTree { .. }   // entries in stable arenas; classes in input order (LinkedHashMap)
+         impl MemoryMappingTree {
+             pub fn new() -> MemoryMappingTree;                    // indexByDstNames = false
+             pub fn get_src_namespace(&self) -> Option<&JStr>;
+             pub fn set_src_namespace(&mut self, namespace: JStr) -> Option<JStr>;
+             pub fn get_dst_namespaces(&self) -> &JList<JStr>;     // never null in 0.8.0 (initially empty)
+             pub fn set_dst_namespaces(&mut self, namespaces: JList<JStr>) -> JList<JStr>;
+             pub fn accept_mapping_visitor(&self, visitor: &mut dyn MappingVisitor) -> JResult<()>; // input order
+             pub fn accept_mapping_visitor_visit_order(&self, visitor: &mut dyn MappingVisitor, order: &VisitOrder) -> JResult<()>;
+         }
+         impl MappingVisitor for MemoryMappingTree { .. }
+         // tree/mapping_tree_view.rs — Java interface `MappingTreeView` (only implementor in jadx:
+         // MemoryMappingTree) as a handle: Clone = reference copy, `ptr_eq` = `==`
+         #[derive(Clone)] pub struct MappingTreeView(Shared<MemoryMappingTree>);
+         impl MappingTreeView {
+             pub fn new(tree: MemoryMappingTree) -> MappingTreeView; // the upcast at `return mappingTree;`
+             pub fn ptr_eq(&self, other: &MappingTreeView) -> bool;
+             pub fn get_src_namespace(&self) -> Option<JStr>;
+             pub fn get_dst_namespaces(&self) -> JList<JStr>;
+             pub fn get_classes(&self) -> Vec<ClassMappingView>;                  // input order
+             pub fn get_class_string(&self, src_name: &JStr) -> Option<ClassMappingView>;
+             pub fn accept_mapping_visitor(&self, visitor: &mut dyn MappingVisitor) -> JResult<()>;
+             pub fn accept_mapping_visitor_visit_order(&self, visitor: &mut dyn MappingVisitor, order: &VisitOrder) -> JResult<()>;
+         }
+         // element views: handles (tree + stable entry index), Clone, `PartialEq` = entry identity
+         pub struct ClassMappingView; pub struct FieldMappingView; pub struct MethodMappingView;
+         pub struct MethodArgMappingView; pub struct MethodVarMappingView;
+         // every view: get_src_name(&self) -> JStr, get_dst_name(&self, namespace: i32) -> Option<JStr>,
+         //   get_comment(&self) -> Option<JStr>
+         impl ClassMappingView {
+             pub fn get_fields(&self) -> Vec<FieldMappingView>; pub fn get_methods(&self) -> Vec<MethodMappingView>;
+             pub fn get_field_string_string(&self, name: &JStr, desc: Option<&JStr>) -> Option<FieldMappingView>;
+             pub fn get_method_string_string(&self, name: &JStr, desc: Option<&JStr>) -> Option<MethodMappingView>;
+         }
+         impl MethodMappingView { pub fn get_args(&self) -> Vec<MethodArgMappingView>; pub fn get_vars(&self) -> Vec<MethodVarMappingView>; }
+         impl MethodArgMappingView { pub fn get_arg_position(&self) -> i32; pub fn get_lv_index(&self) -> i32; }
+         impl MethodVarMappingView { pub fn get_lvt_row_index(&self) -> i32; pub fn get_lv_index(&self) -> i32;
+             pub fn get_start_op_idx(&self) -> i32; pub fn get_end_op_idx(&self) -> i32; }
+         ```
+         Until written, ext bodies are `todo!("mapping-io subset (PORTING.md 19n)")`; ported files
+         call the API above. Java's `RenameMappingsOptions` option values list
+         (`ListUtils.concat(null, MappingFormat.values())`) keeps the `null` (= `AUTO`) entry first.
+       - **protobuf-java 3.25.3 + aapt2-proto 9.2.1-15009934 + bundletool 1.18.3**
+         (jadx-aab-input): hand-written in `crates/jadx-aab-input/src/ext/`. The kotlin-metadata
+         wire reader (`jadx-kotlin-metadata/src/ext/kotlin_metadata/protobuf.rs`) is **not** shared:
+         it reproduces the protobuf 2.6.1 lite runtime shaded under `kotlin.metadata.internal`
+         (other exception class and texts, unknown fields dropped, no proto3 UTF-8 check), so it is
+         copy-adapted, not moved. Modules:
+         - `protobuf/coded_input_stream.rs`: `CodedInputStream` (byte-array and `InputStream`
+           forms, recursion limit 100, size limit `Integer.MAX_VALUE`), exceptions
+           `INVALID_PROTOCOL_BUFFER_EXCEPTION` (`com.google.protobuf.InvalidProtocolBufferException`,
+           parent `IO_EXCEPTION`) and its `InvalidWireTypeException` subclass, with the 3.25.3
+           texts: "While parsing a protocol message, the input ended unexpectedly in the middle of a
+           field.  This could mean either that the input has been truncated or that an embedded
+           message misreported its own length." / "CodedInputStream encountered an embedded string
+           or message which claimed to have negative size." / "CodedInputStream encountered a
+           malformed varint." / "Protocol message contained an invalid tag (zero)." / "Protocol
+           message end-group tag did not match expected tag." / "Protocol message tag had invalid
+           wire type." / "Protocol message had too many levels of nesting.  May be malicious.  Use
+           CodedInputStream.setRecursionLimit() to increase the depth limit." / "Protocol message
+           had invalid UTF-8.".
+         - `protobuf/message.rs`: schema-driven messages (`MsgDef` / `FieldDef` / `EnumDef` static
+           tables generated by hand from the `.proto` files; `Msg` holds the parsed values plus the
+           `UnknownFieldSet`). Parsing = the generated 3.25.3 parsers: every field of every
+           message of the file is parsed (not only those jadx reads); a known field with the wrong
+           wire type goes to unknown fields; proto3 `string` fields are UTF-8-validated
+           (`readStringRequireUtf8` → "had invalid UTF-8"), proto2 strings are not (getter decodes
+           with U+FFFD replacement like `ByteString.toStringUtf8`); proto3 enums are open
+           (unknown numbers kept), proto2 enums closed (unknown numbers → unknown varint field);
+           repeated scalars accept packed and unpacked; a repeated-parsed singular message merges;
+           oneof: last field wins. `get_serialized_size()` = canonical encoded size (proto3:
+           only non-default singular fields; proto2: fields with presence; packed repeated for
+           proto3 scalars) + unknown fields size.
+         - `protobuf/text_format.rs`: `TextFormat.printer().printToString(msg)` (=
+           `AbstractMessage.toString()`, what the four `Proto*ResContainerFactory` show): known
+           fields in field-number order, then unknown fields by number; present fields only
+           (proto3 singular scalar/enum/string/bytes iff non-default, message iff set, oneof
+           member iff its case is set, proto2 `optional` iff has); repeated: one line per element;
+           2-space indent per level; scalar `name: value\n`, message `name {\n … }\n`. Values:
+           signed ints decimal, `uint32`/`uint64`/`fixed*` unsigned, `bool` `true`/`false`,
+           `float`/`double` = `Float/Double.toString` (`java::fmt`), enum = value name or
+           `UNKNOWN_ENUM_VALUE_<EnumName>_<n>` for an unknown proto3 number, `string`/`bytes` =
+           `"` + escapeBytes(UTF-8 bytes) + `"` (escapeNonAscii: `\a \b \f \n \r \t \v \\ \' \"`,
+           0x20–0x7e as is, everything else `\ooo` octal). Unknown fields (per number: varints,
+           fixed32, fixed64, length-delimited, groups): `N: <unsigned>`, `N: 0x%08x`,
+           `N: 0x%016x`, length-delimited that parses as an `UnknownFieldSet` → `N: {\n … }\n`,
+           else `N: "<escapeBytes>"`; group → `N {\n … }\n`. Verified sample (3.25.3):
+           `bundletool {\n  version: "1.2\303\251\"\n\t\\\'x"\n}\ntype: APEX\n77: 5\n77: 0x00000001\n77: {\n  13: 105\n}\n`.
+         - `protobuf/wrappers.rs`: `google.protobuf.Int32Value` (used by bundletool messages).
+         - `aapt2_proto/{configuration,resources}.rs`: all messages/enums of `Configuration.proto`
+           and `Resources.proto` (`proto/` holds verbatim copies from the jar); `bundletool/
+           {config,files,targeting,app_dependencies}.rs`: all messages of `config.proto`,
+           `files.proto`, `targeting.proto`, `app_dependencies.proto` (verbatim in `proto/`;
+           checked against the compiled descriptors of the 1.18.3 / 9.2.1 classes: same fields).
+         API: each message is a typed wrapper over `Msg` named by concatenating the Java nested
+         class names inside the outer class (`Resources.Style.Entry` → `resources::StyleEntry`,
+         `Resources.String` → `resources::String_`, `Config.BundleConfig` → `config::BundleConfig`),
+         getters named like the Java ones, oneof cases and enums as Rust enums:
+         ```rust
+         // every message type M
+         impl M {
+             pub fn parse_from_bytes(data: &[u8]) -> JResult<M>;            // M.parseFrom(byte[])
+             pub fn parse_from_input_stream(input: &mut dyn InputStream) -> JResult<M>; // M.parseFrom(InputStream)
+             pub fn to_jstring(&self) -> JStr;                              // toString() = TextFormat
+             pub fn get_serialized_size(&self) -> i32;
+         }
+         // getters: scalar `get_x(&self) -> i32/bool/f32/…`, string `get_x(&self) -> JStr`, enum
+         //   `get_x(&self) -> E` + `get_x_value(&self) -> i32`, message `get_x(&self) -> X` (default
+         //   instance when unset) + `has_x(&self) -> bool`, repeated `get_x_list(&self) -> Vec<X>`,
+         //   `get_x_count(&self) -> i32`, `get_x(&self, index: i32) -> X`; oneof
+         //   `get_<oneof>_case(&self) -> <Message><Oneof>Case`: the Rust enum name concatenates the
+         //   message name and the Java case enum name (`Resources.Value.ValueCase` →
+         //   `resources::ValueValueCase`, `ItemValueCase`, `CompoundValueValueCase`,
+         //   `PrimitiveOneofValueCase`, `XmlNodeNodeCase`), since a bare `ValueCase` collides between
+         //   messages; variants keep the Java constant names incl. the not-set one, which follows
+         //   protoc's camel-case upper form of the oneof name (`VALUE_NOT_SET`, `NODE_NOT_SET`,
+         //   Primitive's `ONEOFVALUE_NOT_SET`)
+         // used by jadx-aab-input:
+         //   resources::{ResourceTable, Package, PackageId, Type, TypeId, Entry, EntryId, ConfigValue,
+         //     Value (+ ValueValueCase), Item (+ ItemValueCase; has_raw_str/has_str/has_styled_str/has_prim/
+         //     has_ref/has_file), CompoundValue (+ CompoundValueValueCase), Primitive (+
+         //     PrimitiveOneofValueCase), Reference, FileReference,
+         //     String_, RawString, StyledString, Style, StyleEntry, Styleable, StyleableEntry, Array,
+         //     ArrayElement, Attribute, AttributeSymbol, Plural, PluralEntry, PluralArity (name()),
+         //     XmlNode (+ XmlNodeNodeCase), XmlElement, XmlNamespace, XmlAttribute, SourcePosition}
+         //   configuration::Configuration (getMcc, getMnc, getLocale, get*Value for every enum,
+         //     getScreenWidth/Height(Dp), getSmallestScreenWidthDp, getSdkVersion, getDensity,
+         //     getProduct, getScreenLayoutSize, getSerializedSize)
+         //   config::BundleConfig, files::{Assets, NativeLibraries}, app_dependencies::AppDependencies
+         //     (parse_from_input_stream + to_jstring)
+         ```
+         Until written, ext bodies are `todo!("aab protobuf subset (PORTING.md 19n)")`.
+    o. *Plugins not ported.* jadx-cli's classpath also has **jadx-java-convert** (converts
+       `.class`/`.jar` to DEX with d8/dx/r8 + ASM) and **jadx-smali-input** (smali assembler).
+       Neither is ported (`DIVERGENCES.md`): jadx-java-input already loads `.class`/`.jar`
+       directly, and `.smali` source input is unsupported in jadx-rs. The CLI behaves as Java jadx
+       does with those two jars absent: no `register_services()` for them, so the plugin manager
+       resolves `java-input` alone (the `--use-dx` suggestion `java-convert` has no candidate and
+       `java-input` is the only provider, `JadxPluginManager.resolve`), `.smali` files are not
+       loaded by any plugin, and `java-convert.*` / `smali-input.*` plugin options are read by no plugin and
+       silently ignored, exactly as in such a Java build. Their test-only uses (`test_args.rs`) are
+       unchanged.
 
 ## External libraries
 
@@ -780,6 +1053,10 @@ API's names in snake_case. External types have no `TYPES.tsv` row; this table is
 | `System.getProperty("logback.configurationFile")` | always `None`; keep Java's branch |
 | kotlin-metadata-jvm (`kotlin.metadata.*`, `kotlin.Metadata`) | `jadx_kotlin_metadata::ext::kotlin_metadata` (subset; resolved question 19n) |
 | raung-disasm (`RaungDisasm`) | `jadx_java_input::ext::raung_disasm` stand-in (divergence; resolved question 19n) |
+| mapping-io 0.8.0 (`net.fabricmc.mappingio.*`) | `jadx_rename_mappings::ext::mapping_io` (subset, all 14 formats read/write; resolved question 19n) |
+| protobuf-java 3.25.3, aapt2-proto (`com.android.aapt.*`), bundletool (`com.android.bundle.*`) | `jadx_aab_input::ext::{protobuf, aapt2_proto, bundletool}` (subset; resolved question 19n) |
+| jadx-java-convert (d8/dx/r8 + ASM: `.class`/`.jar` → DEX) | not ported: jadx-java-input loads `.class`/`.jar` directly; CLI = Java without the plugin (resolved question 19o, `DIVERGENCES.md`) |
+| jadx-smali-input (smali assembler) | not ported: `.smali` input unsupported in jadx-rs; CLI = Java without the plugin (resolved question 19o, `DIVERGENCES.md`) |
 | Kotlin stdlib (`kotlin.*`, `kotlin.collections.*`, `kotlin.text.*`) | resolved question 19 (std / `java::*`; missing string helpers `java::jstr::kt_*`) |
 | jadx-plugins-tools, jadx-analysis | not in `port-map.tsv`: call sites stay `todo!` |
 

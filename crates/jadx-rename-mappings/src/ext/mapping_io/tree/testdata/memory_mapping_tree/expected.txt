@@ -1,0 +1,409 @@
+new
+field f I -> !java.lang.UnsupportedOperationException: Tried to visit field before owning class
+method m ()V -> !java.lang.UnsupportedOperationException: Tried to visit method before owning class
+arg 0 1 x -> !java.lang.UnsupportedOperationException: Tried to visit method argument before owning method
+var 0 1 0 2 x -> !java.lang.UnsupportedOperationException: Tried to visit method variable before owning method
+comment CLASS c -> !java.lang.UnsupportedOperationException: Tried to visit comment before owning target
+dst CLASS 0 X -> !java.lang.NullPointerException: Cannot load from int array because "this.dstNameMap" is null
+cls A -> !java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0
+dst CLASS 0 X -> !java.lang.NullPointerException: Cannot load from int array because "this.dstNameMap" is null
+reset
+cls B -> true
+dst CLASS 0 X -> !java.lang.NullPointerException: Cannot load from int array because "this.dstNameMap" is null
+new
+header -> true
+ns a b c
+meta k1 v1
+meta k2 -
+meta k1 v2
+content -> true
+cls pkg/A -> true
+dst CLASS 0 pkg/Ab
+dst CLASS 1 pkg/Ac
+comment CLASS class comment
+field f - -> true
+dst FIELD 0 fb
+field f I -> true
+dst FIELD 1 fc
+field g Lpkg/A; -> true
+dst FIELD 0 gb
+method m (Lpkg/A;I)V -> true
+dst METHOD 0 mb
+comment METHOD method comment
+arg 1 2 - -> true
+dst METHOD_ARG 0 p2
+arg -1 1 first -> true
+dst METHOD_ARG 1 p1c
+arg 0 -1 first -> true
+arg 0 -1 other -> true
+var -1 3 4 10 - -> true
+dst METHOD_VAR 0 v3
+var 2 3 5 -1 named -> true
+var 2 -1 -1 -1 - -> true
+var -1 3 12 20 later -> true
+var -1 5 -1 -1 x -> true
+var -1 5 3 -1 x -> true
+method n - -> true
+dst METHOD 1 nc
+method n (I) -> true
+method n (I)V -> true
+dst METHOD 0 nb
+method n - -> true
+dst METHOD_ARG 0 bad
+comment METHOD_ARG arg comment
+arg 0 1 - -> true
+dst METHOD_ARG 2 oob -> !java.lang.ArrayIndexOutOfBoundsException: Index 2 out of bounds for length 2
+dst CLASS 5 oob -> !java.lang.ArrayIndexOutOfBoundsException: Index 5 out of bounds for length 2
+dst METHOD -1 oob -> !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 2
+cls pkg/B -> true
+dst CLASS -1 pkg/B -> !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 2
+dst CLASS -1 pkg/Other -> !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 2
+field h I -> true
+dst FIELD -1 hh -> !java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 2
+end -> true
+dump
+  visitNamespaces a [b, c]
+  visitMetadata k1 v1
+  visitMetadata k2 null
+  visitMetadata k1 v2
+  visitClass pkg/A
+  visitDstName CLASS 0 pkg/Ab
+  visitDstName CLASS 1 pkg/Ac
+  visitComment CLASS class comment
+  visitField f I
+  visitDstName FIELD 0 fb
+  visitDstName FIELD 1 fc
+  visitField g Lpkg/A;
+  visitDstName FIELD 0 gb
+  visitMethod m (Lpkg/A;I)V
+  visitDstName METHOD 0 mb
+  visitComment METHOD method comment
+  visitMethodArg 1 2 null
+  visitDstName METHOD_ARG 0 p2
+  visitMethodArg 0 1 first
+  visitDstName METHOD_ARG 1 p1c
+  visitMethodArg 0 -1 other
+  visitMethodVar 2 3 4 10 named
+  visitDstName METHOD_VAR 0 v3
+  visitMethodVar -1 3 12 20 later
+  visitMethodVar -1 5 3 -1 x
+  visitMethod n (I)V
+  visitDstName METHOD 0 bad
+  visitDstName METHOD 1 nc
+  visitComment METHOD arg comment
+  visitMethodArg 0 1 null
+  visitClass pkg/B
+  visitField h I
+dump NEEDS_METADATA_UNIQUENESS NEEDS_DST_FIELD_DESC NEEDS_DST_METHOD_DESC
+  visitNamespaces a [b, c]
+  visitMetadata k2 null
+  visitMetadata k1 v2
+  visitClass pkg/A
+  visitDstName CLASS 0 pkg/Ab
+  visitDstName CLASS 1 pkg/Ac
+  visitComment CLASS class comment
+  visitField f I
+  visitDstName FIELD 0 fb
+  visitDstName FIELD 1 fc
+  visitDstDesc FIELD 0 I
+  visitDstDesc FIELD 1 I
+  visitField g Lpkg/A;
+  visitDstName FIELD 0 gb
+  visitDstDesc FIELD 0 Lpkg/Ab;
+  visitDstDesc FIELD 1 Lpkg/Ac;
+  visitMethod m (Lpkg/A;I)V
+  visitDstName METHOD 0 mb
+  visitDstDesc METHOD 0 (Lpkg/Ab;I)V
+  visitDstDesc METHOD 1 (Lpkg/Ac;I)V
+  visitComment METHOD method comment
+  visitMethodArg 1 2 null
+  visitDstName METHOD_ARG 0 p2
+  visitMethodArg 0 1 first
+  visitDstName METHOD_ARG 1 p1c
+  visitMethodArg 0 -1 other
+  visitMethodVar 2 3 4 10 named
+  visitDstName METHOD_VAR 0 v3
+  visitMethodVar -1 3 12 20 later
+  visitMethodVar -1 5 3 -1 x
+  visitMethod n (I)V
+  visitDstName METHOD 0 bad
+  visitDstName METHOD 1 nc
+  visitDstDesc METHOD 0 (I)V
+  visitDstDesc METHOD 1 (I)V
+  visitComment METHOD arg comment
+  visitMethodArg 0 1 null
+  visitClass pkg/B
+  visitField h I
+  visitDstDesc FIELD 0 I
+  visitDstDesc FIELD 1 I
+setsrc b -> !java.lang.UnsupportedOperationException: Can't use name "b" for the source namespace, as it's already in use by one of the destination namespaces [b, c]. If a source namespace shuffle was the desired outcome, please resort to a MappingSourceNsSwitch instead; MemoryMappingTree doesn't support this operation natively yet.
+setdst c a -> !java.lang.UnsupportedOperationException: Can't use name "a" for destination namespace 1, as it's already in use by the source namespace. If a source namespace shuffle was the desired outcome, please resort to a MappingSourceNsSwitch instead; MemoryMappingTree doesn't support this operation natively yet.
+setdst b c b -> !java.lang.IllegalArgumentException: Duplicate destination namespace names: [b]
+setdst c b x -> [b, c]
+dump NEEDS_DST_METHOD_DESC
+  visitNamespaces a [c, b, x]
+  visitMetadata k1 v1
+  visitMetadata k2 null
+  visitMetadata k1 v2
+  visitClass pkg/A
+  visitDstName CLASS 0 pkg/Ac
+  visitDstName CLASS 1 pkg/Ab
+  visitComment CLASS class comment
+  visitField f I
+  visitDstName FIELD 0 fc
+  visitDstName FIELD 1 fb
+  visitField g Lpkg/A;
+  visitDstName FIELD 1 gb
+  visitMethod m (Lpkg/A;I)V
+  visitDstName METHOD 1 mb
+  visitDstDesc METHOD 0 (Lpkg/Ac;I)V
+  visitDstDesc METHOD 1 (Lpkg/Ab;I)V
+  visitDstDesc METHOD 2 (Lpkg/A;I)V
+  visitComment METHOD method comment
+  visitMethodArg 1 2 null
+  visitDstName METHOD_ARG 1 p2
+  visitMethodArg 0 1 first
+  visitDstName METHOD_ARG 0 p1c
+  visitMethodArg 0 -1 other
+  visitMethodVar 2 3 4 10 named
+  visitDstName METHOD_VAR 1 v3
+  visitMethodVar -1 3 12 20 later
+  visitMethodVar -1 5 3 -1 x
+  visitMethod n (I)V
+  visitDstName METHOD 0 nc
+  visitDstName METHOD 1 bad
+  visitDstDesc METHOD 0 (I)V
+  visitDstDesc METHOD 1 (I)V
+  visitDstDesc METHOD 2 (I)V
+  visitComment METHOD arg comment
+  visitMethodArg 0 1 null
+  visitClass pkg/B
+  visitField h I
+header -> true
+ns b a d
+content -> true
+cls pkg/Ab -> true
+dst CLASS 0 pkg/A
+dst CLASS 0 pkg/Wrong -> !java.lang.UnsupportedOperationException: can't change src name for CLASS
+dst CLASS 1 pkg/Ad
+field fb I -> true
+dst FIELD 1 fd
+field gb Lpkg/Ab; -> true
+dst FIELD 0 g
+dst FIELD 1 gd
+method mb (Lpkg/Ab;I)V -> true
+dst METHOD 0 m
+dst METHOD 1 md
+arg 1 2 - -> true
+dst METHOD_ARG 1 p2d
+method nb (I)V -> true
+dst METHOD 0 n
+method newb (Lpkg/Ab;)V -> true
+dst METHOD 0 newm
+dst METHOD 1 newd
+comment METHOD new method
+field nosrc I -> true
+dst FIELD 1 nosrc_d
+cls pkg/Nb -> true
+dst CLASS 0 pkg/N
+dst CLASS 1 pkg/Nd
+comment CLASS pending class
+field xb Lpkg/Nb; -> true
+dst FIELD 0 x
+method yb ()Lpkg/Ab; -> true
+dst METHOD 0 y
+cls pkg/Qb -> true
+dst CLASS 1 pkg/Qd
+cls pkg/Nb -> true
+dst CLASS 1 pkg/Nd2
+end -> true
+dump NEEDS_DST_FIELD_DESC NEEDS_DST_METHOD_DESC
+  visitNamespaces a [c, b, x, d]
+  visitMetadata k1 v1
+  visitMetadata k2 null
+  visitMetadata k1 v2
+  visitClass pkg/A
+  visitDstName CLASS 0 pkg/Ac
+  visitDstName CLASS 1 pkg/Ab
+  visitDstName CLASS 3 pkg/Ad
+  visitComment CLASS class comment
+  visitField f I
+  visitDstName FIELD 0 fc
+  visitDstName FIELD 1 fb
+  visitDstName FIELD 3 fd
+  visitDstDesc FIELD 0 I
+  visitDstDesc FIELD 1 I
+  visitDstDesc FIELD 2 I
+  visitDstDesc FIELD 3 I
+  visitField g Lpkg/A;
+  visitDstName FIELD 1 gb
+  visitDstName FIELD 3 gd
+  visitDstDesc FIELD 0 Lpkg/Ac;
+  visitDstDesc FIELD 1 Lpkg/Ab;
+  visitDstDesc FIELD 2 Lpkg/A;
+  visitDstDesc FIELD 3 Lpkg/Ad;
+  visitMethod m (Lpkg/A;I)V
+  visitDstName METHOD 1 mb
+  visitDstName METHOD 3 md
+  visitDstDesc METHOD 0 (Lpkg/Ac;I)V
+  visitDstDesc METHOD 1 (Lpkg/Ab;I)V
+  visitDstDesc METHOD 2 (Lpkg/A;I)V
+  visitDstDesc METHOD 3 (Lpkg/Ad;I)V
+  visitComment METHOD method comment
+  visitMethodArg 1 2 null
+  visitDstName METHOD_ARG 1 p2
+  visitDstName METHOD_ARG 3 p2d
+  visitMethodArg 0 1 first
+  visitDstName METHOD_ARG 0 p1c
+  visitMethodArg 0 -1 other
+  visitMethodVar 2 3 4 10 named
+  visitDstName METHOD_VAR 1 v3
+  visitMethodVar -1 3 12 20 later
+  visitMethodVar -1 5 3 -1 x
+  visitMethod n (I)V
+  visitDstName METHOD 0 nc
+  visitDstName METHOD 1 nb
+  visitDstDesc METHOD 0 (I)V
+  visitDstDesc METHOD 1 (I)V
+  visitDstDesc METHOD 2 (I)V
+  visitDstDesc METHOD 3 (I)V
+  visitComment METHOD arg comment
+  visitMethodArg 0 1 null
+  visitMethod newm (Lpkg/A;)V
+  visitDstName METHOD 1 newb
+  visitDstName METHOD 3 newd
+  visitDstDesc METHOD 0 (Lpkg/Ac;)V
+  visitDstDesc METHOD 1 (Lpkg/Ab;)V
+  visitDstDesc METHOD 2 (Lpkg/A;)V
+  visitDstDesc METHOD 3 (Lpkg/Ad;)V
+  visitComment METHOD new method
+  visitClass pkg/B
+  visitField h I
+  visitDstDesc FIELD 0 I
+  visitDstDesc FIELD 1 I
+  visitDstDesc FIELD 2 I
+  visitDstDesc FIELD 3 I
+  visitClass pkg/N
+  visitDstName CLASS 1 pkg/Nb
+  visitDstName CLASS 3 pkg/Nd2
+  visitComment CLASS pending class
+  visitField x Lpkg/N;
+  visitDstName FIELD 1 xb
+  visitDstDesc FIELD 0 Lpkg/N;
+  visitDstDesc FIELD 1 Lpkg/Nb;
+  visitDstDesc FIELD 2 Lpkg/N;
+  visitDstDesc FIELD 3 Lpkg/Nd2;
+  visitMethod y ()Lpkg/A;
+  visitDstName METHOD 1 yb
+  visitDstDesc METHOD 0 ()Lpkg/Ac;
+  visitDstDesc METHOD 1 ()Lpkg/Ab;
+  visitDstDesc METHOD 2 ()Lpkg/A;
+  visitDstDesc METHOD 3 ()Lpkg/Ad;
+header -> true
+ns zz a -> !java.lang.IllegalArgumentException: can't merge with disassociated src namespace
+setsrc q -> a
+ns b a b -> !java.lang.IllegalArgumentException: namespace "b" is present on both source and destination side simultaneously
+ns c q
+content -> true
+cls X -> true
+end -> true
+dump
+  visitNamespaces q [c, b, x, d, a]
+  visitMetadata k1 v1
+  visitMetadata k2 null
+  visitMetadata k1 v2
+  visitClass pkg/A
+  visitDstName CLASS 0 pkg/Ac
+  visitDstName CLASS 1 pkg/Ab
+  visitDstName CLASS 3 pkg/Ad
+  visitComment CLASS class comment
+  visitField f I
+  visitDstName FIELD 0 fc
+  visitDstName FIELD 1 fb
+  visitDstName FIELD 3 fd
+  visitField g Lpkg/A;
+  visitDstName FIELD 1 gb
+  visitDstName FIELD 3 gd
+  visitMethod m (Lpkg/A;I)V
+  visitDstName METHOD 1 mb
+  visitDstName METHOD 3 md
+  visitComment METHOD method comment
+  visitMethodArg 1 2 null
+  visitDstName METHOD_ARG 1 p2
+  visitDstName METHOD_ARG 3 p2d
+  visitMethodArg 0 1 first
+  visitDstName METHOD_ARG 0 p1c
+  visitMethodArg 0 -1 other
+  visitMethodVar 2 3 4 10 named
+  visitDstName METHOD_VAR 1 v3
+  visitMethodVar -1 3 12 20 later
+  visitMethodVar -1 5 3 -1 x
+  visitMethod n (I)V
+  visitDstName METHOD 0 nc
+  visitDstName METHOD 1 nb
+  visitComment METHOD arg comment
+  visitMethodArg 0 1 null
+  visitMethod newm (Lpkg/A;)V
+  visitDstName METHOD 1 newb
+  visitDstName METHOD 3 newd
+  visitComment METHOD new method
+  visitClass pkg/B
+  visitField h I
+  visitClass pkg/N
+  visitDstName CLASS 1 pkg/Nb
+  visitDstName CLASS 3 pkg/Nd2
+  visitComment CLASS pending class
+  visitField x Lpkg/N;
+  visitDstName FIELD 1 xb
+  visitMethod y ()Lpkg/A;
+  visitDstName METHOD 1 yb
+new
+ns s d s -> !java.lang.IllegalArgumentException: namespace "s" is present on both source and destination side simultaneously
+setsrc x -> s
+ns s d
+cls C -> true
+field f I -> true
+dst FIELD 0 fd
+end -> true
+dump
+  visitNamespaces x [d, s]
+new
+ns a b
+cls X -> true
+dst CLASS 0 Xb
+end -> true
+ns b a
+cls zeta/Kb -> true
+dst CLASS 0 zeta/K
+cls Ab -> true
+dst CLASS 0 A
+cls com/example/Zb -> true
+dst CLASS 0 com/example/Z
+cls Mb -> true
+dst CLASS 0 M
+cls a/b/c/LongerNameb -> true
+dst CLASS 0 a/b/c/LongerName
+cls Xb -> true
+field fb I -> true
+dst FIELD 0 f
+cls Eb -> true
+dst CLASS 0 E
+end -> true
+dump
+  visitNamespaces a [b]
+  visitClass X
+  visitDstName CLASS 0 Xb
+  visitField f I
+  visitDstName FIELD 0 fb
+  visitClass com/example/Z
+  visitDstName CLASS 0 com/example/Zb
+  visitClass A
+  visitDstName CLASS 0 Ab
+  visitClass M
+  visitDstName CLASS 0 Mb
+  visitClass E
+  visitDstName CLASS 0 Eb
+  visitClass a/b/c/LongerName
+  visitDstName CLASS 0 a/b/c/LongerNameb
+  visitClass zeta/K
+  visitDstName CLASS 0 zeta/Kb

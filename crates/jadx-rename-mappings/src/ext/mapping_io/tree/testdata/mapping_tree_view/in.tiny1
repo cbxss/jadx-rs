@@ -1,0 +1,7 @@
+v1	official	named
+CLASS	a/A	com/x/Alpha
+CLASS	a/B	com/x/Beta
+FIELD	a/A	I	f1	count
+FIELD	a/A	La/B;	f2	other
+METHOD	a/A	(ILa/B;)La/A;	m1	make
+METHOD	a/A	()V	m2	run

@@ -1,0 +1,72 @@
+header
+namespaces official [intermediary, named]
+metadata some-prop val	ue
+metadata escaped-names null
+metadata noval null
+content
+class a
+dstName CLASS 0 class_1
+dstName CLASS 1 com/x/Foo
+elementContent CLASS
+comment CLASS A class
+comment
+field b I
+dstName FIELD 0 field_1
+dstName FIELD 1 count
+elementContent FIELD
+comment FIELD field comment
+method c (I)V
+dstName METHOD 0 method_1
+elementContent METHOD
+arg -1 1 null
+dstName METHOD_ARG 1 arg
+elementContent METHOD_ARG
+comment METHOD_ARG arg comment
+var -1 2 5 -1 null
+dstName METHOD_VAR 0 local_1
+dstName METHOD_VAR 1 var
+elementContent METHOD_VAR
+var 0 3 7 -1 x
+elementContent METHOD_VAR
+comment METHOD method comment
+class skip
+class b
+dstName CLASS 1 com/x/B\ar
+elementContent CLASS
+method d (Lb;)V
+elementContent METHOD
+end
+header
+content
+class a
+dstName CLASS 0 class_1
+dstName CLASS 1 com/x/Foo
+elementContent CLASS
+comment CLASS A class
+comment
+field b I
+dstName FIELD 0 field_1
+dstName FIELD 1 count
+elementContent FIELD
+comment FIELD field comment
+method c (I)V
+dstName METHOD 0 method_1
+elementContent METHOD
+arg -1 1 null
+dstName METHOD_ARG 1 arg
+elementContent METHOD_ARG
+comment METHOD_ARG arg comment
+var -1 2 5 -1 null
+dstName METHOD_VAR 0 local_1
+dstName METHOD_VAR 1 var
+elementContent METHOD_VAR
+var 0 3 7 -1 x
+elementContent METHOD_VAR
+comment METHOD method comment
+class skip
+class b
+dstName CLASS 1 com/x/B\ar
+elementContent CLASS
+method d (Lb;)V
+elementContent METHOD
+end

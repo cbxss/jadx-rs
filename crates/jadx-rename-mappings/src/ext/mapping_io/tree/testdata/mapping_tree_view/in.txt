@@ -1,0 +1,6 @@
+com.x.Alpha -> a.A:
+    int count -> f1
+    a.B other -> f2
+    com.x.Alpha make(int,a.B) -> m1
+    1:5:void run() -> m2
+com.x.Beta -> a.B:

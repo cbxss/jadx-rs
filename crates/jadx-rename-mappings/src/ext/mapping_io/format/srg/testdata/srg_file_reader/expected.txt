@@ -1,0 +1,893 @@
+=== plain PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dstdesc FIELD 0 null
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+dstdesc METHOD 0 ()Lnet/minecraft/Foo;
+elem METHOD
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+dst FIELD 0 field_3
+dstdesc FIELD 0 null
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== noheader PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dstdesc FIELD 0 null
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+dstdesc METHOD 0 ()Lnet/minecraft/Foo;
+elem METHOD
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+dst FIELD 0 field_3
+dstdesc FIELD 0 null
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== multi PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dstdesc FIELD 0 null
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+dstdesc METHOD 0 ()Lnet/minecraft/Foo;
+elem METHOD
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+dst FIELD 0 field_3
+dstdesc FIELD 0 null
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+dstdesc FIELD 0 null
+elem FIELD
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dstdesc FIELD 0 null
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+dstdesc METHOD 0 ()Lnet/minecraft/Foo;
+elem METHOD
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+dst FIELD 0 field_3
+dstdesc FIELD 0 null
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== nomark PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dstdesc FIELD 0 null
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+dstdesc METHOD 0 ()Lnet/minecraft/Foo;
+elem METHOD
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+dst FIELD 0 field_3
+dstdesc FIELD 0 null
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+dstdesc FIELD 0 null
+elem FIELD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+=== nocontent PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+end
+=== noclass PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+class a
+class a
+class b
+class b
+class b
+class c
+class d
+class d
+end
+=== noelem PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+end
+=== nomember PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+method c (I)V
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+field e null
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+end
+=== uniq PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field e null
+dst FIELD 0 field_2
+elem FIELD
+field f null
+dst FIELD 0 field_3
+elem FIELD
+method d ()La;
+dst METHOD 0 func_2
+elem METHOD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+elem FIELD
+end
+=== ns PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+header
+ns obf [srg]
+content
+class a
+dst CLASS 0 net/minecraft/Foo
+elem CLASS
+field b null
+dst FIELD 0 field_1
+dstdesc FIELD 0 null
+elem FIELD
+method c (I)V
+dst METHOD 0 func_1
+dstdesc METHOD 0 (I)V
+elem METHOD
+class b
+dst CLASS 0 net/minecraft/Bar
+elem CLASS
+method d ()La;
+dst METHOD 0 func_2
+dstdesc METHOD 0 ()Lnet/minecraft/Foo;
+elem METHOD
+field e null
+dst FIELD 0 field_2
+dstdesc FIELD 0 null
+elem FIELD
+class b
+dst CLASS 0 net/minecraft/Baz
+elem CLASS
+field f null
+dst FIELD 0 field_3
+dstdesc FIELD 0 null
+elem FIELD
+class c
+dst CLASS 0 com/C
+elem CLASS
+class d
+dst CLASS 0 com/D
+elem CLASS
+field g null
+dst FIELD 0 h
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== plain CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+dstdesc FIELD 0 I
+elem FIELD
+field c Ljava/lang/String;
+dst FIELD 0 y
+dstdesc FIELD 0 Ljava/lang/String;
+elem FIELD
+method d ()V
+dst METHOD 0 m
+dstdesc METHOD 0 ()V
+elem METHOD
+class e
+dst CLASS 0 com/E
+elem CLASS
+field f J
+dst FIELD 0 g
+dstdesc FIELD 0 J
+elem FIELD
+end
+=== uniq CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+field c Ljava/lang/String;
+dst FIELD 0 y
+elem FIELD
+method d ()V
+dst METHOD 0 m
+elem METHOD
+class e
+dst CLASS 0 com/E
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+end
+=== noclass CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+header
+ns source [target]
+content
+class a
+class a
+class a
+class a
+class e
+end
+=== noelem CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field c Ljava/lang/String;
+dst FIELD 0 y
+dstdesc FIELD 0 Ljava/lang/String;
+elem FIELD
+method d ()V
+dst METHOD 0 m
+dstdesc METHOD 0 ()V
+elem METHOD
+class e
+dst CLASS 0 com/E
+elem CLASS
+end
+=== plain 
+header
+ns source [target]
+content
+end
+=== plain CL:
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== plain CL: 
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== plain CL: a
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== plain CL: a 
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== plain CL:  b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== plain CL: a b c
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain FD:
+header
+ns source [target]
+content
+! java.io.IOException: missing class-/name-a in line 1
+=== plain FD: ab c/d
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-a in line 1
+=== plain FD: /b c/d
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-a in line 1
+=== plain FD: a/ c/d
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-a in line 1
+=== plain FD: a/b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-/name-b in line 1
+=== plain FD: a/b cd
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b /d
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b c/
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b c/d e
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+field b null
+dst FIELD 0 d
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== plain FD: a/b c/d e f
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b I c/d
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b I c/d 
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b  c/d I
+header
+ns source [target]
+content
+! java.io.IOException: missing desc-a in line 1
+=== plain MD: a/b
+header
+ns source [target]
+content
+! java.io.IOException: missing desc-a in line 1
+=== plain MD: a/b ()V
+header
+ns source [target]
+content
+! java.io.IOException: missing desc-b in line 1
+=== plain MD: a/b ()V c/d
+header
+ns source [target]
+content
+! java.io.IOException: missing desc-b in line 1
+=== plain MD: a/b ()V c/d ()V
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+method b ()V
+dst METHOD 0 d
+dstdesc METHOD 0 ()V
+elem METHOD
+end
+=== plain MD: a/b  c/d ()V
+header
+ns source [target]
+content
+! java.io.IOException: missing desc-a in line 1
+=== plain MD: a/b ()V c/d ()V extra
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+method b ()V
+dst METHOD 0 d
+dstdesc METHOD 0 ()V
+elem METHOD
+end
+=== plain MD: a/b ()V cd ()V
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-b in line 1
+=== plain FD: a/b I c/d I\nFD: a/e c/f
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+field b I
+dst FIELD 0 d
+dstdesc FIELD 0 I
+elem FIELD
+! java.io.IOException: missing desc-b in line 2
+=== plain FD: a/b c/d\nFD: a/e I c/f I\nFD: a/g c/h
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+field b null
+dst FIELD 0 d
+dstdesc FIELD 0 null
+elem FIELD
+field e I
+dst FIELD 0 f
+dstdesc FIELD 0 I
+elem FIELD
+! java.io.IOException: missing desc-b in line 3
+=== plain CL: a b\nFD: a/c b/d\nCL: a b\nFD: a/e b/f
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+dst FIELD 0 d
+dstdesc FIELD 0 null
+elem FIELD
+class a
+dst CLASS 0 b
+elem CLASS
+field e null
+dst FIELD 0 f
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== plain CL: a b\nFD: a/c x/d
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class a
+dst CLASS 0 x
+elem CLASS
+field c null
+dst FIELD 0 d
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== plain FD: x/y/z a/b/c
+header
+ns source [target]
+content
+class x/y
+dst CLASS 0 a/b
+elem CLASS
+field z null
+dst FIELD 0 c
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== plain XX: a b\nPK: a b\nCL: a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain \tCL: a b
+header
+ns source [target]
+content
+end
+=== plain CL:\ta b
+header
+ns source [target]
+content
+end
+=== plain CL: a\tb
+header
+ns source [target]
+content
+class a	b
+! java.io.IOException: missing class-name-b in line 1
+=== plain CL:  a b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== plain cl: a b
+header
+ns source [target]
+content
+end
+=== plain CL:a b
+header
+ns source [target]
+content
+end
+=== plain \n\n\nCL: q
+header
+ns source [target]
+content
+class q
+! java.io.IOException: missing class-name-b in line 4
+=== plain CL: a b\r\n\r\nFD: a/c b/d\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+dst FIELD 0 d
+dstdesc FIELD 0 null
+elem FIELD
+end
+=== plain MD: a/b ()V c/d ()V\nCL: a c\nMD: a/e ()V c/f ()V
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+method b ()V
+dst METHOD 0 d
+dstdesc METHOD 0 ()V
+elem METHOD
+class a
+dst CLASS 0 c
+elem CLASS
+method e ()V
+dst METHOD 0 f
+dstdesc METHOD 0 ()V
+elem METHOD
+end
+=== plain CL: a b\nCL: a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== uniq CL: a b\nFD: a/c b/d\nFD: x/c y/d
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+dst FIELD 0 d
+elem FIELD
+class x
+dst CLASS 0 y
+elem CLASS
+field c null
+dst FIELD 0 d
+elem FIELD
+end
+=== noclass CL: a b\nFD: a/c b/d\nFD: x/c y/d
+header
+ns source [target]
+content
+class a
+class a
+class x
+end
+=== noelem CL: a b\nFD: a/c b/d\nFD: x/c y/d
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class x
+dst CLASS 0 y
+elem CLASS
+end
+=== nomember CL: a b\nFD: a/c b/d\nFD: x/c y/d
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+class x
+dst CLASS 0 y
+elem CLASS
+field c null
+end
+=== uniq FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+field b null
+dst FIELD 0 d
+elem FIELD
+field e null
+dst FIELD 0 f
+elem FIELD
+field g null
+dst FIELD 0 h
+elem FIELD
+end
+=== noclass FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+header
+ns source [target]
+content
+class a
+class a
+class a
+class a
+end
+=== noelem FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+field e null
+dst FIELD 0 f
+dstdesc FIELD 0 null
+elem FIELD
+class a
+dst CLASS 0 c
+elem CLASS
+end
+=== nomember FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+header
+ns source [target]
+content
+class a
+dst CLASS 0 c
+elem CLASS
+field b null
+field e null
+class a
+dst CLASS 0 c
+elem CLASS
+field g null
+end
+=== uniq CL: \nCL: a b
+! java.io.IOException: missing class-name-a in line 1
+=== noclass CL: \nCL: a b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noelem CL: \nCL: a b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== nomember CL: \nCL: a b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1

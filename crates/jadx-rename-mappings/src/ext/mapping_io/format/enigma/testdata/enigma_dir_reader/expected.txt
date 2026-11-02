@@ -1,0 +1,185 @@
+== single
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS foo comment
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitMethod c (I)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 amount
+visitElementContent METHOD_ARG
+visitClass a$d
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField e Z
+visitDstName FIELD 0 flag
+visitElementContent FIELD
+visitClass pkg/Bar
+visitElementContent CLASS
+visitMethod f ()V
+visitDstName METHOD 0 g
+visitElementContent METHOD
+visitEnd
+== custom-ns
+visitHeader
+visitNamespaces official [named]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS foo comment
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitMethod c (I)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 amount
+visitElementContent METHOD_ARG
+visitClass a$d
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField e Z
+visitDstName FIELD 0 flag
+visitElementContent FIELD
+visitClass pkg/Bar
+visitElementContent CLASS
+visitMethod f ()V
+visitDstName METHOD 0 g
+visitElementContent METHOD
+visitEnd
+== nested
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass x
+visitDstName CLASS 0 pkg/Deep
+visitElementContent CLASS
+visitField y J
+visitDstName FIELD 0 z
+visitElementContent FIELD
+visitEnd
+== no-header
+visitHeader
+visitContent
+visitClass x
+visitDstName CLASS 0 pkg/Deep
+visitElementContent CLASS
+visitField y J
+visitDstName FIELD 0 z
+visitElementContent FIELD
+visitEnd
+== no-content
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitEnd
+== no-mapping-files
+visitHeader
+visitNamespaces source [target]
+visitEnd
+== multiple-passes
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS foo comment
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitMethod c (I)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 amount
+visitElementContent METHOD_ARG
+visitClass a$d
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField e Z
+visitDstName FIELD 0 flag
+visitElementContent FIELD
+visitClass pkg/Bar
+visitElementContent CLASS
+visitMethod f ()V
+visitDstName METHOD 0 g
+visitElementContent METHOD
+visitEnd
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS foo comment
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitMethod c (I)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 amount
+visitElementContent METHOD_ARG
+visitClass a$d
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField e Z
+visitDstName FIELD 0 flag
+visitElementContent FIELD
+visitClass pkg/Bar
+visitElementContent CLASS
+visitMethod f ()V
+visitDstName METHOD 0 g
+visitElementContent METHOD
+visitEnd
+== uniqueness
+visitHeader
+visitNamespaces official [named]
+visitContent
+visitClass x
+visitDstName CLASS 0 pkg/Deep
+visitElementContent CLASS
+visitField y J
+visitDstName FIELD 0 z
+visitElementContent FIELD
+visitEnd
+== repeat-without-flag
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass x
+visitDstName CLASS 0 pkg/Deep
+visitElementContent CLASS
+visitField y J
+visitDstName FIELD 0 z
+visitElementContent FIELD
+visitEnd
+EXC java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+== bad-file
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass ok
+visitDstName CLASS 0 pkg/Ok
+visitElementContent CLASS
+EXC java.io.IOException: missing class-name-a in line 2
+== bad-utf8
+visitHeader
+visitNamespaces source [target]
+visitContent
+EXC java.nio.charset.MalformedInputException: Input length = 1
+== missing
+EXC java.io.IOException: Directory does not exist: src/ext/mapping_io/format/enigma/testdata/enigma_dir_reader/missing
+== not-a-directory
+EXC java.io.IOException: Not a directory: src/ext/mapping_io/format/enigma/testdata/enigma_dir_reader/notdir_parent/plain.mapping

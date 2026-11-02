@@ -1,0 +1,222 @@
+message aapt.pb.StringPool oneofs=[]
+  data=1 BYTES
+message aapt.pb.SourcePosition oneofs=[]
+  line_number=1 UINT32
+  column_number=2 UINT32
+message aapt.pb.Source oneofs=[]
+  path_idx=1 UINT32
+  position=2 MESSAGE:aapt.pb.SourcePosition
+message aapt.pb.ToolFingerprint oneofs=[]
+  tool=1 STRING
+  version=2 STRING
+message aapt.pb.DynamicRefTable oneofs=[]
+  package_id=1 MESSAGE:aapt.pb.PackageId
+  package_name=2 STRING
+message aapt.pb.ResourceTable oneofs=[]
+  source_pool=1 MESSAGE:aapt.pb.StringPool
+  package=2 MESSAGE:aapt.pb.Package repeated
+  overlayable=3 MESSAGE:aapt.pb.Overlayable repeated
+  tool_fingerprint=4 MESSAGE:aapt.pb.ToolFingerprint repeated
+  dynamic_ref_table=5 MESSAGE:aapt.pb.DynamicRefTable repeated
+message aapt.pb.PackageId oneofs=[]
+  id=1 UINT32
+message aapt.pb.Package oneofs=[]
+  package_id=1 MESSAGE:aapt.pb.PackageId
+  package_name=2 STRING
+  type=3 MESSAGE:aapt.pb.Type repeated
+message aapt.pb.TypeId oneofs=[]
+  id=1 UINT32
+message aapt.pb.Type oneofs=[]
+  type_id=1 MESSAGE:aapt.pb.TypeId
+  name=2 STRING
+  entry=3 MESSAGE:aapt.pb.Entry repeated
+message aapt.pb.Visibility oneofs=[]
+  level=1 ENUM:aapt.pb.Visibility.Level
+  source=2 MESSAGE:aapt.pb.Source
+  comment=3 STRING
+  staged_api=4 BOOL
+enum aapt.pb.Visibility.Level open UNKNOWN=0 PRIVATE=1 PUBLIC=2
+message aapt.pb.AllowNew oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+message aapt.pb.Overlayable oneofs=[]
+  name=1 STRING
+  source=2 MESSAGE:aapt.pb.Source
+  actor=3 STRING
+message aapt.pb.OverlayableItem oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  policy=3 ENUM:aapt.pb.OverlayableItem.Policy repeated
+  overlayable_idx=4 UINT32
+enum aapt.pb.OverlayableItem.Policy open NONE=0 PUBLIC=1 SYSTEM=2 VENDOR=3 PRODUCT=4 SIGNATURE=5 ODM=6 OEM=7 ACTOR=8 CONFIG_SIGNATURE=9
+message aapt.pb.StagedId oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  staged_id=2 UINT32
+message aapt.pb.EntryId oneofs=[]
+  id=1 UINT32
+message aapt.pb.Entry oneofs=[]
+  entry_id=1 MESSAGE:aapt.pb.EntryId
+  name=2 STRING
+  visibility=3 MESSAGE:aapt.pb.Visibility
+  allow_new=4 MESSAGE:aapt.pb.AllowNew
+  overlayable_item=5 MESSAGE:aapt.pb.OverlayableItem
+  config_value=6 MESSAGE:aapt.pb.ConfigValue repeated
+  staged_id=7 MESSAGE:aapt.pb.StagedId
+  flag_disabled_config_value=8 MESSAGE:aapt.pb.ConfigValue repeated
+  readwrite_flag_config_value=9 MESSAGE:aapt.pb.ConfigValue repeated
+message aapt.pb.ConfigValue oneofs=[]
+  config=1 MESSAGE:aapt.pb.Configuration
+  value=2 MESSAGE:aapt.pb.Value
+message aapt.pb.Value oneofs=[value]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  weak=3 BOOL
+  item=4 MESSAGE:aapt.pb.Item oneof=0
+  compound_value=5 MESSAGE:aapt.pb.CompoundValue oneof=0
+message aapt.pb.Item oneofs=[value]
+  ref=1 MESSAGE:aapt.pb.Reference oneof=0
+  str=2 MESSAGE:aapt.pb.String oneof=0
+  raw_str=3 MESSAGE:aapt.pb.RawString oneof=0
+  styled_str=4 MESSAGE:aapt.pb.StyledString oneof=0
+  file=5 MESSAGE:aapt.pb.FileReference oneof=0
+  id=6 MESSAGE:aapt.pb.Id oneof=0
+  prim=7 MESSAGE:aapt.pb.Primitive oneof=0
+  flag_status=8 UINT32
+  flag_negated=9 BOOL
+  flag_name=10 STRING
+message aapt.pb.CompoundValue oneofs=[value]
+  attr=1 MESSAGE:aapt.pb.Attribute oneof=0
+  style=2 MESSAGE:aapt.pb.Style oneof=0
+  styleable=3 MESSAGE:aapt.pb.Styleable oneof=0
+  array=4 MESSAGE:aapt.pb.Array oneof=0
+  plural=5 MESSAGE:aapt.pb.Plural oneof=0
+  macro=6 MESSAGE:aapt.pb.MacroBody oneof=0
+  flag_status=7 UINT32
+  flag_negated=8 BOOL
+  flag_name=9 STRING
+message aapt.pb.Boolean oneofs=[]
+  value=1 BOOL
+message aapt.pb.Reference oneofs=[]
+  type=1 ENUM:aapt.pb.Reference.Type
+  id=2 UINT32
+  name=3 STRING
+  private=4 BOOL
+  is_dynamic=5 MESSAGE:aapt.pb.Boolean
+  type_flags=6 UINT32
+  allow_raw=7 BOOL
+enum aapt.pb.Reference.Type open REFERENCE=0 ATTRIBUTE=1
+message aapt.pb.Id oneofs=[]
+message aapt.pb.String oneofs=[]
+  value=1 STRING
+message aapt.pb.RawString oneofs=[]
+  value=1 STRING
+message aapt.pb.StyledString oneofs=[]
+  value=1 STRING
+  span=2 MESSAGE:aapt.pb.StyledString.Span repeated
+message aapt.pb.StyledString.Span oneofs=[]
+  tag=1 STRING
+  first_char=2 UINT32
+  last_char=3 UINT32
+message aapt.pb.FileReference oneofs=[]
+  path=1 STRING
+  type=2 ENUM:aapt.pb.FileReference.Type
+enum aapt.pb.FileReference.Type open UNKNOWN=0 PNG=1 BINARY_XML=2 PROTO_XML=3
+message aapt.pb.Primitive oneofs=[oneof_value]
+  null_value=1 MESSAGE:aapt.pb.Primitive.NullType oneof=0
+  empty_value=2 MESSAGE:aapt.pb.Primitive.EmptyType oneof=0
+  float_value=3 FLOAT oneof=0
+  dimension_value=13 UINT32 oneof=0
+  fraction_value=14 UINT32 oneof=0
+  int_decimal_value=6 INT32 oneof=0
+  int_hexadecimal_value=7 UINT32 oneof=0
+  boolean_value=8 BOOL oneof=0
+  color_argb8_value=9 UINT32 oneof=0
+  color_rgb8_value=10 UINT32 oneof=0
+  color_argb4_value=11 UINT32 oneof=0
+  color_rgb4_value=12 UINT32 oneof=0
+  dimension_value_deprecated=4 FLOAT oneof=0
+  fraction_value_deprecated=5 FLOAT oneof=0
+message aapt.pb.Primitive.NullType oneofs=[]
+message aapt.pb.Primitive.EmptyType oneofs=[]
+message aapt.pb.Attribute oneofs=[]
+  format_flags=1 UINT32
+  min_int=2 INT32
+  max_int=3 INT32
+  symbol=4 MESSAGE:aapt.pb.Attribute.Symbol repeated
+enum aapt.pb.Attribute.FormatFlags open NONE=0 ANY=65535 REFERENCE=1 STRING=2 INTEGER=4 BOOLEAN=8 COLOR=16 FLOAT=32 DIMENSION=64 FRACTION=128 ENUM=65536 FLAGS=131072
+message aapt.pb.Attribute.Symbol oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  name=3 MESSAGE:aapt.pb.Reference
+  value=4 UINT32
+  type=5 UINT32
+message aapt.pb.Style oneofs=[]
+  parent=1 MESSAGE:aapt.pb.Reference
+  parent_source=2 MESSAGE:aapt.pb.Source
+  entry=3 MESSAGE:aapt.pb.Style.Entry repeated
+message aapt.pb.Style.Entry oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  key=3 MESSAGE:aapt.pb.Reference
+  item=4 MESSAGE:aapt.pb.Item
+message aapt.pb.Styleable oneofs=[]
+  entry=1 MESSAGE:aapt.pb.Styleable.Entry repeated
+message aapt.pb.Styleable.Entry oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  attr=3 MESSAGE:aapt.pb.Reference
+message aapt.pb.Array oneofs=[]
+  element=1 MESSAGE:aapt.pb.Array.Element repeated
+message aapt.pb.Array.Element oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  item=3 MESSAGE:aapt.pb.Item
+message aapt.pb.Plural oneofs=[]
+  entry=1 MESSAGE:aapt.pb.Plural.Entry repeated
+enum aapt.pb.Plural.Arity open ZERO=0 ONE=1 TWO=2 FEW=3 MANY=4 OTHER=5
+message aapt.pb.Plural.Entry oneofs=[]
+  source=1 MESSAGE:aapt.pb.Source
+  comment=2 STRING
+  arity=3 ENUM:aapt.pb.Plural.Arity
+  item=4 MESSAGE:aapt.pb.Item
+message aapt.pb.XmlNode oneofs=[node]
+  element=1 MESSAGE:aapt.pb.XmlElement oneof=0
+  text=2 STRING oneof=0
+  source=3 MESSAGE:aapt.pb.SourcePosition
+message aapt.pb.XmlElement oneofs=[]
+  namespace_declaration=1 MESSAGE:aapt.pb.XmlNamespace repeated
+  namespace_uri=2 STRING
+  name=3 STRING
+  attribute=4 MESSAGE:aapt.pb.XmlAttribute repeated
+  child=5 MESSAGE:aapt.pb.XmlNode repeated
+message aapt.pb.XmlNamespace oneofs=[]
+  prefix=1 STRING
+  uri=2 STRING
+  source=3 MESSAGE:aapt.pb.SourcePosition
+message aapt.pb.XmlAttribute oneofs=[]
+  namespace_uri=1 STRING
+  name=2 STRING
+  value=3 STRING
+  source=4 MESSAGE:aapt.pb.SourcePosition
+  resource_id=5 UINT32
+  compiled_item=6 MESSAGE:aapt.pb.Item
+message aapt.pb.MacroBody oneofs=[]
+  raw_string=1 STRING
+  style_string=2 MESSAGE:aapt.pb.StyleString
+  untranslatable_sections=3 MESSAGE:aapt.pb.UntranslatableSection repeated
+  namespace_stack=4 MESSAGE:aapt.pb.NamespaceAlias repeated
+  source=5 MESSAGE:aapt.pb.SourcePosition
+message aapt.pb.NamespaceAlias oneofs=[]
+  prefix=1 STRING
+  package_name=2 STRING
+  is_private=3 BOOL
+message aapt.pb.StyleString oneofs=[]
+  str=1 STRING
+  spans=2 MESSAGE:aapt.pb.StyleString.Span repeated
+message aapt.pb.StyleString.Span oneofs=[]
+  name=1 STRING
+  start_index=2 UINT32
+  end_index=3 UINT32
+message aapt.pb.UntranslatableSection oneofs=[]
+  start_index=1 UINT64
+  end_index=2 UINT64

@@ -1,0 +1,3 @@
+a com/Foo
+a.b bar
+a.c()V baz

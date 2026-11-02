@@ -1,0 +1,99 @@
+=== basic
+returns: Hfalse,Ctrue,Etrue,Ftrue,Etrue,Ffalse,Mtrue,Etrue,Atrue,Etrue,Atrue,Etrue,Vfalse,Mfalse,Ctrue,Etrue,Mtrue,Etrue,Ctrue,Etrue,Ftrue,Etrue,Ctrue,Etrue,Mtrue,Etrue,Ftrue,Etrue,Xtrue
+CLASS a com/example/Foo
+	COMMENT A class comment
+	FIELD b counter I
+		COMMENT field <comment> & "q"
+	METHOD c doThing (ILa;)V
+		COMMENT method comment
+		ARG 1 amount
+			COMMENT arg comment
+		ARG 2
+	CLASS b Inner
+		METHOD d getOuter ()La;
+CLASS c com/example/Bar
+	FIELD e foo La;
+CLASS d
+	METHOD e run ()V
+	FIELD f J
+--- end
+=== missing_outer
+returns: Ctrue,Etrue,Ftrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Xtrue
+CLASS x p/Q
+	CLASS y R
+		CLASS z S
+			FIELD f I
+		CLASS w W
+	CLASS v V
+--- end
+=== same_names
+returns: Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Xtrue
+CLASS x x
+	CLASS y y
+		CLASS z q
+CLASS k
+	CLASS l l
+CLASS m
+	CLASS n nn
+--- end
+=== mismatched_outer
+returns: Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Xtrue
+CLASS x p/Q
+	CLASS y Y
+		CLASS z
+			CLASS w
+--- end
+=== prefix_names
+returns: Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Xtrue
+CLASS a
+	CLASS b
+	CLASS bc
+	CLASS b
+CLASS ab
+CLASS a
+	CLASS b
+--- end
+=== dollar_after_slash
+returns: Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Xtrue
+CLASS pkg/$Proxy1 pkg/$Named
+	CLASS In In2
+CLASS $a $c
+	CLASS b d
+CLASS a
+--- end
+=== comments
+returns: Ctrue,Etrue,Ftrue,Etrue,Mtrue,Etrue,Atrue,Etrue,Xtrue
+CLASS a
+	COMMENT line1
+	COMMENT line2
+	COMMENT trailing
+	COMMENT
+	COMMENT
+	COMMENT lead
+	COMMENT a\\b\tc\rd\0e
+	COMMENT \\start
+	COMMENT end\t
+	COMMENT \t\r\0\\
+	COMMENT x\ty
+	COMMENT \tz\\
+	FIELD f I
+		COMMENT f1
+		COMMENT f2
+	METHOD m ()V
+		ARG 0
+			COMMENT arg
+			COMMENT multi
+			COMMENT var level
+--- end
+=== unicode
+returns: Ctrue,Etrue,Ftrue,Etrue,Xtrue
+CLASS a pkg/Fooé😀
+	COMMENT café 😀 lone? end?x
+	FIELD b fé? I
+--- end
+=== repeat_class
+returns: Ctrue,Etrue,Ctrue,Etrue,Ctrue,Etrue,Xtrue
+CLASS a A
+CLASS b b
+--- end
+flags: [NEEDS_ELEMENT_UNIQUENESS, NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC]

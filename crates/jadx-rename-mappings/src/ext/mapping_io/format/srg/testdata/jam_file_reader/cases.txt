@@ -1,0 +1,180 @@
+plain	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+noheader	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+multi	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+nomark	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+nocontent	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+noclass	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+noelem	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+nomember	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+uniq	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+ns	CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+plain	
+noclass	
+noelem	
+nomember	
+uniq	
+plain	CL
+noclass	CL
+noelem	CL
+nomember	CL
+uniq	CL
+plain	CL 
+noclass	CL 
+noelem	CL 
+nomember	CL 
+uniq	CL 
+plain	CL a
+noclass	CL a
+noelem	CL a
+nomember	CL a
+uniq	CL a
+plain	CL a 
+noclass	CL a 
+noelem	CL a 
+nomember	CL a 
+uniq	CL a 
+plain	CL  b
+noclass	CL  b
+noelem	CL  b
+nomember	CL  b
+uniq	CL  b
+plain	FD
+noclass	FD
+noelem	FD
+nomember	FD
+uniq	FD
+plain	FD a
+noclass	FD a
+noelem	FD a
+nomember	FD a
+uniq	FD a
+plain	FD a 
+noclass	FD a 
+noelem	FD a 
+nomember	FD a 
+uniq	FD a 
+plain	FD a b
+noclass	FD a b
+noelem	FD a b
+nomember	FD a b
+uniq	FD a b
+plain	FD a b 
+noclass	FD a b 
+noelem	FD a b 
+nomember	FD a b 
+uniq	FD a b 
+plain	FD a b I
+noclass	FD a b I
+noelem	FD a b I
+nomember	FD a b I
+uniq	FD a b I
+plain	FD a b I 
+noclass	FD a b I 
+noelem	FD a b I 
+nomember	FD a b I 
+uniq	FD a b I 
+plain	FD  b I x
+noclass	FD  b I x
+noelem	FD  b I x
+nomember	FD  b I x
+uniq	FD  b I x
+plain	MD a b ()V
+noclass	MD a b ()V
+noelem	MD a b ()V
+nomember	MD a b ()V
+uniq	MD a b ()V
+plain	MP a b ()V
+noclass	MP a b ()V
+noelem	MP a b ()V
+nomember	MP a b ()V
+uniq	MP a b ()V
+plain	MP a b ()V x y
+noclass	MP a b ()V x y
+noelem	MP a b ()V x y
+nomember	MP a b ()V x y
+uniq	MP a b ()V x y
+plain	MP a b ()V 1
+noclass	MP a b ()V 1
+noelem	MP a b ()V 1
+nomember	MP a b ()V 1
+uniq	MP a b ()V 1
+plain	MP a b ()V 1 
+noclass	MP a b ()V 1 
+noelem	MP a b ()V 1 
+nomember	MP a b ()V 1 
+uniq	MP a b ()V 1 
+plain	MP a b ()V 1  y
+noclass	MP a b ()V 1  y
+noelem	MP a b ()V 1  y
+nomember	MP a b ()V 1  y
+uniq	MP a b ()V 1  y
+plain	MP a b ()V 1 I 
+noclass	MP a b ()V 1 I 
+noelem	MP a b ()V 1 I 
+nomember	MP a b ()V 1 I 
+uniq	MP a b ()V 1 I 
+plain	MP a b ()V 1 I y z
+noclass	MP a b ()V 1 I y z
+noelem	MP a b ()V 1 I y z
+nomember	MP a b ()V 1 I y z
+uniq	MP a b ()V 1 I y z
+plain	MP a b ()V -1 y
+noclass	MP a b ()V -1 y
+noelem	MP a b ()V -1 y
+nomember	MP a b ()V -1 y
+uniq	MP a b ()V -1 y
+plain	MP a b ()V 99999999999 y
+noclass	MP a b ()V 99999999999 y
+noelem	MP a b ()V 99999999999 y
+nomember	MP a b ()V 99999999999 y
+uniq	MP a b ()V 99999999999 y
+plain	XX a b\nCL a b
+noclass	XX a b\nCL a b
+noelem	XX a b\nCL a b
+nomember	XX a b\nCL a b
+uniq	XX a b\nCL a b
+plain	CL: a b\nCL a b
+noclass	CL: a b\nCL a b
+noelem	CL: a b\nCL a b
+nomember	CL: a b\nCL a b
+uniq	CL: a b\nCL a b
+plain	CL a b c d\nFD a x I y extra
+noclass	CL a b c d\nFD a x I y extra
+noelem	CL a b c d\nFD a x I y extra
+nomember	CL a b c d\nFD a x I y extra
+uniq	CL a b c d\nFD a x I y extra
+plain	\tCL a b\nCL c d
+noclass	\tCL a b\nCL c d
+noelem	\tCL a b\nCL c d
+nomember	\tCL a b\nCL c d
+uniq	\tCL a b\nCL c d
+plain	CL a b\n\tFD a x I y
+noclass	CL a b\n\tFD a x I y
+noelem	CL a b\n\tFD a x I y
+nomember	CL a b\n\tFD a x I y
+uniq	CL a b\n\tFD a x I y
+plain	MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+noclass	MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+noelem	MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+nomember	MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+uniq	MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+plain	MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+noclass	MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+noelem	MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+nomember	MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+uniq	MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+plain	MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+noclass	MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+noelem	MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+nomember	MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+uniq	MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+plain	CL a b\r\nFD a x I y\r\n
+noclass	CL a b\r\nFD a x I y\r\n
+noelem	CL a b\r\nFD a x I y\r\n
+nomember	CL a b\r\nFD a x I y\r\n
+uniq	CL a b\r\nFD a x I y\r\n
+plain	FD a x I y\nFD b x I y\nFD a z I w
+noclass	FD a x I y\nFD b x I y\nFD a z I w
+noelem	FD a x I y\nFD b x I y\nFD a z I w
+nomember	FD a x I y\nFD b x I y\nFD a z I w
+uniq	FD a x I y\nFD b x I y\nFD a z I w

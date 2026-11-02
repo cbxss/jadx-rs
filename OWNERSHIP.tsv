@@ -1634,3 +1634,30 @@ jadx.plugins.input.xapk.data.XApkData	files	List<Path>		final		borrowed?	value		
 jadx.plugins.input.xapk.data.XApkData	apks	List<Path>		final		borrowed?	value		Vec<Path>			
 jadx.plugins.input.xapk.data.XApkManifest	version	int				borrowed?	value		i32			
 jadx.plugins.input.xapk.data.XApkManifest	splitApks	List<SplitApk>			default null (not set in every constructor)	borrowed?	value		Option<Vec<SplitApk>>	value		
+jadx.plugins.mappings.RenameMappingsData	mappings	MappingTreeView		final		borrowed?	attr		MappingTreeView			
+jadx.plugins.mappings.RenameMappingsOptions	invert	boolean					value	BasePluginOptionsBuilder	bool			
+jadx.plugins.mappings.RenameMappingsOptions	format	MappingFormat			@Nullable		value	BasePluginOptionsBuilder	Option<MappingFormat>			
+jadx.plugins.mappings.RenameMappingsPlugin	options	RenameMappingsOptions	RenameMappingsOptions	final		owned	value		RenameMappingsOptions	value		
+jadx.plugins.mappings.load.CodeMappingsPass	clsRenamesMap	Map<String,ClassMappingView>	HashMap		null check	owned	value		Option<java_util::HashMap<JStr, ClassMappingView>>			
+jadx.plugins.mappings.load.LoadMappingsPass	options	RenameMappingsOptions		final		borrowed?	value		RenameMappingsOptions	value		
+jadx.plugins.mappings.save.MappingExporter	root	RootNode		final		borrowed?	value		/*&RootNode param*/	root		
+jadx.plugins.mappings.save.MappingExporter	loadedMappingTree	MappingTreeView		final	@Nullable		value		Option<MappingTreeView>			
+jadx.plugins.mappings.utils.VariablesUtils.VarInfo	var	VarNode		final		borrowed?	value		VarNode	value		
+jadx.plugins.mappings.utils.VariablesUtils.VarInfo	startOpIdx	int		final		borrowed?	value		i32			
+jadx.plugins.mappings.utils.VariablesUtils.VarInfo	endOpIdx	int				borrowed?	value		i32			
+jadx.plugins.mappings.utils.VariablesUtils.CodeVisitor	mth	MethodNode		final		borrowed?	value		MethodId	root		
+jadx.plugins.mappings.utils.VariablesUtils.CodeVisitor	vars	List<VarInfo>	ArrayList	final		owned	value		Vec<VarInfo>	value		
+jadx.plugins.mappings.utils.VariablesUtils.CodeVisitor	lastOffset	int					value		i32			
+jadx.plugins.input.aab.ResTableProtoParserProvider	root	RootNode			default null (not set in every constructor)	borrowed?	value		Option</*&RootNode param*/>	root		
+jadx.plugins.input.aab.factories.ProtoTableResContainerFactory	provider	IResTableParserProvider		final		borrowed?	value		IResTableParserProvider	value		
+jadx.plugins.input.aab.factories.ProtoXmlResContainerFactory	xmlParser	ResXmlProtoParser	ResXmlProtoParser		default null (not set in every constructor)	owned	value		Option<ResXmlProtoParser>	value		
+jadx.plugins.input.aab.parsers.ResTableProtoParser	root	RootNode		final		borrowed?	value	CommonProtoParser > ParserConstants	/*&RootNode param*/	root		
+jadx.plugins.input.aab.parsers.ResTableProtoParser	resStorage	ResourceStorage	ResourceStorage		default null (not set in every constructor)	owned	value	CommonProtoParser > ParserConstants	Option<ResourceStorage>	value		
+jadx.plugins.input.aab.parsers.ResTableProtoParser	baseFileName	String				borrowed?	value	CommonProtoParser > ParserConstants	JStr			
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	nsMap	Map<String,String>	HashMap		assigned null	owned	value	CommonProtoParser > ParserConstants	Option<java_util::HashMap<JStr, JStr>>			
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	tagAttrDeobfNames	Map<String,String>	HashMap	final		owned	value	CommonProtoParser > ParserConstants	java_util::HashMap<JStr, JStr>			
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	writer	ICodeWriter			default null (not set in every constructor)		value	CommonProtoParser > ParserConstants	Option<ICodeWriter>	value		
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	rootNode	RootNode		final		borrowed?	value	CommonProtoParser > ParserConstants	/*&RootNode param*/	root		
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	currentTag	String			default null (not set in every constructor)		value	CommonProtoParser > ParserConstants	Option<JStr>			
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	appPackageName	String			default null (not set in every constructor)	borrowed?	value	CommonProtoParser > ParserConstants	Option<JStr>			
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	isPrettyPrint	boolean		final			value	CommonProtoParser > ParserConstants	bool			

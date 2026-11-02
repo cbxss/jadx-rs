@@ -1,0 +1,64 @@
+flags -> [NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC]
+header -> true
+namespaces -> null
+meta class -> null
+meta foo -> null
+meta field -> null
+meta method -> null
+content -> true
+class a -> true
+dst cls 0 -> null
+dst cls 1 -> null
+dstdesc -> null
+content cls -> true
+comment -> null
+field b -> true
+dst fld 1 -> null
+content fld -> false
+field c nodesc -> false
+method d -> true
+dst mth 0 -> null
+content mth -> false
+arg -> false
+var -> false
+method e nodst -> true
+content mth nodst -> true
+method f nodesc -> false
+class x -> true
+content cls nodst -> true
+class y -> true
+dst cls 1 y -> null
+content cls y -> true
+end -> true
+OUTPUT:
+v1	official	intermediary	named
+# INTERMEDIARY-COUNTER class 123
+# INTERMEDIARY-COUNTER field 45
+# INTERMEDIARY-COUNTER method 6
+CLASS	a	net/Foo	pkg/Foo
+FIELD	a	I	b		named
+METHOD	a	()V	d	m0	
+CLASS	yé😀		中/Y
+END
+dst before namespaces !! java.lang.NullPointerException: Cannot store to object array because "this.dstNames" is null
+namespaces 2 -> null
+dst oob !! java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 1
+dst neg !! java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 1
+meta empty value -> null
+class q -> true
+dst arg -> null
+content arg !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+content arg again !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+dst var -> null
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+dst cls after error -> null
+content cls after error -> true
+namespaces empty -> null
+content cls empty ns -> true
+close -> null
+OUTPUT:
+v1	src	dst
+# INTERMEDIARY-COUNTER class 
+CLASS	q	Q
+v1	only
+END

@@ -1,0 +1,116 @@
+08 96 01|tag i32 lim atend tag
+08 ff ff ff ff 0f|tag i32
+08 ff ff ff ff ff ff ff ff ff 01|tag i32 lim
+08 ff ff ff ff ff ff ff ff ff ff 01|tag i32
+08 ff ff ff ff ff ff ff ff ff 01|tag i64
+08 80 80 80 80 80 80 80 80 80 80|tag u64
+08 03|tag s32
+08 03|tag s64
+08 ff ff ff ff ff ff ff ff ff 01|tag s64
+00|tag
+0c|tag skip
+0f|tag skip
+0f|tag unk
+08|tag i32
+08 ff|tag i64
+0d 01 02 03|tag f32
+0d 01 02 03 04|tag f32 lim
+09 01 02 03 04 05 06 07 08|tag f64 lim
+09 01 02 03 04 05 06 07|tag dbl
+0d 00 00 c0 7f|tag flt
+0a 03 61 62 63|tag str lim
+0a 00|tag str stru
+0a 02 c3 a9 0a 02 c3 a9|tag str tag stru
+0a 03 61 ff 62|tag str
+0a 03 61 ff 62|tag stru
+0a 03 ed a0 80|tag stru
+0a 03 ed a0 80|tag str
+0a 04 f0 9f 98 80|tag stru
+0a 04 f0 9f 98 80|tag str
+0a 05 61 62|tag str
+0a 05 61 62|tag stru
+0a 05 61 62|tag bytes
+0a 05 61 62|tag barr
+0a ff ff ff ff 0f|tag str
+0a ff ff ff ff 0f|tag stru
+0a ff ff ff ff 0f|tag bytes
+0a ff ff ff ff 0f|tag barr
+0a ff ff ff ff 07|tag bytes
+0a ff ff ff ff 07|tag str
+0a 02 61 62|tag bytes barr
+0a 05 61 62|tag skip
+0a ff ff ff ff 0f|tag skip
+0a ff ff ff ff 07|tag skip lim
+1a 02 08 01 20 05|tag msg lim tag i32 atend
+1a 0a 08 01|tag msg
+1a 03 08 01|tag msg
+1a 02 08 01|tag msg tag
+1a 01 0c|tag msg
+1a 02 0b 0c|tag msg
+1a 04 0b 08 01 0c|tag msg lim
+1a 04 0b 08 01 14|tag msg
+1a 04 0b 08 01 0c|rec2 tag msg
+1a 06 1a 04 1a 02 1a 00|tag msg
+1a 06 1a 04 1a 02 1a 00|rec2 tag msg
+1a 06 1a 04 1a 02 1a 00|tag unk
+0b 08 01 0c 10 02|tag skip tag i32
+0b 08 01 14|tag skip
+0b 08 01 14|unk
+0b 08 01|unk
+0b 08 01|tag skip
+08 01 0c 10 02|skipmsg end0
+08 01 0c 10 02|skipmsg lim tag
+0d 01 02|tag skip
+09 01 02 03 04 05 06 07|tag skip
+08 ff ff ff ff ff ff ff ff ff ff|tag skip
+08 ff ff ff ff ff ff ff ff ff 7f|tag skip lim
+61 62 63 64 65|raw3 lim raw3
+61 62 63 64 65|skip3 lim skip3
+61 62 63 64 65|push2 lim raw3
+61 62 63 64 65|push2 lim skip3 lim
+61 62 63 64 65|push2 lim atend raw3
+61|push2
+61 62 63 64 65|push2 raw3
+|tag atend lim
+|i32
+|str
+0a 03 61 62 63 08 05|push2 tag lim
+0b 13 1b 1c 14 0c|rec2 unk
+0b 13 14 0c|rec2 unk
+08 01 0f|unk
+0a 80 01 08 01|unk
+0b 13 1b 1c 14 0c|rec2 unk
+0b 13 14 0c|rec2 unk
+0b*100 0c*100|unk
+0b*101 0c*101|unk
+08 01 0f|unk
+0a 80 01 08 01|unk
+0a 88 27 61*2500 62*2499 c3 10 07|tag slen lim tag i32 atend
+0a 88 27 61*2500 62*1500|tag slen lim
+0a 88 27 61*2500 62*1595|tag slen lim
+0a 88 27 61*2500 62*2499 c3 10 07|tag sulen lim tag i32 atend
+0a 88 27 61*2500 62*1500|tag sulen lim
+0a 88 27 61*2500 62*1595|tag sulen lim
+0a 88 27 61*2500 62*2499 c3 10 07|tag blen lim tag i32 atend
+0a 88 27 61*2500 62*1500|tag blen lim
+0a 88 27 61*2500 62*1595|tag blen lim
+0a 88 27 61*2500 62*2499 c3 10 07|tag bslen lim tag i32 atend
+0a 88 27 61*2500 62*1500|tag bslen lim
+0a 88 27 61*2500 62*1595|tag bslen lim
+0a 88 27 61*2500 62*2499 c3 10 07|tag skip lim tag i32 atend
+0a 88 27 61*2500 62*1500|tag skip lim
+0a 88 27 61*2500 62*1595|tag skip lim
+0a fa 1f 61*4090 0a 0a 61*10 0a 03 c3 a9 61|tag slen tag slen tag sulen lim
+0a fa 1f 61*4090 0a 0a 61*10 0d 01 02 03 04 09 01 02 03 04 05 06 07 08|tag slen tag blen tag f32 tag f64 lim atend
+08 80*4093 01|tag skip
+0a fd 1f 61*4093 08 ff*9 01|tag skip tag i64 lim
+0a fd 1f 61*4093 08 ff*9 01|tag skip tag i32 lim
+1a 85 20 0a 80 20 62*4096 10 01|tag msg lim tag atend
+1a 84 20 0a 80 20 62*4096 10 01|tag msg
+1a 85 20 0a 80 20 62*4090|tag msg
+0a a8 46 62*9000 08 05|tag skip lim tag i32
+0a a8 46 62*8000|tag skip lim
+0a a8 46 62*9000 08 05|tag bslen lim tag i32
+0a a8 46 62*8999|tag blen
+1a 05 0a 0a 61*3 08 01|tag push2 lim slen
+1a 05 0a 0a 61*3 08 01|tag msg

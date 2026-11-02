@@ -1,0 +1,35 @@
+CLASS a pkg/Foo
+	COMMENT class comment line 1
+	COMMENT second  line
+	FIELD b count I
+		COMMENT field comment
+	FIELD c Ljava/lang/String;
+	METHOD d run (ILjava/lang/String;)V
+		COMMENT method comment
+		ARG 1 first
+			COMMENT arg comment
+		ARG 2
+	METHOD e (J)V
+		ARG 3 third
+	CLASS f Inner
+		FIELD g h Z
+		CLASS i
+			METHOD j k ()V
+	CLASS a$x
+	FIELD after afterField J
+CLASS SkipMe Skipped
+	COMMENT skipped comment
+	FIELD m n I
+	METHOD o p ()V
+		ARG 1 q
+CLASS pkg/NoDst
+	COMMENT only comment
+CLASS pkg/Empty pkg/EmptyDst
+
+# trailing
+CLASS pkg/Outer
+	CLASS In
+		COMMENT inner comment
+	COMMENT outer comment after inner
+	METHOD <init> ()V
+CLASS unicéde 😀x

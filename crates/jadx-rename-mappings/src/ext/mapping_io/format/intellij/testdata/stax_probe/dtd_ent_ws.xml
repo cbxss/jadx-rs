@@ -1,0 +1,1 @@
+<!DOCTYPE a [<!ENTITY e "p	q&#38;amp;r">]><a value="&e;"/>

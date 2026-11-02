@@ -26,13 +26,16 @@ fn real_main() {
 	// logback configures itself on first use (logback.xml); install the stand-in first.
 	jadx_cli::ext::logging::init();
 	// ServiceLoader registry: META-INF/services of the plugin jars on Java's classpath, in
-	// jadx-cli/build.gradle.kts runtimeOnly order (unported: java-convert, smali-input,
-	// rename-mappings, aab-input).
+	// jadx-cli/build.gradle.kts runtimeOnly order. java-convert and smali-input are not ported
+	// (PORTING.md "External libraries", DIVERGENCES.md): the CLI runs as Java jadx does with
+	// those two jars absent.
 	jadx_dex_input::register_services();
 	jadx_java_input::register_services();
+	jadx_rename_mappings::register_services();
 	jadx_kotlin_metadata::register_services();
 	jadx_kotlin_source_debug_extension::register_services();
 	jadx_xapk_input::register_services();
+	jadx_aab_input::register_services();
 	jadx_apkm_input::register_services();
 	jadx_apks_input::register_services();
 	let mut args: Vec<JStr> = std::env::args().skip(1).map(|a| JStr::from(a.as_str())).collect();

@@ -973,6 +973,25 @@ pub mod files {
 		!path.as_os_str().is_empty() && fs::metadata(path).is_ok()
 	}
 
+	/// `Files.isReadable(path)` (`UnixFileSystemProvider.isReadable`: `access(path, R_OK) == 0`;
+	/// follows links, directories included, false on any error). An empty path is accessed as `.`
+	/// (`UnixPath.getByteArrayForSysCalls`).
+	pub fn is_readable(path: &Path) -> bool {
+		unsafe extern "C" {
+			fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
+		}
+		const R_OK: std::ffi::c_int = 4;
+		let mut bytes = unix_bytes(path);
+		if bytes.is_empty() {
+			bytes.push(b'.');
+		}
+		let Ok(c) = std::ffi::CString::new(bytes) else {
+			return false;
+		};
+		// SAFETY: `c` is a valid NUL-terminated string that outlives the call.
+		unsafe { access(c.as_ptr(), R_OK) == 0 }
+	}
+
 	/// `Files.size(path)`.
 	pub fn size(path: &Path) -> JResult<i64> {
 		fs::metadata(path).map(|m| m.len() as i64).map_err(|e| translate(&e, path, None))

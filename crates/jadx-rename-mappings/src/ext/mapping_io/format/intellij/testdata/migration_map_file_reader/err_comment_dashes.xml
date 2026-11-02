@@ -1,0 +1,4 @@
+<migrationMap>
+<entry oldName="a" newName="b" type="class"/>
+<!-- bad -- comment -->
+</migrationMap>

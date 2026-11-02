@@ -1,0 +1,8 @@
+tsrg2 obf srg
+a/A com/x/Alpha
+	f1 I count
+	m1 (ILa/B;)La/A; make
+		static
+		1 o first
+	m2 ()V run
+a/B com/x/Beta

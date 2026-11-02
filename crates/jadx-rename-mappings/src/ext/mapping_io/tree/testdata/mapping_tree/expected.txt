@@ -1,0 +1,66 @@
+== empty
+setSrc null
+setSrc a
+setDst []
+setDst [x, y]
+src src dst [d, d, src]
+setSrc !java.lang.UnsupportedOperationException: Can't use name "d" for the source namespace, as it's already in use by one of the destination namespaces [d, d, src]. If a source namespace shuffle was the desired outcome, please resort to a MappingSourceNsSwitch instead; MemoryMappingTree doesn't support this operation natively yet.
+setDst [d, d, src]
+src src dst []
+== populated
+src src dst [n1, n2, n3]
+class A A1 A2 A3
+  field f I f1 null f3
+class B null B2 null
+setSrc !java.lang.UnsupportedOperationException: Can't use name "n2" for the source namespace, as it's already in use by one of the destination namespaces [n1, n2, n3]. If a source namespace shuffle was the desired outcome, please resort to a MappingSourceNsSwitch instead; MemoryMappingTree doesn't support this operation natively yet.
+src src dst [n1, n2, n3]
+class A A1 A2 A3
+  field f I f1 null f3
+class B null B2 null
+setDst !java.lang.UnsupportedOperationException: Can't use name "src" for destination namespace 1, as it's already in use by the source namespace. If a source namespace shuffle was the desired outcome, please resort to a MappingSourceNsSwitch instead; MemoryMappingTree doesn't support this operation natively yet.
+setDst !java.lang.IllegalArgumentException: Duplicate destination namespace names: [n3]
+src src dst [n1, n2, n3]
+class A A1 A2 A3
+  field f I f1 null f3
+class B null B2 null
+setDst [n1, n2, n3]
+src src dst [n3, n1]
+class A A3 A1
+  field f I f3 f1
+class B null null
+setDst [n3, n1]
+src src dst [n3, n1, n4]
+class A A3 A1 null
+  field f I f3 f1 null
+class B null null null
+setDst [n3, n1, n4]
+src src dst [n3]
+class A A3
+  field f I f3
+class B null
+setDst [n3]
+src src dst [n5, n3]
+class A null A3
+  field f I null f3
+class B null null
+setSrc src
+src other dst [n5, n3]
+class A null A3
+  field f I null f3
+class B null null
+== visit pass
+visitHeader true
+setSrc null
+setSrc !java.lang.UnsupportedOperationException: Attempted illegal tree interaction via tree-API during an ongoing visitation pass
+setDst !java.lang.UnsupportedOperationException: Attempted illegal tree interaction via tree-API during an ongoing visitation pass
+visitContent true
+visitClass true
+visitEnd true
+setSrc s
+setDst [d0]
+src s2 dst [d, d0]
+class C null C0
+setSrc !java.lang.UnsupportedOperationException: Attempted illegal tree interaction via tree-API during an ongoing visitation pass
+setSrc s2
+src s3 dst [d, d0]
+class C null C0

@@ -1,0 +1,435 @@
+== plain
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS class comment line 1\nsecond  line
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitComment FIELD field comment
+visitField c Ljava/lang/String;
+visitElementContent FIELD
+visitMethod d (ILjava/lang/String;)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitComment METHOD method comment
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitComment METHOD_ARG arg comment
+visitMethodArg -1 2 null
+visitElementContent METHOD_ARG
+visitMethod e (J)V
+visitElementContent METHOD
+visitMethodArg -1 3 null
+visitDstName METHOD_ARG 0 third
+visitElementContent METHOD_ARG
+visitClass a$f
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField g Z
+visitDstName FIELD 0 h
+visitElementContent FIELD
+visitClass a$f$i
+visitDstName CLASS 0 pkg/Foo$Inner$i
+visitElementContent CLASS
+visitMethod j ()V
+visitDstName METHOD 0 k
+visitElementContent METHOD
+visitClass a$x
+visitDstName CLASS 0 pkg/Foo$a$x
+visitElementContent CLASS
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitField after J
+visitDstName FIELD 0 afterField
+visitElementContent FIELD
+visitClass SkipMe
+visitDstName CLASS 0 Skipped
+visitElementContent CLASS
+visitComment CLASS skipped comment
+visitField m I
+visitDstName FIELD 0 n
+visitElementContent FIELD
+visitMethod o ()V
+visitDstName METHOD 0 p
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 q
+visitElementContent METHOD_ARG
+visitClass pkg/NoDst
+visitElementContent CLASS
+visitComment CLASS only comment
+visitClass pkg/Empty
+visitDstName CLASS 0 pkg/EmptyDst
+visitElementContent CLASS
+visitClass pkg/Outer
+visitElementContent CLASS
+visitClass pkg/Outer$In
+visitElementContent CLASS
+visitComment CLASS inner comment
+visitClass pkg/Outer
+visitElementContent CLASS
+visitComment CLASS outer comment after inner
+visitMethod <init> ()V
+visitElementContent METHOD
+visitClass unicéde
+visitDstName CLASS 0 😀x
+visitElementContent CLASS
+visitEnd
+== custom-ns skip
+visitHeader
+visitNamespaces official [named]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS class comment line 1\nsecond  line
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitComment FIELD field comment
+visitField c Ljava/lang/String;
+visitMethod d (ILjava/lang/String;)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitMethod e (J)V
+visitClass a$f
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField g Z
+visitDstName FIELD 0 h
+visitElementContent FIELD
+visitClass a$f$i
+visitDstName CLASS 0 pkg/Foo$Inner$i
+visitElementContent CLASS
+visitMethod j ()V
+visitDstName METHOD 0 k
+visitElementContent METHOD
+visitClass a$x
+visitDstName CLASS 0 pkg/Foo$a$x
+visitElementContent CLASS
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitField after J
+visitDstName FIELD 0 afterField
+visitElementContent FIELD
+visitClass SkipMe
+visitClass pkg/NoDst
+visitElementContent CLASS
+visitComment CLASS only comment
+visitClass pkg/Empty
+visitDstName CLASS 0 pkg/EmptyDst
+visitElementContent CLASS
+visitClass pkg/Outer
+visitElementContent CLASS
+visitClass pkg/Outer$In
+visitElementContent CLASS
+visitComment CLASS inner comment
+visitClass pkg/Outer
+visitElementContent CLASS
+visitComment CLASS outer comment after inner
+visitMethod <init> ()V
+visitElementContent METHOD
+visitClass unicéde
+visitDstName CLASS 0 😀x
+visitElementContent CLASS
+visitEnd
+== multiple-passes
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS class comment line 1\nsecond  line
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitComment FIELD field comment
+visitField c Ljava/lang/String;
+visitElementContent FIELD
+visitMethod d (ILjava/lang/String;)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitComment METHOD method comment
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitComment METHOD_ARG arg comment
+visitMethodArg -1 2 null
+visitElementContent METHOD_ARG
+visitMethod e (J)V
+visitElementContent METHOD
+visitMethodArg -1 3 null
+visitDstName METHOD_ARG 0 third
+visitElementContent METHOD_ARG
+visitClass a$f
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField g Z
+visitDstName FIELD 0 h
+visitElementContent FIELD
+visitClass a$f$i
+visitDstName CLASS 0 pkg/Foo$Inner$i
+visitElementContent CLASS
+visitMethod j ()V
+visitDstName METHOD 0 k
+visitElementContent METHOD
+visitClass a$x
+visitDstName CLASS 0 pkg/Foo$a$x
+visitElementContent CLASS
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitField after J
+visitDstName FIELD 0 afterField
+visitElementContent FIELD
+visitClass SkipMe
+visitDstName CLASS 0 Skipped
+visitElementContent CLASS
+visitComment CLASS skipped comment
+visitField m I
+visitDstName FIELD 0 n
+visitElementContent FIELD
+visitMethod o ()V
+visitDstName METHOD 0 p
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 q
+visitElementContent METHOD_ARG
+visitClass pkg/NoDst
+visitElementContent CLASS
+visitComment CLASS only comment
+visitClass pkg/Empty
+visitDstName CLASS 0 pkg/EmptyDst
+visitElementContent CLASS
+visitClass pkg/Outer
+visitElementContent CLASS
+visitClass pkg/Outer$In
+visitElementContent CLASS
+visitComment CLASS inner comment
+visitClass pkg/Outer
+visitElementContent CLASS
+visitComment CLASS outer comment after inner
+visitMethod <init> ()V
+visitElementContent METHOD
+visitClass unicéde
+visitDstName CLASS 0 😀x
+visitElementContent CLASS
+visitEnd
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS class comment line 1\nsecond  line
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitComment FIELD field comment
+visitField c Ljava/lang/String;
+visitElementContent FIELD
+visitMethod d (ILjava/lang/String;)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitComment METHOD method comment
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitComment METHOD_ARG arg comment
+visitMethodArg -1 2 null
+visitElementContent METHOD_ARG
+visitMethod e (J)V
+visitElementContent METHOD
+visitMethodArg -1 3 null
+visitDstName METHOD_ARG 0 third
+visitElementContent METHOD_ARG
+visitClass a$f
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField g Z
+visitDstName FIELD 0 h
+visitElementContent FIELD
+visitClass a$f$i
+visitDstName CLASS 0 pkg/Foo$Inner$i
+visitElementContent CLASS
+visitMethod j ()V
+visitDstName METHOD 0 k
+visitElementContent METHOD
+visitClass a$x
+visitDstName CLASS 0 pkg/Foo$a$x
+visitElementContent CLASS
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitField after J
+visitDstName FIELD 0 afterField
+visitElementContent FIELD
+visitClass SkipMe
+visitDstName CLASS 0 Skipped
+visitElementContent CLASS
+visitComment CLASS skipped comment
+visitField m I
+visitDstName FIELD 0 n
+visitElementContent FIELD
+visitMethod o ()V
+visitDstName METHOD 0 p
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 q
+visitElementContent METHOD_ARG
+visitClass pkg/NoDst
+visitElementContent CLASS
+visitComment CLASS only comment
+visitClass pkg/Empty
+visitDstName CLASS 0 pkg/EmptyDst
+visitElementContent CLASS
+visitClass pkg/Outer
+visitElementContent CLASS
+visitClass pkg/Outer$In
+visitElementContent CLASS
+visitComment CLASS inner comment
+visitClass pkg/Outer
+visitElementContent CLASS
+visitComment CLASS outer comment after inner
+visitMethod <init> ()V
+visitElementContent METHOD
+visitClass unicéde
+visitDstName CLASS 0 😀x
+visitElementContent CLASS
+visitEnd
+== repeat-unmarked
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 b
+visitElementContent CLASS
+visitEnd
+EXC java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+== uniqueness
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 pkg/Foo
+visitElementContent CLASS
+visitComment CLASS class comment line 1\nsecond  line
+visitField b I
+visitDstName FIELD 0 count
+visitElementContent FIELD
+visitComment FIELD field comment
+visitField c Ljava/lang/String;
+visitElementContent FIELD
+visitField after J
+visitDstName FIELD 0 afterField
+visitElementContent FIELD
+visitMethod d (ILjava/lang/String;)V
+visitDstName METHOD 0 run
+visitElementContent METHOD
+visitComment METHOD method comment
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 first
+visitElementContent METHOD_ARG
+visitComment METHOD_ARG arg comment
+visitMethodArg -1 2 null
+visitElementContent METHOD_ARG
+visitMethod e (J)V
+visitElementContent METHOD
+visitMethodArg -1 3 null
+visitDstName METHOD_ARG 0 third
+visitElementContent METHOD_ARG
+visitClass a$f
+visitDstName CLASS 0 pkg/Foo$Inner
+visitElementContent CLASS
+visitField g Z
+visitDstName FIELD 0 h
+visitElementContent FIELD
+visitClass a$f$i
+visitDstName CLASS 0 pkg/Foo$Inner$i
+visitElementContent CLASS
+visitMethod j ()V
+visitDstName METHOD 0 k
+visitElementContent METHOD
+visitClass a$x
+visitDstName CLASS 0 pkg/Foo$a$x
+visitElementContent CLASS
+visitClass SkipMe
+visitDstName CLASS 0 Skipped
+visitElementContent CLASS
+visitComment CLASS skipped comment
+visitField m I
+visitDstName FIELD 0 n
+visitElementContent FIELD
+visitMethod o ()V
+visitDstName METHOD 0 p
+visitElementContent METHOD
+visitMethodArg -1 1 null
+visitDstName METHOD_ARG 0 q
+visitElementContent METHOD_ARG
+visitClass pkg/NoDst
+visitElementContent CLASS
+visitComment CLASS only comment
+visitClass pkg/Empty
+visitDstName CLASS 0 pkg/EmptyDst
+visitElementContent CLASS
+visitClass pkg/Outer
+visitElementContent CLASS
+visitComment CLASS outer comment after inner
+visitMethod <init> ()V
+visitElementContent METHOD
+visitClass pkg/Outer$In
+visitElementContent CLASS
+visitComment CLASS inner comment
+visitClass unicéde
+visitDstName CLASS 0 😀x
+visitElementContent CLASS
+visitEnd
+== err_member_name
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 b
+visitElementContent CLASS
+EXC java.io.IOException: missing member-name-a in line 2
+== err_member_desc
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitDstName CLASS 0 b
+visitElementContent CLASS
+EXC java.io.IOException: missing member-name-b/member-desc-a in line 2
+== err_class_name
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitElementContent CLASS
+EXC java.io.IOException: missing class-name-a in line 2
+== err_arg_index
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitElementContent CLASS
+visitMethod x ()V
+visitElementContent METHOD
+EXC java.io.IOException: missing/invalid parameter-lv-index in line 3
+== err_arg_index2
+visitHeader
+visitNamespaces source [target]
+visitContent
+visitClass a
+visitElementContent CLASS
+visitMethod x ()V
+visitElementContent METHOD
+EXC java.io.IOException: invalid number in line 3: z

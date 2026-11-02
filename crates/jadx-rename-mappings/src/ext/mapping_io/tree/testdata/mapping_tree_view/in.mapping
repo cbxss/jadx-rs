@@ -1,0 +1,11 @@
+CLASS a/A com/x/Alpha
+	COMMENT class comment
+	FIELD f1 count I
+		COMMENT field comment
+	METHOD m1 make (ILa/B;)La/A;
+		ARG 1 first
+		ARG 2 second
+			COMMENT arg comment
+	CLASS Inner Nested
+		FIELD x y J
+CLASS a/B com/x/Beta

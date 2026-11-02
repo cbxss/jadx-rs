@@ -217,7 +217,8 @@ fn list(v: &str) -> Vec<String> {
 }
 
 /// Plugin ids registered by main.rs that are not on Java's jadx-core test classpath.
-const TEST_CLASSPATH_ABSENT_PLUGINS: &[&str] = &["kotlin-metadata", "kotlin-smap", "xapk-input", "apkm-input", "apks-input"];
+const TEST_CLASSPATH_ABSENT_PLUGINS: &[&str] =
+	&["rename-mappings", "kotlin-metadata", "kotlin-smap", "xapk-input", "aab-input", "apkm-input", "apks-input"];
 
 /// Applies the parsed fields onto `args`.
 pub fn apply(fields: &[(String, String)], args: &mut JadxArgs) {

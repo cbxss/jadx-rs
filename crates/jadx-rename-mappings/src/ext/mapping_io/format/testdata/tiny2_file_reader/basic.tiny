@@ -1,0 +1,18 @@
+tiny	2	0	official	intermediary	named
+	some-prop	val\tue
+	escaped-names
+	noval
+c	a	class_1	com/x/Foo
+	c	A class\ncomment
+	f	I	b	field_1	count
+		c	field comment
+	m	(I)V	c	method_1	
+		p	1			arg
+			c	arg comment
+		v	2	5	-1		local_1	var
+		v	3	7	0	x		
+		c	method comment
+c	skip	S1	S2
+	f	I	z	q	r
+c	b		com/x/B\\ar
+	m	(Lb;)V	d		

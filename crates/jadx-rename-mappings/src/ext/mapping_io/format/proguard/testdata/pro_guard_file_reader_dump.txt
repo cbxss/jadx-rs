@@ -1,0 +1,1669 @@
+== comments.txt
+-- plain
+header
+ns source [target]
+content
+end
+-- ns
+header
+ns official [named]
+content
+end
+-- multi
+header
+ns source [target]
+content
+end
+header
+ns source [target]
+content
+end
+-- nomark
+header
+ns source [target]
+content
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+end
+-- noelem
+header
+ns source [target]
+content
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+end
+== cr_only.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+== crlf.txt
+-- plain
+header
+ns source [target]
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+method m (I)V
+dst METHOD 0 n
+elem METHOD
+end
+-- ns
+header
+ns official [named]
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+method m (I)V
+dst METHOD 0 n
+elem METHOD
+end
+-- multi
+header
+ns source [target]
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+method m (I)V
+dst METHOD 0 n
+elem METHOD
+end
+header
+ns source [target]
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+method m (I)V
+dst METHOD 0 n
+elem METHOD
+end
+-- nomark
+header
+ns source [target]
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+method m (I)V
+dst METHOD 0 n
+elem METHOD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class com/Crlf
+end
+-- noelem
+header
+ns source [target]
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/Crlf
+dst CLASS 0 c
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+method m (I)V
+dst METHOD 0 n
+elem METHOD
+end
+== dots.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+field a.b Ljava/lang/String;
+dst FIELD 0 c
+elem FIELD
+end
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+field a.b Ljava/lang/String;
+dst FIELD 0 c
+elem FIELD
+end
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+field a.b Ljava/lang/String;
+dst FIELD 0 c
+elem FIELD
+end
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+field a.b Ljava/lang/String;
+dst FIELD 0 c
+elem FIELD
+end
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+field a.b Ljava/lang/String;
+dst FIELD 0 c
+elem FIELD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class com/A
+class a/b
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class a/b
+dst CLASS 0 c/d/e
+elem CLASS
+field a.b Ljava/lang/String;
+dst FIELD 0 c
+elem FIELD
+end
+== dst_class_space.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class x
+dst CLASS 0  
+elem CLASS
+end
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class x
+dst CLASS 0  
+elem CLASS
+end
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class x
+dst CLASS 0  
+elem CLASS
+end
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class x
+dst CLASS 0  
+elem CLASS
+end
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class x
+dst CLASS 0  
+elem CLASS
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class com/A
+class x
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+class x
+dst CLASS 0  
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+class x
+dst CLASS 0  
+elem CLASS
+end
+== empty.txt
+-- plain
+header
+ns source [target]
+content
+end
+-- ns
+header
+ns official [named]
+content
+end
+-- multi
+header
+ns source [target]
+content
+end
+header
+ns source [target]
+content
+end
+-- nomark
+header
+ns source [target]
+content
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+end
+-- noelem
+header
+ns source [target]
+content
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+end
+== err_class_no_space.txt
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: invalid proguard line (invalid separator): com.A ->a:
+== err_class_separator.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+-- noclass
+header
+ns source [target]
+content
+class com/A
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): com.B:
+== err_empty_dst_class.txt
+-- plain
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+-- ns
+header
+ns official [named]
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+-- multi
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+-- nomark
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+-- noclass
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+-- noelem
+header
+ns source [target]
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+! java.io.IOException: invalid proguard line (empty dst class): com.A -> :
+== err_empty_src_member.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (empty src member): int  -> b
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (empty src member): int  -> b
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (empty src member): int  -> b
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (empty src member): int  -> b
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (empty src member): int  -> b
+== err_extra_columns.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int a -> b c
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int a -> b c
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int a -> b c
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int a -> b c
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int a -> b c
+== err_extra_columns_double_space.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int  a -> b
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int  a -> b
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int  a -> b
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int  a -> b
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int  a -> b
+== err_extra_columns_tab.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int	a -> b
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int	a -> b
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int	a -> b
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int	a -> b
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int	a -> b
+== err_member_separator.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): int a => b
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): int a => b
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): int a => b
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): int a => b
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (invalid separator): int a => b
+== main.txt
+-- plain
+header
+ns source [target]
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+field count I
+dst FIELD 0 a
+elem FIELD
+field names [[Ljava/lang/String;
+dst FIELD 0 b
+elem FIELD
+field items Ljava/util/List;
+dst FIELD 0 c
+elem FIELD
+field ids [J
+dst FIELD 0 d
+elem FIELD
+method <clinit> ()V
+dst METHOD 0 <clinit>
+elem METHOD
+method toArray (CBSFDJ)[[Ljava/lang/Object;
+dst METHOD 0 c
+elem METHOD
+method run ()V
+dst METHOD 0 run
+elem METHOD
+method tabbed (I)V
+dst METHOD 0 t
+elem METHOD
+method values ()[I
+dst METHOD 0 e
+elem METHOD
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+field this$0 Lcom/example/Foo;
+dst FIELD 0 a
+elem FIELD
+method lambda$run$0 (Ljava/util/Map$Entry;)V
+dst METHOD 0 b
+elem METHOD
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+field flag Z
+dst FIELD 0 f
+elem FIELD
+end
+-- ns
+header
+ns official [named]
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+field count I
+dst FIELD 0 a
+elem FIELD
+field names [[Ljava/lang/String;
+dst FIELD 0 b
+elem FIELD
+field items Ljava/util/List;
+dst FIELD 0 c
+elem FIELD
+field ids [J
+dst FIELD 0 d
+elem FIELD
+method <clinit> ()V
+dst METHOD 0 <clinit>
+elem METHOD
+method toArray (CBSFDJ)[[Ljava/lang/Object;
+dst METHOD 0 c
+elem METHOD
+method run ()V
+dst METHOD 0 run
+elem METHOD
+method tabbed (I)V
+dst METHOD 0 t
+elem METHOD
+method values ()[I
+dst METHOD 0 e
+elem METHOD
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+field this$0 Lcom/example/Foo;
+dst FIELD 0 a
+elem FIELD
+method lambda$run$0 (Ljava/util/Map$Entry;)V
+dst METHOD 0 b
+elem METHOD
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+field flag Z
+dst FIELD 0 f
+elem FIELD
+end
+-- multi
+header
+ns source [target]
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+field count I
+dst FIELD 0 a
+elem FIELD
+field names [[Ljava/lang/String;
+dst FIELD 0 b
+elem FIELD
+field items Ljava/util/List;
+dst FIELD 0 c
+elem FIELD
+field ids [J
+dst FIELD 0 d
+elem FIELD
+method <clinit> ()V
+dst METHOD 0 <clinit>
+elem METHOD
+method toArray (CBSFDJ)[[Ljava/lang/Object;
+dst METHOD 0 c
+elem METHOD
+method run ()V
+dst METHOD 0 run
+elem METHOD
+method tabbed (I)V
+dst METHOD 0 t
+elem METHOD
+method values ()[I
+dst METHOD 0 e
+elem METHOD
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+field this$0 Lcom/example/Foo;
+dst FIELD 0 a
+elem FIELD
+method lambda$run$0 (Ljava/util/Map$Entry;)V
+dst METHOD 0 b
+elem METHOD
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+field flag Z
+dst FIELD 0 f
+elem FIELD
+end
+header
+ns source [target]
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+field count I
+dst FIELD 0 a
+elem FIELD
+field names [[Ljava/lang/String;
+dst FIELD 0 b
+elem FIELD
+field items Ljava/util/List;
+dst FIELD 0 c
+elem FIELD
+field ids [J
+dst FIELD 0 d
+elem FIELD
+method <clinit> ()V
+dst METHOD 0 <clinit>
+elem METHOD
+method toArray (CBSFDJ)[[Ljava/lang/Object;
+dst METHOD 0 c
+elem METHOD
+method run ()V
+dst METHOD 0 run
+elem METHOD
+method tabbed (I)V
+dst METHOD 0 t
+elem METHOD
+method values ()[I
+dst METHOD 0 e
+elem METHOD
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+field this$0 Lcom/example/Foo;
+dst FIELD 0 a
+elem FIELD
+method lambda$run$0 (Ljava/util/Map$Entry;)V
+dst METHOD 0 b
+elem METHOD
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+field flag Z
+dst FIELD 0 f
+elem FIELD
+end
+-- nomark
+header
+ns source [target]
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+field count I
+dst FIELD 0 a
+elem FIELD
+field names [[Ljava/lang/String;
+dst FIELD 0 b
+elem FIELD
+field items Ljava/util/List;
+dst FIELD 0 c
+elem FIELD
+field ids [J
+dst FIELD 0 d
+elem FIELD
+method <clinit> ()V
+dst METHOD 0 <clinit>
+elem METHOD
+method toArray (CBSFDJ)[[Ljava/lang/Object;
+dst METHOD 0 c
+elem METHOD
+method run ()V
+dst METHOD 0 run
+elem METHOD
+method tabbed (I)V
+dst METHOD 0 t
+elem METHOD
+method values ()[I
+dst METHOD 0 e
+elem METHOD
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+field this$0 Lcom/example/Foo;
+dst FIELD 0 a
+elem FIELD
+method lambda$run$0 (Ljava/util/Map$Entry;)V
+dst METHOD 0 b
+elem METHOD
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+field flag Z
+dst FIELD 0 f
+elem FIELD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class com/example/Foo
+class com/example/Foo$Inner
+class com/example/Bar
+end
+-- noelem
+header
+ns source [target]
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/example/Foo
+dst CLASS 0 a/a
+elem CLASS
+field count I
+dst FIELD 0 a
+elem FIELD
+field names [[Ljava/lang/String;
+dst FIELD 0 b
+elem FIELD
+field items Ljava/util/List;
+dst FIELD 0 c
+elem FIELD
+field ids [J
+dst FIELD 0 d
+elem FIELD
+method <clinit> ()V
+dst METHOD 0 <clinit>
+elem METHOD
+method toArray (CBSFDJ)[[Ljava/lang/Object;
+dst METHOD 0 c
+elem METHOD
+method run ()V
+dst METHOD 0 run
+elem METHOD
+method tabbed (I)V
+dst METHOD 0 t
+elem METHOD
+method values ()[I
+dst METHOD 0 e
+elem METHOD
+class com/example/Foo$Inner
+dst CLASS 0 a/a$a
+elem CLASS
+field this$0 Lcom/example/Foo;
+dst FIELD 0 a
+elem FIELD
+method lambda$run$0 (Ljava/util/Map$Entry;)V
+dst METHOD 0 b
+elem METHOD
+class com/example/Bar
+dst CLASS 0 a/b
+elem CLASS
+field flag Z
+dst FIELD 0 f
+elem FIELD
+end
+== methods_edge.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method  (I)I
+dst METHOD 0 g
+elem METHOD
+method h ()L1:2;
+dst METHOD 0 i
+elem METHOD
+method j ()L3:int;
+dst METHOD 0 k
+elem METHOD
+method l ()I
+dst METHOD 0 m
+elem METHOD
+method n ()[I
+dst METHOD 0 o
+elem METHOD
+method p (L;L;)V
+dst METHOD 0 q
+elem METHOD
+method r (IL;)V
+dst METHOD 0 s
+elem METHOD
+method t ([La/b/C;)Lx/y/Z;
+dst METHOD 0 u
+elem METHOD
+class int x
+dst CLASS 0 y
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int z(
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method  (I)I
+dst METHOD 0 g
+elem METHOD
+method h ()L1:2;
+dst METHOD 0 i
+elem METHOD
+method j ()L3:int;
+dst METHOD 0 k
+elem METHOD
+method l ()I
+dst METHOD 0 m
+elem METHOD
+method n ()[I
+dst METHOD 0 o
+elem METHOD
+method p (L;L;)V
+dst METHOD 0 q
+elem METHOD
+method r (IL;)V
+dst METHOD 0 s
+elem METHOD
+method t ([La/b/C;)Lx/y/Z;
+dst METHOD 0 u
+elem METHOD
+class int x
+dst CLASS 0 y
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int z(
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method  (I)I
+dst METHOD 0 g
+elem METHOD
+method h ()L1:2;
+dst METHOD 0 i
+elem METHOD
+method j ()L3:int;
+dst METHOD 0 k
+elem METHOD
+method l ()I
+dst METHOD 0 m
+elem METHOD
+method n ()[I
+dst METHOD 0 o
+elem METHOD
+method p (L;L;)V
+dst METHOD 0 q
+elem METHOD
+method r (IL;)V
+dst METHOD 0 s
+elem METHOD
+method t ([La/b/C;)Lx/y/Z;
+dst METHOD 0 u
+elem METHOD
+class int x
+dst CLASS 0 y
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int z(
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method  (I)I
+dst METHOD 0 g
+elem METHOD
+method h ()L1:2;
+dst METHOD 0 i
+elem METHOD
+method j ()L3:int;
+dst METHOD 0 k
+elem METHOD
+method l ()I
+dst METHOD 0 m
+elem METHOD
+method n ()[I
+dst METHOD 0 o
+elem METHOD
+method p (L;L;)V
+dst METHOD 0 q
+elem METHOD
+method r (IL;)V
+dst METHOD 0 s
+elem METHOD
+method t ([La/b/C;)Lx/y/Z;
+dst METHOD 0 u
+elem METHOD
+class int x
+dst CLASS 0 y
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int z(
+-- noclass
+header
+ns source [target]
+content
+class com/A
+class int x
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+class int x
+dst CLASS 0 y
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method  (I)I
+dst METHOD 0 g
+elem METHOD
+method h ()L1:2;
+dst METHOD 0 i
+elem METHOD
+method j ()L3:int;
+dst METHOD 0 k
+elem METHOD
+method l ()I
+dst METHOD 0 m
+elem METHOD
+method n ()[I
+dst METHOD 0 o
+elem METHOD
+method p (L;L;)V
+dst METHOD 0 q
+elem METHOD
+method r (IL;)V
+dst METHOD 0 s
+elem METHOD
+method t ([La/b/C;)Lx/y/Z;
+dst METHOD 0 u
+elem METHOD
+class int x
+dst CLASS 0 y
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): int z(
+== no_trailing_newline.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+end
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+end
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+end
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+end
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+field a I
+dst FIELD 0 b
+elem FIELD
+end
+== semicolon.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): ;    int a -> b
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): ;    int a -> b
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): ;    int a -> b
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): ;    int a -> b
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+! java.io.IOException: invalid proguard line (extra columns): ;    int a -> b
+== semicolon_member.txt
+-- plain
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method c ()L;void;
+dst METHOD 0 d
+elem METHOD
+! java.io.IOException: invalid proguard line (extra columns): com.B -> b:;
+-- ns
+header
+ns official [named]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method c ()L;void;
+dst METHOD 0 d
+elem METHOD
+! java.io.IOException: invalid proguard line (extra columns): com.B -> b:;
+-- multi
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method c ()L;void;
+dst METHOD 0 d
+elem METHOD
+! java.io.IOException: invalid proguard line (extra columns): com.B -> b:;
+-- nomark
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method c ()L;void;
+dst METHOD 0 d
+elem METHOD
+! java.io.IOException: invalid proguard line (extra columns): com.B -> b:;
+-- noclass
+header
+ns source [target]
+content
+class com/A
+end
+-- noelem
+header
+ns source [target]
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+end
+-- nocontent
+header
+ns source [target]
+content
+end
+-- noheader
+header
+content
+class com/A
+dst CLASS 0 a
+elem CLASS
+method c ()L;void;
+dst METHOD 0 d
+elem METHOD
+! java.io.IOException: invalid proguard line (extra columns): com.B -> b:;

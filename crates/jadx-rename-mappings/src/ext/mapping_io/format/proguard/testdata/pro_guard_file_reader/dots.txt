@@ -1,0 +1,4 @@
+com.A -> a: 
+    int a -> b
+a.b -> c.d.e:
+    java.lang.String a.b -> c

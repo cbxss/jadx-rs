@@ -1,0 +1,189 @@
+=== passes
+flags -> [NEEDS_MULTIPLE_PASSES, NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC]
+--- pass 1
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+dst fld 0 -> null
+dstdesc fld 0 -> null
+content fld -> false
+field c nodesc -> false
+method d -> true
+content mth nodst -> false
+arg nodst -> true
+content arg nodst -> false
+dst arg 1 -> null
+dst arg 0 -> null
+content arg -> false
+arg -1 -> true
+dst arg -1 -> null
+content arg -1 -> false
+dst mth 0 -> null
+content mth -> false
+arg 3 -> true
+dst arg 3 -> null
+content arg 3 -> false
+var -> false
+dst var 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+dst var 1 -> null
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+method e nodesc -> true
+dst mth e -> null
+content mth e -> false
+arg e -> true
+dst arg e -> null
+content arg e -> false
+class b -> true
+dst cls 0 -> null
+content cls -> true
+method f -> true
+dst mth f -> null
+content mth f -> false
+arg f stale -> false
+class y -> true
+dst cls y -> null
+content cls y -> true
+field y -> true
+dst fld y -> null
+content fld y -> false
+end -> false
+--- pass 2
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+dst fld 0 -> null
+dstdesc fld 0 -> null
+content fld -> false
+field c nodesc -> false
+method d -> true
+content mth nodst -> true
+arg nodst -> true
+content arg nodst -> false
+dst arg 1 -> null
+dst arg 0 -> null
+content arg -> false
+arg -1 -> true
+dst arg -1 -> null
+content arg -1 -> false
+dst mth 0 -> null
+content mth -> true
+arg 3 -> true
+dst arg 3 -> null
+content arg 3 -> false
+var -> false
+dst var 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+dst var 1 -> null
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+method e nodesc -> true
+dst mth e -> null
+content mth e -> false
+arg e -> true
+dst arg e -> null
+content arg e -> false
+class b -> true
+dst cls 0 -> null
+content cls -> true
+method f -> true
+dst mth f -> null
+content mth f -> true
+arg f stale -> false
+class y -> true
+dst cls y -> null
+content cls y -> true
+field y -> true
+dst fld y -> null
+content fld y -> false
+end -> true
+--- pass 3
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+dst fld 0 -> null
+dstdesc fld 0 -> null
+content fld -> false
+field c nodesc -> false
+method d -> true
+content mth nodst -> false
+arg nodst -> true
+content arg nodst -> false
+dst arg 1 -> null
+dst arg 0 -> null
+content arg -> false
+arg -1 -> true
+dst arg -1 -> null
+content arg -1 -> false
+dst mth 0 -> null
+content mth -> false
+arg 3 -> true
+dst arg 3 -> null
+content arg 3 -> false
+var -> false
+dst var 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+dst var 1 -> null
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+method e nodesc -> true
+dst mth e -> null
+content mth e -> false
+arg e -> true
+dst arg e -> null
+content arg e -> false
+class b -> true
+dst cls 0 -> null
+content cls -> true
+method f -> true
+dst mth f -> null
+content mth f -> false
+arg f stale -> false
+class y -> true
+dst cls y -> null
+content cls y -> true
+field y -> true
+dst fld y -> null
+content fld y -> false
+end -> false
+OUTPUT:
+CL b pkg/B
+CL yé😀 中/Y
+FD a b I counter
+MP a d (I)V 0 q
+MD a d (I)V run
+MP a d (I)V 3 x
+MD b f ()Lb; get
+MP b f ()Lb; 0 pp
+FD yé😀 ü Lyé😀; ö
+CL b pkg/B
+CL yé😀 中/Y
+END
+=== npe
+dst cls noclass -> null
+content cls noclass !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+end 1 -> false
+content cls pass2 -> true
+method nocls -> true
+dst mth -> null
+content mth nocls !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+class k -> true
+close -> null
+OUTPUT:
+CL MD END
