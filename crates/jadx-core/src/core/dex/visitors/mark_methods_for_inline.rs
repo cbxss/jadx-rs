@@ -291,3 +291,15 @@ fn fix_visibility_of_inline_code(cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId) 
 	MethodNode::add_debug_comment(cx.root, mth, msg.build());
 	false
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { FixAccessModifiers.class, ClassModifier.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.fixaccessmodifiers.FixAccessModifiers"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ClassModifier"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("MarkMethodsForInline"), JStr::from("Mark synthetic static methods for inline"))
+		.with_run_after(RUN_AFTER)
+}

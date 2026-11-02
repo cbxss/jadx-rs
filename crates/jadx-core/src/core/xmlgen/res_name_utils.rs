@@ -31,7 +31,7 @@ fn append_code_point(sb: &mut JStrBuilder, cp: i32) {
 /// If the `name` is already a valid resource name, the method returns it unchanged.
 /// If not, the method creates a valid resource name based on `name`, appends the
 /// `postfix`, and returns the result.
-pub(crate) fn sanitize_as_resource_name(name: &JStr, postfix: &JStr, allow_non_printable: bool) -> JStr {
+pub fn sanitize_as_resource_name(name: &JStr, postfix: &JStr, allow_non_printable: bool) -> JStr {
 	if name.is_empty() {
 		return postfix.clone();
 	}
@@ -73,7 +73,7 @@ pub(crate) fn sanitize_as_resource_name(name: &JStr, postfix: &JStr, allow_non_p
 }
 
 /// Converts the resource name to a field name of the R class.
-pub(crate) fn convert_to_r_field_name(resource_name: &JStr) -> JStr {
+pub fn convert_to_r_field_name(resource_name: &JStr) -> JStr {
 	// JAVA: String.replace(char, char) — same result as the CharSequence overload for one char
 	resource_name.replace(&JStr::from("."), &JStr::from("_"))
 }

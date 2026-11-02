@@ -563,3 +563,14 @@ impl IDexTreeVisitor for MethodThrowsVisitor {
 	}
 }
 
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { RegionMakerVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.RegionMakerVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("MethodThrowsVisitor"), JStr::from("Scan methods to collect thrown exceptions"))
+		.with_run_after(RUN_AFTER)
+}

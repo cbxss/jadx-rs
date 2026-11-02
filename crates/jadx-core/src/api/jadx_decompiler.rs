@@ -814,7 +814,7 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	}
 
 	/// Java `@ApiStatus.Internal synchronized JavaPackage convertPackageNode(PackageNode pkg)`.
-	pub(crate) fn convert_package_node(this: &Shared<JadxDecompiler>, root: &mut RootNode, pkg: PackageId) -> JavaPackage {
+	pub fn convert_package_node(this: &Shared<JadxDecompiler>, root: &mut RootNode, pkg: PackageId) -> JavaPackage {
 		// JAVA: synchronized(this)
 		if let Some(found_pkg) = root.arenas.packages[pkg].get_java_node() {
 			return found_pkg.clone();

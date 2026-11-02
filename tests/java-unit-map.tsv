@@ -1,0 +1,213 @@
+# Java JUnit unit tests (not runnable through tools/test-bridge) -> their Rust ports. See tools/test-bridge/README.md.
+java_class	java_test	rust_crate	rust_test_target	rust_test_name
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> byte (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> char (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> double (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> float (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> int (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> long (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> short (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> byte (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> char (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> double (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> float (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> int (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> long (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> short (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> byte (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> char (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> double (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> float (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> int (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> long (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> short (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> byte (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> char (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> double (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> float (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> int (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> long (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> short (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> byte (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> char (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> double (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> float (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> int (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> long (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> short (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> byte (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> char (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> double (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> float (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> int (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> long (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> short (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> byte (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> char (should be WIDER)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> double (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> float (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> int (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> long (should be NARROW)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> short (should be EQUAL)	jadx-core	java_unit	primitive_conversions_tests::test_numeric_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	boolean <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	void <-> boolean	jadx-core	java_unit	primitive_conversions_tests::test_boolean_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	boolean <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	void <-> void	jadx-core	java_unit	primitive_conversions_tests::test_void_conversions
+jadx.core.xmlgen.ResNameUtilsTest	($name, _postfix, true) -> _name_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(, _postfix, true) -> _postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(-name, _postfix, true) -> _name_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(.name, _postfix, true) -> _.name_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(/name, _postfix, true) -> _name_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(0name, _postfix, true) -> _0name_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(_, _postfix, true) -> __postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(default, _postfix, true) -> default_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(if, _postfix, true) -> if_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(na$me, _postfix, true) -> na_me_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(na-me, _postfix, true) -> na_me_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(na.me, _postfix, true) -> na.me	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(na/me, _postfix, true) -> na_me_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(na0me, _postfix, true) -> na0me	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(name$, _postfix, true) -> name__postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(name, _postfix, false) -> name	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(name-, _postfix, true) -> name__postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(name., _postfix, true) -> name.	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(name/, _postfix, true) -> name__postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(name0, _postfix, true) -> name0	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(nameĈ, _postfix, false) -> name__postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(nameĈ, _postfix, true) -> nameĈ	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(naĈme, _postfix, false) -> na_me_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(naĈme, _postfix, true) -> naĈme	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(true, _postfix, true) -> true_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(Ĉname, _postfix, false) -> _name_postfix	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	(Ĉname, _postfix, true) -> Ĉname	jadx-core	java_unit	res_name_utils_test::test_sanitize_as_resource_name
+jadx.core.xmlgen.ResNameUtilsTest	/_Theme.Design_/ -> /_Theme_Design_/	jadx-core	java_unit	res_name_utils_test::test_convert_to_r_field_name
+jadx.core.xmlgen.ResNameUtilsTest	/_ThemeDesign_/ -> /_ThemeDesign_/	jadx-core	java_unit	res_name_utils_test::test_convert_to_r_field_name
+jadx.core.xmlgen.ResNameUtilsTest	Theme.Design -> Theme_Design	jadx-core	java_unit	res_name_utils_test::test_convert_to_r_field_name
+jadx.core.xmlgen.ResNameUtilsTest	ThemeDesign -> ThemeDesign	jadx-core	java_unit	res_name_utils_test::test_convert_to_r_field_name
+jadx.core.xmlgen.ResNameUtilsTest	Ĉ_Theme.Design_Ĉ -> Ĉ_Theme_Design_Ĉ	jadx-core	java_unit	res_name_utils_test::test_convert_to_r_field_name
+jadx.core.xmlgen.ResNameUtilsTest	Ĉ_ThemeDesign_Ĉ -> Ĉ_ThemeDesign_Ĉ	jadx-core	java_unit	res_name_utils_test::test_convert_to_r_field_name
+jadx.tests.functional.SignatureParserTest	testSimpleTypes()	jadx-core	java_unit	signature_parser_test::test_simple_types
+jadx.tests.functional.SignatureParserTest	testGenerics()	jadx-core	java_unit	signature_parser_test::test_generics
+jadx.tests.functional.SignatureParserTest	testInnerGeneric()	jadx-core	java_unit	signature_parser_test::test_inner_generic
+jadx.tests.functional.SignatureParserTest	testNestedInnerGeneric()	jadx-core	java_unit	signature_parser_test::test_nested_inner_generic
+jadx.tests.functional.SignatureParserTest	testNestedInnerGeneric2()	jadx-core	java_unit	signature_parser_test::test_nested_inner_generic2
+jadx.tests.functional.SignatureParserTest	testWildcards()	jadx-core	java_unit	signature_parser_test::test_wildcards
+jadx.tests.functional.SignatureParserTest	testGenericMap()	jadx-core	java_unit	signature_parser_test::test_generic_map
+jadx.tests.functional.SignatureParserTest	testMethodArgs()	jadx-core	java_unit	signature_parser_test::test_method_args
+jadx.tests.functional.SignatureParserTest	testMethodArgs2()	jadx-core	java_unit	signature_parser_test::test_method_args2
+jadx.tests.functional.SignatureParserTest	testBadGenericMap()	jadx-core	java_unit	signature_parser_test::test_bad_generic_map
+jadx.tests.functional.SignatureParserTest	testBadArgs()	jadx-core	java_unit	signature_parser_test::test_bad_args
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	testSelectBySource()	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 1 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 10 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 2 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 3 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 4 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 5 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 6 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 7 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 8 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 9 of 10	jadx-core	java_unit	select_from_duplicates_test::test_select_by_source_shuffled
+jadx.core.xmlgen.ResXmlGenTest	testSimpleAttr()	jadx-core	java_unit	res_xml_gen_test::test_simple_attr
+jadx.core.xmlgen.ResXmlGenTest	testAttrEnum()	jadx-core	java_unit	res_xml_gen_test::test_attr_enum
+jadx.core.xmlgen.ResXmlGenTest	testAttrFlag()	jadx-core	java_unit	res_xml_gen_test::test_attr_flag
+jadx.core.xmlgen.ResXmlGenTest	testAttrMin()	jadx-core	java_unit	res_xml_gen_test::test_attr_min
+jadx.core.xmlgen.ResXmlGenTest	testStyle()	jadx-core	java_unit	res_xml_gen_test::test_style
+jadx.core.xmlgen.ResXmlGenTest	testString()	jadx-core	java_unit	res_xml_gen_test::test_string
+jadx.core.xmlgen.ResXmlGenTest	testStringFormattedFalse()	jadx-core	java_unit	res_xml_gen_test::test_string_formatted_false
+jadx.core.xmlgen.ResXmlGenTest	testArrayEscape()	jadx-core	java_unit	res_xml_gen_test::test_array_escape
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareTypes()	jadx-core	java_unit	type_compare_test::compare_types
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareArrays()	jadx-core	java_unit	type_compare_test::compare_arrays
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenerics()	jadx-core	java_unit	type_compare_test::compare_generics
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareWildCards()	jadx-core	java_unit	type_compare_test::compare_wild_cards
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericWildCards()	jadx-core	java_unit	type_compare_test::compare_generic_wild_cards
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericTypes()	jadx-core	java_unit	type_compare_test::compare_generic_types
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericTypes2()	jadx-core	java_unit	type_compare_test::compare_generic_types2
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareOuterGenerics()	jadx-core	java_unit	type_compare_test::compare_outer_generics
+jadx.core.utils.PassMergeTest	testSimple()	jadx-core	java_unit	pass_merge_test::test_simple
+jadx.core.utils.PassMergeTest	testSingle()	jadx-core	java_unit	pass_merge_test::test_single
+jadx.core.utils.PassMergeTest	testMulti()	jadx-core	java_unit	pass_merge_test::test_multi
+jadx.core.utils.PassMergeTest	testMultiWithDeps()	jadx-core	java_unit	pass_merge_test::test_multi_with_deps
+jadx.core.utils.PassMergeTest	testMultiWithDeps2()	jadx-core	java_unit	pass_merge_test::test_multi_with_deps2
+jadx.core.utils.PassMergeTest	testMultiWithDeps3()	jadx-core	java_unit	pass_merge_test::test_multi_with_deps3
+jadx.core.utils.PassMergeTest	testLoop()	jadx-core	java_unit	pass_merge_test::test_loop
+jadx.tests.functional.TestIfCondition	testNormalize()	jadx-core	java_unit	test_if_condition::test_normalize
+jadx.tests.functional.TestIfCondition	testMerge()	jadx-core	java_unit	test_if_condition::test_merge
+jadx.tests.functional.TestIfCondition	testSimplifyNot()	jadx-core	java_unit	test_if_condition::test_simplify_not
+jadx.tests.functional.TestIfCondition	testSimplifyNot2()	jadx-core	java_unit	test_if_condition::test_simplify_not2
+jadx.tests.functional.TestIfCondition	testSimplify()	jadx-core	java_unit	test_if_condition::test_simplify
+jadx.tests.functional.TestIfCondition	testSimplify2()	jadx-core	java_unit	test_if_condition::test_simplify2
+jadx.core.utils.TestGetBetterClassName	testGoodNamesVsGeneratedAliases()	jadx-core	java_unit	test_get_better_class_name::test_good_names_vs_generated_aliases
+jadx.core.utils.TestGetBetterClassName	testShortGoodNamesVsGeneratedAliases()	jadx-core	java_unit	test_get_better_class_name::test_short_good_names_vs_generated_aliases
+jadx.core.utils.TestGetBetterClassName	testGoodNamesVsGeneratedAliasesWithPrefix()	jadx-core	java_unit	test_get_better_class_name::test_good_names_vs_generated_aliases_with_prefix
+jadx.core.utils.TestGetBetterClassName	testGoodNamesWithDigitsVsGeneratedAliases()	jadx-core	java_unit	test_get_better_class_name::test_good_names_with_digits_vs_generated_aliases
+jadx.core.utils.TestGetBetterClassName	testShortNamesVsLongNames()	jadx-core	java_unit	test_get_better_class_name::test_short_names_vs_long_names
+jadx.core.utils.TestGetBetterClassName	testEquallyGoodNames()	jadx-core	java_unit	test_get_better_class_name::test_equally_good_names
+jadx.tests.functional.AttributeStorageTest	testAdd()	jadx-core	java_unit	attribute_storage_test::test_add
+jadx.tests.functional.AttributeStorageTest	testRemove()	jadx-core	java_unit	attribute_storage_test::test_remove
+jadx.tests.functional.AttributeStorageTest	testAddAttribute()	jadx-core	java_unit	attribute_storage_test::test_add_attribute
+jadx.tests.functional.AttributeStorageTest	testRemoveAttribute()	jadx-core	java_unit	attribute_storage_test::test_remove_attribute
+jadx.tests.functional.AttributeStorageTest	testRemoveOtherAttribute()	jadx-core	java_unit	attribute_storage_test::test_remove_other_attribute
+jadx.api.JadxDecompilerTest	testExampleUsage()	jadx-core	java_unit	jadx_decompiler_test::test_example_usage
+jadx.api.JadxDecompilerTest	testDirectDexInput()	jadx-core	java_unit	jadx_decompiler_test::test_direct_dex_input
+jadx.api.JadxDecompilerTest	testResourcesLoad()	jadx-core	java_unit	jadx_decompiler_test::test_resources_load
+jadx.api.JadxDecompilerTest	testConvertPackageHierarchy()	jadx-core	java_unit	jadx_decompiler_test::test_convert_package_hierarchy
+jadx.api.JadxDecompilerTest	testGetJavaNodeByRefReusesConvertedPackage()	jadx-core	java_unit	jadx_decompiler_test::test_get_java_node_by_ref_reuses_converted_package
+jadx.api.JadxArgsValidatorOutDirsTest	checkAllSet()	jadx-core	java_unit	jadx_args_validator_out_dirs_test::check_all_set
+jadx.api.JadxArgsValidatorOutDirsTest	checkRootOnly()	jadx-core	java_unit	jadx_args_validator_out_dirs_test::check_root_only
+jadx.api.JadxArgsValidatorOutDirsTest	checkSrcOnly()	jadx-core	java_unit	jadx_args_validator_out_dirs_test::check_src_only
+jadx.api.JadxArgsValidatorOutDirsTest	checkResOnly()	jadx-core	java_unit	jadx_args_validator_out_dirs_test::check_res_only
+jadx.api.JadxArgsValidatorOutDirsTest	checkNone()	jadx-core	java_unit	jadx_args_validator_out_dirs_test::check_none
+jadx.core.utils.ImmutableListTest	lastIndexOfElementOnlyAtIndex0()	jadx-core	java_unit	immutable_list_test::last_index_of_element_only_at_index0
+jadx.core.utils.ImmutableListTest	lastIndexOfElementAtIndex0AndLater()	jadx-core	java_unit	immutable_list_test::last_index_of_element_at_index0_and_later
+jadx.core.utils.ImmutableListTest	lastIndexOfElementNotPresent()	jadx-core	java_unit	immutable_list_test::last_index_of_element_not_present
+jadx.core.utils.ImmutableListTest	lastIndexOfSingleElementList()	jadx-core	java_unit	immutable_list_test::last_index_of_single_element_list
+jadx.core.deobf.NameMapperTest	validIdentifiers()	jadx-core	java_unit	name_mapper_test::valid_identifiers
+jadx.core.deobf.NameMapperTest	notValidIdentifiers()	jadx-core	java_unit	name_mapper_test::not_valid_identifiers
+jadx.core.deobf.NameMapperTest	testRemoveInvalidCharsMiddle()	jadx-core	java_unit	name_mapper_test::test_remove_invalid_chars_middle
+jadx.core.deobf.NameMapperTest	testRemoveInvalidChars()	jadx-core	java_unit	name_mapper_test::test_remove_invalid_chars
+jadx.tests.functional.StringUtilsTest	testStringUnescape()	jadx-core	java_unit	string_utils_test::test_string_unescape
+jadx.tests.functional.StringUtilsTest	testCharUnescape()	jadx-core	java_unit	string_utils_test::test_char_unescape
+jadx.tests.functional.StringUtilsTest	testResStrValueEscape()	jadx-core	java_unit	string_utils_test::test_res_str_value_escape
+jadx.core.dex.instructions.args.ArgTypeTest	testEqualsOfGenericTypes()	jadx-core	java_unit	arg_type_test::test_equals_of_generic_types
+jadx.core.dex.instructions.args.ArgTypeTest	testContainsGenericType()	jadx-core	java_unit	arg_type_test::test_contains_generic_type
+jadx.core.dex.instructions.args.ArgTypeTest	testInnerGeneric()	jadx-core	java_unit	arg_type_test::test_inner_generic
+jadx.tests.functional.NameMapperTest	testValidFullIdentifiers()	jadx-core	java_unit	functional_name_mapper_test::test_valid_full_identifiers
+jadx.tests.functional.NameMapperTest	testInvalidFullIdentifiers()	jadx-core	java_unit	functional_name_mapper_test::test_invalid_full_identifiers
+jadx.core.utils.TestGetBetterResourceName	testGoodNamesVsSyntheticNames()	jadx-core	java_unit	test_get_better_resource_name::test_good_names_vs_synthetic_names
+jadx.core.utils.TestGetBetterResourceName	testEquallyGoodNames()	jadx-core	java_unit	test_get_better_resource_name::test_equally_good_names
+jadx.core.plugins.versions.VersionComparatorTest	testCompare()	jadx-core	java_unit	version_comparator_test::test_compare
+jadx.core.plugins.versions.VersionComparatorTest	testCompareUnstable()	jadx-core	java_unit	version_comparator_test::test_compare_unstable
+jadx.core.dex.nodes.utils.TypeUtilsTest	replaceTypeVariablesUsingMap()	jadx-core	java_unit	type_utils_test::replace_type_variables_using_map
+jadx.core.dex.nodes.utils.TypeUtilsTest	replaceTypeVariablesUsingMap2()	jadx-core	java_unit	type_utils_test::replace_type_variables_using_map2
+jadx.core.dex.info.AccessInfoTest	changeVisibility()	jadx-core	java_unit	access_info_test::change_visibility
+jadx.core.dex.info.AccessInfoTest	changeVisibilityNoOp()	jadx-core	java_unit	access_info_test::change_visibility_no_op
+jadx.tests.integration.others.TestUsageApacheHttpClient	test()	jadx-core	java_unit	test_usage_apache_http_client::test
+jadx.tests.functional.TemplateFileTest	testBuildGradle()	jadx-core	java_unit	template_file_test::test_build_gradle
+jadx.tests.functional.JadxVisitorsOrderTest	testOrder()	jadx-core	java_unit	jadx_visitors_order_test::test_order
+jadx.tests.functional.JadxClasspathTest	test()	jadx-core	java_unit	jadx_classpath_test::test
+jadx.tests.export.VectorDrawablesUseSupportLibrary	test()	jadx-core	java_unit	vector_drawables_use_support_library::test
+jadx.tests.export.TestNonFinalResIds	test()	jadx-core	java_unit	test_non_final_res_ids::test
+jadx.tests.export.TestApacheHttpClient	test()	jadx-core	java_unit	test_apache_http_client::test
+jadx.tests.export.OptionalTargetSdkVersion	test()	jadx-core	java_unit	optional_target_sdk_version::test
+jadx.tests.export.IllegalCharsForGradleWrapper	test()	jadx-core	java_unit	illegal_chars_for_gradle_wrapper::test
+jadx.core.xmlgen.entry.ValuesParserTest	testResMapLoad()	jadx-core	java_unit	values_parser_test::test_res_map_load
+jadx.core.utils.TypeUtilsTest	testReplaceGenericsWithWildcards()	jadx-core	java_unit	utils_type_utils_test::test_replace_generics_with_wildcards
+jadx.core.utils.TestBetterName	test()	jadx-core	java_unit	test_better_name::test
+jadx.core.utils.log.LogUtilsTest	escape()	jadx-core	java_unit	log_utils_test::escape
+jadx.core.plugins.versions.VerifyRequiredVersionTest	test()	jadx-core	java_unit	verify_required_version_test::test
+jadx.api.security.impl.JadxSecurityTest	sanitizeString()	jadx-core	java_unit	jadx_security_test::sanitize_string

@@ -529,3 +529,17 @@ fn is_non_default_constructor_exists(cx: &mut Ctx<'_>, def_ctor: MethodId) -> bo
 	}
 	false
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { ModVisitor.class, FixAccessModifiers.class, ProcessAnonymous.class, ExtractFieldInit.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.fixaccessmodifiers.FixAccessModifiers"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ProcessAnonymous"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ExtractFieldInit"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("ClassModifier"), JStr::from("Remove synthetic classes, methods and fields"))
+		.with_run_after(RUN_AFTER)
+}

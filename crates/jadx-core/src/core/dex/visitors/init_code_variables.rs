@@ -214,3 +214,14 @@ fn collect_connected_vars(cx: &Ctx<'_>, phi_insn_list: &[InsnId], vars: &mut Ssa
 		}
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from(JADX_VISITOR_NAME), JStr::from(JADX_VISITOR_DESC))
+		.with_run_after(RUN_AFTER)
+}

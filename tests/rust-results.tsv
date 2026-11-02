@@ -1,215 +1,215 @@
-# jadx-rs a114f52 via tools/test-bridge (Java jadx 6b3116f tests)
+# jadx-rs 8dedbc9 via tools/test-bridge (Java jadx 6b3116f tests)
 class	test	status
-jadx.api.JadxArgsValidatorOutDirsTest	checkAllSet()	n/a
-jadx.api.JadxArgsValidatorOutDirsTest	checkNone()	n/a
-jadx.api.JadxArgsValidatorOutDirsTest	checkResOnly()	n/a
-jadx.api.JadxArgsValidatorOutDirsTest	checkRootOnly()	n/a
-jadx.api.JadxArgsValidatorOutDirsTest	checkSrcOnly()	n/a
-jadx.api.JadxDecompilerTest	testConvertPackageHierarchy()	n/a
-jadx.api.JadxDecompilerTest	testDirectDexInput()	n/a
-jadx.api.JadxDecompilerTest	testExampleUsage()	n/a
-jadx.api.JadxDecompilerTest	testGetJavaNodeByRefReusesConvertedPackage()	n/a
-jadx.api.JadxDecompilerTest	testResourcesLoad()	n/a
-jadx.api.security.impl.JadxSecurityTest	sanitizeString()	n/a
-jadx.core.deobf.NameMapperTest	notValidIdentifiers()	n/a
-jadx.core.deobf.NameMapperTest	testRemoveInvalidChars()	n/a
-jadx.core.deobf.NameMapperTest	testRemoveInvalidCharsMiddle()	n/a
-jadx.core.deobf.NameMapperTest	validIdentifiers()	n/a
-jadx.core.dex.info.AccessInfoTest	changeVisibility()	n/a
-jadx.core.dex.info.AccessInfoTest	changeVisibilityNoOp()	n/a
-jadx.core.dex.instructions.args.ArgTypeTest	testContainsGenericType()	n/a
-jadx.core.dex.instructions.args.ArgTypeTest	testEqualsOfGenericTypes()	n/a
-jadx.core.dex.instructions.args.ArgTypeTest	testInnerGeneric()	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 1 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 10 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 2 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 3 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 4 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 5 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 6 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 7 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 8 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 9 of 10	n/a
-jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	testSelectBySource()	n/a
-jadx.core.dex.nodes.utils.TypeUtilsTest	replaceTypeVariablesUsingMap()	n/a
-jadx.core.dex.nodes.utils.TypeUtilsTest	replaceTypeVariablesUsingMap2()	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	boolean <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	boolean <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> byte (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> char (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> double (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> float (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> int (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> long (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> short (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> byte (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> char (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> double (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> float (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> int (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> long (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> short (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> byte (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> char (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> double (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> float (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> int (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> long (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> short (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> byte (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> char (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> double (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> float (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> int (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> long (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> short (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> byte (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> char (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> double (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> float (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> int (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> long (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> short (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> byte (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> char (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> double (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> float (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> int (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> long (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> short (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> byte (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> char (should be WIDER)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> double (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> float (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> int (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> long (should be NARROW)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> short (should be EQUAL)	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short <-> void	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	void <-> boolean	n/a
-jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	void <-> void	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareArrays()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericTypes()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericTypes2()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericWildCards()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenerics()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareOuterGenerics()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareTypes()	n/a
-jadx.core.dex.visitors.typeinference.TypeCompareTest	compareWildCards()	n/a
-jadx.core.plugins.versions.VerifyRequiredVersionTest	test()	n/a
-jadx.core.plugins.versions.VersionComparatorTest	testCompare()	n/a
-jadx.core.plugins.versions.VersionComparatorTest	testCompareUnstable()	n/a
-jadx.core.utils.ImmutableListTest	lastIndexOfElementAtIndex0AndLater()	n/a
-jadx.core.utils.ImmutableListTest	lastIndexOfElementNotPresent()	n/a
-jadx.core.utils.ImmutableListTest	lastIndexOfElementOnlyAtIndex0()	n/a
-jadx.core.utils.ImmutableListTest	lastIndexOfSingleElementList()	n/a
-jadx.core.utils.PassMergeTest	testLoop()	n/a
-jadx.core.utils.PassMergeTest	testMulti()	n/a
-jadx.core.utils.PassMergeTest	testMultiWithDeps()	n/a
-jadx.core.utils.PassMergeTest	testMultiWithDeps2()	n/a
-jadx.core.utils.PassMergeTest	testMultiWithDeps3()	n/a
-jadx.core.utils.PassMergeTest	testSimple()	n/a
-jadx.core.utils.PassMergeTest	testSingle()	n/a
-jadx.core.utils.TestBetterName	test()	n/a
-jadx.core.utils.TestGetBetterClassName	testEquallyGoodNames()	n/a
-jadx.core.utils.TestGetBetterClassName	testGoodNamesVsGeneratedAliases()	n/a
-jadx.core.utils.TestGetBetterClassName	testGoodNamesVsGeneratedAliasesWithPrefix()	n/a
-jadx.core.utils.TestGetBetterClassName	testGoodNamesWithDigitsVsGeneratedAliases()	n/a
-jadx.core.utils.TestGetBetterClassName	testShortGoodNamesVsGeneratedAliases()	n/a
-jadx.core.utils.TestGetBetterClassName	testShortNamesVsLongNames()	n/a
-jadx.core.utils.TestGetBetterResourceName	testEquallyGoodNames()	n/a
-jadx.core.utils.TestGetBetterResourceName	testGoodNamesVsSyntheticNames()	n/a
-jadx.core.utils.TypeUtilsTest	testReplaceGenericsWithWildcards()	n/a
-jadx.core.utils.log.LogUtilsTest	escape()	n/a
-jadx.core.xmlgen.ResNameUtilsTest	($name, _postfix, true) -> _name_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(, _postfix, true) -> _postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(-name, _postfix, true) -> _name_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(.name, _postfix, true) -> _.name_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(/name, _postfix, true) -> _name_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(0name, _postfix, true) -> _0name_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(_, _postfix, true) -> __postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(default, _postfix, true) -> default_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(if, _postfix, true) -> if_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(na$me, _postfix, true) -> na_me_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(na-me, _postfix, true) -> na_me_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(na.me, _postfix, true) -> na.me	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(na/me, _postfix, true) -> na_me_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(na0me, _postfix, true) -> na0me	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(name$, _postfix, true) -> name__postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(name, _postfix, false) -> name	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(name-, _postfix, true) -> name__postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(name., _postfix, true) -> name.	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(name/, _postfix, true) -> name__postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(name0, _postfix, true) -> name0	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(nameĈ, _postfix, false) -> name__postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(nameĈ, _postfix, true) -> nameĈ	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(naĈme, _postfix, false) -> na_me_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(naĈme, _postfix, true) -> naĈme	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(true, _postfix, true) -> true_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(Ĉname, _postfix, false) -> _name_postfix	n/a
-jadx.core.xmlgen.ResNameUtilsTest	(Ĉname, _postfix, true) -> Ĉname	n/a
-jadx.core.xmlgen.ResNameUtilsTest	/_Theme.Design_/ -> /_Theme_Design_/	n/a
-jadx.core.xmlgen.ResNameUtilsTest	/_ThemeDesign_/ -> /_ThemeDesign_/	n/a
-jadx.core.xmlgen.ResNameUtilsTest	Theme.Design -> Theme_Design	n/a
-jadx.core.xmlgen.ResNameUtilsTest	ThemeDesign -> ThemeDesign	n/a
-jadx.core.xmlgen.ResNameUtilsTest	Ĉ_Theme.Design_Ĉ -> Ĉ_Theme_Design_Ĉ	n/a
-jadx.core.xmlgen.ResNameUtilsTest	Ĉ_ThemeDesign_Ĉ -> Ĉ_ThemeDesign_Ĉ	n/a
-jadx.core.xmlgen.ResXmlGenTest	testArrayEscape()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testAttrEnum()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testAttrFlag()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testAttrMin()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testSimpleAttr()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testString()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testStringFormattedFalse()	n/a
-jadx.core.xmlgen.ResXmlGenTest	testStyle()	n/a
-jadx.core.xmlgen.entry.ValuesParserTest	testResMapLoad()	n/a
-jadx.tests.export.IllegalCharsForGradleWrapper	test()	n/a
-jadx.tests.export.OptionalTargetSdkVersion	test()	n/a
-jadx.tests.export.TestApacheHttpClient	test()	n/a
-jadx.tests.export.TestNonFinalResIds	test()	n/a
-jadx.tests.export.VectorDrawablesUseSupportLibrary	test()	n/a
-jadx.tests.functional.AttributeStorageTest	testAdd()	n/a
-jadx.tests.functional.AttributeStorageTest	testAddAttribute()	n/a
-jadx.tests.functional.AttributeStorageTest	testRemove()	n/a
-jadx.tests.functional.AttributeStorageTest	testRemoveAttribute()	n/a
-jadx.tests.functional.AttributeStorageTest	testRemoveOtherAttribute()	n/a
-jadx.tests.functional.JadxClasspathTest	test()	n/a
-jadx.tests.functional.JadxVisitorsOrderTest	testOrder()	n/a
-jadx.tests.functional.NameMapperTest	testInvalidFullIdentifiers()	n/a
-jadx.tests.functional.NameMapperTest	testValidFullIdentifiers()	n/a
-jadx.tests.functional.SignatureParserTest	testBadArgs()	n/a
-jadx.tests.functional.SignatureParserTest	testBadGenericMap()	n/a
-jadx.tests.functional.SignatureParserTest	testGenericMap()	n/a
-jadx.tests.functional.SignatureParserTest	testGenerics()	n/a
-jadx.tests.functional.SignatureParserTest	testInnerGeneric()	n/a
-jadx.tests.functional.SignatureParserTest	testMethodArgs()	n/a
-jadx.tests.functional.SignatureParserTest	testMethodArgs2()	n/a
-jadx.tests.functional.SignatureParserTest	testNestedInnerGeneric()	n/a
-jadx.tests.functional.SignatureParserTest	testNestedInnerGeneric2()	n/a
-jadx.tests.functional.SignatureParserTest	testSimpleTypes()	n/a
-jadx.tests.functional.SignatureParserTest	testWildcards()	n/a
-jadx.tests.functional.StringUtilsTest	testCharUnescape()	n/a
-jadx.tests.functional.StringUtilsTest	testResStrValueEscape()	n/a
-jadx.tests.functional.StringUtilsTest	testStringUnescape()	n/a
-jadx.tests.functional.TemplateFileTest	testBuildGradle()	n/a
-jadx.tests.functional.TestIfCondition	testMerge()	n/a
-jadx.tests.functional.TestIfCondition	testNormalize()	n/a
-jadx.tests.functional.TestIfCondition	testSimplify()	n/a
-jadx.tests.functional.TestIfCondition	testSimplify2()	n/a
-jadx.tests.functional.TestIfCondition	testSimplifyNot()	n/a
-jadx.tests.functional.TestIfCondition	testSimplifyNot2()	n/a
+jadx.api.JadxArgsValidatorOutDirsTest	checkAllSet()	pass
+jadx.api.JadxArgsValidatorOutDirsTest	checkNone()	pass
+jadx.api.JadxArgsValidatorOutDirsTest	checkResOnly()	pass
+jadx.api.JadxArgsValidatorOutDirsTest	checkRootOnly()	pass
+jadx.api.JadxArgsValidatorOutDirsTest	checkSrcOnly()	pass
+jadx.api.JadxDecompilerTest	testConvertPackageHierarchy()	pass
+jadx.api.JadxDecompilerTest	testDirectDexInput()	pass
+jadx.api.JadxDecompilerTest	testExampleUsage()	pass
+jadx.api.JadxDecompilerTest	testGetJavaNodeByRefReusesConvertedPackage()	pass
+jadx.api.JadxDecompilerTest	testResourcesLoad()	pass
+jadx.api.security.impl.JadxSecurityTest	sanitizeString()	pass
+jadx.core.deobf.NameMapperTest	notValidIdentifiers()	pass
+jadx.core.deobf.NameMapperTest	testRemoveInvalidChars()	pass
+jadx.core.deobf.NameMapperTest	testRemoveInvalidCharsMiddle()	pass
+jadx.core.deobf.NameMapperTest	validIdentifiers()	pass
+jadx.core.dex.info.AccessInfoTest	changeVisibility()	pass
+jadx.core.dex.info.AccessInfoTest	changeVisibilityNoOp()	pass
+jadx.core.dex.instructions.args.ArgTypeTest	testContainsGenericType()	pass
+jadx.core.dex.instructions.args.ArgTypeTest	testEqualsOfGenericTypes()	pass
+jadx.core.dex.instructions.args.ArgTypeTest	testInnerGeneric()	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 1 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 10 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 2 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 3 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 4 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 5 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 6 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 7 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 8 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	repetition 9 of 10	pass
+jadx.core.dex.nodes.utils.SelectFromDuplicatesTest	testSelectBySource()	pass
+jadx.core.dex.nodes.utils.TypeUtilsTest	replaceTypeVariablesUsingMap()	pass
+jadx.core.dex.nodes.utils.TypeUtilsTest	replaceTypeVariablesUsingMap2()	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	boolean <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	boolean <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> byte (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> char (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> double (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> float (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> int (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> long (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte -> short (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	byte <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> byte (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> char (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> double (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> float (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> int (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> long (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char -> short (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	char <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> byte (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> char (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> double (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> float (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> int (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> long (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double -> short (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	double <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> byte (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> char (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> double (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> float (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> int (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> long (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float -> short (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	float <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> byte (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> char (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> double (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> float (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> int (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> long (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int -> short (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	int <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> byte (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> char (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> double (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> float (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> int (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> long (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long -> short (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	long <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> byte (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> char (should be WIDER)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> double (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> float (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> int (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> long (should be NARROW)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short -> short (should be EQUAL)	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	short <-> void	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	void <-> boolean	pass
+jadx.core.dex.visitors.typeinference.PrimitiveConversionsTests	void <-> void	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareArrays()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericTypes()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericTypes2()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenericWildCards()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareGenerics()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareOuterGenerics()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareTypes()	pass
+jadx.core.dex.visitors.typeinference.TypeCompareTest	compareWildCards()	pass
+jadx.core.plugins.versions.VerifyRequiredVersionTest	test()	pass
+jadx.core.plugins.versions.VersionComparatorTest	testCompare()	pass
+jadx.core.plugins.versions.VersionComparatorTest	testCompareUnstable()	pass
+jadx.core.utils.ImmutableListTest	lastIndexOfElementAtIndex0AndLater()	pass
+jadx.core.utils.ImmutableListTest	lastIndexOfElementNotPresent()	pass
+jadx.core.utils.ImmutableListTest	lastIndexOfElementOnlyAtIndex0()	pass
+jadx.core.utils.ImmutableListTest	lastIndexOfSingleElementList()	pass
+jadx.core.utils.PassMergeTest	testLoop()	pass
+jadx.core.utils.PassMergeTest	testMulti()	pass
+jadx.core.utils.PassMergeTest	testMultiWithDeps()	pass
+jadx.core.utils.PassMergeTest	testMultiWithDeps2()	pass
+jadx.core.utils.PassMergeTest	testMultiWithDeps3()	pass
+jadx.core.utils.PassMergeTest	testSimple()	pass
+jadx.core.utils.PassMergeTest	testSingle()	pass
+jadx.core.utils.TestBetterName	test()	pass
+jadx.core.utils.TestGetBetterClassName	testEquallyGoodNames()	pass
+jadx.core.utils.TestGetBetterClassName	testGoodNamesVsGeneratedAliases()	pass
+jadx.core.utils.TestGetBetterClassName	testGoodNamesVsGeneratedAliasesWithPrefix()	pass
+jadx.core.utils.TestGetBetterClassName	testGoodNamesWithDigitsVsGeneratedAliases()	pass
+jadx.core.utils.TestGetBetterClassName	testShortGoodNamesVsGeneratedAliases()	pass
+jadx.core.utils.TestGetBetterClassName	testShortNamesVsLongNames()	pass
+jadx.core.utils.TestGetBetterResourceName	testEquallyGoodNames()	pass
+jadx.core.utils.TestGetBetterResourceName	testGoodNamesVsSyntheticNames()	pass
+jadx.core.utils.TypeUtilsTest	testReplaceGenericsWithWildcards()	pass
+jadx.core.utils.log.LogUtilsTest	escape()	pass
+jadx.core.xmlgen.ResNameUtilsTest	($name, _postfix, true) -> _name_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(, _postfix, true) -> _postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(-name, _postfix, true) -> _name_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(.name, _postfix, true) -> _.name_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(/name, _postfix, true) -> _name_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(0name, _postfix, true) -> _0name_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(_, _postfix, true) -> __postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(default, _postfix, true) -> default_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(if, _postfix, true) -> if_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(na$me, _postfix, true) -> na_me_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(na-me, _postfix, true) -> na_me_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(na.me, _postfix, true) -> na.me	pass
+jadx.core.xmlgen.ResNameUtilsTest	(na/me, _postfix, true) -> na_me_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(na0me, _postfix, true) -> na0me	pass
+jadx.core.xmlgen.ResNameUtilsTest	(name$, _postfix, true) -> name__postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(name, _postfix, false) -> name	pass
+jadx.core.xmlgen.ResNameUtilsTest	(name-, _postfix, true) -> name__postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(name., _postfix, true) -> name.	pass
+jadx.core.xmlgen.ResNameUtilsTest	(name/, _postfix, true) -> name__postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(name0, _postfix, true) -> name0	pass
+jadx.core.xmlgen.ResNameUtilsTest	(nameĈ, _postfix, false) -> name__postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(nameĈ, _postfix, true) -> nameĈ	pass
+jadx.core.xmlgen.ResNameUtilsTest	(naĈme, _postfix, false) -> na_me_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(naĈme, _postfix, true) -> naĈme	pass
+jadx.core.xmlgen.ResNameUtilsTest	(true, _postfix, true) -> true_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(Ĉname, _postfix, false) -> _name_postfix	pass
+jadx.core.xmlgen.ResNameUtilsTest	(Ĉname, _postfix, true) -> Ĉname	pass
+jadx.core.xmlgen.ResNameUtilsTest	/_Theme.Design_/ -> /_Theme_Design_/	pass
+jadx.core.xmlgen.ResNameUtilsTest	/_ThemeDesign_/ -> /_ThemeDesign_/	pass
+jadx.core.xmlgen.ResNameUtilsTest	Theme.Design -> Theme_Design	pass
+jadx.core.xmlgen.ResNameUtilsTest	ThemeDesign -> ThemeDesign	pass
+jadx.core.xmlgen.ResNameUtilsTest	Ĉ_Theme.Design_Ĉ -> Ĉ_Theme_Design_Ĉ	pass
+jadx.core.xmlgen.ResNameUtilsTest	Ĉ_ThemeDesign_Ĉ -> Ĉ_ThemeDesign_Ĉ	pass
+jadx.core.xmlgen.ResXmlGenTest	testArrayEscape()	pass
+jadx.core.xmlgen.ResXmlGenTest	testAttrEnum()	pass
+jadx.core.xmlgen.ResXmlGenTest	testAttrFlag()	pass
+jadx.core.xmlgen.ResXmlGenTest	testAttrMin()	pass
+jadx.core.xmlgen.ResXmlGenTest	testSimpleAttr()	pass
+jadx.core.xmlgen.ResXmlGenTest	testString()	pass
+jadx.core.xmlgen.ResXmlGenTest	testStringFormattedFalse()	pass
+jadx.core.xmlgen.ResXmlGenTest	testStyle()	pass
+jadx.core.xmlgen.entry.ValuesParserTest	testResMapLoad()	pass
+jadx.tests.export.IllegalCharsForGradleWrapper	test()	pass
+jadx.tests.export.OptionalTargetSdkVersion	test()	pass
+jadx.tests.export.TestApacheHttpClient	test()	pass
+jadx.tests.export.TestNonFinalResIds	test()	pass
+jadx.tests.export.VectorDrawablesUseSupportLibrary	test()	pass
+jadx.tests.functional.AttributeStorageTest	testAdd()	pass
+jadx.tests.functional.AttributeStorageTest	testAddAttribute()	pass
+jadx.tests.functional.AttributeStorageTest	testRemove()	pass
+jadx.tests.functional.AttributeStorageTest	testRemoveAttribute()	pass
+jadx.tests.functional.AttributeStorageTest	testRemoveOtherAttribute()	pass
+jadx.tests.functional.JadxClasspathTest	test()	pass
+jadx.tests.functional.JadxVisitorsOrderTest	testOrder()	pass
+jadx.tests.functional.NameMapperTest	testInvalidFullIdentifiers()	pass
+jadx.tests.functional.NameMapperTest	testValidFullIdentifiers()	pass
+jadx.tests.functional.SignatureParserTest	testBadArgs()	pass
+jadx.tests.functional.SignatureParserTest	testBadGenericMap()	pass
+jadx.tests.functional.SignatureParserTest	testGenericMap()	pass
+jadx.tests.functional.SignatureParserTest	testGenerics()	pass
+jadx.tests.functional.SignatureParserTest	testInnerGeneric()	pass
+jadx.tests.functional.SignatureParserTest	testMethodArgs()	pass
+jadx.tests.functional.SignatureParserTest	testMethodArgs2()	pass
+jadx.tests.functional.SignatureParserTest	testNestedInnerGeneric()	pass
+jadx.tests.functional.SignatureParserTest	testNestedInnerGeneric2()	pass
+jadx.tests.functional.SignatureParserTest	testSimpleTypes()	pass
+jadx.tests.functional.SignatureParserTest	testWildcards()	pass
+jadx.tests.functional.StringUtilsTest	testCharUnescape()	pass
+jadx.tests.functional.StringUtilsTest	testResStrValueEscape()	pass
+jadx.tests.functional.StringUtilsTest	testStringUnescape()	pass
+jadx.tests.functional.TemplateFileTest	testBuildGradle()	pass
+jadx.tests.functional.TestIfCondition	testMerge()	pass
+jadx.tests.functional.TestIfCondition	testNormalize()	pass
+jadx.tests.functional.TestIfCondition	testSimplify()	pass
+jadx.tests.functional.TestIfCondition	testSimplify2()	pass
+jadx.tests.functional.TestIfCondition	testSimplifyNot()	pass
+jadx.tests.functional.TestIfCondition	testSimplifyNot2()	pass
 jadx.tests.integration.android.TestRFieldAccess	test()	pass
 jadx.tests.integration.android.TestRFieldRestore	test()	pass
 jadx.tests.integration.android.TestRFieldRestore2	test()	pass
@@ -770,7 +770,7 @@ jadx.tests.integration.others.TestStringConstructor	testNegative2()	pass
 jadx.tests.integration.others.TestSuperLoop	test()	pass
 jadx.tests.integration.others.TestSyntheticConstructor	test()	pass
 jadx.tests.integration.others.TestThrows	test()	pass
-jadx.tests.integration.others.TestUsageApacheHttpClient	test()	n/a
+jadx.tests.integration.others.TestUsageApacheHttpClient	test()	pass
 jadx.tests.integration.others.TestWrongCode	test()	pass
 jadx.tests.integration.others.TestWrongCode	testNoDebug()	pass
 jadx.tests.integration.others.TestWrongCode2	test()	pass

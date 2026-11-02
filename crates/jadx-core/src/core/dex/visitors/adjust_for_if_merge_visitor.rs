@@ -247,3 +247,19 @@ impl IDexTreeVisitor for AdjustForIfMergeVisitor {
 		Ok(())
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { FinishTypeInference.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.FinishTypeInference"),
+	];
+	// JAVA: runBefore = { RegionMakerVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.RegionMakerVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("AdjustForIfMergeVisitor"), JStr::from("Move instructions between if blocks that can't be inlined but are safe to push through the if to allow the ifs to merge"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
+}
