@@ -64,7 +64,7 @@ impl<'a> SwitchRegionMaker<'a> {
 	pub(crate) fn process(&mut self, cx: &mut Ctx<'_>, current_region: RegionId, block: BlockId, insn: InsnId) -> Option<BlockId> {
 		// map case blocks to keys
 		let len: i32 = SwitchInsn::get_targets(cx, insn).len() as i32;
-		let mut blocks_map: LinkedHashMap<BlockId, Vec<SwitchKey>> = LinkedHashMap::with_capacity(len as usize);
+		let mut blocks_map: LinkedHashMap<BlockId, Vec<SwitchKey>> = LinkedHashMap::with_capacity_and_hasher(len as usize, Default::default());
 		let target_blocks_arr: Vec<BlockId> =
 			SwitchInsn::get_target_blocks(cx, insn).expect("NPE: insn.getTargetBlocks()").to_vec();
 		for i in 0..len {
@@ -103,7 +103,7 @@ impl<'a> SwitchRegionMaker<'a> {
 		mut blocks_map: LinkedHashMap<BlockId, Vec<SwitchKey>>,
 	) {
 		// Values may be Java null (`getOneIntersectionBlock` is @Nullable), so `Option`.
-		let mut fall_through_cases: LinkedHashMap<BlockId, Option<BlockId>> = LinkedHashMap::new();
+		let mut fall_through_cases: LinkedHashMap<BlockId, Option<BlockId>> = LinkedHashMap::default();
 		if let Some(out) = out {
 			// detect fallthrough cases
 			let keys: Vec<BlockId> = blocks_map.keys().copied().collect();
@@ -441,7 +441,7 @@ impl<'a> SwitchRegionMaker<'a> {
 			std::cmp::Ordering::Equal
 		});
 
-		let mut new_blocks_map: LinkedHashMap<BlockId, Vec<SwitchKey>> = LinkedHashMap::with_capacity(blocks_map.len());
+		let mut new_blocks_map: LinkedHashMap<BlockId, Vec<SwitchKey>> = LinkedHashMap::with_capacity_and_hasher(blocks_map.len(), Default::default());
 		for &key in list.iter() {
 			new_blocks_map.insert(key, blocks_map.get(&key).expect("NPE: blocksMap.get(key)").clone());
 		}

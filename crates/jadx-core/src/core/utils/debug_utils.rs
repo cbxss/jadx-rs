@@ -194,7 +194,7 @@ pub fn print_regions_with_block(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId)
 	let mut visitor = BlockRegionsTracedVisitor {
 		region_stack: VecDeque::new(),
 		block,
-		regions: LinkedHashSet::new(),
+		regions: LinkedHashSet::default(),
 	};
 	depth_region_traversal::traverse_method_node_i_region_visitor(cx, mth, &mut visitor);
 	// AbstractCollection.toString(): "[a, b]"

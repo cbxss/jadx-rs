@@ -109,11 +109,11 @@ pub struct RootNode {
 	/// Not a Java field: decompilation units; `None` while checked out into a `Ctx`.
 	units: Arena<UnitId, Option<Unit>>,
 	/// Not a Java field: top-level `ClassNode` -> its decompilation unit (`get_class_unit`).
-	class_units: std::collections::HashMap<ClassId, UnitId>,
+	class_units: crate::java::util::FxHashMap<ClassId, UnitId>,
 	/// Not a Java field: top-level class -> the top-level class whose unit it joined through an
 	/// `InlinedAttr` edge (`ClassNode.addInlinedClass` -> `link_units`; inlined side -> outer side,
 	/// see `unit_top_class`).
-	unit_links: std::collections::HashMap<ClassId, ClassId>,
+	unit_links: crate::java::util::FxHashMap<ClassId, ClassId>,
 
 	/// Java shares this object with `JadxDecompiler` (`decompiler.getArgs()`; a later
 	/// `getArgs().setCodeData(..)` is read by `notifyCodeDataListeners`) → `Shared` (rule 13h).
@@ -221,8 +221,8 @@ impl RootNode {
 				clsp_methods: Arena::new(),
 			},
 			units: Arena::new(),
-			class_units: std::collections::HashMap::new(),
-			unit_links: std::collections::HashMap::new(),
+			class_units: Default::default(),
+			unit_links: Default::default(),
 			args,
 			errors_counter,
 			string_utils,
@@ -301,7 +301,7 @@ impl RootNode {
 			Some(Unit {
 				id,
 				top,
-				bodies: crate::java::util::LinkedHashMap::new(),
+				bodies: Default::default(),
 				code_vars: Arena::new(),
 				retired: Default::default(),
 			})

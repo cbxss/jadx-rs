@@ -20,7 +20,7 @@ use jadx_core::java::util::LinkedHashMap;
 fn with_cx(f: impl FnOnce(&mut Ctx<'_>)) {
 	let mut root = RootNode::new_jadx_args(JadxArgs::new());
 	let mth = MethodId(0);
-	let mut bodies = LinkedHashMap::new();
+	let mut bodies = LinkedHashMap::default();
 	bodies.insert(mth, Some(Box::new(MethodBody::new(Epoch(0)))));
 	let mut unit = Unit {
 		id: UnitId(0),

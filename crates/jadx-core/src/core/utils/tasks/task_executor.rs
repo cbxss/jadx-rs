@@ -27,6 +27,9 @@
 //!   with `FnOnce` the stages are consumed by `run_stages`, so a second `execute()` re-runs nothing
 //!   (Java re-runs every stage) and stages after a `terminating` break / panic are dropped.
 //!   Fixing it needs the trait switched to `Fn` (coordinator decision).
+//! - `-j N > 1` (PORTING.md resolved question 20): class processing stays on this thread in
+//!   serial order; only output-file writes go to the output writer thread
+//!   (`output_writer.rs`), installed by `run_stages`.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
@@ -34,6 +37,7 @@ use crate::api::jadx_args::DEFAULT_THREADS_COUNT;
 // JAVA: java.util.concurrent.ExecutorService -- re-exported by the trait's module (shim type) so
 // `get_internal_executor` matches the `ITaskExecutor` signature.
 use crate::api::utils::tasks::i_task_executor::ExecutorService;
+use crate::core::utils::tasks::output_writer::{self, OutputWriterGuard};
 use crate::core::utils::utils;
 use crate::java::util::concurrent::{Executors, Thread, TimeUnit};
 use crate::java::JStr;
@@ -145,7 +149,13 @@ impl<'a> TaskExecutor<'a> {
 	///
 	/// Tasks are `FnOnce`, so the stages are moved out of `self.stages` when run (Java keeps the
 	/// list; a second `execute()` would re-run the same stages).
+	///
+	/// Not Java (PORTING.md 20c/20f): with `threads_count > 1` the output writer is installed for
+	/// the duration of the stages, through an RAII guard outside the `java_try` (guard-conflict
+	/// panics skip the `stopExecution()` "finally"). It is drained after every stage (so a later
+	/// stage, e.g. `ExportGradle`, sees every file), and finished before `stopExecution()`.
 	fn run_stages(&mut self) {
+		let writer_guard = OutputWriterGuard::install(self.threads_count.load(Ordering::SeqCst) > 1);
 		let result = java_try(|| {
 			let stages = std::mem::take(&mut self.stages);
 			for stage in stages {
@@ -159,22 +169,49 @@ impl<'a> TaskExecutor<'a> {
 					// JAVA: for (Runnable task : stage.getTasks()) parallelExecutor.execute(() -> wrapTask(task));
 					// JAVA: parallelExecutor.shutdown(); awaitExecutorTermination(parallelExecutor);
 					// DIVERGENCE: tasks are not `Send + 'static` (trait type) and `wrapTask` needs
-					// `&mut self`, so they cannot go to pool threads; run them in order here.
+					// `&mut self`, so they cannot go to pool threads; run them in order here
+					// (PORTING.md 20: only output writes go to the output writer thread).
 					let _ = threads;
 					for task in stage.tasks {
 						self.wrap_task(task);
 					}
 				}
+				self.drain_output_writer();
 				if self.terminating.load(Ordering::SeqCst) {
 					break;
 				}
 			}
 			Ok(())
 		});
+		// Not Java: finish the output writer (every queued write done, thread joined) before the
+		// executor reports it stopped. A writer panic was already routed by `drain_output_writer`.
+		writer_guard.finish();
 		// JAVA: finally { stopExecution(); }
 		self.stop_execution();
 		if let Err(e) = result {
 			exceptions::throw(e);
+		}
+	}
+
+	/// Not Java (PORTING.md 20g): wait for the output writer at a stage boundary. A writer panic
+	/// re-raised here is handled like an `Error` escaping the stage's last task in `wrapTask`.
+	/// Runs even when terminating: queued writes precede the stop in program order.
+	fn drain_output_writer(&mut self) {
+		if !output_writer::is_active() {
+			return;
+		}
+		match java_try(|| {
+			output_writer::barrier();
+			Ok(())
+		}) {
+			Ok(()) => {}
+			Err(e) if e.is_instance_of(&ERROR) => {
+				self.terminate_with_error(e);
+			}
+			Err(e) if e.is_instance_of(&EXCEPTION) => {
+				tracing::error!(error = %e, "Unhandled task exception:");
+			}
+			Err(e) => exceptions::throw(e),
 		}
 	}
 

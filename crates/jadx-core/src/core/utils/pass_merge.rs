@@ -68,7 +68,7 @@ impl<'a> PassMerge<'a> {
 				.then_with(|| InvertedDepsComparator::instance().compare(a, b))
 		});
 
-		let mut names_map: IdentityMap<usize, JStr> = IdentityMap::new();
+		let mut names_map: IdentityMap<usize, JStr> = IdentityMap::default();
 		for p in self.visitors.iter() {
 			let name = p.get_ref().get_name();
 			names_map.insert(p.identity(), name);

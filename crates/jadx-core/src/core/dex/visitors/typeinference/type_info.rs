@@ -21,7 +21,7 @@ impl TypeInfo {
 	pub fn new() -> TypeInfo {
 		TypeInfo {
 			type_: (*UNKNOWN).clone(),
-			bounds: LinkedHashSet::new(),
+			bounds: LinkedHashSet::default(),
 		}
 	}
 

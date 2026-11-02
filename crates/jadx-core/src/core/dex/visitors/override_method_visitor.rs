@@ -390,7 +390,7 @@ impl OverrideMethodVisitor {
 	/// Java `@Nullable private SuperTypesData collectSuperTypes(ClassNode cls)`
 	/// (OVERLOADS.tsv: `collect_super_types_class_node`).
 	fn collect_super_types_class_node(&self, root: &mut RootNode, cls: ClassId) -> Option<SuperTypesData> {
-		let mut super_types: LinkedHashSet<ArgType> = LinkedHashSet::new();
+		let mut super_types: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		let mut end_types: HashSet<JStr> = HashSet::new();
 		self.collect_super_types_class_node_set_set(root, cls, &mut super_types, &mut end_types);
 		if super_types.is_empty() {

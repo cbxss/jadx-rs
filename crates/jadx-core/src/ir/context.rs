@@ -219,7 +219,7 @@ pub struct Unit {
 	pub id: UnitId,
 	pub top: ClassId,
 	/// `None` while unloaded (`MethodNode.unload`); `Some` after `load`.
-	pub bodies: crate::java::util::LinkedHashMap<MethodId, Option<Box<MethodBody>>>,
+	pub bodies: crate::java::util::FxLinkedHashMap<MethodId, Option<Box<MethodBody>>>,
 	pub code_vars: Arena<CodeVarId, CodeVar>,
 	/// Bodies still referenced from outside after their method was unloaded or reloaded.
 	pub retired: RetiredBodies,
@@ -234,8 +234,8 @@ pub struct Unit {
 /// becomes unreachable and is collected) the pin and its retired body are dropped.
 #[derive(Default)]
 pub struct RetiredBodies {
-	pinned: std::collections::HashMap<(MethodId, Epoch), usize>,
-	bodies: std::collections::HashMap<(MethodId, Epoch), Box<MethodBody>>,
+	pinned: crate::java::util::FxHashMap<(MethodId, Epoch), usize>,
+	bodies: crate::java::util::FxHashMap<(MethodId, Epoch), Box<MethodBody>>,
 }
 
 impl RetiredBodies {
@@ -509,7 +509,7 @@ impl<'a> Ctx<'a> {
 			Unit {
 				id: cur_id,
 				top: cur_top,
-				bodies: crate::java::util::LinkedHashMap::new(),
+				bodies: Default::default(),
 				code_vars: Arena::new(),
 				retired: RetiredBodies::default(),
 			},

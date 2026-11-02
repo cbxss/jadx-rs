@@ -55,10 +55,10 @@ impl<'a> SynchronizedRegionMaker<'a> {
 		SynchronizedRegion::get_sub_blocks_mut(cx, synch_region).push(Container::BlockNode(block));
 		i_region::get_sub_blocks_mut(cx, cur_region).add(Container::AbstractRegion(synch_region));
 
-		let mut exits: LinkedHashSet<BlockId> = LinkedHashSet::new();
+		let mut exits: LinkedHashSet<BlockId> = LinkedHashSet::default();
 		// JAVA: `Set<BlockNode> cacheSet = new HashSet<>();` -- only used for membership checks (never
 		// iterated), so an insertion-ordered set is behaviorally identical; `BlockId` has no `JavaHash`.
-		let mut cache_set: LinkedHashSet<BlockId> = LinkedHashSet::new();
+		let mut cache_set: LinkedHashSet<BlockId> = LinkedHashSet::default();
 		let arg0: ArgId = InsnNode::get_arg(cx, insn, 0);
 		traverse_monitor_exits(cx, synch_region, arg0, block, &mut exits, &mut cache_set);
 

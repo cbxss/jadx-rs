@@ -52,7 +52,7 @@ impl JadxEventsManager {
 		// TODO: allow to change threading strategy
 		// Java: this.eventsThreadPool = Executors.newSingleThreadExecutor(makeThreadFactory());
 		JadxEventsManager {
-			listeners: IdentityMap::new(),
+			listeners: IdentityMap::default(),
 			events_thread_pool: Executors::new_single_thread_executor_thread_factory(make_thread_factory()),
 		}
 	}

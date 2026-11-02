@@ -1352,7 +1352,7 @@ pub fn collect_blocks_dominated_by_with_exc_handlers(
 	dominator: BlockId,
 	start: BlockId,
 ) -> LinkedHashSet<BlockId> {
-	let mut result = LinkedHashSet::new();
+	let mut result = LinkedHashSet::default();
 	collect_while_dominates(
 		cx,
 		dominator,

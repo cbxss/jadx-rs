@@ -22,12 +22,12 @@ pub type ArgsFilter = Box<dyn Fn(ArgId) -> bool>;
 /// `this` on as the callback (`queueUpdate`, `cb = this`) and re-enters `updateCallback` while it
 /// is on the stack, so mutable state lives in `Cell`/`RefCell` fields (`ITypeUpdateCallback`
 /// contract) and the object keeps a weak handle to itself (PORTING.md rule 13a: a strong one
-/// would be an Arc cycle that keeps the callback and its `TypeUpdateInfo` alive forever).
+/// would be an Arc cycle that keeps the callback alive forever).
 pub struct ArgsListUpdateCallback {
 	/// Java `private final TypeUpdate typeUpdate;`
 	type_update: TypeUpdate,
-	/// Java `private final TypeUpdateInfo updateInfo;`
-	update_info: Shared<TypeUpdateInfo>,
+	// JAVA: private final TypeUpdateInfo updateInfo; — passed to every call instead
+	// (`&mut TypeUpdateInfo`, see ITypeUpdateCallback).
 	/// Java `private final Iterator<T> argsIterator;` — index cursor over the list given to the
 	/// constructor (OWNERSHIP.tsv `/*index cursor*/`).
 	args: Vec<ArgId>,
@@ -55,17 +55,15 @@ pub struct ArgsListUpdateCallback {
 
 impl ArgsListUpdateCallback {
 	/// Java `public ArgsListUpdateCallback(TypeUpdate typeUpdate, TypeUpdateInfo updateInfo,
-	/// List<T> args, ArgType candidateType, boolean direct)`.
+	/// List<T> args, ArgType candidateType, boolean direct)`; `updateInfo` is passed to each call.
 	pub fn new(
 		type_update: TypeUpdate,
-		update_info: Shared<TypeUpdateInfo>,
 		args: Vec<ArgId>,
 		candidate_type: ArgType,
 		direct: bool,
 	) -> Shared<ArgsListUpdateCallback> {
 		Shared::new_cyclic(|this| ArgsListUpdateCallback {
 			type_update,
-			update_info,
 			// JAVA: this.argsIterator = args.iterator();
 			args,
 			args_cursor: Cell::new(0),
@@ -81,12 +79,17 @@ impl ArgsListUpdateCallback {
 	}
 
 	/// Java `@Override public @Nullable TypeUpdateResult updateCallback(TypeUpdateResult result)`.
-	fn update_callback_impl(&self, cx: &mut Ctx<'_>, result: TypeUpdateResult) -> Option<TypeUpdateResult> {
+	fn update_callback_impl(
+		&self,
+		cx: &mut Ctx<'_>,
+		update_info: &mut TypeUpdateInfo,
+		result: TypeUpdateResult,
+	) -> Option<TypeUpdateResult> {
 		let mut result = result;
 		loop {
 			if !self.ignore_reject.get() {
 				if result == REJECT {
-					return self.final_result(cx, result);
+					return self.final_result(cx, update_info, result);
 				}
 			}
 			if result != SAME {
@@ -95,11 +98,11 @@ impl ArgsListUpdateCallback {
 			let next = self.get_next_arg();
 			let next = match next {
 				None => {
-					return self.final_result(cx, if self.all_same.get() { SAME } else { CHANGED });
+					return self.final_result(cx, update_info, if self.all_same.get() { SAME } else { CHANGED });
 				}
 				Some(next) => next,
 			};
-			match self.queue_update(cx, next) {
+			match self.queue_update(cx, update_info, next) {
 				None => {
 					// keep this callback
 					return None;
@@ -110,7 +113,7 @@ impl ArgsListUpdateCallback {
 	}
 
 	/// Java `private @Nullable TypeUpdateResult queueUpdate(T next)`.
-	fn queue_update(&self, cx: &mut Ctx<'_>, next: ArgId) -> Option<TypeUpdateResult> {
+	fn queue_update(&self, cx: &mut Ctx<'_>, update_info: &mut TypeUpdateInfo, next: ArgId) -> Option<TypeUpdateResult> {
 		let cb: Option<Shared<dyn ITypeUpdateCallback>>;
 		if self.first_queue.get() {
 			cb = Some(self.this_ref.upgrade().upcast(|a| a as _));
@@ -119,21 +122,15 @@ impl ArgsListUpdateCallback {
 			cb = None;
 		}
 		if self.direct {
-			return self.type_update.queue_direct_type_update(
-				cx,
-				&self.update_info,
-				next,
-				&self.candidate_type,
-				cb,
-			);
+			return self.type_update.queue_direct_type_update(cx, update_info, next, &self.candidate_type, cb);
 		}
-		self.type_update.queue_type_update(cx, &self.update_info, next, &self.candidate_type, cb)
+		self.type_update.queue_type_update(cx, update_info, next, &self.candidate_type, cb)
 	}
 
 	/// Java `public @Nullable TypeUpdateResult runFirstQueue()`.
-	pub fn run_first_queue(&self, cx: &mut Ctx<'_>) -> Option<TypeUpdateResult> {
+	pub fn run_first_queue(&self, cx: &mut Ctx<'_>, update_info: &mut TypeUpdateInfo) -> Option<TypeUpdateResult> {
 		self.first_queue.set(true);
-		self.update_callback_impl(cx, SAME)
+		self.update_callback_impl(cx, update_info, SAME)
 	}
 
 	/// Java `public void setFinalResultCallback(@Nullable ITypeUpdateCallback finalResultCallback)`.
@@ -152,10 +149,15 @@ impl ArgsListUpdateCallback {
 	}
 
 	/// Java `private @Nullable TypeUpdateResult finalResult(TypeUpdateResult result)`.
-	fn final_result(&self, cx: &mut Ctx<'_>, result: TypeUpdateResult) -> Option<TypeUpdateResult> {
+	fn final_result(
+		&self,
+		cx: &mut Ctx<'_>,
+		update_info: &mut TypeUpdateInfo,
+		result: TypeUpdateResult,
+	) -> Option<TypeUpdateResult> {
 		let final_result_callback = self.final_result_callback.borrow().clone();
 		if let Some(final_result_callback) = final_result_callback {
-			return final_result_callback.get().update_callback(cx, result);
+			return final_result_callback.get().update_callback(cx, update_info, result);
 		}
 		Some(result)
 	}
@@ -190,8 +192,13 @@ impl ArgsListUpdateCallback {
 }
 
 impl ITypeUpdateCallback for ArgsListUpdateCallback {
-	fn update_callback(&self, cx: &mut Ctx<'_>, result: TypeUpdateResult) -> Option<TypeUpdateResult> {
-		self.update_callback_impl(cx, result)
+	fn update_callback(
+		&self,
+		cx: &mut Ctx<'_>,
+		update_info: &mut TypeUpdateInfo,
+		result: TypeUpdateResult,
+	) -> Option<TypeUpdateResult> {
+		self.update_callback_impl(cx, update_info, result)
 	}
 }
 

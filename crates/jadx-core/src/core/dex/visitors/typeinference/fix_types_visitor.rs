@@ -371,7 +371,7 @@ impl FixTypesVisitor {
 	}
 
 	fn try_raw_type(&self, cx: &mut Ctx<'_>, mth: MethodId, var: SsaVarId) -> bool {
-		let mut obj_types: LinkedHashSet<ArgType> = LinkedHashSet::new();
+		let mut obj_types: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
 		for bound in bounds.iter() {
 			let bound_type = bound_get_type(cx, bound).expect("NPE: ITypeBound.getType()");
@@ -978,7 +978,7 @@ impl FixTypesVisitor {
 	}
 
 	fn try_wider_objects(&self, cx: &mut Ctx<'_>, mth: MethodId, var: SsaVarId) -> bool {
-		let mut obj_types: LinkedHashSet<ArgType> = LinkedHashSet::new();
+		let mut obj_types: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		let bounds = SSAVar::get_type_info(cx, var).get_bounds().clone();
 		for bound in bounds.iter() {
 			let bound_type = bound_get_type(cx, bound).expect("NPE: ITypeBound.getType()");

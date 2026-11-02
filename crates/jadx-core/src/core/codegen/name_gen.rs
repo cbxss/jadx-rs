@@ -14,47 +14,97 @@ use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, AttrRef, CodeVarId, MethodId};
-use crate::java::util::HashSet;
+use crate::ir::{ArgId, AttrRef, ClassId, CodeVarId, MethodId};
+use crate::java::util::FxBuildHasher;
 use crate::java::{JStr, JStrBuilder};
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Java `Set<String> varNames = new HashSet<>()`: only used for `contains`/`add` and `addAll` into
+/// another `NameGen`, never iterated into output, so a non-Java hasher keeps behavior identical.
+type NameSet = std::collections::HashSet<JStr, FxBuildHasher>;
+
+/// Not in Java: the class-level names every `NameGen` of one `ClassGen` starts with (outer
+/// `NameGen` names + `addNamesUsedInClass`), built once per (`ClassGen`, parent class) and
+/// shared by the method `NameGen`s, which keep their own additions in a separate layer.
+#[derive(Default)]
+pub struct NameGenBase {
+	cache: RefCell<Option<(ClassId, Rc<NameSet>)>>,
+}
+
+impl NameGenBase {
+	pub fn invalidate(&self) {
+		*self.cache.borrow_mut() = None;
+	}
+}
 
 pub struct NameGen {
 	mth: MethodId,
 	fallback: bool,
-	var_names: HashSet<JStr>,
+	/// Java `varNames` = `base ∪ local`; names are added to `local` only when absent from `base`.
+	base: Rc<NameSet>,
+	local: NameSet,
 }
 
 impl NameGen {
 	pub fn new(root: &RootNode, mth: MethodId, class_gen: &ClassGen) -> NameGen {
-		let mut this = NameGen { mth, fallback: class_gen.is_fallback_mode(), var_names: HashSet::new() };
-		let outer_name_gen = class_gen.get_outer_name_gen();
-		if let Some(outer_name_gen) = outer_name_gen {
-			this.inherit_used_names(outer_name_gen);
-		}
-		this.add_names_used_in_class(root);
-		this
+		let parent_class = MethodNode::get_parent_class(root, mth);
+		let cache = class_gen.name_gen_base();
+		let cached = match &*cache.cache.borrow() {
+			Some((cls, base)) if *cls == parent_class => Some(base.clone()),
+			_ => None,
+		};
+		let base = match cached {
+			Some(base) => base,
+			None => {
+				let mut set = NameSet::default();
+				let outer_name_gen = class_gen.get_outer_name_gen();
+				if let Some(outer_name_gen) = outer_name_gen {
+					// JAVA: inheritUsedNames(outerNameGen)
+					set.extend(outer_name_gen.base.iter().cloned());
+					set.extend(outer_name_gen.local.iter().cloned());
+				}
+				Self::add_names_used_in_class(root, mth, parent_class, &mut set);
+				let base = Rc::new(set);
+				*cache.cache.borrow_mut() = Some((parent_class, base.clone()));
+				base
+			}
+		};
+		NameGen { mth, fallback: class_gen.is_fallback_mode(), base, local: NameSet::default() }
 	}
 
 	pub fn inherit_used_names(&mut self, other_name_gen: &NameGen) {
-		for name in other_name_gen.var_names.iter() {
-			self.var_names.add(name.clone());
+		for name in other_name_gen.base.iter().chain(other_name_gen.local.iter()) {
+			self.add_name(name.clone());
 		}
 	}
 
-	fn add_names_used_in_class(&mut self, root: &RootNode) {
-		let parent_class = MethodNode::get_parent_class(root, self.mth);
+	#[inline]
+	fn contains_name(&self, name: &JStr) -> bool {
+		self.local.contains(name) || self.base.contains(name)
+	}
+
+	#[inline]
+	fn add_name(&mut self, name: JStr) {
+		if !self.base.contains(&name) {
+			self.local.insert(name);
+		}
+	}
+
+	fn add_names_used_in_class(root: &RootNode, mth: MethodId, parent_class: ClassId, set: &mut NameSet) {
 		for &field in ClassNode::get_fields(root, parent_class) {
 			if FieldNode::is_static(root, field) {
-				self.var_names.add(FieldNode::get_alias(root, field));
+				set.insert(FieldNode::get_alias(root, field));
 			}
 		}
 		for &inner_class in ClassNode::get_inner_classes(root, parent_class) {
 			let class_info = ClassNode::get_class_info(root, inner_class);
-			self.var_names.add(ClassInfo::get_alias_short_name(root, class_info));
+			set.insert(ClassInfo::get_alias_short_name(root, class_info));
 		}
 		// add all root package names to avoid collisions with full class names
-		for pkg in MethodNode::root(root, self.mth).get_cache_storage().get_root_pkgs().iter() {
-			self.var_names.add(pkg.clone());
+		for pkg in MethodNode::root(root, mth).get_cache_storage().get_root_pkgs().iter() {
+			set.insert(pkg.clone());
 		}
 	}
 
@@ -96,13 +146,13 @@ impl NameGen {
 		sb.append_str("loop");
 		sb.append_str(&LoopInfo::get_id(cx, loop_).to_string());
 		let name = sb.build();
-		self.var_names.add(name.clone());
+		self.add_name(name.clone());
 		name
 	}
 
 	fn get_unique_var_name(&mut self, name: JStr) -> JStr {
-		if !self.var_names.contains(&name) {
-			self.var_names.add(name.clone());
+		if !self.contains_name(&name) {
+			self.add_name(name.clone());
 			return name;
 		}
 		// code duplication reuse same variable in different places
@@ -125,8 +175,8 @@ impl NameGen {
 			sb.append_str(&i.to_string());
 			i = i.wrapping_add(1);
 			let new_name = sb.build();
-			if !self.var_names.contains(&new_name) {
-				self.var_names.add(new_name.clone());
+			if !self.contains_name(&new_name) {
+				self.add_name(new_name.clone());
 				return new_name;
 			}
 		}

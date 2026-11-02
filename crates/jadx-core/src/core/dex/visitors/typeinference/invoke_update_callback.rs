@@ -32,8 +32,8 @@ pub type ArgTypeFunction = Box<dyn Fn(&mut Ctx<'_>, i32) -> Option<ArgType>>;
 pub struct InvokeUpdateCallback {
 	/// Java `private final TypeUpdate typeUpdate;`
 	type_update: TypeUpdate,
-	/// Java `private final TypeUpdateInfo updateInfo;`
-	update_info: Shared<TypeUpdateInfo>,
+	// JAVA: private final TypeUpdateInfo updateInfo; — passed to every call instead
+	// (`&mut TypeUpdateInfo`, see ITypeUpdateCallback).
 	/// Java `private final BaseInvokeNode invoke;`
 	invoke: InsnId,
 	/// Java `private final int argsCount;`
@@ -67,10 +67,10 @@ pub struct InvokeUpdateCallback {
 impl InvokeUpdateCallback {
 	/// Java `public InvokeUpdateCallback(TypeUpdate typeUpdate, TypeUpdateInfo updateInfo,
 	/// BaseInvokeNode invoke, int argsCount, Set<ArgType> knownTypeVars,
-	/// Supplier<ArgType> getReturnType, Function<Integer, ArgType> getArgType)`.
+	/// Supplier<ArgType> getReturnType, Function<Integer, ArgType> getArgType)`; `updateInfo` is
+	/// passed to each call.
 	pub fn new(
 		type_update: TypeUpdate,
-		update_info: Shared<TypeUpdateInfo>,
 		invoke: InsnId,
 		args_count: i32,
 		known_type_vars: HashSet<ArgType>,
@@ -79,7 +79,6 @@ impl InvokeUpdateCallback {
 	) -> Shared<InvokeUpdateCallback> {
 		Shared::new_cyclic(|this| InvokeUpdateCallback {
 			type_update,
-			update_info,
 			invoke,
 			args_count,
 			known_type_vars,
@@ -108,7 +107,12 @@ impl InvokeUpdateCallback {
 	}
 
 	/// Java `@Override public @Nullable TypeUpdateResult updateCallback(TypeUpdateResult result)`.
-	fn update_callback_impl(&self, cx: &mut Ctx<'_>, result: TypeUpdateResult) -> Option<TypeUpdateResult> {
+	fn update_callback_impl(
+		&self,
+		cx: &mut Ctx<'_>,
+		update_info: &mut TypeUpdateInfo,
+		result: TypeUpdateResult,
+	) -> Option<TypeUpdateResult> {
 		let mut result = result;
 		loop {
 			match result {
@@ -143,7 +147,7 @@ impl InvokeUpdateCallback {
 			}
 			let update_arg = self.current_update_arg();
 			let update_type = self.current_update_type();
-			match self.type_update.queue_type_update(cx, &self.update_info, update_arg, &update_type, cb) {
+			match self.type_update.queue_type_update(cx, update_info, update_arg, &update_type, cb) {
 				None => return None,
 				Some(r) => result = r,
 			}
@@ -151,7 +155,7 @@ impl InvokeUpdateCallback {
 	}
 
 	/// Java `public TypeUpdateResult runQueue()` (returns `null` when the update was queued).
-	pub fn run_queue(&self, cx: &mut Ctx<'_>) -> Option<TypeUpdateResult> {
+	pub fn run_queue(&self, cx: &mut Ctx<'_>, update_info: &mut TypeUpdateInfo) -> Option<TypeUpdateResult> {
 		self.first_queue.set(true);
 		let mut result = SAME;
 		let result_arg = InsnNode::get_result(cx, self.invoke);
@@ -166,14 +170,14 @@ impl InvokeUpdateCallback {
 					let update_arg = self.current_update_arg();
 					let update_type = self.current_update_type();
 					let cb = self.self_cb();
-					match self.type_update.queue_type_update(cx, &self.update_info, update_arg, &update_type, Some(cb)) {
+					match self.type_update.queue_type_update(cx, update_info, update_arg, &update_type, Some(cb)) {
 						None => return None,
 						Some(r) => result = r,
 					}
 				}
 			}
 		}
-		self.update_callback_impl(cx, result)
+		self.update_callback_impl(cx, update_info, result)
 	}
 
 	/// Java `private boolean getNextArg()`.
@@ -229,7 +233,12 @@ impl InvokeUpdateCallback {
 }
 
 impl ITypeUpdateCallback for InvokeUpdateCallback {
-	fn update_callback(&self, cx: &mut Ctx<'_>, result: TypeUpdateResult) -> Option<TypeUpdateResult> {
-		self.update_callback_impl(cx, result)
+	fn update_callback(
+		&self,
+		cx: &mut Ctx<'_>,
+		update_info: &mut TypeUpdateInfo,
+		result: TypeUpdateResult,
+	) -> Option<TypeUpdateResult> {
+		self.update_callback_impl(cx, update_info, result)
 	}
 }

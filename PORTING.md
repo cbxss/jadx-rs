@@ -1028,6 +1028,172 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        loaded by any plugin, and `java-convert.*` / `smali-input.*` plugin options are read by no plugin and
        silently ignored, exactly as in such a Java build. Their test-only uses (`test_args.rs`) are
        unchanged.
+20. **Parallel decompilation (`-j`).** Java: `JadxDecompiler.save` → `TaskExecutor` stages
+    (resources = parallel stage, then sources = parallel stage of `DecompilerScheduler` batches,
+    `threadsCount` pool threads); per class `ProcessClass.generateCode` under
+    `synchronized (cls.getClassInfo())`; everything else in `RootNode` is shared, racy or a
+    concurrent collection, and Java accepts output that varies with scheduling. jadx-rs requires
+    output byte-identical to `-j 1` for every thread count. **Decision: class processing and code
+    generation stay on one thread, in serial batch order, for every `-j`. `-j N > 1` only moves
+    root-free side work (output-file writes, optionally body deallocation) to helper threads.
+    Full parallel decompilation is not achievable deterministically with a bounded change**:
+    a. *Why not units per worker.* `Ctx.root` is `&'a mut RootNode` (`ir/context.rs`) and
+       jadx-core has ~580 `&mut RootNode` sites in ~150 files that mutate root data while a class
+       is processed: arena allocation and interning (`InfoStorage`, `ClassInfo`/`MethodInfo`/
+       `FieldInfo` from insn decode in `ClassNode.load`), `ClassNode` state/flags/attributes of
+       *other* classes, `ErrorsCounter`, `ConstStorage`, caches, the code cache. Two workers can't
+       even read root while one writes. Making root shared (`&RootNode` + interior locks) rewrites
+       most ported files, and still isn't deterministic (b).
+    b. *Why ordering can't be recovered cheaply.* Cross-batch effects happen anywhere in a pass,
+       and they depend on what earlier batches did: `InlineMethods` → `ProcessClass.force_process`
+       of another class re-runs the passes when that class is already `GENERATED_AND_UNLOADED`
+       (`process_class.rs`), reading pinned attributes left by its first run. Codegen calls
+       `ensure_processed` and adds flags and warnings to other nodes. Arena indices are the Java
+       identity hash (`identity_hash_stand_in`, 45 sites), so even interning order changes
+       `HashMap` iteration order. An "ordered commit" scheme (batch k blocks on its first
+       non-local access until batches < k finish) blocks right away, because `load()` interns.
+       Speculation would need root snapshots. Process sharding (fork per batch group) lets
+       batch k miss the effects of batches < k, so it is not equivalent, and it multiplies RSS
+       (vlc already peaks at several GB).
+    c. *What is parallel.* An **output writer**: one FIFO helper thread (`core/utils/tasks/
+       output_writer.rs`, not a Java type). It is enabled while a `TaskExecutor` runs its stages
+       with `threads_count > 1`, and installed as a thread-local on the stage thread. Jobs are a
+       closed enum of owned plain data, never closures and never `Shared`/`AttrRef`/`JStr`
+       handles that point into the IR: `Text { file: File, code: JStr }` (the body of
+       `SaveCode.save(String, File)` *inside* its `try`: UTF-8 `get_bytes` + line separator,
+       `Files.write`, and the `catch (Exception)` → `"Save file error"` log) and
+       `Bytes { file, data: Vec<i8> }` (`ResourcesSaver` `DECODED_DATA`, the `try` body
+       `Files.write` and its `"Resource '{}' not saved"` catch). Only what Java runs inside
+       those `try` blocks goes into a job. **`prepare_file` (`cut_file_name` + mkdirs) and
+       `make_dirs_for_file` stay on the stage thread, synchronously, before the submit**, because
+       Java runs them *outside* the `try` (`SaveCode.java:54`, `ResourcesSaver.saveToFile`
+       `DECODED_DATA`/`RES_LINK`): `FileUtils.makeDirs` throws `JadxRuntimeException("Can't
+       create directory …")` (e.g. an earlier resource written as a file where a later one needs
+       a directory, common in obfuscated `res` trees), and the throw must abort its caller in
+       program order: in `ResourcesSaver.saveResources` it leaves the `RES_TABLE` loop, so a
+       failing `public.xml` skips every sub-file and a failing sub-file skips all later
+       siblings, under one `"Failed to save resource"` warn; under `--cfg`/`--raw-cfg` it escapes
+       `DotGraphVisitor` into `DepthTraversal` → `mth.addError`, which changes the code text. The
+       stage thread does it as
+       `let f = cut_file_name(file); if !parent(f).is_directory() { barrier(); make_dirs(parent(f)) /* may throw, as in Java */ }`
+       and then submits the job for `f`. The fast path is exact: a job only creates or truncates
+       a regular file and never creates or removes a directory, and the only deletion
+       (`RES_LINK` `deleteIfExists`) runs after a barrier, so a parent seen as a directory with
+       jobs still pending is a directory in the `-j 1` state too (where `mkdirs` is a no-op that
+       succeeds). The slow path sees exactly the `-j 1` state because the barrier ran every
+       earlier job first. (Rejected: a compound `Batch(Vec<Job>)` per `ResourcesSaver.run` that
+       stops at the first failing mkdirs — it would have to re-implement the abort and the
+       warn in the writer, and it does not cover `DotGraphUtils` or the class-save path; and
+       re-raising a writer-side mkdirs failure at the next submit, which attributes it to the
+       wrong class or resource and aborts the wrong saver's siblings.) Everything that reads
+       root, args, security, the `ICodeInfo` or a thread-local constant (`i_code_info::empty()`
+       identity, DONT_GENERATE, alias path, `is_valid_entry_name`, `is_in_sub_directory`) also
+       stays on the stage thread before the submit. `RES_LINK` copies (zip handles) run inline
+       after `barrier()` (wait until the queue is empty), and so does any filesystem op that is
+       not a job (`files_delete_if_exists`). `DotGraphUtils` saves go through the same
+       `save_string_file` path (mkdirs synchronous, write as a job); they are not routed inline,
+       because an inline write without a barrier would reorder against a queued job for the same
+       path, and the async write is exact: its only failure, the `Files.write` error, is caught
+       and logged in Java too. The queue is bounded by bytes in flight (**16 MiB**, see g). A job
+       larger than the bound runs inline after `barrier()`.
+    d. *Optional, measure first: deferred body drop.* `RetiredBodies::retire` (the only place a
+       `MethodBody` is dropped: `MethodNode.unload`/`load`) sends unpinned bodies to a dropper
+       thread instead of dropping them inline. Allowed only if `Box<MethodBody>: Send` compiles
+       (static assertion). Dropping an `Arc` clone on another thread never touches a guard: the
+       value's destructor runs only when no other handle exists. The bound is a count of bodies in
+       flight.
+    e. *Determinism.* The stage thread runs exactly the serial program: same batches, same order,
+       same root mutations, same exceptions at the same points (every throwing filesystem step —
+       `cut_file_name`, mkdirs, `RES_LINK` copy and delete — stays on it, c). Helper threads share
+       no state with it except the queue, and nothing in the run reads output files back.
+       Every output-file mutation after `execute()` is one of: a directory creation on the stage
+       thread (only on the slow path, after a full drain, c), a file write in a FIFO job, or an
+       inline op after a full drain. The relative order of file writes is the `-j 1` order, and
+       directory creations happen at a point where all earlier writes are done, so the filesystem
+       sees the same effective operations in the same order as `-j 1`. That makes the end state
+       identical, including same-path overwrites, file/directory name collisions and
+       case-colliding names. Only `tracing` line interleaving may differ, and logs are not
+       output. `-j` is otherwise inert: `DEFAULT_THREADS_COUNT = max(1, nproc/2)` and the CLI
+       `-j` stay as ported; `1` = everything inline (today's code path); `> 1` = writer on. The
+       number of helper threads is fixed (1 writer, 1 dropper), so N never changes behavior.
+    f. *No deadlocks, no `Shared` panics.* The stage thread only blocks on the queue (submit when
+       full, `barrier`, drain). Helper threads never wait on the stage thread and never lock
+       anything but the queue and the panic slot, so there is no cycle. The writer never stops
+       consuming while installed: every job runs under `catch_unwind` (g), and after the first
+       panic it keeps popping jobs and drops them without running them. The writer
+       `notify_all`s the condvar after every pop, after recording a panic and when it exits.
+       Every stage-thread wait loop (submit, barrier, drain) waits on
+       `(queue_has_room / queue_empty) || panicked` and re-checks the slot on every wakeup, so a
+       full queue can't hang the stage thread even if the writer dies. No `Shared` value crosses
+       to a helper thread (the job enum makes this a type error), so `Shared<T>` keeps its
+       panic-on-contention design (Decision 1) unchanged. Lifecycle: `run_stages` installs the
+       writer through an RAII guard (`OutputWriterGuard`) *outside* its `java_try`, because
+       `java_try` re-raises guard-conflict panics past the `stop_execution()` "finally", which is
+       not a `Drop`. The writer is drained at every stage boundary in `run_stages` (so
+       `ExportGradle`'s sequential task sees every file) and finished (drain, join, uninstall)
+       on the normal path before `stop_execution`. The guard's `Drop` handles the unwind path: it
+       drains (runs the queued jobs: they precede the panic in program order, so `-j 1` wrote
+       them; after a writer panic they are discarded instead), always joins the thread and
+       uninstalls the thread-local (no stale writer for a later executor), and never re-raises:
+       if `std::thread::panicking()` it only logs a recorded slot, since `resume_unwind` during
+       an unwind aborts the process.
+    g. *Errors.* A job runs Java's `try` body under `java_try`. `Exception`s (including raw Rust
+       panics, which `from_panic` turns into `RuntimeException`, as on the `-j 1` path) are caught
+       and logged in the job, as Java's `save` does. Anything else (an `Error`) goes into a
+       first-panic slot; it can't be a `StackOverflowError` (a job body has no recursion, and a
+       real Rust stack overflow is a SIGSEGV abort) and can't be a guard conflict (no `Shared`
+       in a job). So every catch between a submit point and `wrap_task`
+       (`catch (StackOverflowError | Exception)` in `DepthTraversal`, `ProcessClass`,
+       `ResourcesSaver.run`; `catch (Exception)` in the batch save loop) lets it through, as in
+       `-j 1`. After the first panic the writer discards every remaining job (in `-j 1` an
+       `Error` in save k stops the executor, so files k+1.. are never written), and the stage
+       thread does no further filesystem mutation: every writer entry point (submit, barrier,
+       drain, and the mkdirs slow path, which calls barrier first) checks the slot first and
+       re-raises it with `resume_unwind` on the normal path, so it passes through `wrap_task` →
+       `terminate_with_error` as in Java, one handoff later. The stage-boundary drain in
+       `run_stages` routes a re-raised slot through the same `Error` → `terminate_with_error`
+       handling as `wrap_task` (in `-j 1` it escaped the stage's last task), not out of
+       `run_stages`. A stage-thread `Error` (`terminate_with_error`, writer not panicked) still
+       drains by *running* the queued jobs, which precede it in program order. Re-raise only
+       from these normal-path calls, never from `Drop` (f). `DIVERGENCES.md` records: the
+       `Error` surfaces one handoff later; if the stage thread hits its own `Error` before
+       seeing the slot, that one is reported instead (log only, same files); and the **abort
+       loss window**: on a process abort (OOM kill on vlc-size inputs, double panic, SIGSEGV
+       stack overflow, `process::exit`) up to 16 MiB of queued files that `-j 1` would already
+       have written are lost, so partial output of an aborted run differs. The bound is 16 MiB
+       (not 64) to keep that window and the extra RSS small; throughput does not need more
+       (h). The dropper (d) follows the same slot rules (a discarded body is leaked, not
+       dropped).
+    h. *Expected gain is small* (profile, AuroraStore-4.8.1, 42.6 s self time):
+       `S_write_file` 0.43 s, `cls_unload` 0.41 s, `S_resource_saver` 0.47 s (mostly not
+       offloadable). That is 1–3% wall time. Passes are ~85% (TypeSearch, RegionMaker,
+       BlockProcessor, ...) and must get faster single-threaded. Within one method, a pass may
+       parallelize a pure local computation (for example the `TypeSearch` candidate search) if it
+       reads only `&RootNode` and that method's own data, and takes its result in a fixed order.
+       That is a separate per-pass decision, not part of `-j`.
+    i. *Files.* new `core/utils/tasks/output_writer.rs` (+ `tasks/mod.rs`: queue, jobs,
+       panic slot, `OutputWriterGuard`, `submit`/`barrier`/`finish`/`prepare_parent`);
+       `core/utils/tasks/task_executor.rs` (guard outside `java_try`, stage-boundary drain with
+       `wrap_task` error routing, finish before `stop_execution`, doc);
+       `core/dex/visitors/save_code.rs` (`save_string_file`: `prepare_file` on the stage thread,
+       mkdirs via the barrier slow path, then submits `Text` when a writer is active; covers
+       `dot_graph_utils.rs`, which is unchanged); `core/xmlgen/resources_saver.rs`
+       (`DECODED_DATA`: `make_dirs_for_file` on the stage thread via the same slow path, then
+       `Bytes`; `barrier()` before `RES_LINK`); optional (d): `ir/context.rs`
+       (`RetiredBodies::retire`); `DIVERGENCES.md` (handoff, error choice, abort loss window);
+       new test `crates/jadx-core/tests/parallel_save_test.rs` (j); this section + Decision 1.
+       `JadxDecompiler`, `ProcessClass`, `RootNode`, `Ctx`, `Shared` and every pass are
+       unchanged.
+    j. *Test.* `parallel_save_test.rs` runs `ResourcesSaver` on a synthetic `RES_TABLE` inside a
+       `TaskExecutor` at `threads_count` 1 and 4 into two temp dirs and diffs the trees (names,
+       file kinds, bytes): sub-files `res/raw/a` (`DECODED_DATA`, a file), then `res/raw/a/b`
+       (needs `a` as a directory → `Can't create directory`, aborts the loop), then
+       `res/raw/c` (must not exist in either tree); a second case pre-creates a file at
+       `res/values` so `public.xml` fails and no sub-file is written; a third pads the queue
+       past the bound before the collision. The writer-panic cases are unit tests in
+       `output_writer.rs` (a `#[cfg(test)]` job variant that raises an `Error`): later jobs are
+       not written, a full queue does not hang submit/barrier, and the guard's unwind path joins
+       without re-raising.
 
 ## External libraries
 
@@ -1092,6 +1258,7 @@ Rust behavior. The test phase decides how comparisons treat them; implementers d
 
 1. Single-threaded first (jadx's tests force 1 thread); unit slots allow `Sync` later; `Shared<T>` is `Sync`
    only for `T: Send + Sync`, and contention panics instead of blocking (real locking can be
-   swapped in behind the same API).
+   swapped in behind the same API). Kept for `-j N` too: decompilation stays serial and only
+   root-free output work goes to helper threads (resolved question 20).
 2. Scopes: root / unit / MethodBody / detached, as above; attributes are shared handles.
 3. Test inputs: `tests/inputs/` (808 cases, 757 DEX) + `tests/java-baseline.tsv`.
