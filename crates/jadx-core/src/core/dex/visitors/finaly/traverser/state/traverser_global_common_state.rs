@@ -72,7 +72,23 @@ impl TraverserGlobalCommonState {
 	}
 
 	/// Java `public boolean hasBlocksBeenCached(BlockNode finallyBlock, BlockNode candidateBlock)`.
-	pub fn has_blocks_been_cached(&self, cx: &Ctx<'_>, finally_block: BlockId, candidate_block: BlockId) -> bool {
+	/// Both blocks are nullable in Java (callers may pass a null terminus).
+	pub fn has_blocks_been_cached(
+		&self,
+		cx: &Ctx<'_>,
+		finally_block: Option<BlockId>,
+		candidate_block: Option<BlockId>,
+	) -> bool {
+		// JAVA: java.util.HashMap.containsKey -> getNode only calls hash(key) (and so Pair.hashCode(),
+		// which dereferences first then second) once `table != null && table.length > 0`. The table is
+		// allocated by the first put and searchedStates is never cleared while in use, so an empty map
+		// returns false without touching the key; a non-empty one throws NPE on a null element.
+		let (finally_block, candidate_block) = match (finally_block, candidate_block) {
+			(Some(f), Some(c)) => (f, c),
+			_ if self.searched_states.is_empty() => return false,
+			(None, _) => panic!("NullPointerException: Cannot invoke \"Object.hashCode()\" because \"this.first\" is null"),
+			(_, None) => panic!("NullPointerException: Cannot invoke \"Object.hashCode()\" because \"this.second\" is null"),
+		};
 		// Java: Pair<BlockNode> blocks = new Pair<>(finallyBlock, candidateBlock);
 		let blocks = Pair::new(BlockKey::of(cx, finally_block), BlockKey::of(cx, candidate_block));
 		// Java: return searchedStates.containsKey(blocks);

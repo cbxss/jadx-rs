@@ -1,6 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/instructions/args/RegisterArg.java
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use crate::core::dex::attributes::a_flag::AFlag;
 #[allow(unused_imports)]
@@ -15,6 +15,7 @@ use crate::core::dex::instructions::args::typed::Typed;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
+use crate::ir::insn_tree::ForeignSsaVar;
 use crate::ir::{ArgId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::{JStr, JStrBuilder, JavaHash};
@@ -29,14 +30,20 @@ pub struct RegisterArg {
     reg_num: i32,
     // Not null after the SSATransform pass.
     s_var: Option<SsaVarId>,
+    /// JAVA: `sVar` of a stored insn's register materialized in another body (no ID there, so
+    /// `s_var` is `None`); read only by `toString()` (see `ForeignSsaVar`).
+    s_var_view: Option<Arc<ForeignSsaVar>>,
 }
 
 impl crate::ir::insn_tree::DetachedCopy for RegisterArg {
     fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
-        RegisterArg {
-            reg_num: self.reg_num,
-            s_var: self.s_var.and_then(|id| m.ssa_var(id)),
-        }
+        let s_var = self.s_var.and_then(|id| m.ssa_var(id));
+        let s_var_view = match (s_var, self.s_var) {
+            (Some(_), _) => None,
+            (None, Some(id)) => m.ssa_var_view(id),
+            (None, None) => self.s_var_view.clone(),
+        };
+        RegisterArg { reg_num: self.reg_num, s_var, s_var_view }
     }
 }
 
@@ -50,6 +57,7 @@ impl RegisterArg {
             kind: InsnArgKind::RegisterArg(RegisterArg {
                 reg_num: rn,
                 s_var: None,
+                s_var_view: None,
             }),
         };
         // Initial type, not changing, can be unknown. OWNERSHIP.tsv Typed.type is nullable.
@@ -303,27 +311,57 @@ impl RegisterArg {
         if let Some(s_var) = Self::data(cx, this).s_var {
             sb.append_char('v' as u16);
             sb.append_str(&SSAVar::get_version(cx, s_var).to_string());
+        } else if let Some(view) = &Self::data(cx, this).s_var_view {
+            // JAVA: `sVar` of a copy materialized in another body (see `ForeignSsaVar`).
+            sb.append_char('v' as u16);
+            sb.append_str(&view.version.to_string());
         }
         sb.build()
+    }
+
+    /// Java `sVar.getName()` (`codeVar.getName()`) for a `sVar` of another body (`s_var_view`): the
+    /// CodeVar lives in its unit, which is the current one or parked in the root.
+    fn foreign_name(cx: &Ctx<'_>, view: &ForeignSsaVar) -> Option<JStr> {
+        let (unit, code_var) = view.code_var?;
+        if unit == cx.unit.id {
+            return CodeVar::get_name(cx, code_var);
+        }
+        match cx.root.peek_unit(unit) {
+            Some(u) => CodeVar::get_name_in(u, code_var),
+            None => panic!("RegisterArg.toString: unit of a foreign SSAVar is checked out: {:?}", unit),
+        }
     }
 
     pub fn to_jstring(cx: &Ctx<'_>, this: ArgId) -> JStr {
         let mut sb = JStrBuilder::new();
         sb.append_str("(r");
         sb.append_str(&Self::data(cx, this).reg_num.to_string());
+        // JAVA: `sVar` of a copy materialized in another body is read through `s_var_view`.
+        let view: Option<&ForeignSsaVar> = match Self::data(cx, this).s_var {
+            Some(_) => None,
+            None => Self::data(cx, this).s_var_view.as_deref(),
+        };
         if let Some(s_var) = Self::data(cx, this).s_var {
             sb.append_char('v' as u16);
             sb.append_str(&SSAVar::get_version(cx, s_var).to_string());
+        } else if let Some(view) = view {
+            sb.append_char('v' as u16);
+            sb.append_str(&view.version.to_string());
         }
-        if Self::get_name(cx, this).is_some() {
+        let name: Option<JStr> = match view {
+            // Java getName(): the isSuper/isThis checks come first.
+            Some(view) if !Self::is_super(cx, this) && !InsnArg::is_this(cx, this) => Self::foreign_name(cx, view),
+            _ => Self::get_name(cx, this),
+        };
+        if let Some(name) = &name {
             sb.append_str(" '");
-            sb.append(&Self::get_name(cx, this).expect("NPE: RegisterArg.getName() is null"));
+            sb.append(name);
             sb.append_char('\'' as u16);
         }
         let type_ = if Self::data(cx, this).s_var.is_some() {
             Some(Self::get_type(cx, this))
         } else {
-            None
+            view.map(|view| view.type_.clone())
         };
         if let Some(type_) = &type_ {
             sb.append_char(' ' as u16);

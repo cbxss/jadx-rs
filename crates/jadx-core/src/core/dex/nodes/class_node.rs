@@ -1261,14 +1261,20 @@ impl ClassNode {
 
 	/// Java `public void addInlinedClass(ClassNode cls)`.
 	pub fn add_inlined_class(root: &mut RootNode, this: ClassId, cls: ClassId) {
+		ClassNode::add_inlined_class_keep_units(root, this, cls);
+		// Not Java: the unit of `cls` joins the unit of `this` (RootNode::unit_top_class).
+		root.link_units(this, cls);
+	}
+
+	/// Java `public void addInlinedClass(ClassNode cls)` without the unit link: for an anonymous
+	/// class whose loaded bodies stay in the unit of its own outer class (`InsnGen`).
+	pub fn add_inlined_class_keep_units(root: &mut RootNode, this: ClassId, cls: ClassId) {
 		if root.arenas.classes[this].inlined_classes.is_empty() {
 			root.arenas.classes[this].inlined_classes = JList::with_capacity(5);
 		}
 		let attr: AttrRef<dyn Attr> = Shared::new(InlinedAttr::new(this)).upcast(|a| a as _);
 		root.arenas.classes[cls].add_attr_i_jadx_attribute(attr);
 		root.arenas.classes[this].inlined_classes.add(cls);
-		// Not Java: the unit of `cls` joins the unit of `this` (RootNode::unit_top_class).
-		root.link_units(this, cls);
 	}
 
 	/// Java `public boolean isEnum()`.

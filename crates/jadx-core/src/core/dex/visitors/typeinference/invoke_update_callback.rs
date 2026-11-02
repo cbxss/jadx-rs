@@ -13,7 +13,7 @@ use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult::{CHANGED, REJECT, SAME};
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId, Shared};
+use crate::ir::{ArgId, InsnId, Shared, WeakShared};
 use crate::java::util::HashSet;
 
 /// Java `Supplier<ArgType>` (OWNERSHIP.tsv `Box<dyn Fn/*Supplier<ArgType>*/>`); the suppliers built
@@ -59,8 +59,9 @@ pub struct InvokeUpdateCallback {
 	/// Java `private boolean firstQueue = false;`
 	first_queue: Cell<bool>,
 
-	// JAVA: `this` as an `ITypeUpdateCallback` reference (passed on to `queueTypeUpdate`).
-	self_ref: RefCell<Option<Shared<dyn ITypeUpdateCallback>>>,
+	// JAVA: this — passed on as the `ITypeUpdateCallback` to `queueTypeUpdate`. Weak (PORTING.md
+	// rule 13a): a strong self handle is an Arc cycle that never frees the callback.
+	this_ref: WeakShared<InvokeUpdateCallback>,
 }
 
 impl InvokeUpdateCallback {
@@ -76,7 +77,7 @@ impl InvokeUpdateCallback {
 		get_return_type: ReturnTypeSupplier,
 		get_arg_type: ArgTypeFunction,
 	) -> Shared<InvokeUpdateCallback> {
-		let this = Shared::new(InvokeUpdateCallback {
+		Shared::new_cyclic(|this| InvokeUpdateCallback {
 			type_update,
 			update_info,
 			invoke,
@@ -90,15 +91,12 @@ impl InvokeUpdateCallback {
 			update_arg: Cell::new(None),
 			update_type: RefCell::new(None),
 			first_queue: Cell::new(false),
-			self_ref: RefCell::new(None),
-		});
-		let self_cb: Shared<dyn ITypeUpdateCallback> = this.clone().upcast(|a| a as _);
-		*this.get().self_ref.borrow_mut() = Some(self_cb);
-		this
+			this_ref: this.clone(),
+		})
 	}
 
 	fn self_cb(&self) -> Shared<dyn ITypeUpdateCallback> {
-		self.self_ref.borrow().clone().expect("InvokeUpdateCallback self handle")
+		self.this_ref.upgrade().upcast(|a| a as _)
 	}
 
 	fn current_update_arg(&self) -> ArgId {

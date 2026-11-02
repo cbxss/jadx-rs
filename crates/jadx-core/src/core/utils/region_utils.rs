@@ -31,7 +31,7 @@ use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::nodes::i_region;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::method_node::MethodNode;
-use crate::core::dex::regions::abstract_region::AbstractRegionKind;
+use crate::core::dex::regions::abstract_region::{AbstractRegion, AbstractRegionKind};
 use crate::core::dex::regions::region::Region;
 use crate::core::dex::regions::switch_region::SwitchRegion;
 use crate::core::dex::regions::try_catch_region::TryCatchRegion;
@@ -46,6 +46,7 @@ use crate::core::utils::block_utils;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::list_utils;
 use crate::core::utils::utils;
+use crate::ir::arena::Arena;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{AttrRef, BlockId, HandlerId, InsnId, LoopId, MethodId, RegionId, TryBlockId};
 use crate::java::exceptions::{self, JavaThrowable};
@@ -141,15 +142,6 @@ fn container_get<T: Attr>(cx: &Ctx<'_>, container: Container, type_: &AttrTypeKe
 		Container::BlockNode(b) => cx.body().blocks[b].get::<T>(type_),
 		Container::InsnContainer(c) => cx.body().insn_containers[c].get::<T>(type_),
 		Container::AbstractRegion(r) => cx.body().regions[r].get::<T>(type_),
-	}
-}
-
-/// `IAttributeNode.contains(type)` on an `IContainer`.
-fn container_contains_attr_type(cx: &Ctx<'_>, container: Container, type_: &AttrTypeKey) -> bool {
-	match container {
-		Container::BlockNode(b) => cx.body().blocks[b].contains_i_jadx_attr_type(type_),
-		Container::InsnContainer(c) => cx.body().insn_containers[c].contains_i_jadx_attr_type(type_),
-		Container::AbstractRegion(r) => cx.body().regions[r].contains_i_jadx_attr_type(type_),
 	}
 }
 
@@ -718,22 +710,36 @@ fn is_region_contains_exc_handler_region(cx: &Ctx<'_>, container: Option<Contain
 /// Java `public static boolean isRegionContainsRegion(IContainer container, IRegion region)`.
 /// Both may be null in Java (`eh.getHandlerRegion()` as container; explicit `region == null` check).
 pub fn is_region_contains_region(cx: &Ctx<'_>, container: Option<Container>, region: Option<RegionId>) -> bool {
+	is_region_contains_region_in(cx, &cx.body().regions, container, region)
+}
+
+/// `isRegionContainsRegion` with the current body's region arena (`regions == &cx.body().regions`)
+/// already resolved by the caller. Java's `getParent()` is a field read; resolving the body once per
+/// walk (instead of a body lookup on every `getParent()` step) keeps hot callers such as
+/// `ProcessVariables.isAllUseAfter` (subBlocks x usePlaces x depth) from being dominated by lookups.
+pub(crate) fn is_region_contains_region_in(
+	cx: &Ctx<'_>,
+	regions: &Arena<RegionId, AbstractRegion>,
+	container: Option<Container>,
+	region: Option<RegionId>,
+) -> bool {
 	if container == region.map(Container::AbstractRegion) {
 		return true;
 	}
 	let Some(mut region) = region else {
 		return false;
 	};
-	let mut parent: Option<RegionId> = i_region::get_parent(cx, region);
+	// `IRegion.getParent()` is `AbstractRegion.parent` (`i_region::get_parent`, no kind dispatch).
+	let mut parent: Option<RegionId> = regions[region].parent();
 	while container != parent.map(Container::AbstractRegion) {
 		let Some(p) = parent else {
-			if container_contains_attr_type(cx, Container::AbstractRegion(region), &a_type::EXC_HANDLER) {
+			if regions[region].contains_i_jadx_attr_type(&a_type::EXC_HANDLER) {
 				return is_region_contains_exc_handler_region(cx, container, region);
 			}
 			return false;
 		};
 		region = p;
-		parent = i_region::get_parent(cx, region);
+		parent = regions[region].parent();
 	}
 	true
 }

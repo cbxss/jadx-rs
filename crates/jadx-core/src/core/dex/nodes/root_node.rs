@@ -270,6 +270,11 @@ impl RootNode {
 		self.units[id] = Some(unit);
 	}
 
+	/// Not a Java member: read access to a unit held by root (`None` while it is checked out).
+	pub fn peek_unit(&self, unit: UnitId) -> Option<&Unit> {
+		self.units[unit].as_ref()
+	}
+
 	/// Not a Java member: whether `unit` is currently held by root (not checked out into a Ctx).
 	pub fn is_unit_available(&self, unit: UnitId) -> bool {
 		self.units[unit].is_some()

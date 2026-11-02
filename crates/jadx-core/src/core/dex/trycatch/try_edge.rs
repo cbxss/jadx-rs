@@ -112,7 +112,9 @@ impl TryEdge {
 
 	/// Java `@Override public int hashCode()`: `Objects.hash(source, target, type, handler)`.
 	/// `type.hashCode()` is enum identity hash -> `identity_hash_stand_in(ordinal)`;
-	/// `Optional.hashCode()` is `Objects.hashCode(value)` (0 when empty).
+	/// `Optional.hashCode()` is `Objects.hashCode(value)` (0 when empty), and the present value is
+	/// the content hash `ExceptionHandler.hashCode()` = `Objects.hash(catchTypes, handlerOffset)`.
+	/// This is the only `TryEdge` hash: map keys (`TryEdgeKey`) store it, so only `type` diverges.
 	pub fn hash_code(&self, cx: &Ctx<'_>) -> i32 {
 		let handler_hash = match self.handler {
 			None => 0,
@@ -186,8 +188,9 @@ impl JavaToString for TryEdge {
 	}
 }
 
-/// Java `equals` without `cx`, so `TryEdge` can key `java::util::HashMap` (OWNERSHIP.tsv:
-/// `HashMap<TryEdge, ..>` in TryCatchBlockAttr, TryEdgeScopeGroupMap, TryCatchEdgeBlockMap).
+/// Java `equals` without `cx` (used by `Pair<TryEdge>` and `TryEdgeKey`; the
+/// `HashMap<TryEdge, ..>` maps in TryCatchBlockAttr, TryEdgeScopeGroupMap, TryCatchEdgeBlockMap are
+/// keyed by `TryEdgeKey`, whose hash is `hash_code(cx)`; there is no cx-free `JavaHash for TryEdge`).
 /// Matches `java_equals` within one method body:
 /// - `BlockNode.equals` compares `cid`, and the body-arena index equals `cid` (see
 ///   `BlockNode::new`), so `BlockId` equality is `BlockNode.equals`.
@@ -205,26 +208,6 @@ impl PartialEq for TryEdge {
 }
 
 impl Eq for TryEdge {}
-
-/// Java `hashCode()`: `Objects.hash(source, target, type, handler)` without `cx`.
-/// `BlockId::java_hash` is `cid` (exact). `type.hashCode()` is the enum identity hash, so Java's
-/// value already varies per JVM run (JAVA-NONDET); the `ExceptionHandler` content hash is replaced
-/// by `identity_hash_stand_in(handler index)` (DIVERGENCES.md entry requested). `hash_code(cx)`
-/// keeps the content-based form.
-impl JavaHash for TryEdge {
-	fn java_hash(&self) -> i32 {
-		let handler_hash = match self.handler {
-			None => 0,
-			Some(h) => identity_hash_stand_in(h.0 as usize),
-		};
-		objects_hash(&[
-			self.source.java_hash(),
-			self.target.java_hash(),
-			identity_hash_stand_in(self.type_.ordinal()),
-			handler_hash,
-		])
-	}
-}
 
 /// `HashMap<TryEdge, _>` key (PORTING "XKey" rule): the edge plus its precomputed Java
 /// `hashCode()` (`hash_code(cx)`, content-based). Keys are resolved through `TryEdge.equals`

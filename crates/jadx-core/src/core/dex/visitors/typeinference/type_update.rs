@@ -79,6 +79,24 @@ pub struct TypeUpdate {
 }
 
 /// Java lambda converted to `ITypeUpdateCallback`.
+/// No Java counterpart: drops the requests and callbacks still queued in `TypeUpdateInfo` when
+/// `apply` exits on any path (return or unwind), breaking the TypeUpdateInfo -> request ->
+/// callback -> TypeUpdateInfo Arc cycle that Java's GC collects (see `take_queues`).
+struct ReleaseQueuesOnExit(Shared<TypeUpdateInfo>);
+
+impl Drop for ReleaseQueuesOnExit {
+	fn drop(&mut self) {
+		// Unwinding has already released every guard taken below `apply`; `try_get` only avoids a
+		// double panic if that ever stops holding.
+		let taken = match self.0.try_get() {
+			Some(mut info) => info.take_queues(),
+			None => return,
+		};
+		// Dropped after the guard: callbacks release their own `Shared<TypeUpdateInfo>` handles.
+		drop(taken);
+	}
+}
+
 fn lambda_callback(
 	f: impl Fn(&mut Ctx<'_>, TypeUpdateResult) -> Option<TypeUpdateResult> + 'static,
 ) -> Shared<dyn ITypeUpdateCallback> {
@@ -187,6 +205,7 @@ impl TypeUpdate {
 				);
 			}
 			let update_info = Shared::new(TypeUpdateInfo::new(&*cx.root, mth, flags, &cx.root.get_args()));
+			let _release_queues = ReleaseQueuesOnExit(update_info.clone());
 			let assign = SSAVar::get_assign(cx, ssa_var);
 			let mut result = self.queue_type_update(cx, &update_info, assign, candidate_type, None);
 			if result.is_none() {

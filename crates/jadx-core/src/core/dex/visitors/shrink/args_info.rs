@@ -12,7 +12,7 @@ use crate::core::utils::empty_bit_set;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId, Shared};
+use crate::ir::{ArgId, InsnId, Shared, WeakShared};
 use crate::java::util::BitSet;
 use crate::java::{JList, JStr, JStrBuilder};
 use crate::jthrow;
@@ -23,13 +23,19 @@ use crate::jthrow;
 /// references), so instances are held as `Shared<ArgsInfo>`; Java `==` on an `ArgsInfo` is
 /// `Shared::ptr_eq`. Methods that hand out `this` or may reach `this` again through `inlinedInsn`
 /// chains take `this: &Shared<ArgsInfo>` and never hold its lock across calls.
+///
+/// `argsList` and `inlinedInsn` point back up the ownership graph (the list owns every
+/// `ArgsInfo`; `inlinedInsn` is the inverse of `wrappedInsns`), so they are `WeakShared`
+/// (PORTING.md rule 13b): strong handles would be Arc cycles that never free the list after
+/// `CodeShrinkVisitor.shrinkBlock` returns (Java: unreachable, collected). `shrinkBlock` holds the
+/// list for as long as any `ArgsInfo` is used, so every upgrade succeeds.
 pub(crate) struct ArgsInfo {
 	insn: InsnId,
-	args_list: Shared<JList<Shared<ArgsInfo>>>,
+	args_list: WeakShared<JList<Shared<ArgsInfo>>>,
 	args: JList<ArgId>,
 	pos: i32,
 	inline_border: i32,
-	inlined_insn: Option<Shared<ArgsInfo>>,
+	inlined_insn: Option<WeakShared<ArgsInfo>>,
 	wrapped_insns: Option<JList<Shared<ArgsInfo>>>,
 }
 
@@ -38,7 +44,7 @@ impl ArgsInfo {
 	pub(crate) fn new(cx: &Ctx<'_>, insn: InsnId, args_list: Shared<JList<Shared<ArgsInfo>>>, pos: i32) -> ArgsInfo {
 		ArgsInfo {
 			insn,
-			args_list,
+			args_list: args_list.downgrade(),
 			pos,
 			inline_border: pos,
 			args: get_args_insn_node(cx, insn),
@@ -97,7 +103,7 @@ impl ArgsInfo {
 
 	/// Java `private boolean canMove(int from, int to)`.
 	fn can_move(this: &Shared<ArgsInfo>, cx: &Ctx<'_>, from: i32, to: i32) -> bool {
-		let args_list = this.get().args_list.clone();
+		let args_list = this.get().args_list.upgrade();
 		let start_info = args_list.get()[from as usize].clone();
 		let start = from.wrapping_add(1);
 		if start == to {
@@ -158,9 +164,9 @@ impl ArgsInfo {
 
 	/// Java `WrapInfo inline(int assignInsnPos, RegisterArg arg)`.
 	pub(crate) fn inline(this: &Shared<ArgsInfo>, assign_insn_pos: i32, arg: ArgId) -> WrapInfo {
-		let args_list = this.get().args_list.clone();
+		let args_list = this.get().args_list.upgrade();
 		let args_info = args_list.get()[assign_insn_pos as usize].clone();
-		args_info.get().inlined_insn = Some(this.clone());
+		args_info.get().inlined_insn = Some(this.downgrade());
 		{
 			let mut this_ref = this.get();
 			if this_ref.wrapped_insns.is_none() {
@@ -175,14 +181,14 @@ impl ArgsInfo {
 
 	/// Java `ArgsInfo getInlinedInsn()` (path-compressing; null -> `None`).
 	pub(crate) fn get_inlined_insn(this: &Shared<ArgsInfo>) -> Option<Shared<ArgsInfo>> {
-		let inlined_insn = this.get().inlined_insn.clone();
+		let inlined_insn = this.get().inlined_insn.as_ref().map(WeakShared::upgrade);
 		if let Some(inlined_insn) = inlined_insn {
 			let parent = ArgsInfo::get_inlined_insn(&inlined_insn);
 			if let Some(parent) = parent {
-				this.get().inlined_insn = Some(parent);
+				this.get().inlined_insn = Some(parent.downgrade());
 			}
 		}
-		this.get().inlined_insn.clone()
+		this.get().inlined_insn.as_ref().map(WeakShared::upgrade)
 	}
 
 	/// Java `@Override public String toString()`:
@@ -198,7 +204,7 @@ impl ArgsInfo {
 				sb.append_str("-");
 			}
 			Some(inlined) => {
-				sb.append_str(&inlined.get().pos.to_string());
+				sb.append_str(&inlined.upgrade().get().pos.to_string());
 			}
 		}
 		sb.append_char(' ' as u16);
