@@ -272,3 +272,14 @@ impl JavaHash for ClassNodeKey {
 		self.type_.java_hash()
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { ModVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("FixAccessModifiers"), JStr::from("Change class and method access modifiers if needed"))
+		.with_run_after(RUN_AFTER)
+}

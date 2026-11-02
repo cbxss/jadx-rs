@@ -421,3 +421,16 @@ pub fn replace_method_usage(root: &mut RootNode, merge_into_mth: MethodId, sourc
 	MethodNode::set_use_in(root, source_mth, Vec::new());
 }
 
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { SignatureProcessor.class, OverrideMethodVisitor.class, RenameVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.SignatureProcessor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.OverrideMethodVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.rename.RenameVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("UsageInfoVisitor"), JStr::from("Scan class and methods to collect usage info and class dependencies"))
+		.with_run_after(RUN_AFTER)
+}

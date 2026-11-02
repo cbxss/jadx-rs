@@ -651,3 +651,20 @@ impl Default for MethodInvokeVisitor {
 		MethodInvokeVisitor::new()
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { CodeShrinkVisitor.class, ModVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.shrink.CodeShrinkVisitor"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ModVisitor"),
+	];
+	// JAVA: runBefore = { SimplifyVisitor.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.SimplifyVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("MethodInvokeVisitor"), JStr::from("Process additional info for method invocation (overload, vararg)"))
+		.with_run_after(RUN_AFTER)
+		.with_run_before(RUN_BEFORE)
+}

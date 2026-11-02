@@ -478,3 +478,15 @@ impl IDexTreeVisitor for DebugInfoApplyVisitor {
 		DebugInfoApplyVisitor::visit_method_node(self, cx, mth)
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { SSATransform.class, TypeInferenceVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+		crate::java::JClass::of("jadx.core.dex.visitors.typeinference.TypeInferenceVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from(JADX_VISITOR_NAME), JStr::from(JADX_VISITOR_DESC))
+		.with_run_after(RUN_AFTER)
+}

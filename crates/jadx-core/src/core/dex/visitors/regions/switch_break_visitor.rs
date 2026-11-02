@@ -518,3 +518,14 @@ fn add_a_flag_block(cx: &mut Ctx<'_>, block: BlockRef, flag: AFlag) {
 		BlockRef::InsnContainer(c) => cx.body_mut().insn_containers[c].add_a_flag(flag),
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runAfter = { LoopRegionVisitor.class }
+	const RUN_AFTER: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.LoopRegionVisitor"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("SwitchBreakVisitor"), JStr::from("Optimize 'break' instruction: common code extract, remove unreachable"))
+		.with_run_after(RUN_AFTER)
+}

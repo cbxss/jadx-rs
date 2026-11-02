@@ -1,0 +1,139 @@
+//! Port of jadx-core/src/test/java/jadx/tests/integration/others/TestUsageApacheHttpClient.java
+//! (a `SmaliTest`: `IntegrationTest.init` + `SmaliTest.getClassNodeFromSmali` +
+//! `IntegrationTest.getClassNodeFromFiles` / `decompileAndCheck` / `TestUtils.checkCode`).
+//!
+//! The port has no smali input plugin; the input is the DEX that Java jadx's smali plugin assembled
+//! from `src/test/smali/others/TestUsageApacheHttpClient.smali` (dumped by the test bridge into
+//! `tests/inputs/<test>/test/classes000.dex`, checked into the repo).
+
+use std::path::PathBuf;
+use std::sync::Once;
+
+use jadx_core::api::args::generated_renames_mapping_file_mode::GeneratedRenamesMappingFileMode;
+use jadx_core::api::comments_level::CommentsLevel;
+use jadx_core::api::jadx_args::JadxArgs;
+use jadx_core::api::jadx_decompiler::JadxDecompiler;
+use jadx_core::core::dex::attributes::a_flag::AFlag;
+use jadx_core::core::dex::attributes::a_type;
+use jadx_core::core::dex::attributes::i_attribute_node::IAttributeNode;
+use jadx_core::core::dex::attributes::nodes::jadx_comments_attr::JadxCommentsAttr;
+use jadx_core::core::dex::info::class_info::ClassInfo;
+use jadx_core::core::dex::nodes::class_node::ClassNode;
+use jadx_core::java::io::File;
+use jadx_core::java::JStr;
+
+fn register_test_plugins() {
+	static ONCE: Once = Once::new();
+	ONCE.call_once(jadx_dex_input::register_services);
+}
+
+/// Java `@TempDir Path testDir`.
+struct TempDir(PathBuf);
+
+impl TempDir {
+	fn new(name: &str) -> TempDir {
+		let dir = std::env::temp_dir().join(format!("jadx-integration-test-{}-{}", name, std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).expect("create temp dir");
+		TempDir(dir)
+	}
+
+	fn file(&self) -> File {
+		File::new(&JStr::from(self.0.to_str().expect("utf-8 temp path")))
+	}
+}
+
+impl Drop for TempDir {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_dir_all(&self.0);
+	}
+}
+
+/// Java `IntegrationTest.init()` (args part).
+fn init_args(test_dir: &TempDir) -> JadxArgs {
+	let mut args = JadxArgs::new();
+	args.set_out_dir(Some(test_dir.file()));
+	args.set_show_inconsistent_code(true);
+	args.set_threads_count(1);
+	args.set_skip_resources(true);
+	args.set_comments_level(CommentsLevel::DEBUG);
+	args.set_deobfuscation_on(false);
+	args.set_generated_renames_mapping_file_mode(GeneratedRenamesMappingFileMode::IGNORE);
+	args.set_run_debug_checks(true);
+	// use the same values on all systems
+	args.set_fs_case_sensitive(false);
+	args.set_code_new_line_str(JStr::from("\n"));
+	args.set_code_indent_str(jadx_core::api::jadx_args::DEFAULT_INDENT_STR.clone());
+	args
+}
+
+/// Java: jadx.tests.integration.others.TestUsageApacheHttpClient#test
+#[test]
+fn test() {
+	register_test_plugins();
+	let test_dir = TempDir::new("usage-apache-http-client");
+	let mut args = init_args(&test_dir);
+	// disableCompilation(): the decompiled code is not compiled (no compiler in the port)
+
+	// getClassNodeFromSmali() -> getClassNodeFromSmaliWithPkg("others", "TestUsageApacheHttpClient")
+	let input = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+		.join("../../tests/inputs/jadx.tests.integration.others.TestUsageApacheHttpClient/test/classes000.dex");
+	assert!(input.exists(), "input not found: {}", input.display());
+	let cls_name = "others.TestUsageApacheHttpClient";
+
+	// loadFiles(): setInputFiles + setUseDxInput(true) (SmaliTest.init: useDexInput)
+	args.add_input_file(File::new(&JStr::from(input.to_str().expect("utf-8 path"))));
+	args.set_use_dx_input(true);
+	let jadx = JadxDecompiler::new_jadx_args(args);
+	jadx.get().load();
+
+	{
+		let mut guard = jadx.get();
+		let root = guard.get_root_mut();
+
+		// getClassNodeFromFiles()
+		let cls = root.resolve_class_string(&JStr::from(cls_name));
+		let cls = cls.unwrap_or_else(|| panic!("Class not found: {}", cls_name));
+		// removeParentClassOnInput == true
+		let info = ClassNode::get_class_info(root, cls);
+		assert_eq!(cls_name, ClassInfo::get_full_name(root, info).to_string());
+
+		// decompileAndCheck(cls)
+		root.arenas.classes[cls].add_a_flag(AFlag::DONT_UNLOAD_CLASS);
+		root.with_class_unit(cls, |cx| ClassNode::decompile(cx, cls));
+		let code = root.with_class_unit(cls, |cx| ClassNode::get_code(cx, cls));
+		let code_str = code.get_ref().get_code_str().to_string();
+		println!("-----------------------------------------------------------");
+		println!("{}", code_str);
+		println!("-----------------------------------------------------------");
+
+		// runChecks -> TestUtils.checkCode(cls, allowWarnInCode = false)
+		let cls_has_errors = {
+			let node = &root.arenas.classes[cls];
+			node.contains_a_flag(AFlag::INCONSISTENT_CODE)
+				|| node.contains_i_jadx_attr_type(&a_type::JADX_ERROR)
+				|| node
+					.get::<JadxCommentsAttr>(&a_type::JADX_COMMENTS)
+					.is_some_and(|a| a.get_ref().get_comments().get(CommentsLevel::WARN).is_some())
+		};
+		assert!(!cls_has_errors, "Inconsistent cls: {}", cls_name);
+		for &mth in ClassNode::get_methods(root, cls) {
+			let node = &root.arenas.methods[mth];
+			let has_errors = node.contains_a_flag(AFlag::INCONSISTENT_CODE)
+				|| node.contains_i_jadx_attr_type(&a_type::JADX_ERROR)
+				|| node
+					.get::<JadxCommentsAttr>(&a_type::JADX_COMMENTS)
+					.is_some_and(|a| a.get_ref().get_comments().get(CommentsLevel::WARN).is_some());
+			assert!(!has_errors, "Method with problems in {}", cls_name);
+		}
+		if !root.arenas.classes[cls].contains_a_flag(AFlag::DONT_GENERATE) {
+			assert!(!code_str.contains("inconsistent"), "code contains 'inconsistent':\n{}", code_str);
+			assert!(!code_str.contains("JADX ERROR"), "code contains 'JADX ERROR':\n{}", code_str);
+		}
+		// compileClassNode: compile == false (disableCompilation); runAutoCheck: no source compiler
+
+		// assertThat(cls.root().getGradleInfoStorage().isUseApacheHttpLegacy()).isTrue();
+		assert!(root.get_gradle_info_storage().is_use_apache_http_legacy());
+	}
+	jadx.get().close();
+}

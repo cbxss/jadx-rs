@@ -10,9 +10,10 @@ tools/test-bridge/run.sh --tests 'jadx.tests.integration.loops.*'   # subset (an
 BRIDGE_TMP=target/tmp/b2 RESULTS=target/tmp/b2/results.tsv tools/test-bridge/run.sh ...  # concurrent run
 ```
 
-Outputs: `tests/rust-results.tsv` (same columns as the baseline; status `pass|fail|skip|n/a`),
+Outputs: `tests/rust-results.tsv` (same columns as the baseline; status `pass|fail|skip|ignored|n/a`),
 `target/tmp/jadx-bridge-report/{details,compare}.tsv` (n/a reason, failure message, comparison
-category per test), `target/tmp/jadx-bridge-gradle.log`. Per-test stdout (Java log, jadx-rs
+category per test), `target/tmp/jadx-bridge-report/rust-unit.log` (cargo output of the Rust unit
+test ports, below), `target/tmp/jadx-bridge-gradle.log`. Per-test stdout (Java log, jadx-rs
 command line + output, the code used) is in the JUnit XML under
 `target/tmp/jadx-bridge/jadx-core/build/test-results/test/`.
 
@@ -96,6 +97,25 @@ A test is `n/a` when its result doesn't reflect jadx-rs output:
 | `reload-args` | `JadxArgs` (other than code data) changed between two generations of a class: not replayed |
 | `code-metadata` | the test read `ICodeInfo` metadata of jadx-rs code that has no metadata file |
 | `ir-only` | compilation disabled, the test never read code text, and no standard check ran on jadx-rs code, i.e. it only inspects Java IR; also (score.py `JAVA_IR_ONLY`) bridged tests whose only assertions are on Java IR state (`TestUsageApacheHttpClient`) |
+
+## Rust ports of Java unit tests
+
+Unit tests of Java internals (`not-integration`, `ir-only`) can't be bridged, so they are ported
+as Rust tests: `crates/jadx-core/tests/java_unit/` (test target `java_unit`, one module per JUnit
+class). `tests/java-unit-map.tsv` maps each Java test (class + display name as in
+`rust-results.tsv` column 2; parameterized / repeated tests have one row per invocation, all
+pointing at the same Rust test) to `rust_crate`, `rust_test_target`, `rust_test_name` (libtest
+name, `module::fn`).
+
+After the Gradle run, `score.py` runs `cargo test --offline --no-fail-fast -p <crate> --test
+<target>` for every target with a mapped test in the run (cargo env such as `CARGO_BUILD_JOBS` /
+`TMPDIR` is inherited), parses the libtest `test <name> ... ok|FAILED|ignored[, reason]` lines,
+and a Java test that would be `n/a` and has a mapping gets the Rust result instead: `pass`,
+`fail` (also when the Rust test didn't run: `rust-unit-missing`) or `ignored` (details.tsv:
+`rust-unit-ignored: <reason>` from `#[ignore = "..."]`). details.tsv shows them with bridge kind
+`rust-unit` and `rust-unit:<crate>/<target>/<name>`; the summary prints their counts and every
+non-passing one. A Java test without a mapping stays `n/a`. `RUST_UNIT=0` skips this step (mapped
+tests stay `n/a`), `JAVA_UNIT_MAP=<path>` uses another map.
 
 Notes (not n/a by themselves): `java-in` (Java-class input, scored like DEX tests; score.py prints
 their counts), `rs-exit-N`, `rs-timeout`, `rs-panic`, `rs-missing-output`,

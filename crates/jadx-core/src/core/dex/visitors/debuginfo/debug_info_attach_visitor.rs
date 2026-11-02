@@ -403,3 +403,15 @@ impl IDexTreeVisitor for DebugInfoAttachVisitor {
 		DebugInfoAttachVisitor::visit_method_node(self, cx, mth)
 	}
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runBefore = { BlockSplitter.class, SSATransform.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.blocks.BlockSplitter"),
+		crate::java::JClass::of("jadx.core.dex.visitors.ssa.SSATransform"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from(JADX_VISITOR_NAME), JStr::from(JADX_VISITOR_DESC))
+		.with_run_before(RUN_BEFORE)
+}

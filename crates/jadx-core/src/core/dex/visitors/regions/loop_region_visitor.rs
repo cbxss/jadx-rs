@@ -678,3 +678,14 @@ fn arg_in_loop(cx: &mut Ctx<'_>, mth: MethodId, loop_region: RegionId, arg: ArgI
 	};
 	region_utils::is_region_contains_block(cx, Container::AbstractRegion(loop_region), block)
 }
+
+/// Java `@JadxVisitor` annotation on the class (elements as quoted in the class doc above);
+/// read by `JadxVisitorsOrderTest` (see jadx_visitor.rs).
+pub fn jadx_visitor() -> crate::core::dex::visitors::jadx_visitor::JadxVisitor {
+	// JAVA: runBefore = { ProcessVariables.class }
+	const RUN_BEFORE: &[crate::java::JClass] = &[
+		crate::java::JClass::of("jadx.core.dex.visitors.regions.variables.ProcessVariables"),
+	];
+	crate::core::dex::visitors::jadx_visitor::JadxVisitor::new(JStr::from("LoopRegionVisitor"), JStr::from("Convert 'while' loops to 'for' loops (indexed or for-each)"))
+		.with_run_before(RUN_BEFORE)
+}
