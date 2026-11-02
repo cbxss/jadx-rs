@@ -37,3 +37,4 @@ mod utils_type_utils_test;
 mod log_utils_test;
 mod verify_required_version_test;
 mod jadx_security_test;
+mod type_bound_to_string_test;

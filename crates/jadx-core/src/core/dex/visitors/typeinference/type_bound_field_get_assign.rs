@@ -11,7 +11,7 @@ use crate::core::dex::visitors::typeinference::i_type_bound::ITypeBound;
 use crate::core::dex::visitors::typeinference::i_type_bound_dynamic::ITypeBoundDynamic;
 use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
 use crate::ir::arena::ArenaId;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::context::Ctx;
 use crate::ir::{ArgId, FieldInfoId, InsnId};
 use crate::java::hash::identity_hash_stand_in;
 use crate::java::{JStr, JStrBuilder, JavaHash};
@@ -129,16 +129,10 @@ impl ITypeBound for TypeBoundFieldGetAssign {
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
 		Some(self)
 	}
-}
 
-impl JavaToString for TypeBoundFieldGetAssign {
-	/// Java `public String toString()`. The body (`to_jstring` above) calls `getType()`, which needs
-	/// `&mut RootNode` for `TypeUtils.replaceClassGenerics`; `JavaToString` only receives `&Ctx`.
-	fn java_to_string(&self, _cx: &Ctx<'_>) -> JStr {
-		todo!(
-			"needs &mut Ctx in JavaToString::java_to_string: TypeBoundFieldGetAssign.toString() calls getType() -> \
-			 TypeUtils.replaceClassGenerics, which takes &mut RootNode (use inherent to_jstring(&mut Ctx)). Reached only from Consts.DEBUG_TYPE_INFERENCE logging (TypeUpdate) and the uncalled TypeInfo.toString."
-		)
+	/// Java `public String toString()` (body: inherent `to_jstring(&mut Ctx)`).
+	fn java_to_string_cx(&self, cx: &mut Ctx<'_>) -> JStr {
+		self.to_jstring(cx)
 	}
 }
 

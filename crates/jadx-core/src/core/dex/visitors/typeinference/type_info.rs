@@ -2,7 +2,7 @@
 
 use crate::core::dex::instructions::args::arg_type::{ArgType, UNKNOWN};
 use crate::core::dex::visitors::typeinference::i_type_bound::TypeBoundKey;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::context::Ctx;
 use crate::java::jstr::{JStr, JStrBuilder};
 use crate::java::util::LinkedHashSet;
 
@@ -49,8 +49,9 @@ impl TypeInfo {
 	/// Java `@Override public String toString()`:
 	/// `"TypeInfo{type=" + type + ", bounds=" + bounds + '}'`. The set is rendered through
 	/// `AbstractCollection.toString()` (`"[e1, e2, ...]"`), and each bound's `toString()` renders
-	/// other objects, so this takes `cx`.
-	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+	/// other objects, so this takes `cx`; `&mut` because the dynamic bounds' `toString()` call
+	/// `getType()` (see `ITypeBound::java_to_string_cx`).
+	pub fn to_jstring(&self, cx: &mut Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("TypeInfo{type=");
 		sb.append(&self.type_.to_jstring());
@@ -61,7 +62,7 @@ impl TypeInfo {
 			if i != 0 {
 				sb.append_str(", ");
 			}
-			sb.append(&bound.java_to_string(cx));
+			sb.append(&bound.to_jstring(cx));
 		}
 		sb.append_char(u16::from(b']'));
 		sb.append_char(u16::from(b'}'));

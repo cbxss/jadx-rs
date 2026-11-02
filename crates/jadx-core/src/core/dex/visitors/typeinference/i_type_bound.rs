@@ -10,7 +10,7 @@ use crate::core::dex::visitors::typeinference::type_bound_const::TypeBoundConst;
 use crate::core::dex::visitors::typeinference::type_bound_field_get_assign::TypeBoundFieldGetAssign;
 use crate::core::dex::visitors::typeinference::type_bound_invoke_assign::TypeBoundInvokeAssign;
 use crate::core::dex::visitors::typeinference::type_bound_invoke_use::TypeBoundInvokeUse;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::context::Ctx;
 use crate::ir::ids::ArgId;
 use crate::ir::Shared;
 use crate::java::{JStr, JavaHash};
@@ -20,13 +20,14 @@ use crate::java::{JStr, JavaHash};
 /// `TypeBoundInvokeUse`), so a trait. Java-side handles are `Shared<dyn ITypeBound>` (TYPES.tsv:
 /// identity/java equality, empty Rust column; PORTING.md rule 9).
 ///
-/// Bounds are stringified (`LOG.warn("  {}", bound)`, `"" + bound`), so the trait takes the tier
-/// covering all implementors as a supertrait (PORTING.md resolved question 11:
-/// `ITypeBound: JavaToString`).
+/// Bounds are stringified (`"" + bound`, `TypeInfo.toString()`). Three implementors' `toString()`
+/// call `getType()`, which needs `&mut Ctx` (`TypeUtils.replaceClassGenerics` /
+/// `MethodUtils.getMethodDetails` fill root caches, exactly as in Java), so instead of the
+/// `JavaToString` supertrait (`&Ctx`) the trait carries `java_to_string_cx(&mut Ctx)`.
 ///
 /// Java `@Nullable RegisterArg getArg()` returns a body-scope arena node, so it is `Option<ArgId>`;
 /// the `RegisterArg` is read through `cx` by callers, never held here.
-pub trait ITypeBound: JavaToString {
+pub trait ITypeBound {
 	/// Java `BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum;
 
@@ -47,6 +48,10 @@ pub trait ITypeBound: JavaToString {
 	fn as_dynamic(&self) -> Option<&dyn ITypeBoundDynamic> {
 		None
 	}
+
+	/// Java `String toString()` of the bound, with `&mut Ctx` because `TypeBoundFieldGetAssign`,
+	/// `TypeBoundInvokeAssign` and `TypeBoundInvokeUse` call `getType()` inside it.
+	fn java_to_string_cx(&self, cx: &mut Ctx<'_>) -> JStr;
 }
 
 /// Element of Java `TypeInfo.bounds` (`Set<ITypeBound>` as a `LinkedHashSet`; OWNERSHIP.tsv:
@@ -148,9 +153,9 @@ impl Hash for TypeBoundKey {
 	}
 }
 
-impl JavaToString for TypeBoundKey {
-	/// Java `bound.toString()` of the element.
-	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
-		self.0.get_ref().java_to_string(cx)
+impl TypeBoundKey {
+	/// Java `bound.toString()` of the element (`&mut Ctx`: see `ITypeBound::java_to_string_cx`).
+	pub fn to_jstring(&self, cx: &mut Ctx<'_>) -> JStr {
+		self.0.get_ref().java_to_string_cx(cx)
 	}
 }
