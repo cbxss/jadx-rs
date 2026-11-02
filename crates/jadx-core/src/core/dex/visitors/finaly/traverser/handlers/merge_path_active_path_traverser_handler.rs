@@ -283,11 +283,9 @@ impl MergePathActivePathTraverserHandler {
 			// If the finally terminus and candidate terminus have been cached at this stage, it means that a
 			// path that we searched evaluated the two termini. At this point, we can ignore a non-perfect
 			// match if the path could continue from the point of the termini.
-			// JAVA: searchedStates.containsKey(new Pair<>(null, ..)); cached keys are built from real blocks, so a null terminus is never cached
-			let has_terminus_been_evaluated_in_paths = match (finally_terminus, candidate_terminus) {
-				(Some(f), Some(c)) => common_state.get().has_blocks_been_cached(cx, f, c),
-				_ => false,
-			};
+			// JAVA: the termini are nullable; hasBlocksBeenCached reproduces HashMap/Pair null handling.
+			let has_terminus_been_evaluated_in_paths =
+				common_state.get().has_blocks_been_cached(cx, finally_terminus, candidate_terminus);
 			let current_post_merge = get_scope_split_post_merge_status(&current_paths);
 			if !current_post_merge.perfect_match && !has_terminus_been_evaluated_in_paths {
 				// No match

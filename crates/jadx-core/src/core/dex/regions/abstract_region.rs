@@ -68,7 +68,12 @@ impl AbstractRegion {
 
 	/// Java `@Override public IRegion getParent()`.
 	pub fn get_parent(cx: &Ctx<'_>, this: RegionId) -> Option<RegionId> {
-		cx.body().regions[this].parent
+		cx.body().regions[this].parent()
+	}
+
+	/// `getParent()` on an already-resolved region (for walks that resolve the body once).
+	pub(crate) fn parent(&self) -> Option<RegionId> {
+		self.parent
 	}
 
 	/// Java `@Override public void setParent(IRegion parent)`.

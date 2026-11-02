@@ -184,7 +184,7 @@ impl TraverserController {
 			}
 			let is_cached: bool;
 			if let (Some(f), Some(c)) = (finally_block, candidate_block) {
-				is_cached = common_state.get().has_blocks_been_cached(cx, f, c);
+				is_cached = common_state.get().has_blocks_been_cached(cx, Some(f), Some(c));
 			} else {
 				is_cached = false;
 			}

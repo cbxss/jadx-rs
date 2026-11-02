@@ -101,7 +101,7 @@ use crate::core::utils::exceptions::codegen_exception;
 use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_EXCEPTION};
 use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, BlockId, ClassId, ClassInfoId, CodeVarId, FieldId, FieldInfoId, InsnId, InsnTree, MethodId, MethodInfoId, Shared};
+use crate::ir::{ArgId, BlockId, ClassId, ClassInfoId, CodeVarId, FieldId, FieldInfoId, InsnId, InsnTree, MethodId, MethodInfoId, Shared, UnitId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::util::{EnumSet, JavaEnum};
 use crate::java::{JResult, JStr, JStrBuilder};
@@ -1182,17 +1182,29 @@ impl<'a> InsnGen<'a> {
 			.get_ref()
 			.get_base_type()
 			.clone();
+		// Not Java: the bodies of `cls` live in the unit of its own outer class
+		// (`AnonymousClassAttr.outerCls`, linked by ProcessAnonymous). When the constructor is used
+		// from a class of another unit (R8 moved the usage, e.g. an `$$ExternalSyntheticLambda` or a
+		// factory inlined into another top-level class), the reads and the class body generation run
+		// on that unit, as Java reads the (already processed) anonymous class wherever it is.
+		let anon_unit: Option<UnitId> = if cx.root.unit_top_class(cls) != cx.unit.top {
+			Some(cx.root.get_class_unit(cls))
+		} else {
+			None
+		};
 		// hide empty anonymous constructors
 		let methods: Vec<MethodId> = ClassNode::get_methods(&*cx.root, cls).to_vec();
-		for ctor in methods {
-			if cx.root.arenas.methods[ctor].contains_a_flag(AFlag::ANONYMOUS_CONSTRUCTOR) && {
-				let ctor_cx = cx.for_mth(ctor);
-				let region = MethodNode::get_region(&ctor_cx, ctor);
-				region_utils::is_empty(&ctor_cx, region.map(Container::AbstractRegion))
-			} {
-				cx.root.arenas.methods[ctor].add_a_flag(AFlag::DONT_GENERATE);
+		with_anon_unit(cx, anon_unit, |cx| {
+			for ctor in methods {
+				if cx.root.arenas.methods[ctor].contains_a_flag(AFlag::ANONYMOUS_CONSTRUCTOR) && {
+					let ctor_cx = cx.for_mth(ctor);
+					let region = MethodNode::get_region(&ctor_cx, ctor);
+					region_utils::is_empty(&ctor_cx, region.map(Container::AbstractRegion))
+				} {
+					cx.root.arenas.methods[ctor].add_a_flag(AFlag::DONT_GENERATE);
+				}
 			}
-		}
+		});
 		code.get().attach_definition(CodeNodeRef::Class(cls));
 		code.get().add_string(&JStr::from("new "));
 		self.use_class_i_code_writer_arg_type(cx, code, &parent);
@@ -1200,10 +1212,26 @@ impl<'a> InsnGen<'a> {
 			let call_mth_info = ConstructorInsn::get_call_mth(cx, insn);
 			cx.root.resolve_method(call_mth_info)
 		};
+		// Not Java: (outer CodeVar, stand-in CodeVar in `anon_unit`) pairs, see `CodeVarState`.
+		let mut shared_vars: Vec<(CodeVarId, CodeVarId)> = Vec::new();
+		// Not Java: the unit of `callMth` (it can be a constructor of a super class of `cls`, which
+		// `resolveMethod` finds when `cls` does not declare the called signature).
+		let call_unit: Option<UnitId> = call_mth.and_then(|call_mth| {
+			let call_cls = MethodNode::get_parent_class(&*cx.root, call_mth);
+			if cx.root.unit_top_class(call_cls) != cx.unit.top {
+				Some(cx.root.get_class_unit(call_cls))
+			} else {
+				None
+			}
+		});
 		if let Some(call_mth) = call_mth {
 			// copy var names
-			let mth_args: Vec<ArgId> = MethodNode::get_arg_regs(cx, call_mth).to_vec();
-			let args_count = std::cmp::min(InsnNode::get_args_count(cx, insn), mth_args.len() as i32);
+			let insn_args_count = InsnNode::get_args_count(cx, insn);
+			let mth_args: Vec<ArgId> =
+				with_anon_unit(cx, call_unit, |cx| MethodNode::get_arg_regs(cx, call_mth).to_vec());
+			let args_count = std::cmp::min(insn_args_count, mth_args.len() as i32);
+			// (mthArg, insnArg's CodeVar, its state when `call_unit` is another unit)
+			let mut copies: Vec<(ArgId, CodeVarId, Option<CodeVarState>)> = Vec::new();
 			for i in 0..args_count {
 				let arg = InsnNode::get_arg(cx, insn, i);
 				if InsnArg::is_register(cx, arg) {
@@ -1211,13 +1239,30 @@ impl<'a> InsnGen<'a> {
 					let insn_arg = arg;
 					let insn_s_var = RegisterArg::get_s_var(cx, insn_arg).expect("NPE: insnArg.getSVar() is null");
 					let code_var = SSAVar::get_code_var(cx, insn_s_var);
-					// mthArg belongs to the body of callMth (same unit: an inlined anonymous class joins the
-					// unit of its outer class, RootNode::unit_top_class)
+					let state = call_unit.map(|_| CodeVarState::read(cx, code_var));
+					copies.push((mth_arg, code_var, state));
+				}
+			}
+			with_anon_unit(cx, call_unit, |cx| {
+				for (mth_arg, code_var, state) in copies {
+					let code_var = match state {
+						// a stand-in for the CodeVar of the other unit
+						Some(state) => {
+							let proxy = CodeVar::new(cx);
+							state.write(cx, proxy);
+							shared_vars.push((code_var, proxy));
+							proxy
+						}
+						None => code_var,
+					};
+					// mthArg belongs to the body of callMth (an inlined anonymous class joins the unit of its
+					// outer class, RootNode::unit_top_class; else `call_unit`)
 					let mut call_cx = cx.for_mth(call_mth);
 					let mth_s_var = RegisterArg::get_s_var(&call_cx, mth_arg).expect("NPE: mthArg.getSVar() is null");
 					SSAVar::set_code_var(&mut call_cx, mth_s_var, code_var);
 				}
-			}
+			});
+			sync_shared_vars(cx, call_unit, &shared_vars, false);
 		}
 		self.generate_method_arguments(cx, code, insn, 0, call_mth)?;
 		code.get().add_char(' ' as u16);
@@ -1226,10 +1271,18 @@ impl<'a> InsnGen<'a> {
 		let outer_name_gen = self.mgen.get_name_gen().borrow();
 		let mut class_gen = ClassGen::new_class_node_class_gen(cls, self.mgen.get_class_gen().get_parent_gen());
 		class_gen.set_outer_name_gen(&outer_name_gen);
-		class_gen.add_class_body_i_code_writer_boolean(cx, code, true)?;
+		sync_shared_vars(cx, call_unit, &shared_vars, true);
+		let r = with_anon_unit(cx, anon_unit, |cx| class_gen.add_class_body_i_code_writer_boolean(cx, code, true));
+		sync_shared_vars(cx, call_unit, &shared_vars, false);
+		r?;
 
 		let parent_class = MethodNode::get_parent_class(&*cx.root, self.mth);
-		ClassNode::add_inlined_class(cx.root, parent_class, cls);
+		if anon_unit.is_some() {
+			// Not Java: no unit link, the bodies of `cls` (and of its unit) stay in their unit.
+			ClassNode::add_inlined_class_keep_units(cx.root, parent_class, cls);
+		} else {
+			ClassNode::add_inlined_class(cx.root, parent_class, cls);
+		}
 		Ok(())
 	}
 
@@ -1793,6 +1846,75 @@ fn make_static_field_access_i_code_writer_field_info_field_node_class_gen(
 		}
 		Some(field_node) => {
 			code.add_string(&FieldNode::get_alias(&*root, field_node));
+		}
+	}
+}
+
+/// Not Java: runs `f` on the unit of an inlined anonymous class when it is not the current unit
+/// (see `InsnGen::inline_anonymous_constructor`), else on `cx`.
+fn with_anon_unit<R>(cx: &mut Ctx<'_>, anon_unit: Option<UnitId>, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
+	match anon_unit {
+		None => f(cx),
+		Some(unit) => cx.with_unit(unit, f),
+	}
+}
+
+/// Not Java: the mutable state of a `CodeVar`. Java shares one `CodeVar` object between the
+/// constructor call arg and the anonymous constructor arg (`mthArg.getSVar().setCodeVar(..)`); when
+/// the anonymous class lives in another unit, a stand-in `CodeVar` in that unit carries this state
+/// and both are kept in sync around each step that can change it. Its `ssaVars` stay per unit.
+struct CodeVarState {
+	name: Option<JStr>,
+	type_: Option<ArgType>,
+	is_final: bool,
+	is_this: bool,
+	is_declared: bool,
+	cached_var_node: Option<var_node::VarNodeRef>,
+}
+
+impl CodeVarState {
+	fn read(cx: &Ctx<'_>, var: CodeVarId) -> CodeVarState {
+		CodeVarState {
+			name: CodeVar::get_name(cx, var),
+			type_: CodeVar::get_type(cx, var),
+			is_final: CodeVar::is_final(cx, var),
+			is_this: CodeVar::is_this(cx, var),
+			is_declared: CodeVar::is_declared(cx, var),
+			cached_var_node: CodeVar::get_cached_var_node(cx, var),
+		}
+	}
+
+	fn write(self, cx: &mut Ctx<'_>, var: CodeVarId) {
+		CodeVar::set_name(cx, var, self.name);
+		CodeVar::set_type(cx, var, self.type_);
+		CodeVar::set_final(cx, var, self.is_final);
+		CodeVar::set_this(cx, var, self.is_this);
+		CodeVar::set_declared(cx, var, self.is_declared);
+		CodeVar::set_cached_var_node(cx, var, self.cached_var_node);
+	}
+}
+
+/// Not Java: copies the state of each (outer, stand-in) pair: to the stand-ins in `anon_unit`
+/// (`to_anon`) or back to the outer `CodeVar`s of the current unit.
+fn sync_shared_vars(cx: &mut Ctx<'_>, anon_unit: Option<UnitId>, shared_vars: &[(CodeVarId, CodeVarId)], to_anon: bool) {
+	let Some(unit) = anon_unit else {
+		return;
+	};
+	if shared_vars.is_empty() {
+		return;
+	}
+	if to_anon {
+		let states: Vec<CodeVarState> = shared_vars.iter().map(|&(outer, _)| CodeVarState::read(cx, outer)).collect();
+		cx.with_unit(unit, |cx| {
+			for (state, &(_, proxy)) in states.into_iter().zip(shared_vars) {
+				state.write(cx, proxy);
+			}
+		});
+	} else {
+		let states: Vec<CodeVarState> =
+			cx.with_unit(unit, |cx| shared_vars.iter().map(|&(_, proxy)| CodeVarState::read(cx, proxy)).collect());
+		for (state, &(outer, _)) in states.into_iter().zip(shared_vars) {
+			state.write(cx, outer);
 		}
 	}
 }

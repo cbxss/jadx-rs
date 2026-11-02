@@ -5,7 +5,7 @@ use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
 use crate::core::dex::instructions::args::ssa_var::SSAVar;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, Unit};
 use crate::ir::{ArgId, BodyRef, CodeVarId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable, ILLEGAL_STATE_EXCEPTION};
 use crate::java::{JList, JStr, JStrBuilder};
@@ -67,6 +67,11 @@ pub fn from_mth_arg(cx: &mut Ctx<'_>, mth_arg: ArgId, link_register: bool) -> Co
 impl CodeVar {
     pub fn get_name(cx: &Ctx<'_>, this: CodeVarId) -> Option<JStr> {
         cx.unit.code_vars[this].name.clone()
+    }
+
+    /// `getName()` of a CodeVar of `unit` (a unit other than `cx.unit`, see `RootNode::peek_unit`).
+    pub fn get_name_in(unit: &Unit, this: CodeVarId) -> Option<JStr> {
+        unit.code_vars[this].name.clone()
     }
 
     pub fn set_name(cx: &mut Ctx<'_>, this: CodeVarId, name: Option<JStr>) {

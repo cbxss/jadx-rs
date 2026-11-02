@@ -9,7 +9,7 @@ use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult::{CHANGED, REJECT, SAME};
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, Shared};
+use crate::ir::{ArgId, Shared, WeakShared};
 use crate::java::JStr;
 
 /// Java `Predicate<T>` with `T extends InsnArg` (every `T` is an `ArgId`).
@@ -21,7 +21,8 @@ pub type ArgsFilter = Box<dyn Fn(ArgId) -> bool>;
 /// (value class, identity equality). Handles are `Shared<ArgsListUpdateCallback>`; Java passes
 /// `this` on as the callback (`queueUpdate`, `cb = this`) and re-enters `updateCallback` while it
 /// is on the stack, so mutable state lives in `Cell`/`RefCell` fields (`ITypeUpdateCallback`
-/// contract) and the object keeps a handle to itself.
+/// contract) and the object keeps a weak handle to itself (PORTING.md rule 13a: a strong one
+/// would be an Arc cycle that keeps the callback and its `TypeUpdateInfo` alive forever).
 pub struct ArgsListUpdateCallback {
 	/// Java `private final TypeUpdate typeUpdate;`
 	type_update: TypeUpdate,
@@ -48,8 +49,8 @@ pub struct ArgsListUpdateCallback {
 	/// Java `private boolean firstQueue = false;`
 	first_queue: Cell<bool>,
 
-	// JAVA: `this` as an `ITypeUpdateCallback` reference (passed on in `queueUpdate`).
-	self_ref: RefCell<Option<Shared<dyn ITypeUpdateCallback>>>,
+	// JAVA: this — passed on as the `ITypeUpdateCallback` in `queueUpdate`.
+	this_ref: WeakShared<ArgsListUpdateCallback>,
 }
 
 impl ArgsListUpdateCallback {
@@ -62,7 +63,7 @@ impl ArgsListUpdateCallback {
 		candidate_type: ArgType,
 		direct: bool,
 	) -> Shared<ArgsListUpdateCallback> {
-		let this = Shared::new(ArgsListUpdateCallback {
+		Shared::new_cyclic(|this| ArgsListUpdateCallback {
 			type_update,
 			update_info,
 			// JAVA: this.argsIterator = args.iterator();
@@ -75,11 +76,8 @@ impl ArgsListUpdateCallback {
 			ignore_reject: Cell::new(false),
 			all_same: Cell::new(true),
 			first_queue: Cell::new(false),
-			self_ref: RefCell::new(None),
-		});
-		let self_cb: Shared<dyn ITypeUpdateCallback> = this.clone().upcast(|a| a as _);
-		*this.get().self_ref.borrow_mut() = Some(self_cb);
-		this
+			this_ref: this.clone(),
+		})
 	}
 
 	/// Java `@Override public @Nullable TypeUpdateResult updateCallback(TypeUpdateResult result)`.
@@ -115,7 +113,7 @@ impl ArgsListUpdateCallback {
 	fn queue_update(&self, cx: &mut Ctx<'_>, next: ArgId) -> Option<TypeUpdateResult> {
 		let cb: Option<Shared<dyn ITypeUpdateCallback>>;
 		if self.first_queue.get() {
-			cb = Some(self.self_ref.borrow().clone().expect("ArgsListUpdateCallback self handle"));
+			cb = Some(self.this_ref.upgrade().upcast(|a| a as _));
 			self.first_queue.set(false);
 		} else {
 			cb = None;

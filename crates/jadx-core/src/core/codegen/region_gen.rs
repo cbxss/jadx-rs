@@ -384,7 +384,7 @@ impl<'a> RegionGen<'a> {
 			}
 		}
 		// Objects.requireNonNull(insn, "Switch insn not found in header")
-		let insn: InsnId = insn.expect("NPE: Switch insn not found in header");
+		let insn: InsnId = insn.expect("NullPointerException: Switch insn not found in header");
 		let arg: ArgId = InsnNode::get_arg(cx, insn, 0);
 		code.get().start_line_string(&JStr::from("switch ("));
 		self.insn_gen.add_arg_i_code_writer_insn_arg_boolean(cx, code, arg, false)?;

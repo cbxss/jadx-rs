@@ -155,6 +155,7 @@ macro_rules! jthrow {
 /// borrowed`) are port bugs, never Java exceptions (PORTING.md 18g): they are re-raised with
 /// `resume_unwind` so no Java catch block (including `catch (Throwable)`) can swallow them.
 pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
+	let _depth = JavaTryDepth::enter();
 	match panic::catch_unwind(AssertUnwindSafe(body)) {
 		Ok(r) => r,
 		Err(payload) => {
@@ -164,6 +165,62 @@ pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
 			Err(from_panic(payload))
 		}
 	}
+}
+
+thread_local! {
+	/// Not Java: how many `java_try` frames are active on this thread. The panic hook runs before
+	/// unwinding, so a zero depth means the panic is not caught at all and must always be
+	/// reported. (A non-zero depth says little: the top-level `java_try` in `jadx_cli::main`
+	/// keeps it non-zero for nearly all main-thread work, so it is not the silencing criterion.)
+	static JAVA_TRY_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+struct JavaTryDepth;
+
+impl JavaTryDepth {
+	fn enter() -> JavaTryDepth {
+		JAVA_TRY_DEPTH.with(|d| d.set(d.get() + 1));
+		JavaTryDepth
+	}
+}
+
+impl Drop for JavaTryDepth {
+	fn drop(&mut self) {
+		JAVA_TRY_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+	}
+}
+
+/// Not Java: whether a panic hook invocation is for one of the port's explicit, intentional
+/// Java runtime exception stand-ins (`expect("NPE: ...")`, `expect("NullPointerException: ...")`,
+/// `panic!("<NamedJdkException>: ...")`) inside a `java_try`. Java prints nothing when such an
+/// exception is thrown and caught, so neither does the port.
+///
+/// Ambiguous std panics (`Option::unwrap()` on `None`, slice/Vec index out of bounds, divide by
+/// zero) are still mapped to Java exceptions by `from_panic`, but keep the default report: they
+/// are usually port bugs, and the Rust file:line the default hook prints is the only clue
+/// (`JavaThrowable` records no location). Guard conflicts and panics outside any `java_try`
+/// also keep the default report.
+fn is_caught_java_exception_panic(payload: &(dyn std::any::Any + Send)) -> bool {
+	if JAVA_TRY_DEPTH.with(|d| d.get()) == 0 || is_guard_conflict_panic(payload) {
+		return false;
+	}
+	let msg: &str = match payload.downcast_ref::<String>() {
+		Some(s) => s.as_str(),
+		None => match payload.downcast_ref::<&str>() {
+			Some(s) => s,
+			None => return false,
+		},
+	};
+	is_explicit_java_exception_msg(msg)
+}
+
+/// Not Java: whether a panic message is an explicit Java exception stand-in written by the port
+/// (`NPE...` or `<NamedJdkException>` / `<NamedJdkException>: ...`).
+fn is_explicit_java_exception_msg(msg: &str) -> bool {
+	msg.starts_with("NPE")
+		|| NAMED_PANIC_CLASSES
+			.iter()
+			.any(|(name, _)| msg == *name || msg.strip_prefix(name).is_some_and(|r| r.starts_with(": ")))
 }
 
 /// Not Java: whether a panic payload is a borrow-guard conflict (PORTING.md 18g).
@@ -188,38 +245,43 @@ fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
 		.cloned()
 		.or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
 		.unwrap_or_default();
+	java_exception_for_panic_msg(&msg).unwrap_or_else(|| JavaThrowable::new(&RUNTIME_EXCEPTION, msg))
+}
+
+/// The Java runtime exception a Rust panic message stands for, if any.
+fn java_exception_for_panic_msg(msg: &str) -> Option<JavaThrowable> {
 	// Rust panics standing in for Java runtime exceptions (messages are approximations:
 	// DIVERGENCES.md).
 	if let Some(rest) = msg.strip_prefix("index out of bounds: the len is ") {
 		// "index out of bounds: the len is L but the index is I"
 		let mut parts = rest.split(" but the index is ");
 		let (len, idx) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-		return JavaThrowable::new(
+		return Some(JavaThrowable::new(
 			&INDEX_OUT_OF_BOUNDS_EXCEPTION,
 			format!("Index {} out of bounds for length {}", idx, len),
-		);
+		));
 	}
 	if msg.contains("called `Option::unwrap()` on a `None` value") || msg.starts_with("NPE") {
-		return JavaThrowable::without_message(&NULL_POINTER_EXCEPTION);
+		return Some(JavaThrowable::without_message(&NULL_POINTER_EXCEPTION));
 	}
 	// Panics whose message starts with a JDK exception simple name (e.g. the port's
 	// `expect("NullPointerException: ...")` sites) stand for that exception class.
 	for (name, class) in NAMED_PANIC_CLASSES {
 		if msg == *name {
-			return JavaThrowable::without_message(class);
+			return Some(JavaThrowable::without_message(class));
 		}
 		if let Some(rest) = msg.strip_prefix(name).and_then(|r| r.strip_prefix(": ")) {
-			return JavaThrowable::new(class, rest.to_string());
+			return Some(JavaThrowable::new(class, rest.to_string()));
 		}
 	}
 	// Rust collection index / range panics standing in for IndexOutOfBoundsException.
-	if let Some(t) = index_panic(&msg) {
-		return t;
+	if let Some(t) = index_panic(msg) {
+		return Some(t);
 	}
 	if msg.contains("attempt to divide by zero") || msg.contains("remainder with a divisor of zero") {
-		return JavaThrowable::new(&ARITHMETIC_EXCEPTION, "/ by zero");
+		return Some(JavaThrowable::new(&ARITHMETIC_EXCEPTION, "/ by zero"));
 	}
-	JavaThrowable::new(&RUNTIME_EXCEPTION, msg)
+	None
 }
 
 /// JDK exception simple names recognized at the start of a Rust panic message.
@@ -278,11 +340,13 @@ fn index_panic(msg: &str) -> Option<JavaThrowable> {
 	None
 }
 
-/// Install once at startup: silences the default panic print for Java throws caught by `java_try`.
+/// Install once at startup: silences the default panic print for Java throws and for the port's
+/// explicit Java exception stand-in panics inside `java_try` (see `is_caught_java_exception_panic`).
 pub fn install_panic_hook() {
 	let default = panic::take_hook();
 	panic::set_hook(Box::new(move |info| {
-		if info.payload().downcast_ref::<JavaThrowable>().is_none() {
+		let payload = info.payload();
+		if payload.downcast_ref::<JavaThrowable>().is_none() && !is_caught_java_exception_panic(payload) {
 			default(info);
 		}
 	}));
@@ -294,6 +358,17 @@ mod tests {
 
 	static TEST_RUNTIME: ThrowableClass = ThrowableClass { name: "jadx.core.utils.exceptions.JadxRuntimeException", parent: Some(&RUNTIME_EXCEPTION) };
 	static TEST_CHECKED: ThrowableClass = ThrowableClass { name: "jadx.core.utils.exceptions.DecodeException", parent: Some(&EXCEPTION) };
+
+	#[test]
+	fn hook_silences_only_explicit_stand_ins() {
+		assert!(is_explicit_java_exception_msg("NPE: x"));
+		assert!(is_explicit_java_exception_msg("NullPointerException: x"));
+		assert!(is_explicit_java_exception_msg("EmptyStackException"));
+		assert!(!is_explicit_java_exception_msg("NullPointerExceptionX: x"));
+		assert!(!is_explicit_java_exception_msg("called `Option::unwrap()` on a `None` value"));
+		assert!(!is_explicit_java_exception_msg("index out of bounds: the len is 1 but the index is 3"));
+		assert!(!is_explicit_java_exception_msg("attempt to divide by zero"));
+	}
 
 	#[test]
 	fn catch_unchecked_and_panics() {

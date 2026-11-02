@@ -78,6 +78,16 @@ impl TypeUpdateInfo {
 		list_utils::remove_last(&mut self.callback_queue)
 	}
 
+	/// No Java counterpart. Java's GC frees this object, its queued requests and their callbacks
+	/// together once `TypeUpdate.apply` returns. Here the callbacks keep `Shared<TypeUpdateInfo>`
+	/// (Java `final` field), so requests or callbacks still queued when `apply` exits (queue
+	/// emptied with callbacks left, early return, exception unwind) form an Arc cycle. `apply`
+	/// takes both queues on every exit path to break it; nothing reads them after that, so Java
+	/// cannot observe the difference.
+	pub(crate) fn take_queues(&mut self) -> (JList<TypeUpdateRequest>, JList<TypeUpdateRequest>) {
+		(std::mem::take(&mut self.queue), std::mem::take(&mut self.callback_queue))
+	}
+
 	/// Java `public void requestUpdate(InsnArg arg, ArgType changeType)`.
 	/// Takes `cx` for the exception message (`arg` and its parent insn `toString`).
 	pub fn request_update(&mut self, cx: &Ctx<'_>, arg: ArgId, change_type: ArgType) {

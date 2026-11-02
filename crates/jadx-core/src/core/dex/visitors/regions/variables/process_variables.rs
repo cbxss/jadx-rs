@@ -11,13 +11,14 @@ use crate::core::dex::instructions::args::insn_arg::InsnArg;
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
 use crate::core::dex::instructions::args::ssa_var::{SSAVar, SSAVarKey};
 use crate::core::dex::instructions::insn_type::InsnType;
+use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::i_block::BlockRef;
 use crate::core::dex::nodes::i_container::Container;
 use crate::core::dex::nodes::i_region;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
-use crate::core::dex::regions::abstract_region::AbstractRegionKind;
+use crate::core::dex::regions::abstract_region::{AbstractRegion, AbstractRegionKind};
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::regions::depth_region_traversal;
 use crate::core::dex::visitors::regions::i_region_visitor::IRegionVisitor;
@@ -29,7 +30,7 @@ use crate::core::utils::list_utils;
 use crate::core::utils::region_utils;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, AttrRef, BodyRef, ClassId, CodeVarId, InsnId, MethodId, RegionId, SsaVarId};
+use crate::ir::{Arena, ArgId, AttrRef, BodyRef, ClassId, CodeVarId, InsnContainerId, InsnId, MethodId, RegionId, SsaVarId};
 use crate::java::exceptions::JResult;
 use crate::java::util::LinkedHashMap;
 use crate::java::{JList, JStr, JStrBuilder};
@@ -463,21 +464,32 @@ fn is_all_use_after(cx: &Ctx<'_>, check_place: &UsePlace, use_places: &[UsePlace
 	let block: BlockRef = check_place.get_block();
 	// Java: Set<UsePlace> toCheck = new HashSet<>(usePlaces), keyed by UsePlace.equals/hashCode.
 	// Only membership and emptiness are observed (removeIf over every element, then isEmpty), so
-	// iteration order is irrelevant; duplicates by Java equals are collapsed as the set would.
+	// iteration order is irrelevant; duplicates by Java equals are collapsed as the set would (first
+	// one kept). The set key is the `UsePlace.equals` key: region identity plus `IBlock.equals`
+	// (`BlockNode`: `cid`; `InsnContainer`: identity).
 	let mut to_check: Vec<&UsePlace> = Vec::with_capacity(use_places.len());
+	let mut seen: std::collections::HashSet<(RegionId, Result<i32, InsnContainerId>)> =
+		std::collections::HashSet::with_capacity(use_places.len());
 	for p in use_places {
-		if !to_check.iter().any(|e| e.java_equals(cx, p)) {
+		let block_key = match p.get_block() {
+			BlockRef::BlockNode(b) => Ok(BlockNode::get_c_id(cx, b)),
+			BlockRef::InsnContainer(c) => Err(c),
+		};
+		if seen.insert((p.get_region(), block_key)) {
 			to_check.push(p);
 		}
 	}
 	let mut block_found = false;
 	let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
+	// Resolved once: `isRegionContainsRegion` walks `getParent()` (field reads in Java) for every
+	// subBlock x usePlace pair.
+	let regions = &cx.body().regions;
 	for sub_block in sub_blocks.iter() {
 		if !block_found && container_is_block(sub_block, &block) {
 			block_found = true;
 		}
 		if block_found {
-			to_check.retain(|use_place| !is_container_contains_use_place(cx, sub_block, use_place));
+			to_check.retain(|use_place| !is_container_contains_use_place(cx, regions, sub_block, use_place));
 			if to_check.is_empty() {
 				return true;
 			}
@@ -487,14 +499,21 @@ fn is_all_use_after(cx: &Ctx<'_>, check_place: &UsePlace, use_places: &[UsePlace
 }
 
 /// Java `private static boolean isContainerContainsUsePlace(IContainer subBlock, UsePlace usePlace)`.
-fn is_container_contains_use_place(cx: &Ctx<'_>, sub_block: &Container, use_place: &UsePlace) -> bool {
+/// `regions` is `&cx.body().regions`, resolved by the caller.
+fn is_container_contains_use_place(
+	cx: &Ctx<'_>,
+	regions: &Arena<RegionId, AbstractRegion>,
+	sub_block: &Container,
+	use_place: &UsePlace,
+) -> bool {
 	if container_is_block(sub_block, &use_place.get_block()) {
 		return true;
 	}
 	if let Container::AbstractRegion(sub_region) = sub_block {
 		// TODO: make index for faster check
-		return region_utils::is_region_contains_region(
+		return region_utils::is_region_contains_region_in(
 			cx,
+			regions,
 			Some(Container::AbstractRegion(*sub_region)),
 			Some(use_place.get_region()),
 		);
