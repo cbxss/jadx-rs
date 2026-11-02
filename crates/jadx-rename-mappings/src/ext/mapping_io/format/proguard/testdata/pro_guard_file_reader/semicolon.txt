@@ -1,0 +1,5 @@
+com.A -> a:
+;    int a -> b
+  ;void c() -> d
+com.B -> b:;
+    int e -> f

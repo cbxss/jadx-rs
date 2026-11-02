@@ -1,0 +1,102 @@
+=== main
+flags -> [NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC]
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a/b/C -> true
+content cls nodst -> true
+dst cls 1 -> null
+content cls ns1 -> true
+dst cls 0 -> null
+content cls -> true
+content cls again -> true
+comment -> null
+field f -> true
+content fld nodst -> false
+dst fld 0 -> null
+dstdesc fld 0 -> null
+content fld -> false
+content fld again -> false
+field nodesc -> false
+content fld leak -> false
+method m -> true
+dst mth 0 -> null
+content mth -> false
+arg -> false
+var -> false
+dst arg leak -> null
+content arg !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+method nodesc -> false
+content mth leak -> false
+content cls after member -> true
+class pkg move -> true
+dst cls move -> null
+content cls move -> true
+field after move -> true
+dst fld after move -> null
+content fld after move -> false
+class unmapped -> true
+content cls unmapped -> true
+method unmapped cls -> true
+dst mth unmapped cls -> null
+content mth unmapped cls -> false
+dst fld as mth -> null
+content fld as mth -> false
+class default pkg -> true
+dst cls default -> null
+content cls default -> true
+class default to pkg -> true
+dst cls default to pkg -> null
+content cls default to pkg -> true
+class pkg to default -> true
+dst cls pkg to default -> null
+content cls pkg to default -> true
+class trailing slash -> true
+dst cls trailing slash -> null
+content cls trailing slash -> true
+class unicode -> true
+dst cls unicode -> null
+content cls unicode -> true
+dst cls 2 -> null
+end -> true
+OUTPUT:
+c a.b.C = D
+c a.b.C = D
+f a.b.C.f:I = count
+f a.b.C.f:I = count
+f a.b.C.f:I = count
+m a.b.C.m(ILjava/lang/String;)V = run
+m a.b.C.m(ILjava/lang/String;)V = z
+c a.b.C = z
+f a.b.E.h:Lq/E2; = hh
+m u/v/W.k()V = kk
+f u/v/W.k:()V = asfld
+c A = B
+c p.q. = 
+c é.y😀 = 中
+END
+=== npe
+dst cls noclass -> null
+content cls noclass !! java.lang.NullPointerException: Cannot invoke "String.lastIndexOf(int)" because "this.classSrcName" is null
+content fld noclass !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+content mth noclass !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+field nofield -> true
+dst fld -> null
+content fld noclass2 !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+class q -> true
+dst mth nomember -> null
+content mth -> false
+close -> null
+OUTPUT:
+f m f m q.rI = Z
+END
+=== npe member
+class s -> true
+dst cls nonmember -> null
+content fld nomember !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+content mth nomember !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+close -> null
+OUTPUT:
+f s.m s.END

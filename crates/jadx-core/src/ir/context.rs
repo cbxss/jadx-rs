@@ -171,6 +171,16 @@ impl JavaToStringNoCx for f64 {
 	}
 }
 
+/// A nullable Java reference: `String.valueOf(obj)` is `"null"` for `null`, else `obj.toString()`.
+impl<T: JavaToStringNoCx> JavaToStringNoCx for Option<T> {
+	fn java_to_string_no_cx(&self) -> crate::java::JStr {
+		match self {
+			Some(v) => v.java_to_string_no_cx(),
+			None => crate::java::JStr::from("null"),
+		}
+	}
+}
+
 impl JavaToStringNoCx for crate::java::JavaBoxed {
 	fn java_to_string_no_cx(&self) -> crate::java::JStr {
 		self.to_jstring()

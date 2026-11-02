@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?><migrationMap>
+	<name value="Unnamed migration map"/>
+	<order value="0"/>
+	<entry oldName="a" newName="com.Foo" type="class"/>
+	<entry oldName="b" newName="com.Bar" type="class"/>
+</migrationMap>

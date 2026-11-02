@@ -1,0 +1,133 @@
+plain	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+noheader	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+multi	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+nomark	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+nocontent	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+noclass	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+noelem	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+nomember	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+uniq	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+ns	p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+plain	
+plain	c
+plain	c a
+plain	c a =
+plain	c a = 
+plain	c a b
+plain	c a  = b
+plain	c a.b = c
+plain	c a.b.C = D/E
+plain	f
+plain	f  = x
+plain	f a
+plain	f .b:I = x
+plain	f a. = x
+plain	f a.b = x
+plain	f a.b: = x
+plain	f a.:I = x
+plain	f a.b:I
+plain	f a.b:I x
+plain	f a.b:I =
+plain	f a.b:I = 
+plain	f a.b:I = x y
+plain	m a.b
+plain	m a.b() = x
+plain	m a.(I)V = x
+plain	m a.b()V = x
+plain	m a.b(I)V
+plain	m a.b(I)V =
+plain	m a.b.c(La.b;)V = x
+plain	f a.b:Lc.d; = x
+plain	p a = b
+plain	p
+plain	x a = b
+plain	c a = b\tc
+plain	\tc a = b
+plain	c a = b\n\tf a.x:I = y
+plain	C a = b
+plain	c a = b\nf a.c:I = d\nc a = e\nf a.c:I = f
+plain	m a.b:I = x
+plain	f a.b(I)V = x
+plain	c a/b = c
+noclass	
+noclass	c
+noclass	c a
+noclass	c a =
+noclass	c a = 
+noclass	c a b
+noclass	c a  = b
+noclass	c a.b = c
+noclass	c a.b.C = D/E
+noclass	f
+noclass	f  = x
+noclass	f a
+noclass	f .b:I = x
+noclass	f a. = x
+noclass	f a.b = x
+noclass	f a.b: = x
+noclass	f a.:I = x
+noclass	f a.b:I
+noclass	f a.b:I x
+noclass	f a.b:I =
+noclass	f a.b:I = 
+noclass	f a.b:I = x y
+noclass	m a.b
+noclass	m a.b() = x
+noclass	m a.(I)V = x
+noclass	m a.b()V = x
+noclass	m a.b(I)V
+noclass	m a.b(I)V =
+noclass	m a.b.c(La.b;)V = x
+noclass	f a.b:Lc.d; = x
+noclass	p a = b
+noclass	p
+noclass	x a = b
+noclass	c a = b\tc
+noclass	\tc a = b
+noclass	c a = b\n\tf a.x:I = y
+noclass	C a = b
+noclass	c a = b\nf a.c:I = d\nc a = e\nf a.c:I = f
+noclass	m a.b:I = x
+noclass	f a.b(I)V = x
+noclass	c a/b = c
+uniq	
+uniq	c
+uniq	c a
+uniq	c a =
+uniq	c a = 
+uniq	c a b
+uniq	c a  = b
+uniq	c a.b = c
+uniq	c a.b.C = D/E
+uniq	f
+uniq	f  = x
+uniq	f a
+uniq	f .b:I = x
+uniq	f a. = x
+uniq	f a.b = x
+uniq	f a.b: = x
+uniq	f a.:I = x
+uniq	f a.b:I
+uniq	f a.b:I x
+uniq	f a.b:I =
+uniq	f a.b:I = 
+uniq	f a.b:I = x y
+uniq	m a.b
+uniq	m a.b() = x
+uniq	m a.(I)V = x
+uniq	m a.b()V = x
+uniq	m a.b(I)V
+uniq	m a.b(I)V =
+uniq	m a.b.c(La.b;)V = x
+uniq	f a.b:Lc.d; = x
+uniq	p a = b
+uniq	p
+uniq	x a = b
+uniq	c a = b\tc
+uniq	\tc a = b
+uniq	c a = b\n\tf a.x:I = y
+uniq	C a = b
+uniq	c a = b\nf a.c:I = d\nc a = e\nf a.c:I = f
+uniq	m a.b:I = x
+uniq	f a.b(I)V = x
+uniq	c a/b = c

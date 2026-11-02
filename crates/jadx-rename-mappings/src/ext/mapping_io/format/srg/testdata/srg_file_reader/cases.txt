@@ -1,0 +1,69 @@
+plain	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+noheader	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+multi	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+nomark	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+nocontent	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+noclass	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+noelem	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+nomember	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+uniq	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+ns	PK: ./ net/minecraft/src\nCL: a net/minecraft/Foo\nFD: a/b net/minecraft/Foo/field_1\nMD: a/c (I)V net/minecraft/Foo/func_1 (I)V\n\nMD: b/d ()La; net/minecraft/Bar/func_2 ()Lnet/minecraft/Foo;\nFD: b/e net/minecraft/Bar/field_2\nFD: b/f net/minecraft/Baz/field_3\r\nCL: c com/C\n# comment\nCL: d com/D\nFD: d/g com/D/h\n
+plain	CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+uniq	CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+noclass	CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+noelem	CL: a com/A\nFD: a/b I com/A/x I\nFD: a/c Ljava/lang/String; com/A/y Ljava/lang/String;\nMD: a/d ()V com/A/m ()V\nFD: e/f J com/E/g J\n
+plain	
+plain	CL:
+plain	CL: 
+plain	CL: a
+plain	CL: a 
+plain	CL:  b
+plain	CL: a b c
+plain	FD:
+plain	FD: ab c/d
+plain	FD: /b c/d
+plain	FD: a/ c/d
+plain	FD: a/b
+plain	FD: a/b cd
+plain	FD: a/b /d
+plain	FD: a/b c/
+plain	FD: a/b c/d e
+plain	FD: a/b c/d e f
+plain	FD: a/b I c/d
+plain	FD: a/b I c/d 
+plain	FD: a/b  c/d I
+plain	MD: a/b
+plain	MD: a/b ()V
+plain	MD: a/b ()V c/d
+plain	MD: a/b ()V c/d ()V
+plain	MD: a/b  c/d ()V
+plain	MD: a/b ()V c/d ()V extra
+plain	MD: a/b ()V cd ()V
+plain	FD: a/b I c/d I\nFD: a/e c/f
+plain	FD: a/b c/d\nFD: a/e I c/f I\nFD: a/g c/h
+plain	CL: a b\nFD: a/c b/d\nCL: a b\nFD: a/e b/f
+plain	CL: a b\nFD: a/c x/d
+plain	FD: x/y/z a/b/c
+plain	XX: a b\nPK: a b\nCL: a b
+plain	\tCL: a b
+plain	CL:\ta b
+plain	CL: a\tb
+plain	CL:  a b
+plain	cl: a b
+plain	CL:a b
+plain	\n\n\nCL: q
+plain	CL: a b\r\n\r\nFD: a/c b/d\r\n
+plain	MD: a/b ()V c/d ()V\nCL: a c\nMD: a/e ()V c/f ()V
+plain	CL: a b\nCL: a b
+uniq	CL: a b\nFD: a/c b/d\nFD: x/c y/d
+noclass	CL: a b\nFD: a/c b/d\nFD: x/c y/d
+noelem	CL: a b\nFD: a/c b/d\nFD: x/c y/d
+nomember	CL: a b\nFD: a/c b/d\nFD: x/c y/d
+uniq	FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+noclass	FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+noelem	FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+nomember	FD: a/b c/d\nFD: a/e c/f\nCL: a c\nFD: a/g c/h
+uniq	CL: \nCL: a b
+noclass	CL: \nCL: a b
+noelem	CL: \nCL: a b
+nomember	CL: \nCL: a b

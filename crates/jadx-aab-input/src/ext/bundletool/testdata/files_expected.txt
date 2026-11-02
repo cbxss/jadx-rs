@@ -1,0 +1,39 @@
+OK 0 Assets{directory#0=[]} 
+OK 0 NativeLibraries{directory#0=[]} 
+OK 0 ApexImages{image#0=[]} 
+OK 0 TargetedAssetsDirectory{path=""/0,targeting?false} 
+OK 0 TargetedNativeDirectory{path=""/0,targeting?false} 
+OK 0 TargetedApexImage{path=""/0,build_info_path=""/0,targeting?false} 
+OK 12 Assets{directory#1=[TargetedAssetsDirectory{path="assets/a"/8,targeting?false}]} directory {\n  path: "assets/a"\n}\n
+OK 20 Assets{directory#1=[TargetedAssetsDirectory{path="assets/a"/8,targeting?true=android.bundle.AssetsDirectoryTargeting[6]}]} directory {\n  path: "assets/a"\n  targeting {\n    language {\n      value: "en"\n    }\n  }\n}\n
+OK 22 Assets{directory#2=[TargetedAssetsDirectory{path="assets/a"/8,targeting?false},TargetedAssetsDirectory{path=""/0,targeting?true=android.bundle.AssetsDirectoryTargeting[6]}]} directory {\n  path: "assets/a"\n}\ndirectory {\n  targeting {\n    abi {\n      value {\n        alias: ARM64_V8A\n      }\n    }\n  }\n}\n
+OK 4 Assets{directory#1=[TargetedAssetsDirectory{path=""/0,targeting?true=android.bundle.AssetsDirectoryTargeting[0]}]} directory {\n  targeting {\n  }\n}\n
+OK 4 Assets{directory#2=[TargetedAssetsDirectory{path=""/0,targeting?false},TargetedAssetsDirectory{path=""/0,targeting?false}]} directory {\n}\ndirectory {\n}\n
+OK 25 Assets{directory#0=[]} 2: 5\n3: 0x00000001\n4: 0x8000000000000002\n4: {\n  1: 1\n}\n5: "abc"\n
+OK 4 Assets{directory#1=[TargetedAssetsDirectory{path=""/0,targeting?false}]} directory {\n}\n1: 1\n
+OK 10 Assets{directory#1=[TargetedAssetsDirectory{path=""/0,targeting?true=android.bundle.AssetsDirectoryTargeting[4]}]} directory {\n  targeting {\n    language {\n    }\n    8: 1\n  }\n  3: 7\n}\n
+OK 12 Assets{directory#1=[TargetedAssetsDirectory{path=""/0,targeting?true=android.bundle.AssetsDirectoryTargeting[8]}]} directory {\n  targeting {\n    abi {\n    }\n    language {\n      value: "de"\n    }\n  }\n}\n
+OK 37 Assets{directory#1=[TargetedAssetsDirectory{path="a/b"/3,targeting?true=android.bundle.AssetsDirectoryTargeting[28]}]} directory {\n  path: "a/b"\n  targeting {\n    abi {\n      value {\n      }\n    }\n    texture_compression_format {\n      value {\n        alias: ASTC\n      }\n    }\n    language {\n      value: "fr"\n    }\n    device_tier {\n      1: {\n      }\n    }\n    country_set {\n      value: ""\n    }\n    device_group {\n      value: ""\n    }\n  }\n}\n
+OK 10 Assets{directory#1=[TargetedAssetsDirectory{path=""/0,targeting?true=android.bundle.AssetsDirectoryTargeting[6]}]} directory {\n  targeting {\n    abi {\n      value {\n        alias: UNKNOWN_ENUM_VALUE_AbiAlias_99\n      }\n    }\n  }\n}\n
+OK 13 Assets{directory#1=[TargetedAssetsDirectory{path="é\\n\\"'\\\\	"/9,targeting?false}]} directory {\n  path: "\\303\\251\\n\\"\\'\\\\\\t\\177\\001"\n}\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message contained an invalid tag (zero).
+ERR com.google.protobuf.InvalidProtocolBufferException: CodedInputStream encountered an embedded string or message which claimed to have negative size.
+ERR com.google.protobuf.InvalidProtocolBufferException: CodedInputStream encountered a malformed varint.
+ERR com.google.protobuf.InvalidProtocolBufferException$InvalidWireTypeException: Protocol message tag had invalid wire type.
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message end-group tag did not match expected tag.
+OK 27 NativeLibraries{directory#1=[TargetedNativeDirectory{path="lib/arm64-v8a"/13,targeting?true=android.bundle.NativeDirectoryTargeting[8]}]} directory {\n  path: "lib/arm64-v8a"\n  targeting {\n    abi {\n      alias: ARM64_V8A\n    }\n    sanitizer {\n      alias: HWADDRESS\n    }\n  }\n}\n
+OK 15 NativeLibraries{directory#1=[TargetedNativeDirectory{path="lib"/3,targeting?true=android.bundle.NativeDirectoryTargeting[4]}]} directory {\n  path: "lib"\n  targeting {\n    texture_compression_format {\n      alias: ETC2\n    }\n  }\n}\n2: 1\n
+OK 15 NativeLibraries{directory#2=[TargetedNativeDirectory{path="lib"/3,targeting?false},TargetedNativeDirectory{path=""/0,targeting?true=android.bundle.NativeDirectoryTargeting[4]}]} directory {\n  path: "lib"\n}\ndirectory {\n  targeting {\n    abi {\n      alias: X86_64\n    }\n  }\n}\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+OK 27 ApexImages{image#1=[TargetedApexImage{path="x86.img"/7,build_info_path="x.pb"/4,targeting?true=android.bundle.ApexImageTargeting[8]}]} image {\n  path: "x86.img"\n  targeting {\n    multi_abi {\n      value {\n        abi {\n          alias: X86\n        }\n      }\n    }\n  }\n  build_info_path: "x.pb"\n}\n
+OK 7 ApexImages{image#1=[TargetedApexImage{path=""/0,build_info_path=""/0,targeting?false}]} image {\n}\n2: "abc"\n
+OK 5 ApexImages{image#1=[TargetedApexImage{path=""/0,build_info_path="b"/1,targeting?false}]} image {\n  build_info_path: "b"\n}\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+OK 5 TargetedAssetsDirectory{path="a"/1,targeting?true=android.bundle.AssetsDirectoryTargeting[0]} path: "a"\ntargeting {\n}\n
+OK 9 TargetedNativeDirectory{path="a"/1,targeting?true=android.bundle.NativeDirectoryTargeting[2]} path: "a"\ntargeting {\n  sanitizer {\n  }\n}\n3: 1\n
+OK 10 TargetedApexImage{path="a"/1,build_info_path="c"/1,targeting?true=android.bundle.ApexImageTargeting[2]} path: "a"\ntargeting {\n  multi_abi {\n  }\n}\nbuild_info_path: "c"\n
+OK 3 TargetedApexImage{path="b"/1,build_info_path=""/0,targeting?false} path: "b"\n
+OK 4 TargetedApexImage{path=""/0,build_info_path=""/0,targeting?false} 5 {\n  1: 1\n}\n

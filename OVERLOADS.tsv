@@ -850,3 +850,23 @@ jadx.plugins.input.java.data.code.StackState	<init>	[int maxStack]	new_int
 jadx.plugins.input.java.data.code.StackState	<init>	[int pos, StackValueType[] stack]	new_int_stack_value_type_arr
 jadx.plugins.input.java.utils.JavaClassParseException	<init>	[String message, Throwable cause]	new_string_throwable
 jadx.plugins.input.java.utils.JavaClassParseException	<init>	[String message]	new_string
+jadx.plugins.mappings.load.CodeMappingsPass	visit	[ClassNode cls]	visit_class_node
+jadx.plugins.mappings.load.CodeMappingsPass	visit	[MethodNode mth]	visit_method_node
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	getMethodArgLvIndex	[VarNode methodArg]	get_method_arg_lv_index_var_node
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	getMethodArgLvIndex	[SSAVar methodArgSsaVar, MethodNode mth]	get_method_arg_lv_index_ssa_var_method_node
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	getMethodVarLvIndex	[VarNode methodVar]	get_method_var_lv_index_var_node
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	getMethodVarLvIndex	[SSAVar methodVarSsaVar, MethodNode mth]	get_method_var_lv_index_ssa_var_method_node
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	getMethodArgLvtIndex	[VarNode methodArg]	get_method_arg_lvt_index_var_node
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	getMethodArgLvtIndex	[SSAVar methodArgSsaVar, MethodNode mth]	get_method_arg_lvt_index_ssa_var_method_node
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.Style s]	parse_style
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.Styleable s]	parse_styleable
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.Array a]	parse_array
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.Attribute a]	parse_attribute
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.Plural p]	parse_plural
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.CompoundValue c]	parse_compound_value
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[ConfigurationOuterClass.Configuration c]	parse_configuration
+jadx.plugins.input.aab.parsers.CommonProtoParser	parse	[Resources.Item i]	parse_item
+jadx.plugins.input.aab.parsers.ResTableProtoParser	parse	[Package p]	parse_package
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	parse	[InputStream inputStream]	parse_input_stream
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	decode	[XmlNode n]	decode_xml_node
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	decode	[XmlElement e]	decode_xml_element

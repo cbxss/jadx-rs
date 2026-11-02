@@ -1,0 +1,16 @@
+message android.bundle.Assets oneofs=[]
+  directory=1 MESSAGE:android.bundle.TargetedAssetsDirectory repeated
+message android.bundle.NativeLibraries oneofs=[]
+  directory=1 MESSAGE:android.bundle.TargetedNativeDirectory repeated
+message android.bundle.ApexImages oneofs=[]
+  image=1 MESSAGE:android.bundle.TargetedApexImage repeated
+message android.bundle.TargetedAssetsDirectory oneofs=[]
+  path=1 STRING
+  targeting=2 MESSAGE:android.bundle.AssetsDirectoryTargeting
+message android.bundle.TargetedNativeDirectory oneofs=[]
+  path=1 STRING
+  targeting=2 MESSAGE:android.bundle.NativeDirectoryTargeting
+message android.bundle.TargetedApexImage oneofs=[]
+  path=1 STRING
+  build_info_path=3 STRING
+  targeting=2 MESSAGE:android.bundle.ApexImageTargeting

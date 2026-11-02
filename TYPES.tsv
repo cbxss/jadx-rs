@@ -25,7 +25,7 @@ jadx.api.plugins.input.data.annotations.EncodedValue	class	jadx-plugins/jadx-inp
 jadx.api.plugins.input.data.annotations.IAnnotation	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/IAnnotation.java		value		identity	JadxAnnotation	
 jadx.api.plugins.input.data.annotations.JadxAnnotation	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/annotations/JadxAnnotation.java		value		identity		
 jadx.api.plugins.input.data.attributes.IJadxAttrType	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttrType.java		value	AttrTypeKey	identity	JadxAttrType,AType	
-jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr	AttrRef<IJadxAttribute>	identity|java	PinnedAttribute,AttrList,ClassTypeVarsAttr,CodeFeaturesAttr,DeclareVariablesAttr,DecompileModeOverrideAttr,EdgeInsnAttr,EnumClassAttr,EnumMapAttr,ExcSplitCrossAttr,ForceReturnAttr,GenericInfoAttr,InlinedAttr,JadxCommentsAttr,LocalVarsDebugInfoAttr,LoopLabelAttr,MethodTypeVarsAttr,PhiListAttr,RegDebugInfoAttr,RegionRefAttr,RenameReasonAttr,SpecialEdgeAttr,TmpEdgeAttr,CatchAttr,ExcHandlerAttr,TryCatchBlockAttr,DebugModAttr,EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,ClspMethod,SimpleMethodDetails,MethodNode,MutableMethodDetails,JavaAnnotationDefaultAttr,JavaExceptionsAttr,JavaInnerClsAttr,JavaMethodParametersAttr,JavaSignatureAttr,JavaSourceFileAttr	
+jadx.api.plugins.input.data.attributes.IJadxAttribute	interface	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/IJadxAttribute.java		attr	AttrRef<IJadxAttribute>	identity|java	PinnedAttribute,AttrList,ClassTypeVarsAttr,CodeFeaturesAttr,DeclareVariablesAttr,DecompileModeOverrideAttr,EdgeInsnAttr,EnumClassAttr,EnumMapAttr,ExcSplitCrossAttr,ForceReturnAttr,GenericInfoAttr,InlinedAttr,JadxCommentsAttr,LocalVarsDebugInfoAttr,LoopLabelAttr,MethodTypeVarsAttr,PhiListAttr,RegDebugInfoAttr,RegionRefAttr,RenameReasonAttr,SpecialEdgeAttr,TmpEdgeAttr,CatchAttr,ExcHandlerAttr,TryCatchBlockAttr,DebugModAttr,RenameMappingsData,EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,ClspMethod,SimpleMethodDetails,MethodNode,MutableMethodDetails,JavaAnnotationDefaultAttr,JavaExceptionsAttr,JavaInnerClsAttr,JavaMethodParametersAttr,JavaSignatureAttr,JavaSourceFileAttr	
 jadx.api.plugins.input.data.attributes.JadxAttrType	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/JadxAttrType.java		value	AttrTypeKey	identity		
 jadx.api.plugins.input.data.attributes.PinnedAttribute	abstract class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/PinnedAttribute.java		pinned-attr	AttrRef<PinnedAttribute>	identity|java	EncodedValue,AnnotationDefaultAttr,AnnotationDefaultClassAttr,AnnotationMethodParamsAttr,AnnotationsAttr,ExceptionsAttr,InnerClassesAttr,MethodParametersAttr,SignatureAttr,SourceFileAttr,FieldInitInsnAttr,AnonymousClassAttr,FieldReplaceAttr,MethodBridgeAttr,MethodInlineAttr,MethodOverrideAttr,MethodReplaceAttr,MethodThrowsAttr,SkipMethodArgsAttr,JavaAnnotationDefaultAttr,JavaExceptionsAttr,JavaInnerClsAttr,JavaMethodParametersAttr,JavaSignatureAttr,JavaSourceFileAttr	
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	class	jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/attributes/types/AnnotationDefaultAttr.java	PinnedAttribute	pinned-attr	AttrRef<AnnotationDefaultAttr>	identity		
@@ -189,7 +189,7 @@ jadx.api.metadata.annotations.VarRef.FixedVarRef	class	jadx-core/src/main/java/j
 jadx.api.metadata.annotations.VarRef.RelatedVarRef	class	jadx-core/src/main/java/jadx/api/metadata/annotations/VarRef.java	VarRef	value		identity		
 jadx.api.metadata.impl.CodeMetadataStorage	class	jadx-core/src/main/java/jadx/api/metadata/impl/CodeMetadataStorage.java		value		identity		
 jadx.api.plugins.CustomResourcesLoader	interface	jadx-core/src/main/java/jadx/api/plugins/CustomResourcesLoader.java		value		identity	XApkCustomInput	
-jadx.api.plugins.JadxPlugin	interface	jadx-core/src/main/java/jadx/api/plugins/JadxPlugin.java		value		identity	DexInputPlugin,JavaInputPlugin,XApkInputPlugin	
+jadx.api.plugins.JadxPlugin	interface	jadx-core/src/main/java/jadx/api/plugins/JadxPlugin.java		value		identity	DexInputPlugin,JavaInputPlugin,XApkInputPlugin,RenameMappingsPlugin,AabInputPlugin	
 jadx.api.plugins.JadxPluginContext	interface	jadx-core/src/main/java/jadx/api/plugins/JadxPluginContext.java		value		java	PluginContext	
 jadx.api.plugins.JadxPluginInfo	class	jadx-core/src/main/java/jadx/api/plugins/JadxPluginInfo.java		value		identity		
 jadx.api.plugins.JadxPluginInfoBuilder	class	jadx-core/src/main/java/jadx/api/plugins/JadxPluginInfoBuilder.java		value		identity		
@@ -208,26 +208,26 @@ jadx.api.plugins.gui.JadxGuiContext	interface	jadx-core/src/main/java/jadx/api/p
 jadx.api.plugins.gui.JadxGuiSettings	interface	jadx-core/src/main/java/jadx/api/plugins/gui/JadxGuiSettings.java		value		identity		
 jadx.api.plugins.loader.JadxBasePluginLoader	class	jadx-core/src/main/java/jadx/api/plugins/loader/JadxBasePluginLoader.java		value		identity		
 jadx.api.plugins.loader.JadxPluginLoader	interface	jadx-core/src/main/java/jadx/api/plugins/loader/JadxPluginLoader.java		value		identity	JadxBasePluginLoader	
-jadx.api.plugins.options.JadxPluginOptions	interface	jadx-core/src/main/java/jadx/api/plugins/options/JadxPluginOptions.java		value		identity	BaseOptionsParser,BasePluginOptionsBuilder,DexInputOptions	
+jadx.api.plugins.options.JadxPluginOptions	interface	jadx-core/src/main/java/jadx/api/plugins/options/JadxPluginOptions.java		value		identity	BaseOptionsParser,BasePluginOptionsBuilder,DexInputOptions,RenameMappingsOptions	
 jadx.api.plugins.options.OptionDescription	interface	jadx-core/src/main/java/jadx/api/plugins/options/OptionDescription.java		value		identity	OptionData,JadxOptionDescription	
 jadx.api.plugins.options.OptionFlag	enum	jadx-core/src/main/java/jadx/api/plugins/options/OptionFlag.java		value		enum(identity-hash)		
 jadx.api.plugins.options.OptionType	enum	jadx-core/src/main/java/jadx/api/plugins/options/OptionType.java		value		enum(identity-hash)		
 jadx.api.plugins.options.impl.BaseOptionsParser	abstract class	jadx-core/src/main/java/jadx/api/plugins/options/impl/BaseOptionsParser.java		value		identity		
-jadx.api.plugins.options.impl.BasePluginOptionsBuilder	abstract class	jadx-core/src/main/java/jadx/api/plugins/options/impl/BasePluginOptionsBuilder.java		value		identity	DexInputOptions	
+jadx.api.plugins.options.impl.BasePluginOptionsBuilder	abstract class	jadx-core/src/main/java/jadx/api/plugins/options/impl/BasePluginOptionsBuilder.java		value		identity	DexInputOptions,RenameMappingsOptions	
 jadx.api.plugins.options.impl.BasePluginOptionsBuilder.OptionData	class	jadx-core/src/main/java/jadx/api/plugins/options/impl/BasePluginOptionsBuilder.java		value		identity		
 jadx.api.plugins.options.impl.JadxOptionDescription	class	jadx-core/src/main/java/jadx/api/plugins/options/impl/JadxOptionDescription.java		value		identity		
 jadx.api.plugins.options.impl.OptionBuilder	interface	jadx-core/src/main/java/jadx/api/plugins/options/impl/OptionBuilder.java		value		identity	OptionData	
-jadx.api.plugins.pass.JadxPass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/JadxPass.java		value		identity	SimpleAfterLoadPass	
+jadx.api.plugins.pass.JadxPass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/JadxPass.java		value		identity	SimpleAfterLoadPass,CodeMappingsPass,ApplyMappingsPass,LoadMappingsPass	
 jadx.api.plugins.pass.JadxPassInfo	interface	jadx-core/src/main/java/jadx/api/plugins/pass/JadxPassInfo.java		value		identity	OrderedJadxPassInfo,SimpleJadxPassInfo	
 jadx.api.plugins.pass.impl.OrderedJadxPassInfo	class	jadx-core/src/main/java/jadx/api/plugins/pass/impl/OrderedJadxPassInfo.java		value		identity		
 jadx.api.plugins.pass.impl.SimpleAfterLoadPass	class	jadx-core/src/main/java/jadx/api/plugins/pass/impl/SimpleAfterLoadPass.java		value		identity		
 jadx.api.plugins.pass.impl.SimpleJadxPassInfo	class	jadx-core/src/main/java/jadx/api/plugins/pass/impl/SimpleJadxPassInfo.java		value		identity		
 jadx.api.plugins.pass.types.JadxAfterLoadPass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxAfterLoadPass.java		value		identity	SimpleAfterLoadPass	
-jadx.api.plugins.pass.types.JadxDecompilePass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxDecompilePass.java		value		identity		
+jadx.api.plugins.pass.types.JadxDecompilePass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxDecompilePass.java		value		identity	CodeMappingsPass	
 jadx.api.plugins.pass.types.JadxPassType	class	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxPassType.java		value		java		
-jadx.api.plugins.pass.types.JadxPreparePass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxPreparePass.java		value		identity		
-jadx.api.plugins.resources.IResContainerFactory	interface	jadx-core/src/main/java/jadx/api/plugins/resources/IResContainerFactory.java		value		identity		
-jadx.api.plugins.resources.IResTableParserProvider	interface	jadx-core/src/main/java/jadx/api/plugins/resources/IResTableParserProvider.java		value		identity	ResTableBinaryParserProvider	
+jadx.api.plugins.pass.types.JadxPreparePass	interface	jadx-core/src/main/java/jadx/api/plugins/pass/types/JadxPreparePass.java		value		identity	ApplyMappingsPass,LoadMappingsPass	
+jadx.api.plugins.resources.IResContainerFactory	interface	jadx-core/src/main/java/jadx/api/plugins/resources/IResContainerFactory.java		value		identity	ProtoAppDependenciesResContainerFactory,ProtoAssetsConfigResContainerFactory,ProtoBundleConfigResContainerFactory,ProtoNativeConfigResContainerFactory,ProtoTableResContainerFactory,ProtoXmlResContainerFactory	
+jadx.api.plugins.resources.IResTableParserProvider	interface	jadx-core/src/main/java/jadx/api/plugins/resources/IResTableParserProvider.java		value		identity	ResTableBinaryParserProvider,ResTableProtoParserProvider	
 jadx.api.plugins.resources.IResourcesLoader	interface	jadx-core/src/main/java/jadx/api/plugins/resources/IResourcesLoader.java		value		identity	ResourcesLoader	
 jadx.api.plugins.utils.CommonFileUtils	class	jadx-core/src/main/java/jadx/api/plugins/utils/CommonFileUtils.java		value		identity		
 jadx.api.plugins.utils.Utils	class	jadx-core/src/main/java/jadx/api/plugins/utils/Utils.java		value		identity		
@@ -758,7 +758,7 @@ jadx.core.utils.tasks.TaskExecutor.ExecStage	class	jadx-core/src/main/java/jadx/
 jadx.core.xmlgen.BinaryXMLParser	class	jadx-core/src/main/java/jadx/core/xmlgen/BinaryXMLParser.java	CommonBinaryParser > ParserConstants	value		identity		
 jadx.core.xmlgen.BinaryXMLStrings	class	jadx-core/src/main/java/jadx/core/xmlgen/BinaryXMLStrings.java		value		identity		
 jadx.core.xmlgen.CommonBinaryParser	class	jadx-core/src/main/java/jadx/core/xmlgen/CommonBinaryParser.java	ParserConstants	value		identity		
-jadx.core.xmlgen.IResTableParser	interface	jadx-core/src/main/java/jadx/core/xmlgen/IResTableParser.java		value		identity	ResTableBinaryParser	
+jadx.core.xmlgen.IResTableParser	interface	jadx-core/src/main/java/jadx/core/xmlgen/IResTableParser.java		value		identity	ResTableBinaryParser,ResTableProtoParser	
 jadx.core.xmlgen.ManifestAttributes	class	jadx-core/src/main/java/jadx/core/xmlgen/ManifestAttributes.java		value		identity		
 jadx.core.xmlgen.ManifestAttributes.MAttrType	enum	jadx-core/src/main/java/jadx/core/xmlgen/ManifestAttributes.java		value		enum(identity-hash)		
 jadx.core.xmlgen.ManifestAttributes.MAttr	class	jadx-core/src/main/java/jadx/core/xmlgen/ManifestAttributes.java		value		identity		
@@ -883,3 +883,25 @@ jadx.plugins.input.xapk.XApkLoader	class	jadx-plugins/jadx-xapk-input/src/main/j
 jadx.plugins.input.xapk.data.SplitApk	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/data/SplitApk.java		value		identity		
 jadx.plugins.input.xapk.data.XApkData	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/data/XApkData.java		value		identity		
 jadx.plugins.input.xapk.data.XApkManifest	class	jadx-plugins/jadx-xapk-input/src/main/java/jadx/plugins/input/xapk/data/XApkManifest.java		value		identity		
+jadx.plugins.mappings.RenameMappingsData	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/RenameMappingsData.java		attr	AttrRef<RenameMappingsData>	identity		
+jadx.plugins.mappings.RenameMappingsOptions	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/RenameMappingsOptions.java	BasePluginOptionsBuilder	value		identity		
+jadx.plugins.mappings.RenameMappingsPlugin	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/RenameMappingsPlugin.java		value		identity		
+jadx.plugins.mappings.load.ApplyMappingsPass	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/load/ApplyMappingsPass.java		value		identity		
+jadx.plugins.mappings.load.CodeMappingsPass	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/load/CodeMappingsPass.java		value		identity		
+jadx.plugins.mappings.load.LoadMappingsPass	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/load/LoadMappingsPass.java		value		identity		
+jadx.plugins.mappings.save.MappingExporter	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/save/MappingExporter.java		value		identity		
+jadx.plugins.mappings.utils.DalvikToJavaBytecodeUtils	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/utils/DalvikToJavaBytecodeUtils.java		value		identity		
+jadx.plugins.mappings.utils.VariablesUtils	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/utils/VariablesUtils.java		value		identity		
+jadx.plugins.mappings.utils.VariablesUtils.VarInfo	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/utils/VariablesUtils.java		value		identity		
+jadx.plugins.mappings.utils.VariablesUtils.CodeVisitor	class	jadx-plugins/jadx-rename-mappings/src/main/java/jadx/plugins/mappings/utils/VariablesUtils.java		value		identity		
+jadx.plugins.input.aab.AabInputPlugin	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/AabInputPlugin.java		value		identity		
+jadx.plugins.input.aab.ResTableProtoParserProvider	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/ResTableProtoParserProvider.java		value		identity		
+jadx.plugins.input.aab.factories.ProtoAppDependenciesResContainerFactory	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoAppDependenciesResContainerFactory.java		value		identity		
+jadx.plugins.input.aab.factories.ProtoAssetsConfigResContainerFactory	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoAssetsConfigResContainerFactory.java		value		identity		
+jadx.plugins.input.aab.factories.ProtoBundleConfigResContainerFactory	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoBundleConfigResContainerFactory.java		value		identity		
+jadx.plugins.input.aab.factories.ProtoNativeConfigResContainerFactory	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoNativeConfigResContainerFactory.java		value		identity		
+jadx.plugins.input.aab.factories.ProtoTableResContainerFactory	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoTableResContainerFactory.java		value		identity		
+jadx.plugins.input.aab.factories.ProtoXmlResContainerFactory	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoXmlResContainerFactory.java		value		identity		
+jadx.plugins.input.aab.parsers.CommonProtoParser	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/parsers/CommonProtoParser.java	ParserConstants	value		identity		
+jadx.plugins.input.aab.parsers.ResTableProtoParser	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/parsers/ResTableProtoParser.java	CommonProtoParser > ParserConstants	value		identity		
+jadx.plugins.input.aab.parsers.ResXmlProtoParser	class	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/parsers/ResXmlProtoParser.java	CommonProtoParser > ParserConstants	value		identity		

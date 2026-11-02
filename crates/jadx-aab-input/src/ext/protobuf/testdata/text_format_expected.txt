@@ -1,0 +1,57 @@
+
+float_value: 1.0\n
+float_value: 1.0E10\n
+float_value: 1.0E-5\n
+float_value: 123456.7\n
+float_value: NaN\n
+float_value: -Infinity\n
+float_value: 0.0\n
+float_value: -0.0\n
+dimension_value: 4294967295\n
+fraction_value: 0\n
+int_decimal_value: -1\n
+int_decimal_value: -2147483648\n
+boolean_value: true\n
+boolean_value: false\n
+null_value {\n}\n
+empty_value {\n  1: 5\n}\n
+boolean_value: true\n
+int_decimal_value: 7\n3: 5\n
+15: 18446744073709551615\n15: 0\n15: 300\n
+16: 0x00000001\n16: 0xdeadbeef\n17: 0x0000000000000001\n17: 0xffffffffffffffff\n
+18: {\n  13: 105\n}\n
+18: "\\377\\377"\n
+18: {\n}\n
+19 {\n  1: 1\n  2 {\n    3: 0x00000002\n  }\n}\n
+20: {\n  1 {\n    2: 3\n  }\n}\n
+20: "\\f"\n
+21: "\\a\\b\\f\\n\\r\\t\\v\\\\\\'\\" A~\\177\\200\\377\\000\\001"\n
+22: 7\n22: 8\n22: 0x00000006\n22: 0x0000000000000005\n22: "\\a"\n22 {\n}\n
+23: {\n  1: {\n    2: {\n      3: 4\n    }\n  }\n}\n
+25: 2\n30: 1\n1000: 3\n536870911: 4\n
+boolean_value: true\n30: 1\n
+bundletool {\n  version: "1.2\\303\\251\\"\\n\\t\\\\\\'x"\n}\n
+type: APEX\n
+
+type: UNKNOWN_ENUM_VALUE_BundleType_7\n
+type: UNKNOWN_ENUM_VALUE_BundleType_-1\n
+bundletool {\n}\n
+bundletool {\n}\n
+compression {\n  uncompressed_glob: "*.png"\n  uncompressed_glob: ""\n  uncompressed_glob: "a\\001\\303\\277\\344\\270\\255\\360\\237\\230\\200"\n  install_time_asset_module_default_compression: COMPRESSED\n  apk_compression_algorithm: P7ZIP\n}\n
+compression {\n  install_time_asset_module_default_compression: UNKNOWN_ENUM_VALUE_AssetModuleCompression_5\n  apk_compression_algorithm: UNKNOWN_ENUM_VALUE_ApkCompressionAlgorithm_-3\n}\n
+master_resources {\n  resource_ids: 1\n  resource_ids: 0\n  resource_ids: -1\n  resource_ids: 2130771968\n  resource_ids: 5\n  resource_names: "s"\n}\n
+locales {\n  inject_locale_config: true\n}\n
+optimizations {\n  resource_optimizations {\n    sparse_encoding: VARIANT_FOR_SDK_32\n    collapsed_resource_names {\n      collapse_resource_names: true\n      no_collapse_resources {\n        type: "string"\n        name: "app_name"\n      }\n      deduplicate_resource_entries: true\n      no_collapse_resource_types: "res_t"\n    }\n  }\n}\n
+bundletool {\n  version: "a"\n  99: 1\n}\ntype: ASSET_ONLY\n
+type: APEX\n77: 5\n77: 0x00000001\n77: {\n  13: 105\n}\n
+locales {\n  inject_locale_config: true\n  50: 2\n}\n
+library {\n  maven_library {\n    group_id: "\\357\\277\\275("\n    version: "1.0"\n  }\n}\n
+library_dependencies {\n  library_index: 0\n}\nmodule_dependencies {\n  module_name: ""\n}\n
+library_dependencies {\n  library_index: 3\n  library_dep_index: 1\n  library_dep_index: 2\n  library_dep_index: -1\n}\n
+library {\n  digests {\n    sha256: "\\000\\377A\\""\n  }\n  repo_index {\n  }\n}\n
+library {\n  repo_index {\n    value: -7\n  }\n}\n
+library {\n  unity_library {\n    package_name: "u"\n  }\n}\n
+repositories {\n  maven_repo {\n    url: "https://x"\n  }\n}\nrepositories {\n  unity_repo {\n    url: "u"\n  }\n}\nrepositories {\n  ivy_repo {\n  }\n}\n
+repositories {\n  9: 1\n}\n
+enabled: true\nuncompressed_dex_target_sdk: SDK_33\n
+uncompressed_dex_target_sdk: UNKNOWN_ENUM_VALUE_UncompressedDexTargetSdk_2\n

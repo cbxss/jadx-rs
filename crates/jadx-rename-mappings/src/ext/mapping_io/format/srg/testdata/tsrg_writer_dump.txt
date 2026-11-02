@@ -1,0 +1,182 @@
+=== tsrg2=false
+flags -> [NEEDS_ELEMENT_UNIQUENESS, NEEDS_SRC_METHOD_DESC]
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 0 -> null
+dst cls 1 -> null
+content cls a -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+field b2 -> true
+dst fld 1 -> null
+dstdesc fld 0 -> null
+content fld b -> false
+field c nodesc -> true
+dst fld c 0 -> null
+content fld c -> false
+method d nodesc -> false
+method d -> true
+dst mth 0 -> null
+dst mth 1 -> null
+content mth d -> false
+var -> false
+method e -> true
+content mth e nodst -> false
+class f -> true
+content cls f nodst -> true
+method g -> true
+content mth g nodst -> false
+field h -> true
+dst fld h 1 -> null
+content fld h -> false
+class i -> true
+content cls i nodst -> true
+field j -> true
+dst fld j 0 -> null
+content fld j -> false
+class k -> true
+content cls k nodst -> true
+field l -> true
+content fld l -> false
+class m -> true
+dst cls m 1 -> null
+content cls m -> true
+dst oob -> null
+dst neg -> null
+end -> true
+OUTPUT:
+a net/A
+	c field_c
+	d (I)V func_d
+i i
+	j flag
+END
+=== tsrg2=true
+flags -> [NEEDS_ELEMENT_UNIQUENESS, NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC]
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 0 -> null
+dst cls 1 -> null
+content cls a -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+field b2 -> true
+dst fld 1 -> null
+dstdesc fld 0 -> null
+content fld b -> false
+field c nodesc -> true
+dst fld c 0 -> null
+content fld c -> false
+method d nodesc -> false
+method d -> true
+dst mth 0 -> null
+dst mth 1 -> null
+content mth d -> true
+arg 0 -> true
+dst arg 1 -> null
+content arg -> false
+arg nodst -> true
+content arg nodst -> false
+var -> false
+method e -> true
+content mth e nodst -> true
+arg e -> true
+dst arg e 0 -> null
+content arg e -> false
+arg e2 -> true
+dst arg e2 1 -> null
+content arg e2 -> false
+class f -> true
+content cls f nodst -> true
+method g -> true
+content mth g nodst -> true
+arg g -> true
+dst arg g 1 -> null
+content arg g -> false
+field h -> true
+dst fld h 1 -> null
+content fld h -> false
+class i -> true
+content cls i nodst -> true
+field j -> true
+dst fld j 0 -> null
+content fld j -> false
+class k -> true
+content cls k nodst -> true
+field l -> true
+content fld l -> false
+class m -> true
+dst cls m 1 -> null
+content cls m -> true
+dst oob !! java.lang.ArrayIndexOutOfBoundsException: Index 2 out of bounds for length 2
+dst neg !! java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 2
+end -> true
+OUTPUT:
+tsrg2 obf srg mcp
+a net/A pkg/A
+	b I b count
+	c field_c c
+	d (I)V func_d run
+		1 p p value
+	e (JLa;)La; e e
+		1 x p_1 x
+		3 y y other
+f f f
+	g ()V g g
+		0 z z self
+	h Lf; h inst
+i i i
+	j Z flag j
+mé😀 mé😀 中/M
+END
+=== nodst
+namespaces -> null
+class a -> true
+dst cls 0 !! java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0
+content cls -> true
+close -> null
+OUTPUT:
+tsrg2 src
+END
+=== npe
+dst nons !! java.lang.NullPointerException: Cannot store to object array because "this.dstNames" is null
+namespaces -> null
+dst cls noclass -> null
+content cls noclass !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+class a -> true
+dst cls a -> null
+content cls a -> true
+method b -> true
+dst mth b -> null
+content mth b -> true
+arg nullname -> true
+dst arg -> null
+content arg !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+content var !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+close -> null
+OUTPUT:
+tsrg2 src dst
+a A
+	b ()V B
+		1 END
+=== tsrg1 arg
+namespaces -> null
+class a -> true
+content cls nodst -> true
+method b -> true
+content mth nodst -> false
+dst arg 0 -> null
+content arg !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+close -> null
+OUTPUT:
+a a
+	b ()V b
+		-1 END

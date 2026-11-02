@@ -1,0 +1,1519 @@
+== amp_prolog.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,2]\u000aMessage: Reference is not allowed in prolog.
+== amp_trailing.xml
+created
+S a 1:5
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]\u000aMessage: Content is not allowed in trailing section.
+== attr_dup_xmlns.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,23]\u000aMessage: Attribute "xmlns" was already specified for element "a".
+== attr_entity_lt.xml
+created
+S a 1:39 value=<>&'"
+E a
+END
+== attr_gt.xml
+created
+S a 1:17 value=a>b
+E a
+END
+== attr_noeq.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,10]\u000aMessage: Attribute name "value" associated with an element type "a" must be followed by the ' = ' character.
+== attr_nospace.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,13]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== attr_nsdup.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,45]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNSNotUnique?a&x&u
+== attr_unbound.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,13]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributePrefixUnbound?a&p:x&p
+== bom_decl.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]\u000aMessage: Content is not allowed in prolog.
+== boundary_attr_cr_chunk_end.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[5,18]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_ccr_30.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: The string "--" is not permitted within comments.
+== boundary_ccr_31.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: The string "--" is not permitted within comments.
+== boundary_cr_21_30.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_crlf_21_30.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,4]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_lf_21_30.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,4]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t1_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,4]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t1_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t1_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t2_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,11]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t2_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,10]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t2_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,10]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t3_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,18]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t3_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,17]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t3_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,17]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t4_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,10]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t4_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,9]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t4_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,9]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== boundary_t5_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,7]\u000aMessage: Open quote is expected for attribute "n" associated with an  element type  "a".
+== boundary_t5_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,6]\u000aMessage: Open quote is expected for attribute "n" associated with an  element type  "a".
+== boundary_t5_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,6]\u000aMessage: Open quote is expected for attribute "n" associated with an  element type  "a".
+== boundary_t6_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,11]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t6_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,10]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t6_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,10]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t7_62.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,12]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t7_63.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,11]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t7_64.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,11]\u000aMessage: The reference to entity "lt" must end with the ';' delimiter.
+== boundary_t8_62.xml
+created
+S a 2:13 value=cccccccccccccccccccccccccccccccccccccccccccccccccccc ss
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,13]\u000aMessage: Content is not allowed in trailing section.
+== boundary_t8_63.xml
+created
+S a 2:12 value=ccccccccccccccccccccccccccccccccccccccccccccccccccccc ss
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,12]\u000aMessage: Content is not allowed in trailing section.
+== boundary_t8_64.xml
+created
+S a 2:12 value=cccccccccccccccccccccccccccccccccccccccccccccccccccccc ss
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,12]\u000aMessage: Content is not allowed in trailing section.
+== boundary_tcr_30.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: Element type "b" must be followed by either attribute specifications, ">" or "/>".
+== boundary_tcr_31.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,3]\u000aMessage: Element type "b" must be followed by either attribute specifications, ">" or "/>".
+== cdata_bracket.xml
+created
+S a 1:4
+E a
+END
+== cdata_unterm.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,18]\u000aMessage: XML document structures must start and end within the same entity.
+== cdend.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,10]\u000aMessage: The character sequence "]]>" must not appear in content unless used to mark the end of a CDATA section.
+== char_ref_text.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,32]\u000aMessage: Character reference "&#xD800" is an invalid XML character.
+== charref_bad.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: Character reference "&#0" is an invalid XML character.
+== charref_hex.xml
+created
+S a 1:34 value=AA\ud83d\ude00
+E a
+END
+== charref_nosemi.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: The character reference must end with the ';' delimiter.
+== colon2.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]\u000aMessage: Element type "a:b" must be followed by either attribute specifications, ">" or "/>".
+== colon_end.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,4]\u000aMessage: Element or attribute "a:" do not match QName production: QName::=(NCName:)?NCName.
+== colon_start.xml
+created
+S :a 1:6
+E :a
+END
+== comment_eof2.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,11]\u000aMessage: XML document structures must start and end within the same entity.
+== comment_inval.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]\u000aMessage: An invalid XML character (Unicode: 0x1) was found in the comment.
+== cr_cols.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[6,2]\u000aMessage: The string "--" is not permitted within comments.
+== cr_in_tag.xml
+created
+S a 3:3 value=x
+E a
+END
+== crlf_attr.xml
+created
+S a 4:8 value=x y z  w v
+E a
+END
+== ctrl_attr.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,11]\u000aMessage: An invalid XML character (Unicode: 0x1) was found in the value of attribute "value" and element is "a".
+== ctrl_content.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,4]\u000aMessage: An invalid XML character (Unicode: 0x1) was found in the element content of the document.
+== decl_eof.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,20]\u000aMessage: XML document structures must start and end within the same entity.
+== decl_noeq.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: The ' = ' character must follow "version" in the XML declaration.
+== decl_noquote.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: The value following "version" in the XML declaration must be a quoted string.
+== decl_nospace.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,11]\u000aMessage: The processing instruction target matching "[xX][mM][lL]" is not allowed.
+== decl_noversion.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,23]\u000aMessage: The version is required in the XML declaration.
+== decl_order.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,54]\u000aMessage: No more pseudo attributes are allowed.
+== decl_sa.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,39]\u000aMessage: The standalone document declaration value must be "yes" or "no", not "maybe".
+== decl_single.xml
+created
+S a 1:26
+E a
+END
+== decl_standalone.xml
+created
+S a 1:60
+E a
+END
+== decl_unterm.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,21]\u000aMessage: A pseudo attribute name is expected.
+== decl_xml_only.xml
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,6]\u000aMessage: Premature end of file.
+== decl_xmlfoo.xml
+created
+S a 1:24
+E a
+END
+== dt_content.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,13]\u000aMessage: Scanner State 24 not Recognized 
+== dt_internal.xml
+created
+S a 1:50 value=xEEy
+E a
+END
+== dt_public.xml
+created
+S a 1:36
+E a
+END
+== dt_pubonly.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,23]\u000aMessage: White spaces are required between publicId and systemId.
+== dt_space.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,10]\u000aMessage: White space is required after "<!DOCTYPE" in the document type declaration.
+== dt_space_end.xml
+created
+S a 1:18
+E a
+END
+== dt_system.xml
+created
+S a 1:53 value=xy
+E a
+END
+== dt_twice.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,22]\u000aMessage: Already seen doctype.
+== dt_unterm.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,13]\u000aMessage: The document type declaration for root element type "a" must end with '>'.
+== dtd_attlist.xml
+created
+S a 1:51
+E a
+END
+== dtd_bad.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: The markup declarations contained or pointed to by the document type declaration must be well-formed.
+== dtd_comment.xml
+created
+S a 1:53
+E a
+END
+== dtd_ent_bad.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,26]\u000aMessage: OpenQuoteMissingInDecl
+== dtd_ent_lt.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,2]\u000aMessage: The value of attribute "value" associated with an element type "a" must not contain the '<' character.
+== dtd_ent_markup.xml
+created
+S a 1:47
+S b 1:15 value=v
+E b
+E a
+END
+== dtd_ent_ws.xml
+created
+S a 1:59 value=p q&r
+E a
+END
+== dtd_eof.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[-1,-1]\u000aMessage: Premature end of file.
+== dtd_pe.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,1]\u000aMessage: The markup declarations contained or pointed to by the document type declaration must be well-formed.
+== dtd_unclosed.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,32]\u000aMessage: The markup declarations contained or pointed to by the document type declaration must be well-formed.
+== elem_unterm.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,14]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== empty_after_root.xml
+created
+S a 1:5
+E a
+END
+== empty_root_trailing_text.xml
+created
+S a 1:5
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]\u000aMessage: Content is not allowed in trailing section.
+== enc_badname.xml
+created
+S a 1:44
+E a
+END
+== enc_bogus.xml
+created
+S a 1:43
+E a
+END
+== end_mismatch_space.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,9]\u000aMessage: The end-tag for element type "a" must end with a '>' delimiter.
+== end_tag_prefix.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]\u000aMessage: The end-tag for element type "a" must end with a '>' delimiter.
+== ent_noname.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,12]\u000aMessage: The entity name must immediately follow the '&' in the entity reference.
+== ent_nosemi.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: The reference to entity "amp" must end with the ';' delimiter.
+== ent_text_undecl.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,10]\u000aMessage: The entity "nope" was referenced, but not declared.
+== eof_comment_prolog.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,9]\u000aMessage: XML document structures must start and end within the same entity.
+== eof_endtag.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]\u000aMessage: XML document structures must start and end within the same entity.
+== eof_lt_prolog.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,2]\u000aMessage: XML document structures must start and end within the same entity.
+== eof_tag.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,15]\u000aMessage: XML document structures must start and end within the same entity.
+== eof_tag2.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]\u000aMessage: XML document structures must start and end within the same entity.
+== gt_text.xml
+created
+S a 1:4
+E a
+END
+== large_g0060.xml
+created
+S migrationMap 7:15
+S entry 17:3 type=class oldName=x  y newName=q
+E entry
+S entry 19:85 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccc
+E entry
+S entry 35:3 type=class oldName=x  y newName=q
+E entry
+S entry 41:125 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 43:61 type=class oldName=a.a.a.a.a.a.a.B newName=cccc
+E entry
+S entry 49:86 type=class oldName=a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccc
+E entry
+S name 55:22 value=nnnnnnn
+E name
+S entry 57:99 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S name 59:47 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 65:92 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccc
+E entry
+S entry 79:3 type=class oldName=x  y newName=q
+E entry
+S entry 81:110 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S name 83:34 value=nnnnnnnnnnnnnnnnnn
+E name
+S entry 91:88 type=class oldName=a.a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S name 95:17 value=
+E name
+S entry 97:113 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 103:51 type=class oldName=a.a.B newName=cc
+E entry
+S entry 105:100 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S name 107:32 value=nnnnnnnnnnnnnnnn
+E name
+S entry 109:87 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccc
+E entry
+S entry 111:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 113:50 type=class oldName=B newName=ccccc
+E entry
+S entry 115:94 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 117:88 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 133:3 type=class oldName=x  y newName=q
+E entry
+S entry 135:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccc
+E entry
+S entry 137:76 type=class oldName=a.a.a.a.a.a.a.a.B newName=ccccccccccccccccc
+E entry
+S entry 139:92 type=class oldName=a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 153:110 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 155:84 type=class oldName=a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 157:77 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S name 159:56 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 161:137 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 167:76 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S name 169:46 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 179:3 type=class oldName=x  y newName=q
+E entry
+S name 181:22 value=nnnnn
+E name
+S entry 183:96 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 193:3 type=class oldName=x  y newName=q
+E entry
+S entry 195:111 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 197:85 type=class oldName=a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 199:95 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 205:95 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 207:67 type=class oldName=a.B newName=ccccccccccccccccccccc
+E entry
+S entry 209:101 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S name 211:20 value=nnnnn
+E name
+S entry 219:93 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 221:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccc
+E entry
+S entry 227:120 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S name 229:49 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 231:85 type=class oldName=a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 241:3 type=class oldName=x  y newName=q
+E entry
+S entry 243:136 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 245:127 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 251:84 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 253:118 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 255:106 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 265:3 type=class oldName=x  y newName=q
+E entry
+S entry 275:3 type=class oldName=x  y newName=q
+E entry
+S entry 277:94 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 279:101 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S name 281:45 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 283:118 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 285:122 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccc
+E entry
+S entry 295:3 type=class oldName=x  y newName=q
+E entry
+S entry 303:53 type=class oldName=a.a.B newName=cccc
+E entry
+S entry 331:3 type=class oldName=x  y newName=q
+E entry
+S entry 335:98 type=class oldName=a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S name 337:46 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 339:81 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 341:104 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 343:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 349:96 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 351:127 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+S name 353:53 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 355:111 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccc
+E entry
+S name 365:29 value=nnnnnnnnnnnnn
+E name
+S entry 367:92 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccc
+E entry
+S entry 373:71 type=class oldName=a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 375:59 type=class oldName=a.a.a.a.a.B newName=ccccc
+E entry
+S name 401:33 value=nnnnnnnnnnnnnnnnnn
+E name
+S name 403:93 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 409:72 type=class oldName=a.a.a.B newName=ccccccccccccccccccccccc
+E entry
+S entry 419:73 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccc
+E entry
+S entry 421:111 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 425:73 type=class oldName=a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 427:75 type=class oldName=a.B newName=cccccccccccccccccccccccccccccc
+E entry
+S name 431:75 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 441:3 type=class oldName=x  y newName=q
+E entry
+S entry 443:81 type=class oldName=a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+S entry 455:60 type=class oldName=a.a.a.a.a.B newName=ccccccc
+E entry
+S name 457:88 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 459:63 type=class oldName=a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 461:75 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cccccccccc
+E entry
+S entry 463:62 type=class oldName=a.a.a.a.a.a.B newName=cccccc
+E entry
+S name 465:35 value=nnnnnnnnnnnnnnnnnnn
+E name
+S entry 467:118 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 477:3 type=class oldName=x  y newName=q
+E entry
+S entry 483:56 type=class oldName=a.a.B newName=ccccccc
+E entry
+S name 485:28 value=nnnnnnnnnnnn
+E name
+S entry 491:107 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 493:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 495:71 type=class oldName=a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 501:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 503:72 type=class oldName=a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S name 515:85 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 517:62 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 519:80 type=class oldName=a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S entry 525:94 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 531:88 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 537:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccc
+E entry
+S entry 539:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccc
+E entry
+S entry 541:103 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S name 547:33 value=nnnnnnnnnnnnnnnnn
+E name
+S entry 549:79 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccc
+E entry
+S entry 557:93 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccc
+E entry
+S name 559:44 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 561:64 type=class oldName=a.B newName=cccccccccccccccccc
+E entry
+S name 563:45 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 573:99 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccc
+E entry
+S entry 575:100 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccc
+E entry
+S name 577:47 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 579:71 type=class oldName=B newName=cccccccccccccccccccccccccccc
+E entry
+S name 581:83 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 583:78 type=class oldName=B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 585:66 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 589:94 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S name 607:79 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 609:65 type=class oldName=a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 611:73 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 613:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 623:3 type=class oldName=x  y newName=q
+E entry
+S entry 625:69 type=class oldName=a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 627:51 type=class oldName=a.a.B newName=cccc
+E entry
+S entry 637:3 type=class oldName=x  y newName=q
+E entry
+S entry 647:3 type=class oldName=x  y newName=q
+E entry
+S entry 649:98 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 651:75 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 653:93 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 655:76 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 657:115 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 661:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 663:82 type=class oldName=a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 673:3 type=class oldName=x  y newName=q
+E entry
+S entry 675:80 type=class oldName=a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 679:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S name 689:56 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 691:111 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 693:82 type=class oldName=a.B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 695:87 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 709:3 type=class oldName=x  y newName=q
+E entry
+S entry 721:3 type=class oldName=x  y newName=q
+E entry
+S entry 735:106 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S name 745:28 value=nnnnnnnnnnn
+E name
+S entry 755:3 type=class oldName=x  y newName=q
+E entry
+S entry 765:3 type=class oldName=x  y newName=q
+E entry
+S entry 767:59 type=class oldName=B newName=cccccccccccccccc
+E entry
+S entry 781:3 type=class oldName=x  y newName=q
+E entry
+S entry 791:3 type=class oldName=x  y newName=q
+E entry
+S entry 793:79 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 795:105 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S name 797:65 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 803:112 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccc
+E entry
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[805,87]\u000aMessage: Attribute name "nnnnnnnnnnnnnnnnnnnnnnn" associated with an element type "name" must be followed by the ' = ' character.
+== large_g0061.xml
+created
+S migrationMap 7:15
+S entry 9:81 type=class oldName=a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 11:78 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 13:119 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+S entry 15:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccc
+E entry
+S entry 21:135 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 23:117 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccc
+E entry
+S name 31:36 value=nnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 37:94 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 45:87 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 47:126 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 49:117 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 51:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 53:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 55:101 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 59:126 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 61:120 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccc
+E entry
+S entry 67:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S name 69:32 value=nnnnnnnnnnnnnnn
+E name
+S entry 71:84 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccc
+E entry
+S name 73:39 value=nnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 77:130 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 91:3 type=class oldName=x  y newName=q
+E entry
+S entry 93:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 99:89 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 101:83 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 103:72 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 117:3 type=class oldName=x  y newName=q
+E entry
+S entry 123:123 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S name 129:96 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 131:24 value=nnnnnnnnn
+E name
+S entry 133:85 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S name 135:81 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 137:84 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 139:64 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 141:89 type=class oldName=a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S entry 143:87 type=class oldName=a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccc
+E entry
+S name 149:80 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 151:82 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 153:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S name 155:35 value=nnnnnnnnnnnnnnnnnn
+E name
+S entry 157:88 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 159:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 169:3 type=class oldName=x  y newName=q
+E entry
+S entry 179:3 type=class oldName=x  y newName=q
+E entry
+S entry 185:73 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=c
+E entry
+S entry 191:130 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 197:113 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 211:3 type=class oldName=x  y newName=q
+E entry
+S name 213:42 value=nnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 223:76 type=class oldName=a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 225:73 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 235:3 type=class oldName=x  y newName=q
+E entry
+S entry 243:95 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 245:50 type=class oldName=B newName=ccccc
+E entry
+S entry 247:75 type=class oldName=a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 257:3 type=class oldName=x  y newName=q
+E entry
+S entry 259:91 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccc
+E entry
+S entry 267:99 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+S entry 269:112 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 273:98 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S entry 275:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 277:116 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 279:75 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 281:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 283:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 285:117 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 287:70 type=class oldName=a.a.a.B newName=cccccccccccccccccccc
+E entry
+S entry 293:105 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+S entry 299:88 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S name 301:17 value=n
+E name
+S entry 303:87 type=class oldName=a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S name 305:17 value=
+E name
+S entry 315:3 type=class oldName=x  y newName=q
+E entry
+S entry 327:3 type=class oldName=x  y newName=q
+E entry
+S entry 329:78 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 331:93 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 335:107 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 345:64 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccc
+E entry
+S name 347:45 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 357:107 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccc
+E entry
+S entry 363:63 type=class oldName=a.a.a.a.a.a.a.B newName=cccccc
+E entry
+S entry 365:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 367:122 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S name 369:65 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 379:3 type=class oldName=x  y newName=q
+E entry
+S entry 385:81 type=class oldName=a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 391:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 401:3 type=class oldName=x  y newName=q
+E entry
+S entry 411:87 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 417:105 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 423:80 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 425:87 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 431:74 type=class oldName=a.B newName=cccccccccccccccccccccccccccc
+E entry
+S name 433:78 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 435:70 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 437:116 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S name 443:54 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 445:103 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccc
+E entry
+S entry 447:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 453:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 455:106 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S name 457:83 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 461:113 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccc
+E entry
+S entry 479:99 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 485:64 type=class oldName=a.a.a.a.a.a.B newName=ccccccc
+E entry
+S entry 487:122 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 497:3 type=class oldName=x  y newName=q
+E entry
+S entry 507:3 type=class oldName=x  y newName=q
+E entry
+S entry 509:95 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 519:3 type=class oldName=x  y newName=q
+E entry
+S entry 521:95 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 523:92 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 525:94 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 531:117 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S name 533:87 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 539:85 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 541:132 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S entry 547:64 type=class oldName=a.a.B newName=ccccccccccccccc
+E entry
+S entry 549:117 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccc
+E entry
+S name 551:58 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 557:132 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 563:83 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 565:112 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 567:84 type=class oldName=B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 573:91 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 583:102 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S name 585:39 value=nnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 587:90 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccc
+E entry
+S entry 589:81 type=class oldName=a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 599:3 type=class oldName=x  y newName=q
+E entry
+S entry 603:63 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=c
+E entry
+S entry 605:76 type=class oldName=a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 615:3 type=class oldName=x  y newName=q
+E entry
+S entry 625:3 type=class oldName=x  y newName=q
+E entry
+S entry 627:103 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccc
+E entry
+S entry 629:103 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 631:76 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccc
+E entry
+S entry 641:3 type=class oldName=x  y newName=q
+E entry
+S entry 643:80 type=class oldName=B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 645:74 type=class oldName=a.a.a.a.B newName=ccccccccccccccccccccccc
+E entry
+S name 647:17 value=
+E name
+S entry 649:93 type=class oldName=a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 651:75 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cccccccccc
+E entry
+S entry 653:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 655:127 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S name 663:56 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 665:86 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 667:84 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccc
+E entry
+S name 669:53 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 675:18 value=nnn
+E name
+S name 681:73 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 691:3 type=class oldName=x  y newName=q
+E entry
+S entry 693:120 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 697:129 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 703:55 type=class oldName=a.a.a.a.B newName=cc
+E entry
+S entry 705:70 type=class oldName=a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S name 709:66 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 711:65 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 713:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 715:91 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a:.a.B newName=ccccc
+E entry
+S entry 721:134 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+E migrationMap
+END
+== large_g0266.xml
+created
+S migrationMap 4:15
+S entry 5:99 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccc
+E entry
+S entry 8:136 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccc
+E entry
+S entry 9:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 10:132 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S entry 11:86 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 14:75 type=class oldName=B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 16:107 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccc
+E entry
+S entry 17:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 18:90 type=class oldName=a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 19:112 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccc
+E entry
+S entry 20:89 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S name 21:45 value=nnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 22:93 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 23:124 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S entry 28:3 type=class oldName=x y newName=q
+E entry
+S entry 36:3 type=class oldName=x y newName=q
+E entry
+S entry 37:70 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 38:55 type=class oldName=a.a.a.B newName=ccc
+E entry
+S entry 39:138 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 41:87 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 42:113 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 45:93 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 46:76 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 47:125 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 48:94 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 50:87 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccc
+E entry
+S name 54:71 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 55:68 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 58:58 type=class oldName=B newName=cccccccccccccc
+E entry
+S entry 59:97 type=class oldName=a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 60:71 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 61:73 type=class oldName=a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 62:71 type=class oldName=a.a.a.a.a.B newName=ccccccccccccccccc
+E entry
+S entry 63:120 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccc
+E entry
+S entry 64:75 type=class oldName=a.a.a.B newName=ccccccccccccccccccccccc
+E entry
+S entry 65:132 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 66:99 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 67:82 type=class oldName=a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S entry 68:63 type=class oldName=a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S entry 75:3 type=class oldName=x y newName=q
+E entry
+S entry 76:67 type=class oldName=a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 77:115 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 79:62 type=class oldName=a.a.a.a.a.B newName=ccccccc
+E entry
+S entry 81:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccc
+E entry
+S entry 82:118 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 87:3 type=class oldName=x y newName=q
+E entry
+S entry 88:101 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccc
+E entry
+S entry 95:3 type=class oldName=x y newName=q
+E entry
+S entry 96:66 type=class oldName=a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 103:3 type=class oldName=x y newName=q
+E entry
+S entry 105:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccc
+E entry
+S entry 106:84 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 107:68 type=class oldName=a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 109:109 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccc
+E entry
+S name 112:21 value=nnn
+E name
+S name 113:75 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 118:3 type=class oldName=x y newName=q
+E entry
+S entry 124:3 type=class oldName=x y newName=q
+E entry
+S entry 125:56 type=class oldName=B newName=cccccccccc
+E entry
+S entry 126:104 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 127:70 type=class oldName=a.B newName=ccccccccccccccccccccccc
+E entry
+S entry 132:124 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 133:67 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cc
+E entry
+S name 134:62 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 139:3 type=class oldName=x y newName=q
+E entry
+S entry 144:129 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S name 146:67 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 153:3 type=class oldName=x y newName=q
+E entry
+S entry 154:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccc
+E entry
+S entry 158:94 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccc
+E entry
+S name 159:95 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 160:75 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccc
+E entry
+S entry 165:3 type=class oldName=x y newName=q
+E entry
+S entry 170:3 type=class oldName=x y newName=q
+E entry
+S entry 177:3 type=class oldName=x y newName=q
+E entry
+S entry 178:84 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=c
+E entry
+S name 179:38 value=nnnnnnnnnnnnnnnnnnnnn
+E name
+S name 180:27 value=nnnnnnnnnnn
+E name
+S entry 183:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 184:104 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+S entry 187:85 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccc
+E entry
+S entry 192:3 type=class oldName=x y newName=q
+E entry
+S entry 197:3 type=class oldName=x y newName=q
+E entry
+S entry 198:110 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccc
+E entry
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[199,97]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributePrefixUnbound?entry&ty:e&ty
+== large_g0270.xml
+created
+S migrationMap 3:15
+S entry 4:138 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 5:105 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S name 8:35 value=nnnnnnnnnnnnnnnnn
+E name
+S entry 9:78 type=class oldName=B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 12:85 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccc
+E entry
+S entry 19:3 type=class oldName=x y newName=q
+E entry
+S entry 20:146 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 26:115 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccc
+E entry
+S entry 27:99 type=class oldName=a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S entry 28:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccccc
+E entry
+S name 29:46 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 31:141 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S entry 32:82 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=c
+E entry
+S entry 35:128 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S entry 39:76 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccc
+E entry
+S entry 44:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=c
+E entry
+S entry 47:113 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 52:3 type=class oldName=x y newName=q
+E entry
+S entry 53:144 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 54:131 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccc
+E entry
+S entry 59:3 type=class oldName=x y newName=q
+E entry
+S entry 60:85 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccc
+E entry
+S entry 66:3 type=class oldName=x y newName=q
+E entry
+S entry 68:110 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S name 69:93 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 70:76 type=class oldName=a.a.a.a.a.a.a.a.a.a.B newName=cccccccccc
+E entry
+S entry 72:119 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S entry 73:121 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 74:91 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 75:92 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=c
+E entry
+S entry 76:51 type=class oldName=a.B newName=cccc
+E entry
+S entry 77:98 type=class oldName=a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S name 78:51 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 83:3 type=class oldName=x y newName=q
+E entry
+S name 84:63 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S name 88:45 value=nnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 89:108 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 92:97 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccc
+E entry
+S entry 93:103 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccc
+E entry
+S entry 95:88 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccc
+E entry
+S entry 96:93 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccc
+E entry
+S entry 101:102 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccc
+E entry
+S entry 102:106 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccc
+E entry
+S entry 105:120 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccc
+E entry
+S entry 106:103 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccc
+E entry
+S entry 107:114 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccc
+E entry
+S name 108:54 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 109:118 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccc
+E entry
+S entry 110:65 type=class oldName=B newName=cccccccccccccccccccc
+E entry
+S entry 111:76 type=class oldName=a.a.a.a.B newName=ccccccccccccccccccccc
+E entry
+S name 112:64 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 113:126 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccccc
+E entry
+S name 116:64 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 117:115 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 122:3 type=class oldName=x y newName=q
+E entry
+S name 123:48 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 124:55 type=class oldName=a.B newName=cccccccc
+E entry
+S entry 125:105 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccc
+E entry
+S entry 126:130 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccc
+E entry
+S entry 127:81 type=class oldName=a.a.a.a.B newName=cccccccccccccccccccccccccc
+E entry
+S entry 132:3 type=class oldName=x y newName=q
+E entry
+S entry 133:59 type=class oldName=a.a.a.B newName=cccccccc
+E entry
+S entry 138:3 type=class oldName=x y newName=q
+E entry
+S entry 139:64 type=class oldName=a.a.a.a.a.B newName=cccccccc
+E entry
+S entry 142:88 type=class oldName=a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S name 144:83 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 145:81 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccc
+E entry
+S entry 146:104 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccc
+E entry
+S name 147:18 value=n
+E name
+S entry 148:136 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccccccccc
+E entry
+S entry 149:111 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccc
+E entry
+S entry 150:83 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccc
+E entry
+S entry 151:66 type=class oldName=a.B newName=ccccccccccccccccccc
+E entry
+S name 156:43 value=nnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+S entry 157:87 type=class oldName=a.a.a.a.a.a.B newName=ccccccccccccccccccccccccccccc
+E entry
+S entry 158:132 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccccccccc
+E entry
+S entry 159:118 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccc
+E entry
+S entry 160:101 type=class oldName=a.a.a.a.a.a.a.a.a.a.a.B newName=cccccccccccccccccccccccccccccccc
+E entry
+S entry 167:3 type=class oldName=x y newName=q
+E entry
+S entry 172:3 type=class oldName=x y newName=q
+E entry
+S entry 177:3 type=class oldName=x y newName=q
+E entry
+S name 178:75 value=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+E name
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[179,2]\u000aMessage: The content of elements must consist of well-formed character data or markup.
+== lone_cr_end.xml
+created
+S a 1:5
+E a
+END
+== lone_surrogate_text.xml
+created
+S a 1:4
+E a
+END
+== long_line.xml
+created
+S migrationMap 2:15
+S entry 3:123 type=class oldName=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa newName=b
+E entry
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[4,50]\u000aMessage: Attribute name "bad" associated with an element type "entry" must be followed by the ' = ' character.
+== lt_space.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,2]\u000aMessage: The markup in the document preceding the root element must be well-formed.
+== nested_err.xml
+created
+S a 1:4
+S b 2:6
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,29]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#AttributeNotUnique?c&value
+== nested_ok.xml
+created
+S a 1:4
+S b 1:8
+E b
+S c 1:11
+E c
+E a
+END
+== nl_text_end.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]\u000aMessage: XML document structures must start and end within the same entity.
+== ns_attr_later.xml
+created
+S a 1:25
+E a
+END
+== ns_default.xml
+created
+S a 1:14
+S b 1:18
+E b
+S c 1:31
+E c
+E a
+END
+== ns_scope.xml
+created
+S a 1:4
+S b 1:20
+E b
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,26]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementPrefixUnbound?p&p:c
+== pi_eof.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,12]\u000aMessage: XML document structures must start and end within the same entity.
+== pi_eof2.xml
+created
+S a 1:4
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,10]\u000aMessage: XML document structures must start and end within the same entity.
+== pi_nospace.xml
+created
+S a 1:19
+E a
+END
+== pi_nospace2.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]\u000aMessage: White space is required between the processing instruction target and data.
+== pi_notarget.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,3]\u000aMessage: The processing instruction must begin with the name of the target.
+== qname_colon_at_end.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[3,27]\u000aMessage: XML document structures must start and end within the same entity.
+== qname_colon_at_end_small.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[5,4]\u000aMessage: XML document structures must start and end within the same entity.
+== scanchar_nl_end.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[2,1]\u000aMessage: XML document structures must start and end within the same entity.
+== slash_noend.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,4]\u000aMessage: Element type "a" must be followed by either attribute specifications, ">" or "/>".
+== surrogate.xml
+created
+S a 1:16 value=\ud83d\ude00
+E a
+END
+== tab_cols.xml
+created
+S a 1:4
+S b 1:11
+E b
+E a
+END
+== text_brackets.xml
+created
+S a 1:4
+E a
+END
+== trailing_bad_comment.xml
+created
+S a 1:5
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]\u000aMessage: Comment must start with "<!--".
+== trailing_pi.xml
+created
+S a 1:5
+E a
+END
+== trailing_slash.xml
+created
+S a 1:5
+E a
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,7]\u000aMessage: The markup in the document following the root element must be well-formed.
+== two_comments.xml
+created
+S a 1:21
+E a
+END
+== v11.xml
+created
+S a 1:26
+E a
+END
+== xmlns_empty.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,14]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#EmptyPrefixedAttName?prefix="xmlns",localpart="p",rawname="xmlns:p"
+== xmlns_prefix_elem.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,11]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#ElementXMLNSPrefix?xmlns:a
+== xmlns_xml.xml
+created
+! javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,19]\u000aMessage: http://www.w3.org/TR/1999/REC-xml-names-19990114#CantBindXML?prefix="xmlns",localpart="xml",rawname="xmlns:xml"

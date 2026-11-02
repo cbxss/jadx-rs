@@ -1,0 +1,193 @@
+TINY_FILE
+ ns=true fileMeta=FIXED elemMeta=NONE
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/OPTIONAL repack=true
+ fields=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ methods=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=false var=false
+ deprecated true true false false false
+TINY_2_FILE
+ ns=true fileMeta=ARBITRARY elemMeta=NONE
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/OPTIONAL repack=true
+ fields=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ methods=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=REQUIRED lvt=ABSENT start=ABSENT end=ABSENT names=OPTIONAL/OPTIONAL descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=REQUIRED lvt=OPTIONAL start=REQUIRED end=ABSENT names=OPTIONAL/OPTIONAL descs=ABSENT/ABSENT
+ elemComments=SHARED fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=true var=true
+ deprecated true true true true true
+ENIGMA_FILE
+ ns=false fileMeta=NONE elemMeta=FIXED
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/OPTIONAL repack=true
+ fields=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ methods=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=REQUIRED lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/OPTIONAL descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=SHARED fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=true var=false
+ deprecated false true true true false
+ENIGMA_DIR
+ ns=false fileMeta=NONE elemMeta=FIXED
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/OPTIONAL repack=true
+ fields=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ methods=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=REQUIRED lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/OPTIONAL descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=SHARED fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=true var=false
+ deprecated false true true true false
+PROGUARD_FILE
+ ns=false fileMeta=NONE elemMeta=FIXED
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=false var=false
+ deprecated false true false false false
+SRG_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=ABSENT/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/REQUIRED
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=false var=false
+ deprecated false false false false false
+XSRG_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=REQUIRED/REQUIRED
+ methods=REQUIRED/REQUIRED descs=REQUIRED/REQUIRED
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=false var=false
+ deprecated false true false false false
+JAM_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=REQUIRED lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/REQUIRED descs=OPTIONAL/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=true var=false
+ deprecated false true false true false
+CSRG_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=ABSENT/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=false var=false
+ deprecated false false false false false
+TSRG_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=ABSENT/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=false var=false
+ deprecated false false false false false
+TSRG_2_FILE
+ ns=true fileMeta=NONE elemMeta=FIXED
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=OPTIONAL/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=REQUIRED lvt=ABSENT start=ABSENT end=ABSENT names=REQUIRED/REQUIRED descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=true var=false
+ deprecated true true false true false
+INTELLIJ_MIGRATION_MAP_FILE
+ ns=false fileMeta=FIXED elemMeta=NONE
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=true
+ fields=ABSENT/ABSENT descs=ABSENT/ABSENT
+ methods=ABSENT/ABSENT descs=ABSENT/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=false mth=false arg=false var=false
+ deprecated false false false false false
+RECAF_SIMPLE_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/REQUIRED repack=true
+ fields=REQUIRED/REQUIRED descs=OPTIONAL/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=false var=false
+ deprecated false true false false false
+JOBF_FILE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=REQUIRED/REQUIRED
+ classes=REQUIRED/REQUIRED repack=false
+ fields=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ methods=REQUIRED/REQUIRED descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=false var=false
+ deprecated false true false false false
+CREATE
+ ns=false fileMeta=NONE elemMeta=NONE
+ packages=ABSENT/ABSENT
+ classes=ABSENT/ABSENT repack=false
+ fields=ABSENT/ABSENT descs=ABSENT/ABSENT
+ methods=ABSENT/ABSENT descs=ABSENT/ABSENT
+ args pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=ABSENT lvt=ABSENT start=ABSENT end=ABSENT names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NONE fileComments=false
+ supports pkg=false cls=false fld=false mth=false arg=false var=false
+FULL
+ ns=true fileMeta=ARBITRARY elemMeta=ARBITRARY
+ packages=OPTIONAL/OPTIONAL
+ classes=OPTIONAL/OPTIONAL repack=true
+ fields=OPTIONAL/OPTIONAL descs=OPTIONAL/OPTIONAL
+ methods=OPTIONAL/OPTIONAL descs=OPTIONAL/OPTIONAL
+ args pos=OPTIONAL lv=OPTIONAL lvt=OPTIONAL start=OPTIONAL end=OPTIONAL names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ vars pos=OPTIONAL lv=OPTIONAL lvt=OPTIONAL start=OPTIONAL end=OPTIONAL names=ABSENT/ABSENT descs=ABSENT/ABSENT
+ elemComments=NAMESPACED fileComments=true
+ supports pkg=true cls=true fld=true mth=true arg=true var=true
+FROM_TINY2
+ ns=true fileMeta=ARBITRARY elemMeta=NONE
+ packages=ABSENT/ABSENT
+ classes=REQUIRED/OPTIONAL repack=true
+ fields=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ methods=REQUIRED/OPTIONAL descs=REQUIRED/ABSENT
+ args pos=ABSENT lv=REQUIRED lvt=ABSENT start=ABSENT end=ABSENT names=OPTIONAL/OPTIONAL descs=ABSENT/ABSENT
+ vars pos=ABSENT lv=REQUIRED lvt=OPTIONAL start=REQUIRED end=ABSENT names=OPTIONAL/OPTIONAL descs=ABSENT/ABSENT
+ elemComments=SHARED fileComments=true
+ supports pkg=false cls=true fld=true mth=true arg=true var=true
+0 REQUIRED
+1 OPTIONAL
+2 ABSENT
+0 NONE
+1 FIXED
+2 ARBITRARY
+0 NAMESPACED
+1 SHARED
+2 NONE

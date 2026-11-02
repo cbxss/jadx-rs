@@ -1,0 +1,164 @@
+plain	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+plain	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+plain	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+noheader	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+noheader	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+noheader	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+multi	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+multi	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+multi	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+nomark	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+nomark	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+nomark	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+nocontent	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+nocontent	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+nocontent	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+noclass	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+noclass	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+noclass	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+noelem	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+noelem	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+noelem	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+nomember	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+nomember	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+nomember	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+noarg	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+noarg	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+noarg	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+ns	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+ns	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+ns	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+nssrcempty	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+nssrcempty	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+nssrcempty	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+nsdstempty	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+nsdstempty	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+nsdstempty	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+getns	a net/Foo\n\tb field_1\n\tc (I)V func_1\n\t\t0 p1\n\t\tstatic\n\t\t1 \nb/ pkg/\n\nc com/C\r\n\td ()V m\r\n
+getns	a net/Foo\na b field_1\na c (I)V func_1\nb d ()La; func_2\na e f\nb/ pkg/\nc com/C
+getns	tsrg2 obf srg mcp\na net/Foo net/minecraft/Foo\n\tb field_1 f1\n\tc I field_2 f2\n\td (I)V func_1 m1\n\t\tstatic\n\t\t0 o p q\n\t\t1 a b c\n\t\t\textra\n\te ()V g h\nb x y\npkg/ p/ q/\n
+plain	tsrg2 left right\na b\n\tc d\n\te I f\n
+noclass	tsrg2 left right\na b\n\tc d\n\te I f\n
+getns	tsrg2 left right\na b\n\tc d\n\te I f\n
+plain	tsrg2 left\na\n\tc\n\te I\n\tm ()V\n\t\t0 x\n
+noclass	tsrg2 left\na\n\tc\n\te I\n\tm ()V\n\t\t0 x\n
+getns	tsrg2 left\na\n\tc\n\te I\n\tm ()V\n\t\t0 x\n
+plain	tsrg2\na b\n
+noclass	tsrg2\na b\n
+getns	tsrg2\na b\n
+plain	tsrg2 a \na b\n
+noclass	tsrg2 a \na b\n
+getns	tsrg2 a \na b\n
+plain	tsrg2 a b c\nx y\n
+noclass	tsrg2 a b c\nx y\n
+getns	tsrg2 a b c\nx y\n
+plain	tsrg2 a b c\nx y z\n\tf g\n
+noclass	tsrg2 a b c\nx y z\n\tf g\n
+getns	tsrg2 a b c\nx y z\n\tf g\n
+plain	tsrg2 a b c\nx y z\n\tf g \n
+noclass	tsrg2 a b c\nx y z\n\tf g \n
+getns	tsrg2 a b c\nx y z\n\tf g \n
+plain	tsrg2 a b c\nx y z\n\tf  g h\n
+noclass	tsrg2 a b c\nx y z\n\tf  g h\n
+getns	tsrg2 a b c\nx y z\n\tf  g h\n
+plain	tsrg2 a b c\nx y z\n\tf g h i\n
+noclass	tsrg2 a b c\nx y z\n\tf g h i\n
+getns	tsrg2 a b c\nx y z\n\tf g h i\n
+plain	tsrg2 a b c\nx y \n
+noclass	tsrg2 a b c\nx y \n
+getns	tsrg2 a b c\nx y \n
+plain	\tfoo bar\na b\n
+noclass	\tfoo bar\na b\n
+getns	\tfoo bar\na b\n
+plain	a b\n\t\tc d\n\te f\n
+noclass	a b\n\t\tc d\n\te f\n
+getns	a b\n\t\tc d\n\te f\n
+plain	a b\n\tc \n
+noclass	a b\n\tc \n
+getns	a b\n\tc \n
+plain	a b\n\tc\n
+noclass	a b\n\tc\n
+getns	a b\n\tc\n
+plain	a b\n\t (I)V x\n
+noclass	a b\n\t (I)V x\n
+getns	a b\n\t (I)V x\n
+plain	a b\n\tm ()V n\n\t\tx y\n
+noclass	a b\n\tm ()V n\n\t\tx y\n
+getns	a b\n\tm ()V n\n\t\tx y\n
+plain	a b\n\tm ()V n\n\t\t-1 y\n
+noclass	a b\n\tm ()V n\n\t\t-1 y\n
+getns	a b\n\tm ()V n\n\t\t-1 y\n
+plain	a b\n\tm ()V n\n\t\t0\n
+noclass	a b\n\tm ()V n\n\t\t0\n
+getns	a b\n\tm ()V n\n\t\t0\n
+plain	a b\n\tm ()V n\n\t\t0 \n
+noclass	a b\n\tm ()V n\n\t\t0 \n
+getns	a b\n\tm ()V n\n\t\t0 \n
+plain	a b\n\tm ()V\n
+noclass	a b\n\tm ()V\n
+getns	a b\n\tm ()V\n
+plain	a b \n
+noclass	a b \n
+getns	a b \n
+plain	a b c #x\n
+noclass	a b c #x\n
+getns	a b c #x\n
+plain	a b #c\n
+noclass	a b #c\n
+getns	a b #c\n
+plain	a b c d #e\n
+noclass	a b c d #e\n
+getns	a b c d #e\n
+plain	a b c d e\n
+noclass	a b c d e\n
+getns	a b c d e\n
+plain	a  b c\n
+noclass	a  b c\n
+getns	a  b c\n
+plain	 a b c\n
+noclass	 a b c\n
+getns	 a b c\n
+plain	a b c\n# comment here\n
+noclass	a b c\n# comment here\n
+getns	a b c\n# comment here\n
+plain	# c\na b\n
+noclass	# c\na b\n
+getns	# c\na b\n
+plain	a b\n#\n
+noclass	a b\n#\n
+getns	a b\n#\n
+plain	\na b\n
+noclass	\na b\n
+getns	\na b\n
+plain	
+noclass	
+getns	
+plain	x
+noclass	x
+getns	x
+plain	x/\n
+noclass	x/\n
+getns	x/\n
+plain	 \n
+noclass	 \n
+getns	 \n
+plain	\n\n
+noclass	\n\n
+getns	\n\n
+plain	a b\n\n\n\tc d\n
+noclass	a b\n\n\n\tc d\n
+getns	a b\n\n\n\tc d\n
+plain	a b c\n\tc d\n
+noclass	a b c\n\tc d\n
+getns	a b c\n\tc d\n
+plain	a b\nc d e\nc f g\nh i j\n
+noclass	a b\nc d e\nc f g\nh i j\n
+getns	a b\nc d e\nc f g\nh i j\n
+plain	a b\r\n\tc d\r\n\te (I)V f\r\n\t\t0 g\r\n
+noclass	a b\r\n\tc d\r\n\te (I)V f\r\n\t\t0 g\r\n
+getns	a b\r\n\tc d\r\n\te (I)V f\r\n\t\t0 g\r\n
+plain	tsrg2 a b\r\nc d\r\n
+noclass	tsrg2 a b\r\nc d\r\n
+getns	tsrg2 a b\r\nc d\r\n
+multi	tsrg2 a b\nc d\n\te f\n
+multi	a b c\nd e f\n

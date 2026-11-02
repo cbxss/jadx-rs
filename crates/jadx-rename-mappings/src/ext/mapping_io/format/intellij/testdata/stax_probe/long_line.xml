@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<migrationMap>
+  <entry oldName="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" newName="b" type="class"/>
+  <entry oldName="x" newName="y" type="class" bad/>
+</migrationMap>

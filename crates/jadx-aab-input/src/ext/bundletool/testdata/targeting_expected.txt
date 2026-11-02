@@ -1,0 +1,98 @@
+OK 0 VariantTargeting{sdk_version_targeting?false,abi_targeting?false,screen_density_targeting?false,multi_abi_targeting?false,texture_compression_format_targeting?false,sdk_runtime_targeting?false} 
+OK 0 ApkTargeting{abi_targeting?false,language_targeting?false,screen_density_targeting?false,sdk_version_targeting?false,texture_compression_format_targeting?false,multi_abi_targeting?false,sanitizer_targeting?false,device_tier_targeting?false,country_set_targeting?false,device_group_targeting?false} 
+OK 0 ModuleTargeting{sdk_version_targeting?false,device_feature_targeting#0=[],user_countries_targeting?false,device_group_targeting?false} 
+OK 0 AssetModuleTargeting{user_countries_targeting?false,device_group_targeting?false} 
+OK 0 UserCountriesTargeting{country_codes#0=[],exclude=false} 
+OK 0 ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?false=0,case:density_oneof=DENSITYONEOF_NOT_SET/0} 
+OK 0 SdkVersion{min?false} 
+OK 0 TextureCompressionFormat{alias=0/UNSPECIFIED_TEXTURE_COMPRESSION_FORMAT} 
+OK 0 Abi{alias=0/UNSPECIFIED_CPU_ARCHITECTURE} 
+OK 0 MultiAbi{abi#0=[]} 
+OK 0 Sanitizer{alias=0/NONE} 
+OK 0 DeviceFeature{feature_name=""/0,feature_version=0} 
+OK 0 AssetsDirectoryTargeting{abi?false,texture_compression_format?false,language?false,device_tier?false,country_set?false,device_group?false} 
+OK 0 NativeDirectoryTargeting{abi?false,texture_compression_format?false,sanitizer?false} 
+OK 0 ApexImageTargeting{multi_abi?false} 
+OK 0 AbiTargeting{value#0=[],alternatives#0=[]} 
+OK 0 MultiAbiTargeting{value#0=[],alternatives#0=[]} 
+OK 0 ScreenDensityTargeting{value#0=[],alternatives#0=[]} 
+OK 0 LanguageTargeting{value#0=[],alternatives#0=[]} 
+OK 0 SdkVersionTargeting{value#0=[],alternatives#0=[]} 
+OK 0 TextureCompressionFormatTargeting{value#0=[],alternatives#0=[]} 
+OK 0 SanitizerTargeting{value#0=[]} 
+OK 0 DeviceFeatureTargeting{required_feature?false} 
+OK 0 DeviceTierTargeting{value#0=[],alternatives#0=[]} 
+OK 0 CountrySetTargeting{value#0=[],alternatives#0=[]} 
+OK 0 DeviceGroupTargeting{value#0=[],alternatives#0=[]} 
+OK 0 DeviceGroupModuleTargeting{value#0=[]} 
+OK 0 SdkRuntimeTargeting{requires_sdk_runtime=false} 
+OK 52 AssetsDirectoryTargeting{abi?true=AbiTargeting{value#1=[Abi{alias=3/ARM64_V8A}],alternatives#0=[]},texture_compression_format?true=TextureCompressionFormatTargeting{value#1=[TextureCompressionFormat{alias=9/ASTC}],alternatives#1=[TextureCompressionFormat{alias=10/ETC2}]},language?true=LanguageTargeting{value#1=["en"],alternatives#1=["fr"]},device_tier?true=DeviceTierTargeting{value#1=[Int32Value{value=1}],alternatives#1=[Int32Value{value=0}]},country_set?true=CountrySetTargeting{value#1=["latam"],alternatives#0=[]},device_group?true=DeviceGroupTargeting{value#1=["g"],alternatives#0=[]}} abi {\n  value {\n    alias: ARM64_V8A\n  }\n}\ntexture_compression_format {\n  value {\n    alias: ASTC\n  }\n  alternatives {\n    alias: ETC2\n  }\n}\nlanguage {\n  value: "en"\n  alternatives: "fr"\n}\ndevice_tier {\n  value {\n    value: 1\n  }\n  alternatives {\n  }\n}\ncountry_set {\n  value: "latam"\n}\ndevice_group {\n  value: "g"\n}\n2: {\n  1: 1\n}\n
+OK 6 AssetsDirectoryTargeting{abi?true=AbiTargeting{value#0=[],alternatives#0=[]},texture_compression_format?false,language?true=LanguageTargeting{value#0=[],alternatives#0=[]},device_tier?false,country_set?false,device_group?true=DeviceGroupTargeting{value#0=[],alternatives#0=[]}} abi {\n}\nlanguage {\n}\ndevice_group {\n}\n
+OK 10 AssetsDirectoryTargeting{abi?false,texture_compression_format?false,language?true=LanguageTargeting{value#1=["en"],alternatives#1=["fr"]},device_tier?false,country_set?false,device_group?false} language {\n  value: "en"\n  alternatives: "fr"\n}\n
+OK 14 NativeDirectoryTargeting{abi?true=Abi{alias=2/ARMEABI_V7A},texture_compression_format?true=TextureCompressionFormat{alias=1/ETC1_RGB8},sanitizer?true=Sanitizer{alias=1/HWADDRESS}} abi {\n  alias: ARMEABI_V7A\n}\ntexture_compression_format {\n  alias: ETC1_RGB8\n}\nsanitizer {\n  alias: HWADDRESS\n}\n2: 5\n
+OK 6 NativeDirectoryTargeting{abi?true=Abi{alias=0/UNSPECIFIED_CPU_ARCHITECTURE},texture_compression_format?true=TextureCompressionFormat{alias=0/UNSPECIFIED_TEXTURE_COMPRESSION_FORMAT},sanitizer?true=Sanitizer{alias=0/NONE}} abi {\n}\ntexture_compression_format {\n}\nsanitizer {\n}\n
+OK 12 NativeDirectoryTargeting{abi?true=Abi{alias=99/UNRECOGNIZED},texture_compression_format?true=TextureCompressionFormat{alias=11/UNRECOGNIZED},sanitizer?true=Sanitizer{alias=2/UNRECOGNIZED}} abi {\n  alias: UNKNOWN_ENUM_VALUE_AbiAlias_99\n}\ntexture_compression_format {\n  alias: UNKNOWN_ENUM_VALUE_TextureCompressionFormatAlias_11\n}\nsanitizer {\n  alias: UNKNOWN_ENUM_VALUE_SanitizerAlias_2\n}\n
+OK 6 NativeDirectoryTargeting{abi?true=Abi{alias=4/X86},texture_compression_format?false,sanitizer?false} abi {\n  alias: X86\n  2: 1\n}\n
+OK 12 ApexImageTargeting{multi_abi?true=MultiAbiTargeting{value#1=[MultiAbi{abi#2=[Abi{alias=3/ARM64_V8A},Abi{alias=5/X86_64}]}],alternatives#0=[]}} multi_abi {\n  value {\n    abi {\n      alias: ARM64_V8A\n    }\n    abi {\n      alias: X86_64\n    }\n  }\n}\n
+OK 10 ApexImageTargeting{multi_abi?true=MultiAbiTargeting{value#0=[],alternatives#1=[MultiAbi{abi#2=[Abi{alias=0/UNSPECIFIED_CPU_ARCHITECTURE},Abi{alias=7/MIPS64}]}]}} multi_abi {\n  alternatives {\n    abi {\n    }\n    abi {\n      alias: MIPS64\n    }\n  }\n}\n
+OK 2 ScreenDensity{density_alias?true=5/HDPI,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1} density_alias: HDPI\n
+OK 3 ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?true=416,case:density_oneof=DENSITY_DPI/2} density_dpi: 416\n
+OK 3 ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?true=240,case:density_oneof=DENSITY_DPI/2} density_dpi: 240\n
+OK 2 ScreenDensity{density_alias?true=0/DENSITY_UNSPECIFIED,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1} density_alias: DENSITY_UNSPECIFIED\n
+OK 2 ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?true=0,case:density_oneof=DENSITY_DPI/2} density_dpi: 0\n
+OK 2 ScreenDensity{density_alias?true=99/UNRECOGNIZED,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1} density_alias: UNKNOWN_ENUM_VALUE_DensityAlias_99\n
+OK 2 ScreenDensity{density_alias?true=1/NODPI,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1} density_alias: NODPI\n
+OK 11 ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?true=-1,case:density_oneof=DENSITY_DPI/2} density_dpi: -1\n
+OK 5 ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?false=0,case:density_oneof=DENSITYONEOF_NOT_SET/0} 2: 0x00000001\n
+OK 4 SdkVersion{min?true=Int32Value{value=21}} min {\n  value: 21\n}\n
+OK 2 SdkVersion{min?true=Int32Value{value=0}} min {\n}\n
+OK 6 SdkVersion{min?true=Int32Value{value=21}} min {\n  value: 21\n  2: 1\n}\n
+OK 13 SdkVersion{min?true=Int32Value{value=-1}} min {\n  value: -1\n}\n
+OK 4 SdkVersion{min?true=Int32Value{value=31}} min {\n  value: 31\n}\n
+OK 2 Abi{alias=3/ARM64_V8A} alias: ARM64_V8A\n
+OK 2 Abi{alias=8/RISCV64} alias: RISCV64\n
+OK 2 Abi{alias=9/UNRECOGNIZED} alias: UNKNOWN_ENUM_VALUE_AbiAlias_9\n
+OK 11 Abi{alias=-1/UNRECOGNIZED} alias: UNKNOWN_ENUM_VALUE_AbiAlias_-1\n
+OK 0 Abi{alias=0/UNSPECIFIED_CPU_ARCHITECTURE} 
+OK 2 TextureCompressionFormat{alias=10/ETC2} alias: ETC2\n
+OK 2 TextureCompressionFormat{alias=3/THREE_DC} alias: THREE_DC\n
+OK 2 Sanitizer{alias=1/HWADDRESS} alias: HWADDRESS\n
+OK 2 Sanitizer{alias=2/UNRECOGNIZED} alias: UNKNOWN_ENUM_VALUE_SanitizerAlias_2\n
+OK 10 MultiAbi{abi#3=[Abi{alias=3/ARM64_V8A},Abi{alias=5/X86_64},Abi{alias=0/UNSPECIFIED_CPU_ARCHITECTURE}]} abi {\n  alias: ARM64_V8A\n}\nabi {\n  alias: X86_64\n}\nabi {\n}\n
+OK 9 DeviceFeature{feature_name="abc"/3,feature_version=32768} feature_name: "abc"\nfeature_version: 32768\n
+OK 11 DeviceFeature{feature_name=""/0,feature_version=-1} feature_version: -1\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+OK 36 VariantTargeting{sdk_version_targeting?true=SdkVersionTargeting{value#1=[SdkVersion{min?true=Int32Value{value=21}}],alternatives#1=[SdkVersion{min?true=Int32Value{value=31}}]},abi_targeting?true=AbiTargeting{value#1=[Abi{alias=3/ARM64_V8A}],alternatives#0=[]},screen_density_targeting?true=ScreenDensityTargeting{value#1=[ScreenDensity{density_alias?true=5/HDPI,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1}],alternatives#1=[ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?false=0,case:density_oneof=DENSITYONEOF_NOT_SET/0}]},multi_abi_targeting?true=MultiAbiTargeting{value#0=[],alternatives#0=[]},texture_compression_format_targeting?true=TextureCompressionFormatTargeting{value#0=[],alternatives#0=[]},sdk_runtime_targeting?true=SdkRuntimeTargeting{requires_sdk_runtime=true}} sdk_version_targeting {\n  value {\n    min {\n      value: 21\n    }\n  }\n  alternatives {\n    min {\n      value: 31\n    }\n  }\n}\nabi_targeting {\n  value {\n    alias: ARM64_V8A\n  }\n}\nscreen_density_targeting {\n  value {\n    density_alias: HDPI\n  }\n  alternatives {\n  }\n}\nmulti_abi_targeting {\n}\ntexture_compression_format_targeting {\n}\nsdk_runtime_targeting {\n  requires_sdk_runtime: true\n}\n
+OK 18 VariantTargeting{sdk_version_targeting?false,abi_targeting?false,screen_density_targeting?false,multi_abi_targeting?true=MultiAbiTargeting{value#0=[],alternatives#1=[MultiAbi{abi#2=[Abi{alias=3/ARM64_V8A},Abi{alias=4/X86}]}]},texture_compression_format_targeting?true=TextureCompressionFormatTargeting{value#0=[],alternatives#1=[TextureCompressionFormat{alias=9/ASTC}]},sdk_runtime_targeting?false} multi_abi_targeting {\n  alternatives {\n    abi {\n      alias: ARM64_V8A\n    }\n    abi {\n      alias: X86\n    }\n  }\n}\ntexture_compression_format_targeting {\n  alternatives {\n    alias: ASTC\n  }\n}\n
+OK 39 ApkTargeting{abi_targeting?true=AbiTargeting{value#0=[],alternatives#0=[]},language_targeting?true=LanguageTargeting{value#1=["de"],alternatives#0=[]},screen_density_targeting?true=ScreenDensityTargeting{value#0=[],alternatives#0=[]},sdk_version_targeting?true=SdkVersionTargeting{value#0=[],alternatives#0=[]},texture_compression_format_targeting?true=TextureCompressionFormatTargeting{value#0=[],alternatives#0=[]},multi_abi_targeting?true=MultiAbiTargeting{value#0=[],alternatives#0=[]},sanitizer_targeting?true=SanitizerTargeting{value#1=[Sanitizer{alias=0/NONE}]},device_tier_targeting?true=DeviceTierTargeting{value#1=[Int32Value{value=2}],alternatives#0=[]},country_set_targeting?true=CountrySetTargeting{value#0=[],alternatives#1=["us"]},device_group_targeting?true=DeviceGroupTargeting{value#1=["x"],alternatives#0=[]}} abi_targeting {\n}\nlanguage_targeting {\n  value: "de"\n}\nscreen_density_targeting {\n}\nsdk_version_targeting {\n}\ntexture_compression_format_targeting {\n}\nmulti_abi_targeting {\n}\nsanitizer_targeting {\n  value {\n  }\n}\ndevice_tier_targeting {\n  value {\n    value: 2\n  }\n}\ncountry_set_targeting {\n  alternatives: "us"\n}\ndevice_group_targeting {\n  value: "x"\n}\n2: {\n}\n
+OK 9 ApkTargeting{abi_targeting?false,language_targeting?false,screen_density_targeting?false,sdk_version_targeting?false,texture_compression_format_targeting?false,multi_abi_targeting?false,sanitizer_targeting?false,device_tier_targeting?false,country_set_targeting?false,device_group_targeting?false} 2: {\n  1: "a"\n}\n2: {\n  1: 1\n}\n
+OK 36 ModuleTargeting{sdk_version_targeting?true=SdkVersionTargeting{value#1=[SdkVersion{min?true=Int32Value{value=24}}],alternatives#0=[]},device_feature_targeting#2=[DeviceFeatureTargeting{required_feature?true=DeviceFeature{feature_name="abc"/3,feature_version=0}},DeviceFeatureTargeting{required_feature?false}],user_countries_targeting?true=UserCountriesTargeting{country_codes#2=["us",""],exclude=true},device_group_targeting?true=DeviceGroupModuleTargeting{value#1=["a"]}} sdk_version_targeting {\n  value {\n    min {\n      value: 24\n    }\n  }\n}\ndevice_feature_targeting {\n  required_feature {\n    feature_name: "abc"\n  }\n}\ndevice_feature_targeting {\n}\nuser_countries_targeting {\n  country_codes: "us"\n  country_codes: ""\n  exclude: true\n}\ndevice_group_targeting {\n  value: "a"\n}\n4: 7\n
+OK 13 AssetModuleTargeting{user_countries_targeting?true=UserCountriesTargeting{country_codes#1=["de"],exclude=true},device_group_targeting?true=DeviceGroupModuleTargeting{value#1=["b"]}} user_countries_targeting {\n  country_codes: "de"\n  exclude: true\n}\ndevice_group_targeting {\n  value: "b"\n}\n
+OK 6 UserCountriesTargeting{country_codes#1=["é"],exclude=true} country_codes: "\\303\\251"\nexclude: true\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+OK 2 UserCountriesTargeting{country_codes#0=[],exclude=true} exclude: true\n
+OK 12 AbiTargeting{value#1=[Abi{alias=1/ARMEABI}],alternatives#2=[Abi{alias=2/ARMEABI_V7A},Abi{alias=3/ARM64_V8A}]} value {\n  alias: ARMEABI\n}\nalternatives {\n  alias: ARMEABI_V7A\n}\nalternatives {\n  alias: ARM64_V8A\n}\n
+OK 5 AbiTargeting{value#0=[],alternatives#0=[]} 1: 0x00000001\n
+OK 4 AbiTargeting{value#0=[],alternatives#0=[]} 1 {\n  1: 1\n}\n
+OK 8 MultiAbiTargeting{value#1=[MultiAbi{abi#1=[Abi{alias=1/ARMEABI}]}],alternatives#1=[MultiAbi{abi#0=[]}]} value {\n  abi {\n    alias: ARMEABI\n  }\n}\nalternatives {\n}\n
+OK 12 ScreenDensityTargeting{value#2=[ScreenDensity{density_alias?false=0/DENSITY_UNSPECIFIED,density_dpi?true=120,case:density_oneof=DENSITY_DPI/2},ScreenDensity{density_alias?true=2/LDPI,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1}],alternatives#1=[ScreenDensity{density_alias?true=7/XXHDPI,density_dpi?false=0,case:density_oneof=DENSITY_ALIAS/1}]} value {\n  density_dpi: 120\n}\nvalue {\n  density_alias: LDPI\n}\nalternatives {\n  density_alias: XXHDPI\n}\n
+OK 11 LanguageTargeting{value#1=["é\\"\\n"],alternatives#2=["\\0",""]} value: "\\303\\251\\"\\n"\nalternatives: "\\000"\nalternatives: ""\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message had invalid UTF-8.
+OK 8 SdkVersionTargeting{value#1=[SdkVersion{min?true=Int32Value{value=21}}],alternatives#1=[SdkVersion{min?false}]} value {\n  min {\n    value: 21\n  }\n}\nalternatives {\n}\n
+OK 12 TextureCompressionFormatTargeting{value#1=[TextureCompressionFormat{alias=9/ASTC}],alternatives#2=[TextureCompressionFormat{alias=10/ETC2},TextureCompressionFormat{alias=12/UNRECOGNIZED}]} value {\n  alias: ASTC\n}\nalternatives {\n  alias: ETC2\n}\nalternatives {\n  alias: UNKNOWN_ENUM_VALUE_TextureCompressionFormatAlias_12\n}\n
+OK 6 SanitizerTargeting{value#2=[Sanitizer{alias=1/HWADDRESS},Sanitizer{alias=0/NONE}]} value {\n  alias: HWADDRESS\n}\nvalue {\n}\n
+OK 9 DeviceFeatureTargeting{required_feature?true=DeviceFeature{feature_name="abc"/3,feature_version=2}} required_feature {\n  feature_name: "abc"\n  feature_version: 2\n}\n
+OK 24 DeviceTierTargeting{value#2=[Int32Value{value=127},Int32Value{value=0}],alternatives#1=[Int32Value{value=-1}]} value {\n  value: 127\n}\nvalue {\n}\nalternatives {\n  value: -1\n}\n1: 1\n2: "a"\n
+OK 12 CountrySetTargeting{value#1=["latam"],alternatives#1=["sea"]} value: "latam"\nalternatives: "sea"\n
+OK 9 DeviceGroupTargeting{value#1=["a"],alternatives#2=["b","c"]} value: "a"\nalternatives: "b"\nalternatives: "c"\n
+OK 5 DeviceGroupModuleTargeting{value#2=["a",""]} value: "a"\nvalue: ""\n
+OK 2 SdkRuntimeTargeting{requires_sdk_runtime=true} requires_sdk_runtime: true\n
+OK 0 SdkRuntimeTargeting{requires_sdk_runtime=false} 
+OK 2 SdkRuntimeTargeting{requires_sdk_runtime=true} requires_sdk_runtime: true\n
+OK 4 SdkRuntimeTargeting{requires_sdk_runtime=true} requires_sdk_runtime: true\n2: 1\n
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message contained an invalid tag (zero).
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message end-group tag did not match expected tag.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: CodedInputStream encountered a malformed varint.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.

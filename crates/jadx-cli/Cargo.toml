@@ -11,9 +11,11 @@ jadx-core = { path = "../jadx-core" }
 jadx-zip = { path = "../jadx-zip" }
 jadx-dex-input = { path = "../jadx-dex-input" }
 jadx-java-input = { path = "../jadx-java-input" }
+jadx-rename-mappings = { path = "../jadx-rename-mappings" }
 jadx-kotlin-metadata = { path = "../jadx-kotlin-metadata" }
 jadx-kotlin-source-debug-extension = { path = "../jadx-kotlin-source-debug-extension" }
 jadx-xapk-input = { path = "../jadx-xapk-input" }
+jadx-aab-input = { path = "../jadx-aab-input" }
 jadx-apkm-input = { path = "../jadx-apkm-input" }
 jadx-apks-input = { path = "../jadx-apks-input" }
 jadx-app-commons = { path = "../jadx-app-commons" }

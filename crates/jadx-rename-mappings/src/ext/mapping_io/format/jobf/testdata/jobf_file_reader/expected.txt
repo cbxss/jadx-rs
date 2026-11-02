@@ -1,0 +1,1035 @@
+=== plain p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+=== noheader p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+=== multi p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+=== nomark p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+=== nocontent p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+end
+=== noclass p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+class e
+class h
+class h$In
+class h
+class k/l/M
+end
+=== noelem p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+class e
+elem CLASS
+class h
+dst CLASS 0 H
+elem CLASS
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+class k/l/M
+elem CLASS
+end
+=== nomember p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+method c (I)V
+method c (I)V
+field d Lcom/a/A;
+class e
+elem CLASS
+field f J
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+class k/l/M
+elem CLASS
+method <init> ()V
+end
+=== uniq p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns source [target]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+=== ns p com.x = y\nc com.a.A = B\nf com.a.A.b:I = x\nm com.a.A.c(I)V = m\nm com.a.A.c(I)V = m2\nf com.a.A.d:Lcom/a/A; = dd\n\nf e.f:J = g\n# comment\nc h = H\nm h.i(J)V = ii\nc h$In = h$Out\nf h.j:Z = jj\r\nm k.l.M.<init>()V = n\n
+header
+ns obf [named]
+content
+class com/a/A
+dst CLASS 0 com/a/B
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+method c (I)V
+dst METHOD 0 m2
+elem METHOD
+field d Lcom/a/A;
+dst FIELD 0 dd
+elem FIELD
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 H
+elem CLASS
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+class h$In
+dst CLASS 0 h$Out
+elem CLASS
+class h
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+class k/l/M
+elem CLASS
+method <init> ()V
+dst METHOD 0 n
+elem METHOD
+end
+=== plain 
+header
+ns source [target]
+content
+end
+=== plain c
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== plain c a
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== plain c a =
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== plain c a = 
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== plain c a b
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== plain c a  = b
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== plain c a.b = c
+header
+ns source [target]
+content
+class a/b
+dst CLASS 0 a/c
+elem CLASS
+end
+=== plain c a.b.C = D/E
+header
+ns source [target]
+content
+class a/b/C
+dst CLASS 0 a/b/D/E
+elem CLASS
+end
+=== plain f
+header
+ns source [target]
+content
+! java.io.IOException: missing class-/name-/desc-a in line 1
+=== plain f  = x
+header
+ns source [target]
+content
+! java.io.IOException: missing class-/name-/desc-a in line 1
+=== plain f a
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== plain f .b:I = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== plain f a. = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== plain f a.b = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== plain f a.b: = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== plain f a.:I = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+field  I
+dst FIELD 0 x
+elem FIELD
+end
+=== plain f a.b:I
+header
+ns source [target]
+content
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== plain f a.b:I x
+header
+ns source [target]
+content
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== plain f a.b:I =
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== plain f a.b:I = 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== plain f a.b:I = x y
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+end
+=== plain m a.b
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== plain m a.b() = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()
+dst METHOD 0 x
+elem METHOD
+end
+=== plain m a.(I)V = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+method  (I)V
+dst METHOD 0 x
+elem METHOD
+end
+=== plain m a.b()V = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+dst METHOD 0 x
+elem METHOD
+end
+=== plain m a.b(I)V
+header
+ns source [target]
+content
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== plain m a.b(I)V =
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== plain m a.b.c(La.b;)V = x
+header
+ns source [target]
+content
+class a/b/c(La
+elem CLASS
+! java.lang.StringIndexOutOfBoundsException: Range [9, 5) out of bounds for length 13
+=== plain f a.b:Lc.d; = x
+header
+ns source [target]
+content
+class a/b:Lc
+elem CLASS
+! java.lang.StringIndexOutOfBoundsException: Range [7, 3) out of bounds for length 9
+=== plain p a = b
+header
+ns source [target]
+content
+end
+=== plain p
+header
+ns source [target]
+content
+end
+=== plain x a = b
+header
+ns source [target]
+content
+end
+=== plain c a = b\tc
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b	c
+elem CLASS
+end
+=== plain \tc a = b
+header
+ns source [target]
+content
+end
+=== plain c a = b\n\tf a.x:I = y
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain C a = b
+header
+ns source [target]
+content
+end
+=== plain c a = b\nf a.c:I = d\nc a = e\nf a.c:I = f
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c I
+dst FIELD 0 d
+elem FIELD
+class a
+dst CLASS 0 e
+elem CLASS
+field c I
+dst FIELD 0 f
+elem FIELD
+end
+=== plain m a.b:I = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== plain f a.b(I)V = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== plain c a/b = c
+header
+ns source [target]
+content
+class a/b
+dst CLASS 0 a/c
+elem CLASS
+end
+=== noclass 
+header
+ns source [target]
+content
+end
+=== noclass c
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass c a
+header
+ns source [target]
+content
+class a
+end
+=== noclass c a =
+header
+ns source [target]
+content
+class a
+end
+=== noclass c a = 
+header
+ns source [target]
+content
+class a
+end
+=== noclass c a b
+header
+ns source [target]
+content
+class a
+end
+=== noclass c a  = b
+header
+ns source [target]
+content
+class a
+end
+=== noclass c a.b = c
+header
+ns source [target]
+content
+class a/b
+end
+=== noclass c a.b.C = D/E
+header
+ns source [target]
+content
+class a/b/C
+end
+=== noclass f
+header
+ns source [target]
+content
+! java.io.IOException: missing class-/name-/desc-a in line 1
+=== noclass f  = x
+header
+ns source [target]
+content
+! java.io.IOException: missing class-/name-/desc-a in line 1
+=== noclass f a
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== noclass f .b:I = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== noclass f a. = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== noclass f a.b = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== noclass f a.b: = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== noclass f a.:I = x
+header
+ns source [target]
+content
+class a
+end
+=== noclass f a.b:I
+header
+ns source [target]
+content
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== noclass f a.b:I x
+header
+ns source [target]
+content
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== noclass f a.b:I =
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass f a.b:I = 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass f a.b:I = x y
+header
+ns source [target]
+content
+class a
+end
+=== noclass m a.b
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== noclass m a.b() = x
+header
+ns source [target]
+content
+class a
+end
+=== noclass m a.(I)V = x
+header
+ns source [target]
+content
+class a
+end
+=== noclass m a.b()V = x
+header
+ns source [target]
+content
+class a
+end
+=== noclass m a.b(I)V
+header
+ns source [target]
+content
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== noclass m a.b(I)V =
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass m a.b.c(La.b;)V = x
+header
+ns source [target]
+content
+class a/b/c(La
+end
+=== noclass f a.b:Lc.d; = x
+header
+ns source [target]
+content
+class a/b:Lc
+end
+=== noclass p a = b
+header
+ns source [target]
+content
+end
+=== noclass p
+header
+ns source [target]
+content
+end
+=== noclass x a = b
+header
+ns source [target]
+content
+end
+=== noclass c a = b\tc
+header
+ns source [target]
+content
+class a
+end
+=== noclass \tc a = b
+header
+ns source [target]
+content
+end
+=== noclass c a = b\n\tf a.x:I = y
+header
+ns source [target]
+content
+class a
+end
+=== noclass C a = b
+header
+ns source [target]
+content
+end
+=== noclass c a = b\nf a.c:I = d\nc a = e\nf a.c:I = f
+header
+ns source [target]
+content
+class a
+class a
+end
+=== noclass m a.b:I = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== noclass f a.b(I)V = x
+header
+ns source [target]
+content
+! java.io.IOException: invalid name-/desc-a in line 1
+=== noclass c a/b = c
+header
+ns source [target]
+content
+class a/b
+end
+=== uniq 
+header
+ns source [target]
+content
+end
+=== uniq c
+! java.io.IOException: missing class-name-a in line 1
+=== uniq c a
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== uniq c a =
+! java.io.IOException: missing class-name-b in line 1
+=== uniq c a = 
+! java.io.IOException: missing class-name-b in line 1
+=== uniq c a b
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== uniq c a  = b
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== uniq c a.b = c
+header
+ns source [target]
+content
+class a/b
+dst CLASS 0 a/c
+elem CLASS
+end
+=== uniq c a.b.C = D/E
+header
+ns source [target]
+content
+class a/b/C
+dst CLASS 0 a/b/D/E
+elem CLASS
+end
+=== uniq f
+! java.io.IOException: missing class-/name-/desc-a in line 1
+=== uniq f  = x
+! java.io.IOException: missing class-/name-/desc-a in line 1
+=== uniq f a
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== uniq f .b:I = x
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== uniq f a. = x
+! java.io.IOException: invalid class-/name-/desc-a in line 1
+=== uniq f a.b = x
+! java.io.IOException: invalid name-/desc-a in line 1
+=== uniq f a.b: = x
+! java.io.IOException: invalid name-/desc-a in line 1
+=== uniq f a.:I = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+field  I
+dst FIELD 0 x
+elem FIELD
+end
+=== uniq f a.b:I
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== uniq f a.b:I x
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== uniq f a.b:I =
+! java.io.IOException: missing name-b in line 1
+=== uniq f a.b:I = 
+! java.io.IOException: missing name-b in line 1
+=== uniq f a.b:I = x y
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+end
+=== uniq m a.b
+! java.io.IOException: invalid name-/desc-a in line 1
+=== uniq m a.b() = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()
+dst METHOD 0 x
+elem METHOD
+end
+=== uniq m a.(I)V = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+method  (I)V
+dst METHOD 0 x
+elem METHOD
+end
+=== uniq m a.b()V = x
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+dst METHOD 0 x
+elem METHOD
+end
+=== uniq m a.b(I)V
+! java.io.IOException: missing separator in line 1 (expected " = ")
+=== uniq m a.b(I)V =
+! java.io.IOException: missing name-b in line 1
+=== uniq m a.b.c(La.b;)V = x
+! java.lang.StringIndexOutOfBoundsException: Range [9, 5) out of bounds for length 13
+=== uniq f a.b:Lc.d; = x
+! java.lang.StringIndexOutOfBoundsException: Range [7, 3) out of bounds for length 9
+=== uniq p a = b
+header
+ns source [target]
+content
+end
+=== uniq p
+header
+ns source [target]
+content
+end
+=== uniq x a = b
+header
+ns source [target]
+content
+end
+=== uniq c a = b\tc
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b	c
+elem CLASS
+end
+=== uniq \tc a = b
+header
+ns source [target]
+content
+end
+=== uniq c a = b\n\tf a.x:I = y
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== uniq C a = b
+header
+ns source [target]
+content
+end
+=== uniq c a = b\nf a.c:I = d\nc a = e\nf a.c:I = f
+header
+ns source [target]
+content
+class a
+dst CLASS 0 e
+elem CLASS
+field c I
+dst FIELD 0 f
+elem FIELD
+end
+=== uniq m a.b:I = x
+! java.io.IOException: invalid name-/desc-a in line 1
+=== uniq f a.b(I)V = x
+! java.io.IOException: invalid name-/desc-a in line 1
+=== uniq c a/b = c
+header
+ns source [target]
+content
+class a/b
+dst CLASS 0 a/c
+elem CLASS
+end

@@ -1,0 +1,52 @@
+c a/B$10
+f x I
+f x Ljava/lang/String;
+f X I
+f x1 I
+f x01 I
+f _y I
+m <init> ()V
+a 1 1 p1
+a 0 0 p0
+m b (II)V
+a 2 2 q
+a 0 0 r
+a 1 1 s
+v 2 5 0 10 l2
+v 0 5 3 9 l0
+v 1 4 0 9 l1
+v 3 5 3 8 l3
+m b (I)V
+m a ()V
+m B ()V
+m a2 ()V
+m a10 ()V
+c a/B$2
+f z I
+c a/B
+m run ()V
+c a/b
+c A/b
+c a/B$1$1
+c a/B$1
+c a/Bb
+c a/B$a
+c a/BA
+c a2/C
+c a10/C
+c a/\u00e9
+c a/e
+c a/f
+c a/E
+c a/b_c
+c a/b-c
+c a/bc
+c com/x9
+c com/x009
+c com/x10
+c com/xx
+c x
+c Z
+c $
+c a$
+c a$$b

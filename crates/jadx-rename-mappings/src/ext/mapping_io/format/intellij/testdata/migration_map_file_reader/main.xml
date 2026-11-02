@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<migrationMap>
+  <name value="My Map" />
+  <order value="5" />
+  <description value="Some &amp; description" />
+  <entry oldName="a.b" newName="com.example" type="package" recursive="true" />
+  <entry oldName="a.b.C" newName="com.example.Foo" type="class" />
+  <entry oldName="a.D$E" newName="com.example.Bar$Baz" type="class"/>
+</migrationMap>

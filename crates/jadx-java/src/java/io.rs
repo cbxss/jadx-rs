@@ -1598,6 +1598,13 @@ pub struct BufferedReader<'a> {
 	pos: usize,
 	skip_lf: bool,
 	closed: bool,
+	/// `markedChar` (None = unmarked; Java's INVALIDATED state is detected in `reset` by
+	/// comparing the distance read against `read_ahead_limit`).
+	mark_pos: Option<usize>,
+	/// `markedSkipLF`.
+	marked_skip_lf: bool,
+	/// `readAheadLimit`.
+	read_ahead_limit: usize,
 }
 
 impl<'a> BufferedReader<'a> {
@@ -1611,18 +1618,38 @@ impl<'a> BufferedReader<'a> {
 			pos: 0,
 			skip_lf: false,
 			closed: false,
+			mark_pos: None,
+			marked_skip_lf: false,
+			read_ahead_limit: 0,
 		}
 	}
 
 	/// `new BufferedReader(new InputStreamReader(in, charset))`: malformed input → U+FFFD.
 	pub fn new_input_stream_reader(in_: Box<dyn InputStream + 'a>, charset: Charset) -> BufferedReader<'a> {
-		BufferedReader { in_: Some(in_), charset, decoded: false, text: Vec::new(), pos: 0, skip_lf: false, closed: false }
+		BufferedReader {
+			in_: Some(in_),
+			charset,
+			decoded: false,
+			text: Vec::new(),
+			pos: 0,
+			skip_lf: false,
+			closed: false,
+			mark_pos: None,
+			marked_skip_lf: false,
+			read_ahead_limit: 0,
+		}
 	}
 
-	fn fill(&mut self) -> JResult<()> {
+	/// `ensureOpen()`.
+	fn ensure_open(&self) -> JResult<()> {
 		if self.closed {
 			return Err(io_exception("Stream closed"));
 		}
+		Ok(())
+	}
+
+	fn fill(&mut self) -> JResult<()> {
+		self.ensure_open()?;
 		if !self.decoded {
 			let bytes = self.in_.as_mut().expect("stream reader without stream").read_all_bytes()?;
 			self.text = new_string(&bytes, self.charset).as_utf16().to_vec();
@@ -1657,6 +1684,67 @@ impl<'a> BufferedReader<'a> {
 			self.pos += 1;
 		}
 		Ok(Some(JStr::from_utf16(&self.text[start..])))
+	}
+
+	/// `read(char[] cbuf, int off, int len)`: `Objects.checkFromIndexSize` bounds check, 0 for
+	/// `len == 0`, -1 at end of input, else up to `len` UTF-16 units (a pending `\n` after a
+	/// `\r` ending the previous `readLine` is skipped first).
+	pub fn read_char_arr_int_int(&mut self, cbuf: &mut [u16], off: i32, len: i32) -> JResult<i32> {
+		self.ensure_open()?;
+		check_from_index_size(off, len, cbuf.len() as i32);
+		if len == 0 {
+			return Ok(0);
+		}
+		self.fill()?;
+		if self.skip_lf {
+			self.skip_lf = false;
+			if self.pos < self.text.len() && self.text[self.pos] == b'\n' as u16 {
+				self.pos += 1;
+			}
+		}
+		if self.pos >= self.text.len() {
+			return Ok(-1);
+		}
+		let n = (len as usize).min(self.text.len() - self.pos);
+		let off = off as usize;
+		cbuf[off..off + n].copy_from_slice(&self.text[self.pos..self.pos + n]);
+		self.pos += n;
+		Ok(n as i32)
+	}
+
+	/// `markSupported()`.
+	pub fn mark_supported(&self) -> bool {
+		true
+	}
+
+	/// `mark(int readAheadLimit)`: negative limit → IllegalArgumentException (checked before
+	/// `ensureOpen`, as in Java).
+	pub fn mark(&mut self, read_ahead_limit: i32) -> JResult<()> {
+		if read_ahead_limit < 0 {
+			throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, "Read-ahead limit < 0"));
+		}
+		self.ensure_open()?;
+		self.read_ahead_limit = read_ahead_limit as usize;
+		self.mark_pos = Some(self.pos);
+		self.marked_skip_lf = self.skip_lf;
+		Ok(())
+	}
+
+	/// `reset()`: IOException "Stream not marked" without a mark, "Mark invalid" once more than
+	/// `readAheadLimit` chars were read past the mark (the whole text is buffered here, so the
+	/// invalidation Java performs in `fill()` is checked at reset time).
+	pub fn reset(&mut self) -> JResult<()> {
+		self.ensure_open()?;
+		let mark = match self.mark_pos {
+			None => return Err(io_exception("Stream not marked")),
+			Some(m) => m,
+		};
+		if self.pos - mark > self.read_ahead_limit {
+			return Err(io_exception("Mark invalid"));
+		}
+		self.pos = mark;
+		self.skip_lf = self.marked_skip_lf;
+		Ok(())
 	}
 
 	/// `close()`: closes the underlying stream (once).
@@ -2426,6 +2514,26 @@ mod tests {
 		assert_eq!(br.read_line().unwrap(), None);
 		br.close().unwrap();
 		assert_eq!(msg(&br.read_line().unwrap_err()), "java.io.IOException: Stream closed");
+	}
+
+	#[test]
+	fn buffered_reader_read_mark_reset() {
+		let mut br = BufferedReader::from_jstr(&JStr::from("ab\r\ncd"));
+		assert_eq!(msg(&br.reset().unwrap_err()), "java.io.IOException: Stream not marked");
+		br.mark(16).unwrap();
+		let mut buf = [0u16; 8];
+		assert_eq!(br.read_char_arr_int_int(&mut buf, 1, 0).unwrap(), 0);
+		assert_eq!(br.read_char_arr_int_int(&mut buf, 0, 8).unwrap(), 6);
+		assert_eq!(&buf[..6], JStr::from("ab\r\ncd").as_utf16());
+		assert_eq!(br.read_char_arr_int_int(&mut buf, 0, 8).unwrap(), -1);
+		br.reset().unwrap();
+		assert_eq!(br.read_line().unwrap().unwrap(), "ab");
+		br.mark(1).unwrap();
+		assert_eq!(br.read_char_arr_int_int(&mut buf, 0, 8).unwrap(), 2);
+		assert_eq!(&buf[..2], JStr::from("cd").as_utf16());
+		assert_eq!(msg(&br.reset().unwrap_err()), "java.io.IOException: Mark invalid");
+		br.close().unwrap();
+		assert_eq!(msg(&br.mark(1).unwrap_err()), "java.io.IOException: Stream closed");
 	}
 
 	#[test]

@@ -1,0 +1,28 @@
+# compiler: R8
+# compiler_version: 8.2.47
+# min_api: 21
+# pg_map_id: 3a1b2c4
+# common_typos_disable
+    int orphan -> o
+com.example.Foo -> a.a:
+# {"id":"sourceFile","fileName":"Foo.java"}
+    int count -> a
+    java.lang.String[][] names -> b
+    java.util.List items -> c
+    long[] ids -> d
+    1:1:void <init>():12:12 -> <init>
+    void <clinit>() -> <clinit>
+    2:5:int compute(int,java.lang.String,boolean[]):20:23 -> a
+    6:6:com.example.Bar com.example.Bar.create():30:30 -> b
+    6:6:com.example.Bar make():41 -> b
+    7:7:java.lang.Object[][] toArray(char,byte,short,float,double,long) -> c
+    void run() -> run
+	void tabbed(int) -> t
+    int[] values() -> e
+
+com.example.Foo$Inner -> a.a$a:
+    com.example.Foo this$0 -> a
+    3:4:void lambda$run$0(java.util.Map$Entry) -> b
+com.example.Bar -> a.b:
+    # a comment inside
+    boolean flag -> f

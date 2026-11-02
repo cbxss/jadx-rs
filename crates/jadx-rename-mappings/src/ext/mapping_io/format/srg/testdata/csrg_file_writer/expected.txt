@@ -1,0 +1,67 @@
+=== main
+flags -> [NEEDS_SRC_METHOD_DESC]
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+dst fld 0 -> null
+dstdesc fld 0 -> null
+content fld -> false
+field c nodesc -> true
+dst fld c -> null
+content fld c -> false
+method d -> true
+dst mth 0 -> null
+content mth -> false
+arg -> false
+var -> false
+method e nodesc -> false
+dst mth e -> null
+class b -> true
+content cls leak -> true
+dst cls 0 -> null
+content cls -> true
+method f -> true
+dst arg 0 -> null
+content arg -> false
+method g -> true
+dst var 0 -> null
+content var -> false
+content var nodst -> false
+field h -> true
+dst mth h -> null
+content mth after field !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+class y -> true
+dst cls y -> null
+content cls y -> true
+dst cls 2 -> null
+end -> true
+OUTPUT:
+a b counter
+a c cc
+a d (I)V run
+b leak
+b pkg/B
+b f z
+b g y
+b h yé😀 中/Y
+END
+=== npe
+dst cls noclass -> null
+content cls noclass !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+class q -> true
+dst fld nofield -> null
+content fld nofield !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+content fld after npe !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+field r -> true
+dst mth nodesc -> null
+content mth nodesc !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+close -> null
+OUTPUT:
+q q q r END

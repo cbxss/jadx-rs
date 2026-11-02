@@ -1,0 +1,114 @@
+# empty message
+Primitive|
+# float 1.0
+Primitive|1d 00 00 80 3f
+# float 1e10
+Primitive|1d f9 02 15 50
+# float 1e-5
+Primitive|1d ac c5 27 37
+# float 123456.7
+Primitive|1d 5a 20 f1 47
+# float NaN
+Primitive|1d 00 00 c0 7f
+# float -Infinity
+Primitive|1d 00 00 80 ff
+# float 0.0 in oneof is present
+Primitive|1d 00 00 00 00
+# float -0.0
+Primitive|1d 00 00 00 80
+# uint32 max
+Primitive|68 ff ff ff ff 0f
+# uint32 0 in oneof
+Primitive|70 00
+# int32 -1
+Primitive|30 ff ff ff ff ff ff ff ff ff 01
+# int32 min
+Primitive|30 80 80 80 80 f8 ff ff ff ff 01
+# bool true
+Primitive|40 01
+# bool false in oneof
+Primitive|40 00
+# empty sub-message
+Primitive|0a 00
+# sub-message with unknown field
+Primitive|12 02 08 05
+# oneof: last member wins
+Primitive|30 05 40 01
+# known field with wrong wire type goes to unknown
+Primitive|18 05 30 07
+# unknown varint (unsigned)
+Primitive|78 ff ff ff ff ff ff ff ff ff 01 78 00 78 ac 02
+# unknown fixed32/fixed64
+Primitive|85 01 01 00 00 00 85 01 ef be ad de 89 01 01 00 00 00 00 00 00 00 89 01 ff ff ff ff ff ff ff ff
+# unknown length-delimited parsing as a set
+Primitive|92 01 02 68 69
+# unknown length-delimited not parsing (truncated varint)
+Primitive|92 01 02 ff ff
+# unknown empty length-delimited
+Primitive|92 01 00
+# unknown group
+Primitive|9b 01 08 01 13 1d 02 00 00 00 14 9c 01
+# unknown length-delimited with a group inside
+Primitive|a2 01 04 0b 10 03 0c
+# unknown length-delimited ending in end-group tag
+Primitive|a2 01 01 0c
+# escapes in unparsable bytes
+Primitive|aa 01 12 07 08 0c 0a 0d 09 0b 5c 27 22 20 41 7e 7f 80 ff 00 01
+# same number with every wire type
+Primitive|b3 01 b4 01 b2 01 01 07 b1 01 05 00 00 00 00 00 00 00 b5 01 06 00 00 00 b0 01 07 b0 01 08
+# nested length-delimited sets
+Primitive|ba 01 06 0a 04 12 02 18 04
+# unknown field order by number
+Primitive|f0 01 01 c8 01 02 c0 3e 03 f8 ff ff ff 0f 04
+# known after unknown
+Primitive|f0 01 01 40 01
+# bundletool version with escapes
+BundleConfig|0a 0d 12 0b 31 2e 32 c3 a9 22 0a 09 5c 27 78
+# enum APEX
+BundleConfig|40 01
+# enum default not printed
+BundleConfig|40 00
+# unknown enum number
+BundleConfig|40 07
+# negative unknown enum number
+BundleConfig|40 ff ff ff ff ff ff ff ff ff 01
+# empty bundletool message is printed
+BundleConfig|0a 00
+# empty string not printed
+BundleConfig|0a 02 12 00
+# compression: repeated strings and enums
+BundleConfig|1a 1a 0a 05 2a 2e 70 6e 67 0a 00 0a 0b 61 01 c3 bf e4 b8 ad f0 9f 98 80 10 02 18 01
+# compression: unknown enum values
+BundleConfig|1a 0d 10 05 18 fd ff ff ff ff ff ff ff ff 01
+# master resources: packed and unpacked repeated int32
+BundleConfig|22 13 0a 0c 01 00 ff ff ff ff 0f 80 80 84 f8 07 08 05 12 01 73
+# locales bool false absent, true present
+BundleConfig|4a 02 08 00 4a 02 08 01
+# field-number order (fields 1,2,4,3)
+BundleConfig|12 25 2a 23 08 02 12 1f 22 05 72 65 73 5f 74 18 01 12 12 0a 06 73 74 72 69 6e 67 12 08 61 70 70 5f 6e 61 6d 65 08 01
+# repeated singular message merges
+BundleConfig|0a 03 12 01 61 0a 03 98 06 01 40 02
+# unknown fields at top level after known
+BundleConfig|40 01 e8 04 05 ed 04 01 00 00 00 ea 04 02 68 69
+# unknown fields inside nested message
+BundleConfig|4a 05 08 01 90 03 02
+# proto2 string with invalid UTF-8
+AppDependencies|0a 0b 0a 09 0a 02 c3 28 2a 03 31 2e 30
+# proto2 optional present with default value
+AppDependencies|12 02 08 00 1a 02 0a 00
+# proto2 repeated int32 packed + unpacked
+AppDependencies|12 11 08 03 12 02 01 02 10 ff ff ff ff ff ff ff ff ff 01
+# bytes field and Int32Value wrapper
+AppDependencies|0a 0a 12 06 0a 04 00 ff 41 22 1a 00
+# Int32Value nonzero
+AppDependencies|0a 0d 1a 0b 08 f9 ff ff ff ff ff ff ff ff 01
+# oneof message switch keeps both builders but prints the case
+AppDependencies|0a 0a 0a 03 0a 01 67 22 03 0a 01 75
+# repositories oneof
+AppDependencies|22 0d 0a 0b 0a 09 68 74 74 70 73 3a 2f 2f 78 22 05 1a 03 0a 01 75 22 02 12 00
+# proto2 unknown field
+AppDependencies|22 02 48 01
+# enum SDK_33
+UncompressDexFiles|08 01 10 03
+# enum with reserved number 2
+UncompressDexFiles|10 02

@@ -1,0 +1,4 @@
+<migrationMap>
+<entry oldName="a" newName="b" type="class"/>
+<entry oldName="&foo;" newName="b" type="class"/>
+</migrationMap>

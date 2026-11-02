@@ -1,0 +1,117 @@
+# Cases for AppDependenciesGen.java: `<Type>|<hex bytes>` (Type = nested name in
+# com.android.bundle.AppDependenciesOuterClass).
+# empty message of every type
+AppDependencies|
+LibraryDependencies|
+ModuleDependencies|
+Library|
+Library.Digests|
+MavenLibrary|
+UnityLibrary|
+Repository|
+MavenRepo|
+IvyRepo|
+UnityRepo|
+# proto2 presence: explicitly set default values
+MavenLibrary|0a 00
+MavenLibrary|0a 00 12 00 1a 00 22 00 2a 00
+LibraryDependencies|08 00
+ModuleDependencies|0a 00
+Library.Digests|0a 00
+UnityLibrary|12 00
+MavenRepo|0a 00
+IvyRepo|0a 00
+UnityRepo|0a 00
+# MavenLibrary
+MavenLibrary|0a 03 63 6f 6d 12 03 6c 69 62 1a 03 61 61 72 22 00 2a 05 31 2e 30 2e 30
+MavenLibrary|2a 05 31 2e 30 2e 30 0a 03 63 6f 6d
+MavenLibrary|2a 01 31 2a 01 32
+MavenLibrary|0a 02 ff 28
+MavenLibrary|0a 03 22 0a 5c 12 02 c3 a9 1a 01 27 22 01 00 2a 03 e2 82 ac
+MavenLibrary|0a 01 09 12 01 7f 1a 04 f0 9f 98 80
+MavenLibrary|0a 01 61 30 07 42 01 61
+MavenLibrary|30 07 38 05
+UnityLibrary|0a 0b 63 6f 6d 2e 75 6e 69 74 79 2e 78 12 05 31 2e 32 2e 33
+# LibraryDependencies: unpacked, packed and mixed int32
+LibraryDependencies|08 05 10 01 10 02
+LibraryDependencies|08 00 12 03 01 02 03
+LibraryDependencies|10 04 12 02 05 06 10 07 08 03
+LibraryDependencies|08 ff ff ff ff ff ff ff ff ff 01 10 80 80 80 80 08
+LibraryDependencies|08 01 08 02 12 00
+LibraryDependencies|08 96 01 10 ff ff ff ff 0f
+LibraryDependencies|15 01 00 00 00
+LibraryDependencies|09 01 02 03 04 05 06 07 08
+ModuleDependencies|0a 04 62 61 73 65 10 00 10 07
+ModuleDependencies|12 04 00 01 02 7f 0a 07 66 65 61 74 75 72 65
+ModuleDependencies|0a 01 61 0a 01 62
+# Library: oneof library_oneof, digests, repo_index (google.protobuf.Int32Value)
+Library|0a 05 0a 03 63 6f 6d
+Library|22 04 0a 02 61 62
+Library|0a 00
+Library|22 00
+Library|0a 00 22 00
+Library|22 00 0a 00
+Library|22 04 0a 02 61 62 0a 02 12 00
+Library|0a 05 0a 03 63 6f 6d 0a 05 12 03 6c 69 62
+Library|0a 05 0a 03 63 6f 6d 22 00 0a 05 12 03 6c 69 62
+Library|12 04 0a 02 de ad
+Library|12 02 0a 00
+Library|12 00
+Library|12 03 0a 01 aa 12 03 0a 01 bb
+Library|12 03 0a 01 aa 12 00
+Library|1a 02 08 03
+Library|1a 00
+Library|1a 02 08 00
+Library|1a 02 08 03 1a 02 10 01
+Library|1a 0b 08 ff ff ff ff ff ff ff ff ff 01
+Library|0a 0d 0a 03 63 6f 6d 12 03 6c 69 62 2a 01 31 12 06 0a 04 01 02 03 04 1a 02 08 02
+Library|1a 02 08 01 12 02 0a 00 22 05 0a 01 78 12 00
+Library|28 01 0a 00
+Library.Digests|0a 20 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f
+Library.Digests|0a 04 22 5c 0a ff
+# Repository: oneof repo_oneof
+Repository|0a 05 0a 03 61 62 63
+Repository|12 02 0a 00
+Repository|1a 00
+Repository|0a 00 12 00
+Repository|12 00 1a 00 0a 00
+Repository|0a 03 0a 01 61 0a 00
+Repository|0a 03 0a 01 61 12 00 0a 00
+MavenRepo|0a 1d 68 74 74 70 73 3a 2f 2f 72 65 70 6f 2e 6d 61 76 65 6e 2e 61 70 61 63 68 65 2e 6f 72 67
+IvyRepo|0a 01 78 0a 01 79
+UnityRepo|0a 02 ff fe
+# AppDependencies
+AppDependencies|0a 13 0a 0d 0a 03 63 6f 6d 12 03 6c 69 62 2a 01 31 1a 02 08 00 0a 0f 22 07 0a 02 61 62 12 01 32 12 04 0a 02 de ad 12 04 08 01 10 00 1a 0a 0a 04 62 61 73 65 10 00 10 01 22 05 0a 03 0a 01 78 22 04 12 02 0a 00 22 02 1a 00
+AppDependencies|22 00 0a 00 1a 00 12 00 0a 00 22 00
+AppDependencies|0a 02 0a 00 0a 02 22 00 0a 00
+AppDependencies|12 02 08 01 12 02 08 02 12 03 12 01 03
+AppDependencies|1a 03 0a 01 61 1a 03 0a 01 62
+AppDependencies|2a 00 0a 00
+# wire-level errors and unknown fields
+AppDependencies|0a
+AppDependencies|0a 05 0a
+AppDependencies|0a 05 0a 03 0a
+AppDependencies|00
+AppDependencies|0f
+AppDependencies|0e
+AppDependencies|0c
+AppDependencies|0b 0c
+AppDependencies|0b
+AppDependencies|0d 01 02 03 04
+AppDependencies|0a ff ff ff ff 0f
+AppDependencies|0a 80 80 80 80 10
+AppDependencies|08 ff ff ff ff ff ff ff ff ff ff
+AppDependencies|0a 02 0a 05
+LibraryDependencies|12 03 01 02
+LibraryDependencies|12 02 80 80
+LibraryDependencies|10
+LibraryDependencies|08 80
+Library|1a 02 08
+Library|12 02 0a 05
+MavenLibrary|0a 02 61
+MavenLibrary|12 01 ff
+Repository|0a 02 0a 01
+Repository|0b 0c 0a 00
+Library|0a 02 0b 0c
+AppDependencies|f8 ff ff ff 0f 01
+AppDependencies|fa ff ff ff 0f 00

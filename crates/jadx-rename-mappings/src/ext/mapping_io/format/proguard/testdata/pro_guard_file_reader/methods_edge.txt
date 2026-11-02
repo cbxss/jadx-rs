@@ -1,0 +1,16 @@
+com.A -> a:
+    void a( -> b
+    void c)( -> d
+    void e(int)x -> f
+    int (int) -> g
+    1:2 h() -> i
+    1:2:3:int j() -> k
+    int[ l() -> m
+    int[]] n() -> o
+    void p(,) -> q
+    void r(int,) -> s
+    x.y.Z t(a.b.C[]) -> u
+    int a.b.c() -> v
+    int a.b(c.d) -> w
+    int x -> y:
+    int z(

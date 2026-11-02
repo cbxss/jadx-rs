@@ -1,0 +1,7 @@
+<migrationMap>
+  <entry
+    oldName="a.B"
+    newName="c.D"
+    type="bogus"
+  />
+</migrationMap>

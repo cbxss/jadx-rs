@@ -38,8 +38,15 @@ pub trait IResContainerFactory: JavaObject {
 	/// (Java `null`). `throws IOException` is a checked exception, so the result is `JResult`.
 	/// The stream is read by the implementation, so it is taken as `&mut dyn InputStream`
 	/// (same parameter shape as `common_file_utils::load_bytes_input_stream`).
+	///
+	/// Root-scope calling convention: Java implementors reach the root through state saved in
+	/// `init(RootNode)` (e.g. the aab `ProtoTableResContainerFactory` hands it to
+	/// `IResTableParserProvider.getParser` / `IResTableParser.decode`). OWNERSHIP.tsv gives
+	/// `RootNode` the `/*&RootNode param*/` placeholder (never stored), so the Rust port passes
+	/// the root on each call instead. The only caller, `ResourcesLoader.loadContent`, already has it.
 	fn create(
 		&mut self,
+		root: &mut RootNode,
 		res_file: &ResourceFile,
 		input_stream: &mut dyn InputStream,
 	) -> JResult<Option<ResContainer>>;

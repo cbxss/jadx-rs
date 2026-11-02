@@ -1,0 +1,3 @@
+<migrationMap xmlns="urn:x">
+<entry oldName="a" newName="b" type="class"/>
+</migrationMap>

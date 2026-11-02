@@ -1,0 +1,3 @@
+com.Foo -> a:
+    int bar -> b
+    void baz() -> c

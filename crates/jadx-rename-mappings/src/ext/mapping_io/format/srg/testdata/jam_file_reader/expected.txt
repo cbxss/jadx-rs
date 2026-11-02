@@ -1,0 +1,1528 @@
+=== plain CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+field j Z
+dst FIELD 0 jj
+elem FIELD
+end
+=== noheader CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+field j Z
+dst FIELD 0 jj
+elem FIELD
+end
+=== multi CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+field j Z
+dst FIELD 0 jj
+elem FIELD
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+field j Z
+dst FIELD 0 jj
+elem FIELD
+end
+=== nomark CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+field j Z
+dst FIELD 0 jj
+elem FIELD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+=== nocontent CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+end
+=== noclass CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+class e
+class h
+end
+=== noelem CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+class e
+elem CLASS
+class h
+dst CLASS 0 com/H
+elem CLASS
+end
+=== nomember CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+method c (I)V
+method d ()V
+method d ()V
+class e
+elem CLASS
+field f J
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+method i (J)V
+field j Z
+end
+=== uniq CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+field j Z
+dst FIELD 0 jj
+elem FIELD
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+end
+=== ns CL a com/A\nFD a b I x\nMD a c (I)V m\nMP a c (I)V 1 p1\nMP a c (I)V 2 I p2\nMP a d ()V 0 q\nMD a d ()V n\nMP a d ()V 0 q2\n\nFD e f J g\n# comment\nCL h com/H\nMP h i (J)V 0 J z\nMP h i (J)V 1 zz\nMD h i (J)V ii\nFD h j Z jj\r\n
+header
+ns obf [srg]
+content
+class a
+dst CLASS 0 com/A
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+method c (I)V
+dst METHOD 0 m
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 p1
+elem METHOD_ARG
+arg 2 -1 null
+dst METHOD_ARG 0 p2
+elem METHOD_ARG
+method d ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method d ()V
+dst METHOD 0 n
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 q2
+elem METHOD_ARG
+class e
+elem CLASS
+field f J
+dst FIELD 0 g
+elem FIELD
+class h
+dst CLASS 0 com/H
+elem CLASS
+method i (J)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 z
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 zz
+elem METHOD_ARG
+method i (J)V
+dst METHOD 0 ii
+elem METHOD
+field j Z
+dst FIELD 0 jj
+elem FIELD
+end
+=== plain 
+header
+ns source [target]
+content
+end
+=== noclass 
+header
+ns source [target]
+content
+end
+=== noelem 
+header
+ns source [target]
+content
+end
+=== nomember 
+header
+ns source [target]
+content
+end
+=== uniq 
+header
+ns source [target]
+content
+end
+=== plain CL
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass CL
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noelem CL
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== nomember CL
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== uniq CL
+! java.io.IOException: missing class-name-a in line 1
+=== plain CL 
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass CL 
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noelem CL 
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== nomember CL 
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== uniq CL 
+! java.io.IOException: missing class-name-a in line 1
+=== plain CL a
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== noclass CL a
+header
+ns source [target]
+content
+class a
+end
+=== noelem CL a
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== nomember CL a
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== uniq CL a
+! java.io.IOException: missing class-name-b in line 1
+=== plain CL a 
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== noclass CL a 
+header
+ns source [target]
+content
+class a
+end
+=== noelem CL a 
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== nomember CL a 
+header
+ns source [target]
+content
+class a
+! java.io.IOException: missing class-name-b in line 1
+=== uniq CL a 
+! java.io.IOException: missing class-name-b in line 1
+=== plain CL  b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass CL  b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noelem CL  b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== nomember CL  b
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== uniq CL  b
+! java.io.IOException: missing class-name-a in line 1
+=== plain FD
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noclass FD
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== noelem FD
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== nomember FD
+header
+ns source [target]
+content
+! java.io.IOException: missing class-name-a in line 1
+=== uniq FD
+! java.io.IOException: missing class-name-a in line 1
+=== plain FD a
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== noclass FD a
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== noelem FD a
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== nomember FD a
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== uniq FD a
+! java.io.IOException: missing member-name-a in line 1
+=== plain FD a 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== noclass FD a 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== noelem FD a 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== nomember FD a 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-name-a in line 1
+=== uniq FD a 
+! java.io.IOException: missing member-name-a in line 1
+=== plain FD a b
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== noclass FD a b
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== noelem FD a b
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== nomember FD a b
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== uniq FD a b
+! java.io.IOException: missing member-desc-a in line 1
+=== plain FD a b 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== noclass FD a b 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== noelem FD a b 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== nomember FD a b 
+header
+ns source [target]
+content
+! java.io.IOException: missing member-desc-a in line 1
+=== uniq FD a b 
+! java.io.IOException: missing member-desc-a in line 1
+=== plain FD a b I
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass FD a b I
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noelem FD a b I
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== nomember FD a b I
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== uniq FD a b I
+! java.io.IOException: missing name-b in line 1
+=== plain FD a b I 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass FD a b I 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noelem FD a b I 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== nomember FD a b I 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== uniq FD a b I 
+! java.io.IOException: missing name-b in line 1
+=== plain FD  b I x
+header
+ns source [target]
+content
+class 
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+end
+=== noclass FD  b I x
+header
+ns source [target]
+content
+class 
+end
+=== noelem FD  b I x
+header
+ns source [target]
+content
+class 
+elem CLASS
+end
+=== nomember FD  b I x
+header
+ns source [target]
+content
+class 
+elem CLASS
+field b I
+end
+=== uniq FD  b I x
+header
+ns source [target]
+content
+class 
+elem CLASS
+field b I
+dst FIELD 0 x
+elem FIELD
+end
+=== plain MD a b ()V
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass MD a b ()V
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noelem MD a b ()V
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== nomember MD a b ()V
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== uniq MD a b ()V
+! java.io.IOException: missing name-b in line 1
+=== plain MP a b ()V
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: Cannot parse null string
+=== noclass MP a b ()V
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: Cannot parse null string
+=== noelem MP a b ()V
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: Cannot parse null string
+=== nomember MP a b ()V
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: Cannot parse null string
+=== uniq MP a b ()V
+! java.lang.NumberFormatException: Cannot parse null string
+=== plain MP a b ()V x y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "x"
+=== noclass MP a b ()V x y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "x"
+=== noelem MP a b ()V x y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "x"
+=== nomember MP a b ()V x y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "x"
+=== uniq MP a b ()V x y
+! java.lang.NumberFormatException: For input string: "x"
+=== plain MP a b ()V 1
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass MP a b ()V 1
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noelem MP a b ()V 1
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== nomember MP a b ()V 1
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== uniq MP a b ()V 1
+! java.io.IOException: missing name-b in line 1
+=== plain MP a b ()V 1 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noclass MP a b ()V 1 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== noelem MP a b ()V 1 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== nomember MP a b ()V 1 
+header
+ns source [target]
+content
+! java.io.IOException: missing name-b in line 1
+=== uniq MP a b ()V 1 
+! java.io.IOException: missing name-b in line 1
+=== plain MP a b ()V 1  y
+header
+ns source [target]
+content
+! java.io.IOException: missing parameter-desc-a in line 1
+=== noclass MP a b ()V 1  y
+header
+ns source [target]
+content
+! java.io.IOException: missing parameter-desc-a in line 1
+=== noelem MP a b ()V 1  y
+header
+ns source [target]
+content
+! java.io.IOException: missing parameter-desc-a in line 1
+=== nomember MP a b ()V 1  y
+header
+ns source [target]
+content
+! java.io.IOException: missing parameter-desc-a in line 1
+=== uniq MP a b ()V 1  y
+! java.io.IOException: missing parameter-desc-a in line 1
+=== plain MP a b ()V 1 I 
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 I
+elem METHOD_ARG
+end
+=== noclass MP a b ()V 1 I 
+header
+ns source [target]
+content
+class a
+end
+=== noelem MP a b ()V 1 I 
+header
+ns source [target]
+content
+class a
+elem CLASS
+end
+=== nomember MP a b ()V 1 I 
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+end
+=== uniq MP a b ()V 1 I 
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 I
+elem METHOD_ARG
+end
+=== plain MP a b ()V 1 I y z
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 y
+elem METHOD_ARG
+end
+=== noclass MP a b ()V 1 I y z
+header
+ns source [target]
+content
+class a
+end
+=== noelem MP a b ()V 1 I y z
+header
+ns source [target]
+content
+class a
+elem CLASS
+end
+=== nomember MP a b ()V 1 I y z
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+end
+=== uniq MP a b ()V 1 I y z
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 y
+elem METHOD_ARG
+end
+=== plain MP a b ()V -1 y
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg -1 -1 null
+dst METHOD_ARG 0 y
+elem METHOD_ARG
+end
+=== noclass MP a b ()V -1 y
+header
+ns source [target]
+content
+class a
+end
+=== noelem MP a b ()V -1 y
+header
+ns source [target]
+content
+class a
+elem CLASS
+end
+=== nomember MP a b ()V -1 y
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+end
+=== uniq MP a b ()V -1 y
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg -1 -1 null
+dst METHOD_ARG 0 y
+elem METHOD_ARG
+end
+=== plain MP a b ()V 99999999999 y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "99999999999"
+=== noclass MP a b ()V 99999999999 y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "99999999999"
+=== noelem MP a b ()V 99999999999 y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "99999999999"
+=== nomember MP a b ()V 99999999999 y
+header
+ns source [target]
+content
+! java.lang.NumberFormatException: For input string: "99999999999"
+=== uniq MP a b ()V 99999999999 y
+! java.lang.NumberFormatException: For input string: "99999999999"
+=== plain XX a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== noclass XX a b\nCL a b
+header
+ns source [target]
+content
+class a
+end
+=== noelem XX a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== nomember XX a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== uniq XX a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain CL: a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== noclass CL: a b\nCL a b
+header
+ns source [target]
+content
+class a
+end
+=== noelem CL: a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== nomember CL: a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== uniq CL: a b\nCL a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain CL a b c d\nFD a x I y extra
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+end
+=== noclass CL a b c d\nFD a x I y extra
+header
+ns source [target]
+content
+class a
+end
+=== noelem CL a b c d\nFD a x I y extra
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== nomember CL a b c d\nFD a x I y extra
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field x I
+end
+=== uniq CL a b c d\nFD a x I y extra
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+end
+=== plain \tCL a b\nCL c d
+header
+ns source [target]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+end
+=== noclass \tCL a b\nCL c d
+header
+ns source [target]
+content
+class c
+end
+=== noelem \tCL a b\nCL c d
+header
+ns source [target]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+end
+=== nomember \tCL a b\nCL c d
+header
+ns source [target]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+end
+=== uniq \tCL a b\nCL c d
+header
+ns source [target]
+content
+class c
+dst CLASS 0 d
+elem CLASS
+end
+=== plain CL a b\n\tFD a x I y
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== noclass CL a b\n\tFD a x I y
+header
+ns source [target]
+content
+class a
+end
+=== noelem CL a b\n\tFD a x I y
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== nomember CL a b\n\tFD a x I y
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== uniq CL a b\n\tFD a x I y
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 p
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method b (I)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 r
+elem METHOD_ARG
+method c (I)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 s
+elem METHOD_ARG
+end
+=== noclass MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+header
+ns source [target]
+content
+class a
+end
+=== noelem MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+header
+ns source [target]
+content
+class a
+elem CLASS
+end
+=== nomember MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+method b (I)V
+method c (I)V
+end
+=== uniq MP a b ()V 0 p\nMP a b ()V 1 q\nMP a b (I)V 0 r\nMP a c (I)V 0 s
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 p
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+method b (I)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 r
+elem METHOD_ARG
+method c (I)V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 s
+elem METHOD_ARG
+end
+=== plain MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+dst METHOD 0 x
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 p
+elem METHOD_ARG
+method b ()V
+dst METHOD 0 y
+elem METHOD
+arg 1 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+end
+=== noclass MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+end
+=== noelem MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+end
+=== nomember MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+method b ()V
+end
+=== uniq MD a b ()V x\nMP a b ()V 0 p\nMD a b ()V y\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+dst METHOD 0 y
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 p
+elem METHOD_ARG
+arg 1 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+end
+=== plain MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+elem METHOD
+arg 0 -1 null
+dst METHOD_ARG 0 p
+elem METHOD_ARG
+class a
+dst CLASS 0 c
+elem CLASS
+arg 1 -1 null
+dst METHOD_ARG 0 q
+elem METHOD_ARG
+end
+=== noclass MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+class a
+end
+=== noelem MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+class a
+dst CLASS 0 c
+elem CLASS
+end
+=== nomember MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+header
+ns source [target]
+content
+class a
+elem CLASS
+method b ()V
+class a
+dst CLASS 0 c
+elem CLASS
+end
+=== uniq MP a b ()V 0 p\nCL a c\nMP a b ()V 1 q
+! java.lang.UnsupportedOperationException: Tried to visit method argument before owning method
+=== plain CL a b\r\nFD a x I y\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+end
+=== noclass CL a b\r\nFD a x I y\r\n
+header
+ns source [target]
+content
+class a
+end
+=== noelem CL a b\r\nFD a x I y\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== nomember CL a b\r\nFD a x I y\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field x I
+end
+=== uniq CL a b\r\nFD a x I y\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+end
+=== plain FD a x I y\nFD b x I y\nFD a z I w
+header
+ns source [target]
+content
+class a
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+class b
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+class a
+elem CLASS
+field z I
+dst FIELD 0 w
+elem FIELD
+end
+=== noclass FD a x I y\nFD b x I y\nFD a z I w
+header
+ns source [target]
+content
+class a
+class b
+class a
+end
+=== noelem FD a x I y\nFD b x I y\nFD a z I w
+header
+ns source [target]
+content
+class a
+elem CLASS
+class b
+elem CLASS
+class a
+elem CLASS
+end
+=== nomember FD a x I y\nFD b x I y\nFD a z I w
+header
+ns source [target]
+content
+class a
+elem CLASS
+field x I
+class b
+elem CLASS
+field x I
+class a
+elem CLASS
+field z I
+end
+=== uniq FD a x I y\nFD b x I y\nFD a z I w
+header
+ns source [target]
+content
+class a
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+field z I
+dst FIELD 0 w
+elem FIELD
+class b
+elem CLASS
+field x I
+dst FIELD 0 y
+elem FIELD
+end

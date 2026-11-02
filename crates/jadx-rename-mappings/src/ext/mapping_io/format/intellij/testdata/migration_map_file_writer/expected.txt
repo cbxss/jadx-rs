@@ -1,0 +1,322 @@
+=== main
+flags -> [NEEDS_ELEMENT_UNIQUENESS]
+header -> true
+reached -> 52
+namespaces -> null
+meta k -> null
+meta nullval -> null
+meta name null -> null
+meta order null -> null
+meta order -> null
+meta weird key -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> false
+dst cls 0 -> null
+dstdesc cls 0 -> null
+comment -> null
+content cls -> false
+field -> false
+method -> false
+arg -> false
+var -> false
+dst fld 0 -> null
+content fld -> false
+content cls again -> false
+class y -> true
+content cls stale -> false
+class z -> true
+dst cls z -> null
+content cls z -> false
+meta name late -> null
+reached -> 421
+closed before end -> false
+end -> true
+closed -> true
+OUTPUT:
+<?xml version="1.0" encoding="UTF-8"?>
+<migrationMap>
+	<k value="v&amp;&lt;&gt;&quot;'	
+ é😀]]&gt;x"/>
+	<other/>
+	<order value="5"/>
+	<a b<& value="x"/>
+	<entry oldName="a.b$C" newName="com.example.A&amp;&quot;&lt;&gt;" type="class"/>
+	<entry oldName="a.b$C" newName="counter" type="class"/>
+	<entry oldName="a.b$C" newName="counter" type="class"/>
+	<entry oldName="z" newName="中.Y" type="class"/>
+	<name value="My map"/>
+</migrationMap>
+END
+=== empty
+header -> true
+end -> true
+meta after close !! java.lang.NullPointerException: Cannot invoke "java.io.Writer.write(String, int, int)" because "this.fWriter" is null
+class after close -> true
+dst after close -> null
+content after close !! java.lang.NullPointerException: Cannot invoke "java.io.Writer.write(String, int, int)" because "this.fWriter" is null
+end again !! java.lang.NullPointerException: Cannot invoke "java.io.Writer.write(String, int, int)" because "this.fWriter" is null
+OUTPUT:
+<?xml version="1.0" encoding="UTF-8"?>
+<migrationMap>
+	<name value="Unnamed migration map"/>
+	<order value="0"/>
+</migrationMap>
+END
+=== close without header
+class -> true
+dst -> null
+content cls noheader !! java.lang.NullPointerException: Cannot invoke "javax.xml.stream.XMLStreamWriter.writeCharacters(String)" because "this.xmlWriter" is null
+meta noheader !! java.lang.NullPointerException: Cannot invoke "javax.xml.stream.XMLStreamWriter.writeCharacters(String)" because "this.xmlWriter" is null
+meta name null noheader -> null
+close -> null
+closed -> true
+OUTPUT:
+END
+=== header twice
+header -> true
+meta name -> null
+header2 -> true
+end -> true
+OUTPUT:
+<?xml version="1.0" encoding="UTF-8"?>
+<migrationMap>
+	<name value="N"<?xml version="1.0" encoding="UTF-8"?>
+<migrationMap>
+	<order value="0"/>
+</migrationMap>
+END
+=== io error
+header !! java.io.IOException: javax.xml.stream.XMLStreamException: java.io.IOException: disk full
+class -> true
+dst -> null
+content !! java.io.IOException: javax.xml.stream.XMLStreamException: java.io.IOException: disk full
+end !! java.io.IOException: javax.xml.stream.XMLStreamException: java.io.IOException: disk full
+closed -> true
+OUTPUT:
+
+	<entry END
+=== pieces
+header -> true
+meta -> null
+meta nullval -> null
+class -> true
+dst -> null
+content -> false
+end -> true
+OUTPUT:
+<?xml version="|1.0|" encoding="|UTF-8|"?>|
+|<|migrationMap|>|
+	|<|k| |value|="|a|&amp;|b|&lt;|c|&gt;|d|&quot;|e|"|/>|
+	|<|n|/>|
+	|<|entry| |oldName|="|p.A|"| |newName|="|q.|&amp;|B|"| |type|="|class|"|/>|
+	|<|name| |value|="|Unnamed migration map|"|/>|
+	|<|order| |value|="|0|"|/>|
+|</|migrationMap|>|
+
+END
+=== big
+header -> true
+content 0 reached -> 114
+content 1 reached -> 177
+content 2 reached -> 240
+content 3 reached -> 303
+content 4 reached -> 366
+content 5 reached -> 429
+content 6 reached -> 492
+content 7 reached -> 555
+content 8 reached -> 618
+content 9 reached -> 681
+content 10 reached -> 746
+content 11 reached -> 811
+content 12 reached -> 876
+content 13 reached -> 941
+content 14 reached -> 1006
+content 15 reached -> 1071
+content 16 reached -> 1136
+content 17 reached -> 1201
+content 18 reached -> 1266
+content 19 reached -> 1331
+content 20 reached -> 1396
+content 21 reached -> 1461
+content 22 reached -> 1526
+content 23 reached -> 1591
+content 24 reached -> 1656
+content 25 reached -> 1721
+content 26 reached -> 1786
+content 27 reached -> 1851
+content 28 reached -> 1916
+content 29 reached -> 1981
+content 30 reached -> 2046
+content 31 reached -> 2111
+content 32 reached -> 2176
+content 33 reached -> 2241
+content 34 reached -> 2306
+content 35 reached -> 2371
+content 36 reached -> 2436
+content 37 reached -> 2501
+content 38 reached -> 2566
+content 39 reached -> 2631
+content 40 reached -> 2696
+content 41 reached -> 2761
+content 42 reached -> 2826
+content 43 reached -> 2891
+content 44 reached -> 2956
+content 45 reached -> 3021
+content 46 reached -> 3086
+content 47 reached -> 3151
+content 48 reached -> 3216
+content 49 reached -> 3281
+content 50 reached -> 3346
+content 51 reached -> 3411
+content 52 reached -> 3476
+content 53 reached -> 3541
+content 54 reached -> 3606
+content 55 reached -> 3671
+content 56 reached -> 3736
+content 57 reached -> 3801
+content 58 reached -> 3866
+content 59 reached -> 3931
+content 60 reached -> 3996
+content 61 reached -> 4061
+content 62 reached -> 4126
+content 63 reached -> 4191
+content 64 reached -> 4256
+content 65 reached -> 4321
+content 66 reached -> 4386
+content 67 reached -> 4451
+content 68 reached -> 4516
+content 69 reached -> 4581
+content 70 reached -> 4646
+content 71 reached -> 4711
+content 72 reached -> 4776
+content 73 reached -> 4841
+content 74 reached -> 4906
+content 75 reached -> 4971
+content 76 reached -> 5036
+content 77 reached -> 5101
+content 78 reached -> 5166
+content 79 reached -> 5231
+content 80 reached -> 5296
+content 81 reached -> 5361
+content 82 reached -> 5426
+content 83 reached -> 5491
+content 84 reached -> 5556
+content 85 reached -> 5621
+content 86 reached -> 5686
+content 87 reached -> 5751
+content 88 reached -> 5816
+content 89 reached -> 5881
+content 90 reached -> 5946
+content 91 reached -> 6011
+content 92 reached -> 6076
+content 93 reached -> 6141
+content 94 reached -> 6206
+content 95 reached -> 6271
+content 96 reached -> 6336
+content 97 reached -> 6401
+content 98 reached -> 6466
+content 99 reached -> 6531
+content 100 reached -> 6598
+content 101 reached -> 6665
+content 102 reached -> 6732
+content 103 reached -> 6799
+content 104 reached -> 6866
+content 105 reached -> 6933
+content 106 reached -> 7000
+content 107 reached -> 7067
+content 108 reached -> 7134
+content 109 reached -> 7201
+content 110 reached -> 7268
+content 111 reached -> 7335
+content 112 reached -> 7402
+content 113 reached -> 7469
+content 114 reached -> 7536
+content 115 reached -> 7603
+content 116 reached -> 7670
+content 117 reached -> 7737
+content 118 reached -> 7804
+content 119 reached -> 7871
+content 120 reached -> 7938
+content 121 reached -> 8005
+content 122 reached -> 8072
+content 123 reached -> 8139
+content 124 reached -> 8206
+content 125 reached -> 8273
+content 126 reached -> 8340
+content 127 reached -> 8407
+content 128 reached -> 8474
+content 129 reached -> 8541
+content 130 reached -> 8608
+content 131 reached -> 8675
+content 132 reached -> 8742
+content 133 reached -> 8809
+content 134 reached -> 8876
+content 135 reached -> 8943
+content 136 reached -> 9010
+content 137 reached -> 9077
+content 138 reached -> 9144
+content 139 reached -> 9211
+content 140 reached -> 9278
+content 141 reached -> 9345
+content 142 reached -> 9412
+content 143 reached -> 9479
+content 144 reached -> 9546
+content 145 reached -> 9613
+content 146 reached -> 9680
+content 147 reached -> 9747
+content 148 reached -> 9814
+content 149 reached -> 9881
+content 150 reached -> 9948
+content 151 reached -> 10015
+content 152 reached -> 10082
+content 153 reached -> 10149
+content 154 reached -> 10216
+content 155 reached -> 10283
+content 156 reached -> 10350
+content 157 reached -> 10417
+content 158 reached -> 10484
+content 159 reached -> 10551
+content 160 reached -> 10618
+content 161 reached -> 10685
+content 162 reached -> 10752
+content 163 reached -> 10819
+content 164 reached -> 10886
+content 165 reached -> 10953
+content 166 reached -> 11020
+content 167 reached -> 11087
+content 168 reached -> 11154
+content 169 reached -> 11221
+content 170 reached -> 11288
+content 171 reached -> 11355
+content 172 reached -> 11422
+content 173 reached -> 11489
+content 174 reached -> 11556
+content 175 reached -> 11623
+content 176 reached -> 11690
+content 177 reached -> 11757
+content 178 reached -> 11824
+content 179 reached -> 11891
+content 180 reached -> 11958
+content 181 reached -> 12025
+content 182 reached -> 12092
+content 183 reached -> 12159
+content 184 reached -> 12226
+content 185 reached -> 12293
+content 186 reached -> 12360
+content 187 reached -> 12427
+content 188 reached -> 12494
+content 189 reached -> 12561
+content 190 reached -> 12628
+content 191 reached -> 12695
+content 192 reached -> 12762
+content 193 reached -> 12829
+content 194 reached -> 12896
+content 195 reached -> 12963
+content 196 reached -> 13030
+content 197 reached -> 13097
+content 198 reached -> 13164
+content 199 reached -> 13231
+end -> true
+len -> 13309

@@ -1,0 +1,4 @@
+c a.A = Alpha
+f a.A.f1:I = count
+m a.A.m1(ILa/B;)La/A; = make
+c a.B = Beta

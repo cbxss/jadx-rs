@@ -1,0 +1,17 @@
+tiny	2	0	official	intermediary	named
+	escaped-names
+	some-key	some	value
+	flag
+c	a	net/C_1	pkg/Fooé😀
+	c	line1\nline2\t\\x\r\0end
+	f	I	b		count\tx
+		c	field comment
+	m	(ILjava/lang/String;)V	c	method_1	run
+		c	m
+		p	1	x		first
+			c	arg\\c
+		p	2			
+		v	3	4	-1		v\n	
+			c	var
+		v	4	0	7	local		
+c	b\\c		

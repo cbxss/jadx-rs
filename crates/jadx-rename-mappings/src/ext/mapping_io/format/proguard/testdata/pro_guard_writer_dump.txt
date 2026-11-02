@@ -1,0 +1,117 @@
+flags -> []
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+dst cls 0 -> null
+dstdesc -> null
+content cls -> true
+comment -> null
+field b -> true
+dst fld 0 -> null
+content fld -> false
+field c nodesc -> false
+field d nodst -> true
+content fld nodst -> false
+method e -> true
+dst mth 0 -> null
+content mth -> false
+arg -> false
+var -> false
+method f -> true
+dst mth f -> null
+content mth f -> false
+method g nodesc -> false
+class x nodst -> true
+content cls nodst -> true
+field h -> true
+dst fld h -> null
+content fld h -> false
+method i -> true
+dst mth i -> null
+content mth i -> false
+class q nodst -> true
+content cls q -> true
+field r nodst -> true
+content fld r -> false
+class s -> true
+dst cls s -> null
+content cls s -> true
+field t -> true
+dst fld t -> null
+content fld t -> false
+class u -> true
+dst cls u -> null
+content cls u -> true
+end -> true
+OUTPUT:
+a -> net.example.Foo:
+    java.lang.String[][] b -> names
+    long[] e(byte,short,int,long,float,double,char,boolean,int[],a.b[][],x) -> doIt
+    void <init>() -> <init>
+x.Y$Z -> x.Y$Z:
+    boolean h -> flag
+    void i(java.util.List) -> run
+s -> pkg.S:
+s -> s:
+    char t -> ch
+yé😀 -> 中.Y:
+END
+ctor neg !! java.lang.IllegalArgumentException: Namespace must be non-negative, found -1
+ctor null writer !! java.lang.NullPointerException: writer cannot be null
+ctor null writer ns !! java.lang.NullPointerException: writer cannot be null
+ctor null ns !! java.lang.NullPointerException: namespace cannot be null
+ns string missing !! java.lang.RuntimeException: Invalid destination namespace 'b' not in [a, c]
+ns string found -> null
+class m -> true
+dst m 0 -> null
+dst m 1 -> null
+content m -> true
+close -> null
+OUTPUT:
+m -> B:
+END
+ns int oob !! java.lang.IndexOutOfBoundsException: Namespace 2 doesn't exist in [a, b]
+ns int ok -> null
+ns int empty !! java.lang.IndexOutOfBoundsException: Namespace 0 doesn't exist in []
+ns string empty !! java.lang.RuntimeException: Invalid destination namespace 'x' not in []
+cls before class !! java.lang.NullPointerException: Cannot invoke "String.replace(char, char)" because "name" is null
+fld before field !! java.lang.NullPointerException: Cannot invoke "String.length()" because "descriptor" is null
+mth before method !! java.lang.NullPointerException: Cannot invoke "String.indexOf(int, int)" because "this.memberSrcDesc" is null
+class k -> true
+fld bad char !! java.lang.IllegalArgumentException: Unknown character in descriptor: Q
+fld empty desc -> false
+fld unterminated -> false
+fld L only -> false
+fld trailing -> false
+mth no paren !! java.lang.StringIndexOutOfBoundsException: Index 1 out of bounds for length 1
+mth no close !! java.lang.IllegalArgumentException: Unknown character in descriptor: (
+mth empty !! java.lang.StringIndexOutOfBoundsException: Index 1 out of bounds for length 0
+mth unterminated arg !! java.lang.StringIndexOutOfBoundsException: Range [1, 0) out of bounds for length 7
+mth bad arg !! java.lang.IllegalArgumentException: Unknown character in descriptor: Q
+mth bad ret !! java.lang.IllegalArgumentException: Unknown character in descriptor: Q
+mth arr no elem !! java.lang.IllegalArgumentException: Unknown character in descriptor: )
+mth paren in ret !! java.lang.IllegalArgumentException: Unknown character in descriptor: (
+arg nodst !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+arg dst !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+var after arg !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+cls after error -> true
+class n -> true
+content n pending -> true
+arg dst pending !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+end2 -> true
+OUTPUT:
+                 f -> X
+    a.b f -> X
+     f -> X
+    intlong f -> X
+    void m(         m(    void m(    void m(        void m(    k -> z:
+n -> n:
+END
+cls nodst noclass -> true
+fld replay null cls -> false
+OUTPUT:
+    int f -> X
+END

@@ -2,7 +2,8 @@
 resolver = "3"
 members = ["crates/jadx-java", "crates/jadx-core", "crates/jadx-input-api", "crates/jadx-zip", "crates/jadx-dex-input", "crates/jadx-cli", "crates/jadx-app-commons",
 	"crates/jadx-java-input", "crates/jadx-xapk-input", "crates/jadx-apkm-input", "crates/jadx-apks-input",
-	"crates/jadx-kotlin-metadata", "crates/jadx-kotlin-source-debug-extension"]
+	"crates/jadx-kotlin-metadata", "crates/jadx-kotlin-source-debug-extension",
+	"crates/jadx-rename-mappings", "crates/jadx-aab-input"]
 
 [workspace.package]
 edition = "2024"

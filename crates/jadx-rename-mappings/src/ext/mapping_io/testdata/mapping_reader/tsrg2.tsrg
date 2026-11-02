@@ -1,0 +1,5 @@
+tsrg2 left right
+a com/Foo
+	b bar
+	c ()V baz
+		1 x y

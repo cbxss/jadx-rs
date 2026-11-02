@@ -1,0 +1,634 @@
+=== plain a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+field fld null
+dst FIELD 0 f2
+elem FIELD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class a
+elem CLASS
+field k J
+dst FIELD 0 l
+elem FIELD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+=== noheader a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+field fld null
+dst FIELD 0 f2
+elem FIELD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class a
+elem CLASS
+field k J
+dst FIELD 0 l
+elem FIELD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+=== multi a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+field fld null
+dst FIELD 0 f2
+elem FIELD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class a
+elem CLASS
+field k J
+dst FIELD 0 l
+elem FIELD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+field fld null
+dst FIELD 0 f2
+elem FIELD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class a
+elem CLASS
+field k J
+dst FIELD 0 l
+elem FIELD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+=== nomark a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+field fld null
+dst FIELD 0 f2
+elem FIELD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class a
+elem CLASS
+field k J
+dst FIELD 0 l
+elem FIELD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+! java.lang.IllegalStateException: repeated visitation requested without NEEDS_MULTIPLE_PASSES
+=== nocontent a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+end
+=== noclass a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+class b
+class c
+class x.y
+class a
+class q
+class d
+class end
+end
+=== noelem a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+class x.y
+elem CLASS
+class a
+elem CLASS
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+class end
+elem CLASS
+end
+=== nomember a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+field g ()V
+method h (I)V
+class b
+elem CLASS
+field x null
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+field fld null
+class x.y
+elem CLASS
+method z (II)V
+class a
+elem CLASS
+field k J
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+class end
+elem CLASS
+field ( 
+end
+=== uniq a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+field k J
+dst FIELD 0 l
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+field fld null
+dst FIELD 0 f2
+elem FIELD
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+=== ns a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+header
+ns obf [srg]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field f I
+dst FIELD 0 c
+elem FIELD
+field g ()V
+dst FIELD 0 d
+elem FIELD
+method h (I)V
+dst METHOD 0 e
+elem METHOD
+class b
+elem CLASS
+field x null
+dst FIELD 0 y
+elem FIELD
+class c
+dst CLASS 0 d
+elem CLASS
+method m (Ljava/lang/String;)I
+dst METHOD 0 n
+elem METHOD
+field fld null
+dst FIELD 0 f2
+elem FIELD
+class x.y
+elem CLASS
+method z (II)V
+dst METHOD 0 w
+elem METHOD
+class a
+elem CLASS
+field k J
+dst FIELD 0 l
+elem FIELD
+class q
+dst CLASS 0 r
+elem CLASS
+class d
+elem CLASS
+field e 
+dst FIELD 0 f
+elem FIELD
+class end
+elem CLASS
+field ( 
+dst FIELD 0 x
+elem FIELD
+end
+=== plain a\n
+header
+ns source [target]
+content
+! java.io.IOException: Invalid Recaf Simple line 1: Insufficient column count!
+=== plain a b\nc\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+! java.io.IOException: Invalid Recaf Simple line 2: Insufficient column count!
+=== plain a.b\n
+header
+ns source [target]
+content
+! java.io.IOException: Invalid Recaf Simple line 1: Insufficient column count!
+=== plain  a b\n
+header
+ns source [target]
+content
+class 
+dst CLASS 0 a
+elem CLASS
+end
+=== plain a  b\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 
+elem CLASS
+end
+=== plain a\tb c\n
+header
+ns source [target]
+content
+class a	b
+dst CLASS 0 c
+elem CLASS
+end
+=== plain a\\\\tb c\n
+header
+ns source [target]
+content
+! java.lang.RuntimeException: invalid escape character: \	
+=== plain a b\r\na.c d\r\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+field c null
+dst FIELD 0 d
+elem FIELD
+end
+=== plain 
+header
+ns source [target]
+content
+end
+=== plain a b
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== plain a.b c\na.d e\nb f\na.g h\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+field d null
+dst FIELD 0 e
+elem FIELD
+class b
+dst CLASS 0 f
+elem CLASS
+class a
+elem CLASS
+field g null
+dst FIELD 0 h
+elem FIELD
+end
+=== plain .b c\na. d\na.(I)V e\n
+header
+ns source [target]
+content
+class 
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+class a
+elem CLASS
+field  null
+dst FIELD 0 d
+elem FIELD
+method  (I)V
+dst METHOD 0 e
+elem METHOD
+end
+=== plain a.b I  c\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b I
+dst FIELD 0 
+elem FIELD
+end
+=== plain a.b I c d\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b I
+dst FIELD 0 c
+elem FIELD
+end
+=== noclass a.b c\na.d e\nb.f g\n
+header
+ns source [target]
+content
+class a
+class b
+end
+=== noelem a b\na.c d\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+end
+=== uniq a.b c\nz y\na.b c\na.d(I)V e\n
+header
+ns source [target]
+content
+class a
+elem CLASS
+field b null
+dst FIELD 0 c
+elem FIELD
+method d (I)V
+dst METHOD 0 e
+elem METHOD
+class z
+dst CLASS 0 y
+elem CLASS
+end
+=== plain a b\n   \nc d\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end
+=== plain a b\n \t#x\nc d\n
+header
+ns source [target]
+content
+class a
+dst CLASS 0 b
+elem CLASS
+class c
+dst CLASS 0 d
+elem CLASS
+end

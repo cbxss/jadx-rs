@@ -1,0 +1,107 @@
+OK 0 AppDependencies{library#0=[],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} 
+OK 0 LibraryDependencies{library_index?false=0,library_dep_index#0=[]} 
+OK 0 ModuleDependencies{module_name?false=""/0,dependency_index#0=[]} 
+OK 0 Library{maven_library?false,unity_library?false,digests?false,repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0} 
+OK 0 Digests{sha256?false=0x} 
+OK 0 MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0} 
+OK 0 UnityLibrary{package_name?false=""/0,version?false=""/0} 
+OK 0 Repository{maven_repo?false,ivy_repo?false,unity_repo?false,case:repo_oneof=REPOONEOF_NOT_SET/0} 
+OK 0 MavenRepo{url?false=""/0} 
+OK 0 IvyRepo{url?false=""/0} 
+OK 0 UnityRepo{url?false=""/0} 
+OK 2 MavenLibrary{group_id?true=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0} group_id: ""\n
+OK 10 MavenLibrary{group_id?true=""/0,artifact_id?true=""/0,packaging?true=""/0,classifier?true=""/0,version?true=""/0} group_id: ""\nartifact_id: ""\npackaging: ""\nclassifier: ""\nversion: ""\n
+OK 2 LibraryDependencies{library_index?true=0,library_dep_index#0=[]} library_index: 0\n
+OK 2 ModuleDependencies{module_name?true=""/0,dependency_index#0=[]} module_name: ""\n
+OK 2 Digests{sha256?true=0x} sha256: ""\n
+OK 2 UnityLibrary{package_name?false=""/0,version?true=""/0} version: ""\n
+OK 2 MavenRepo{url?true=""/0} url: ""\n
+OK 2 IvyRepo{url?true=""/0} url: ""\n
+OK 2 UnityRepo{url?true=""/0} url: ""\n
+OK 24 MavenLibrary{group_id?true="com"/3,artifact_id?true="lib"/3,packaging?true="aar"/3,classifier?true=""/0,version?true="1.0.0"/5} group_id: "com"\nartifact_id: "lib"\npackaging: "aar"\nclassifier: ""\nversion: "1.0.0"\n
+OK 12 MavenLibrary{group_id?true="com"/3,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?true="1.0.0"/5} group_id: "com"\nversion: "1.0.0"\n
+OK 3 MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?true="2"/1} version: "2"\n
+OK 4 MavenLibrary{group_id?true="�("/2,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0} group_id: "\\357\\277\\275("\n
+OK 20 MavenLibrary{group_id?true="\\"\\n\\\\"/3,artifact_id?true="é"/2,packaging?true="'"/1,classifier?true="\\0"/1,version?true="€"/3} group_id: "\\"\\n\\\\"\nartifact_id: "\\303\\251"\npackaging: "\\'"\nclassifier: "\\000"\nversion: "\\342\\202\\254"\n
+OK 12 MavenLibrary{group_id?true="	"/1,artifact_id?true=""/1,packaging?true="😀"/4,classifier?false=""/0,version?false=""/0} group_id: "\\t"\nartifact_id: "\\177"\npackaging: "\\360\\237\\230\\200"\n
+OK 8 MavenLibrary{group_id?true="a"/1,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0} group_id: "a"\n6: 7\n8: "a"\n
+OK 4 MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0} 6: 7\n7: 5\n
+OK 20 UnityLibrary{package_name?true="com.unity.x"/11,version?true="1.2.3"/5} package_name: "com.unity.x"\nversion: "1.2.3"\n
+OK 6 LibraryDependencies{library_index?true=5,library_dep_index#2=[1,2]} library_index: 5\nlibrary_dep_index: 1\nlibrary_dep_index: 2\n
+OK 8 LibraryDependencies{library_index?true=0,library_dep_index#3=[1,2,3]} library_index: 0\nlibrary_dep_index: 1\nlibrary_dep_index: 2\nlibrary_dep_index: 3\n
+OK 10 LibraryDependencies{library_index?true=3,library_dep_index#4=[4,5,6,7]} library_index: 3\nlibrary_dep_index: 4\nlibrary_dep_index: 5\nlibrary_dep_index: 6\nlibrary_dep_index: 7\n
+OK 22 LibraryDependencies{library_index?true=-1,library_dep_index#1=[-2147483648]} library_index: -1\nlibrary_dep_index: -2147483648\n
+OK 2 LibraryDependencies{library_index?true=2,library_dep_index#0=[]} library_index: 2\n
+OK 14 LibraryDependencies{library_index?true=150,library_dep_index#1=[-1]} library_index: 150\nlibrary_dep_index: -1\n
+OK 5 LibraryDependencies{library_index?false=0,library_dep_index#0=[]} 2: 0x00000001\n
+OK 9 LibraryDependencies{library_index?false=0,library_dep_index#0=[]} 1: 0x0807060504030201\n
+OK 10 ModuleDependencies{module_name?true="base"/4,dependency_index#2=[0,7]} module_name: "base"\ndependency_index: 0\ndependency_index: 7\n
+OK 17 ModuleDependencies{module_name?true="feature"/7,dependency_index#4=[0,1,2,127]} module_name: "feature"\ndependency_index: 0\ndependency_index: 1\ndependency_index: 2\ndependency_index: 127\n
+OK 3 ModuleDependencies{module_name?true="b"/1,dependency_index#0=[]} module_name: "b"\n
+OK 7 Library{maven_library?true=MavenLibrary{group_id?true="com"/3,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n  group_id: "com"\n}\n
+OK 6 Library{maven_library?false,unity_library?true=UnityLibrary{package_name?true="ab"/2,version?false=""/0},digests?false,repo_index?false,case:library_oneof=UNITY_LIBRARY/4} unity_library {\n  package_name: "ab"\n}\n
+OK 2 Library{maven_library?true=MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n}\n
+OK 2 Library{maven_library?false,unity_library?true=UnityLibrary{package_name?false=""/0,version?false=""/0},digests?false,repo_index?false,case:library_oneof=UNITY_LIBRARY/4} unity_library {\n}\n
+OK 2 Library{maven_library?false,unity_library?true=UnityLibrary{package_name?false=""/0,version?false=""/0},digests?false,repo_index?false,case:library_oneof=UNITY_LIBRARY/4} unity_library {\n}\n
+OK 2 Library{maven_library?true=MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n}\n
+OK 4 Library{maven_library?true=MavenLibrary{group_id?false=""/0,artifact_id?true=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n  artifact_id: ""\n}\n
+OK 12 Library{maven_library?true=MavenLibrary{group_id?true="com"/3,artifact_id?true="lib"/3,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n  group_id: "com"\n  artifact_id: "lib"\n}\n
+OK 12 Library{maven_library?true=MavenLibrary{group_id?true="com"/3,artifact_id?true="lib"/3,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n  group_id: "com"\n  artifact_id: "lib"\n}\n
+OK 6 Library{maven_library?false,unity_library?false,digests?true=Digests{sha256?true=0xdead},repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0} digests {\n  sha256: "\\336\\255"\n}\n
+OK 4 Library{maven_library?false,unity_library?false,digests?true=Digests{sha256?true=0x},repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0} digests {\n  sha256: ""\n}\n
+OK 2 Library{maven_library?false,unity_library?false,digests?true=Digests{sha256?false=0x},repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0} digests {\n}\n
+OK 5 Library{maven_library?false,unity_library?false,digests?true=Digests{sha256?true=0xbb},repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0} digests {\n  sha256: "\\273"\n}\n
+OK 5 Library{maven_library?false,unity_library?false,digests?true=Digests{sha256?true=0xaa},repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0} digests {\n  sha256: "\\252"\n}\n
+OK 4 Library{maven_library?false,unity_library?false,digests?false,repo_index?true=google.protobuf.Int32Value[2],case:library_oneof=LIBRARYONEOF_NOT_SET/0} repo_index {\n  value: 3\n}\n
+OK 2 Library{maven_library?false,unity_library?false,digests?false,repo_index?true=google.protobuf.Int32Value[0],case:library_oneof=LIBRARYONEOF_NOT_SET/0} repo_index {\n}\n
+OK 2 Library{maven_library?false,unity_library?false,digests?false,repo_index?true=google.protobuf.Int32Value[0],case:library_oneof=LIBRARYONEOF_NOT_SET/0} repo_index {\n}\n
+OK 6 Library{maven_library?false,unity_library?false,digests?false,repo_index?true=google.protobuf.Int32Value[4],case:library_oneof=LIBRARYONEOF_NOT_SET/0} repo_index {\n  value: 3\n  2: 1\n}\n
+OK 13 Library{maven_library?false,unity_library?false,digests?false,repo_index?true=google.protobuf.Int32Value[11],case:library_oneof=LIBRARYONEOF_NOT_SET/0} repo_index {\n  value: -1\n}\n
+OK 27 Library{maven_library?true=MavenLibrary{group_id?true="com"/3,artifact_id?true="lib"/3,packaging?false=""/0,classifier?false=""/0,version?true="1"/1},unity_library?false,digests?true=Digests{sha256?true=0x01020304},repo_index?true=google.protobuf.Int32Value[2],case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n  group_id: "com"\n  artifact_id: "lib"\n  version: "1"\n}\ndigests {\n  sha256: "\\001\\002\\003\\004"\n}\nrepo_index {\n  value: 2\n}\n
+OK 15 Library{maven_library?false,unity_library?true=UnityLibrary{package_name?true="x"/1,version?true=""/0},digests?true=Digests{sha256?true=0x},repo_index?true=google.protobuf.Int32Value[2],case:library_oneof=UNITY_LIBRARY/4} digests {\n  sha256: ""\n}\nrepo_index {\n  value: 1\n}\nunity_library {\n  package_name: "x"\n  version: ""\n}\n
+OK 4 Library{maven_library?true=MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n}\n5: 1\n
+OK 34 Digests{sha256?true=0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f} sha256: "\\000\\001\\002\\003\\004\\005\\006\\a\\b\\t\\n\\v\\f\\r\\016\\017\\020\\021\\022\\023\\024\\025\\026\\027\\030\\031\\032\\033\\034\\035\\036\\037"\n
+OK 6 Digests{sha256?true=0x225c0aff} sha256: "\\"\\\\\\n\\377"\n
+OK 7 Repository{maven_repo?true=MavenRepo{url?true="abc"/3},ivy_repo?false,unity_repo?false,case:repo_oneof=MAVEN_REPO/1} maven_repo {\n  url: "abc"\n}\n
+OK 4 Repository{maven_repo?false,ivy_repo?true=IvyRepo{url?true=""/0},unity_repo?false,case:repo_oneof=IVY_REPO/2} ivy_repo {\n  url: ""\n}\n
+OK 2 Repository{maven_repo?false,ivy_repo?false,unity_repo?true=UnityRepo{url?false=""/0},case:repo_oneof=UNITY_REPO/3} unity_repo {\n}\n
+OK 2 Repository{maven_repo?false,ivy_repo?true=IvyRepo{url?false=""/0},unity_repo?false,case:repo_oneof=IVY_REPO/2} ivy_repo {\n}\n
+OK 2 Repository{maven_repo?true=MavenRepo{url?false=""/0},ivy_repo?false,unity_repo?false,case:repo_oneof=MAVEN_REPO/1} maven_repo {\n}\n
+OK 5 Repository{maven_repo?true=MavenRepo{url?true="a"/1},ivy_repo?false,unity_repo?false,case:repo_oneof=MAVEN_REPO/1} maven_repo {\n  url: "a"\n}\n
+OK 5 Repository{maven_repo?true=MavenRepo{url?true="a"/1},ivy_repo?false,unity_repo?false,case:repo_oneof=MAVEN_REPO/1} maven_repo {\n  url: "a"\n}\n
+OK 31 MavenRepo{url?true="https://repo.maven.apache.org"/29} url: "https://repo.maven.apache.org"\n
+OK 3 IvyRepo{url?true="y"/1} url: "y"\n
+OK 4 UnityRepo{url?true="��"/2} url: "\\357\\277\\275\\357\\277\\275"\n
+OK 71 AppDependencies{library#2=[Library{maven_library?true=MavenLibrary{group_id?true="com"/3,artifact_id?true="lib"/3,packaging?false=""/0,classifier?false=""/0,version?true="1"/1},unity_library?false,digests?false,repo_index?true=google.protobuf.Int32Value[0],case:library_oneof=MAVEN_LIBRARY/1},Library{maven_library?false,unity_library?true=UnityLibrary{package_name?true="ab"/2,version?true="2"/1},digests?true=Digests{sha256?true=0xdead},repo_index?false,case:library_oneof=UNITY_LIBRARY/4}],library_dependencies#1=[LibraryDependencies{library_index?true=1,library_dep_index#1=[0]}],module_dependencies#1=[ModuleDependencies{module_name?true="base"/4,dependency_index#2=[0,1]}],repositories#3=[Repository{maven_repo?true=MavenRepo{url?true="x"/1},ivy_repo?false,unity_repo?false,case:repo_oneof=MAVEN_REPO/1},Repository{maven_repo?false,ivy_repo?true=IvyRepo{url?true=""/0},unity_repo?false,case:repo_oneof=IVY_REPO/2},Repository{maven_repo?false,ivy_repo?false,unity_repo?true=UnityRepo{url?false=""/0},case:repo_oneof=UNITY_REPO/3}]} library {\n  maven_library {\n    group_id: "com"\n    artifact_id: "lib"\n    version: "1"\n  }\n  repo_index {\n  }\n}\nlibrary {\n  digests {\n    sha256: "\\336\\255"\n  }\n  unity_library {\n    package_name: "ab"\n    version: "2"\n  }\n}\nlibrary_dependencies {\n  library_index: 1\n  library_dep_index: 0\n}\nmodule_dependencies {\n  module_name: "base"\n  dependency_index: 0\n  dependency_index: 1\n}\nrepositories {\n  maven_repo {\n    url: "x"\n  }\n}\nrepositories {\n  ivy_repo {\n    url: ""\n  }\n}\nrepositories {\n  unity_repo {\n  }\n}\n
+OK 12 AppDependencies{library#2=[Library{maven_library?false,unity_library?false,digests?false,repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0},Library{maven_library?false,unity_library?false,digests?false,repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0}],library_dependencies#1=[LibraryDependencies{library_index?false=0,library_dep_index#0=[]}],module_dependencies#1=[ModuleDependencies{module_name?false=""/0,dependency_index#0=[]}],repositories#2=[Repository{maven_repo?false,ivy_repo?false,unity_repo?false,case:repo_oneof=REPOONEOF_NOT_SET/0},Repository{maven_repo?false,ivy_repo?false,unity_repo?false,case:repo_oneof=REPOONEOF_NOT_SET/0}]} library {\n}\nlibrary {\n}\nlibrary_dependencies {\n}\nmodule_dependencies {\n}\nrepositories {\n}\nrepositories {\n}\n
+OK 10 AppDependencies{library#3=[Library{maven_library?true=MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1},Library{maven_library?false,unity_library?true=UnityLibrary{package_name?false=""/0,version?false=""/0},digests?false,repo_index?false,case:library_oneof=UNITY_LIBRARY/4},Library{maven_library?false,unity_library?false,digests?false,repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0}],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} library {\n  maven_library {\n  }\n}\nlibrary {\n  unity_library {\n  }\n}\nlibrary {\n}\n
+OK 12 AppDependencies{library#0=[],library_dependencies#3=[LibraryDependencies{library_index?true=1,library_dep_index#0=[]},LibraryDependencies{library_index?true=2,library_dep_index#0=[]},LibraryDependencies{library_index?false=0,library_dep_index#1=[3]}],module_dependencies#0=[],repositories#0=[]} library_dependencies {\n  library_index: 1\n}\nlibrary_dependencies {\n  library_index: 2\n}\nlibrary_dependencies {\n  library_dep_index: 3\n}\n
+OK 10 AppDependencies{library#0=[],library_dependencies#0=[],module_dependencies#2=[ModuleDependencies{module_name?true="a"/1,dependency_index#0=[]},ModuleDependencies{module_name?true="b"/1,dependency_index#0=[]}],repositories#0=[]} module_dependencies {\n  module_name: "a"\n}\nmodule_dependencies {\n  module_name: "b"\n}\n
+OK 4 AppDependencies{library#1=[Library{maven_library?false,unity_library?false,digests?false,repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0}],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} library {\n}\n5: {\n}\n
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message contained an invalid tag (zero).
+ERR com.google.protobuf.InvalidProtocolBufferException$InvalidWireTypeException: Protocol message tag had invalid wire type.
+ERR com.google.protobuf.InvalidProtocolBufferException$InvalidWireTypeException: Protocol message tag had invalid wire type.
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message end-group tag did not match expected tag.
+OK 2 AppDependencies{library#0=[],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} 1 {\n}\n
+ERR com.google.protobuf.InvalidProtocolBufferException: Protocol message end-group tag did not match expected tag.
+OK 5 AppDependencies{library#0=[],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} 1: 0x04030201\n
+ERR com.google.protobuf.InvalidProtocolBufferException: CodedInputStream encountered an embedded string or message which claimed to have negative size.
+OK 2 AppDependencies{library#1=[Library{maven_library?false,unity_library?false,digests?false,repo_index?false,case:library_oneof=LIBRARYONEOF_NOT_SET/0}],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} library {\n}\n
+ERR com.google.protobuf.InvalidProtocolBufferException: CodedInputStream encountered a malformed varint.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+OK 3 MavenLibrary{group_id?false=""/0,artifact_id?true="�"/1,packaging?false=""/0,classifier?false=""/0,version?false=""/0} artifact_id: "\\357\\277\\275"\n
+ERR com.google.protobuf.InvalidProtocolBufferException: While parsing a protocol message, the input ended unexpectedly in the middle of a field.  This could mean either that the input has been truncated or that an embedded message misreported its own length.
+OK 4 Repository{maven_repo?true=MavenRepo{url?false=""/0},ivy_repo?false,unity_repo?false,case:repo_oneof=MAVEN_REPO/1} maven_repo {\n}\n1 {\n}\n
+OK 4 Library{maven_library?true=MavenLibrary{group_id?false=""/0,artifact_id?false=""/0,packaging?false=""/0,classifier?false=""/0,version?false=""/0},unity_library?false,digests?false,repo_index?false,case:library_oneof=MAVEN_LIBRARY/1} maven_library {\n  1 {\n  }\n}\n
+OK 6 AppDependencies{library#0=[],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} 536870911: 1\n
+OK 6 AppDependencies{library#0=[],library_dependencies#0=[],module_dependencies#0=[],repositories#0=[]} 536870911: {\n}\n

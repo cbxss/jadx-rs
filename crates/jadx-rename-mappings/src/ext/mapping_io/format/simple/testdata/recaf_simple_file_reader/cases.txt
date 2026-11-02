@@ -1,0 +1,29 @@
+plain	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+noheader	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+multi	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+nomark	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+nocontent	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+noclass	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+noelem	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+nomember	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+uniq	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+ns	a b\na.f I c\na.g ()V d\na.h(I)V e\nb.x y\n\n  # comment\n#c2\nc d\nc.m(Ljava/lang/String;)I n\nc.fld f2\nx.y.z(II)V w\na.k J l extra\nq r s t\nd.e  f\n\t\nend.(  x\n
+plain	a\n
+plain	a b\nc\n
+plain	a.b\n
+plain	 a b\n
+plain	a  b\n
+plain	a\tb c\n
+plain	a\\\\tb c\n
+plain	a b\r\na.c d\r\n
+plain	
+plain	a b
+plain	a.b c\na.d e\nb f\na.g h\n
+plain	.b c\na. d\na.(I)V e\n
+plain	a.b I  c\n
+plain	a.b I c d\n
+noclass	a.b c\na.d e\nb.f g\n
+noelem	a b\na.c d\n
+uniq	a.b c\nz y\na.b c\na.d(I)V e\n
+plain	a b\n   \nc d\n
+plain	a b\n \t#x\nc d\n

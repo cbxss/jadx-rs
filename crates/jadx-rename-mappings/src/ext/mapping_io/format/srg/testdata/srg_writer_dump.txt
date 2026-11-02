@@ -1,0 +1,127 @@
+=== xsrg=false
+flags -> [NEEDS_SRC_METHOD_DESC, NEEDS_DST_METHOD_DESC]
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+dst fld 0 -> null
+content fld nodesc -> false
+dstdesc fld 1 -> null
+dstdesc fld 0 -> null
+content fld -> false
+field c nodesc -> true
+dst fld c -> null
+dstdesc fld c -> null
+content fld c -> false
+method d -> true
+dst mth 0 -> null
+content mth nodesc -> false
+dstdesc mth 0 -> null
+content mth -> false
+arg -> false
+var -> false
+method e nodesc -> false
+dst arg 1 -> null
+dst arg 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+dst var 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+dstdesc cls 0 -> null
+content arg !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+class b -> true
+dst cls 0 -> null
+content cls -> true
+method f -> true
+dst mth f -> null
+dstdesc mth f -> null
+content mth f -> false
+field g -> true
+dst fld g -> null
+dstdesc fld g -> null
+content fld g -> false
+class y -> true
+dst cls y -> null
+content cls y -> true
+end -> true
+OUTPUT:
+FD: a/b a/counter
+FD: a/b a/counter
+FD: a/c a/cc
+MD: a/d (I)V a/run (I)V
+CL: b pkg/B
+MD: b/f ()Lb; pkg/B/get ()Lpkg/B;
+FD: b/g pkg/B/self
+CL: yé😀 中/Y
+END
+=== xsrg=true
+flags -> [NEEDS_SRC_FIELD_DESC, NEEDS_SRC_METHOD_DESC, NEEDS_DST_FIELD_DESC, NEEDS_DST_METHOD_DESC]
+header -> true
+namespaces -> null
+meta -> null
+content -> true
+class a -> true
+dst cls 1 -> null
+content cls nodst -> true
+comment -> null
+field b -> true
+content fld nodst -> false
+dst fld 0 -> null
+content fld nodesc -> false
+dstdesc fld 1 -> null
+dstdesc fld 0 -> null
+content fld -> false
+field c nodesc -> false
+dst fld c -> null
+dstdesc fld c -> null
+content fld c -> false
+method d -> true
+dst mth 0 -> null
+content mth nodesc -> false
+dstdesc mth 0 -> null
+content mth -> false
+arg -> false
+var -> false
+method e nodesc -> false
+dst arg 1 -> null
+dst arg 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+dst var 0 !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+dstdesc cls 0 -> null
+content arg !! java.lang.IllegalStateException: unexpected invocation for METHOD_ARG
+content var !! java.lang.IllegalStateException: unexpected invocation for METHOD_VAR
+class b -> true
+dst cls 0 -> null
+content cls -> true
+method f -> true
+dst mth f -> null
+dstdesc mth f -> null
+content mth f -> false
+field g -> true
+dst fld g -> null
+dstdesc fld g -> null
+content fld g -> false
+class y -> true
+dst cls y -> null
+content cls y -> true
+end -> true
+OUTPUT:
+FD: a/b I a/counter J
+FD: a/b I a/cc Ljava/lang/String;
+MD: a/d (I)V a/run (I)V
+CL: b pkg/B
+MD: b/f ()Lb; pkg/B/get ()Lpkg/B;
+FD: b/g Lb; pkg/B/self Lpkg/B;
+CL: yé😀 中/Y
+END
+=== npe
+dst cls noclass -> null
+content cls noclass !! java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null
+method nocls -> true
+content mth nodst -> false
+close -> null
+OUTPUT:
+CL: END

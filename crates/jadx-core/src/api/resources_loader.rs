@@ -263,7 +263,7 @@ impl ResourcesLoader {
 		input_stream: &mut dyn InputStream,
 	) -> JResult<ResContainer> {
 		for custom_factory in self.res_container_factories.iter() {
-			let res_container: Option<ResContainer> = custom_factory.get().create(res_file, input_stream)?;
+			let res_container: Option<ResContainer> = custom_factory.get().create(root, res_file, input_stream)?;
 			if let Some(res_container) = res_container {
 				return Ok(res_container);
 			}
