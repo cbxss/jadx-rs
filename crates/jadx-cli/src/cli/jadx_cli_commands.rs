@@ -34,7 +34,7 @@ thread_local! {
 /// Runs on first use of the map, after the map itself exists (Java runs the field initializer
 /// before the static block). `register_into` does not touch the thread-local, so no re-entrance.
 fn static_init() -> LinkedHashMap<JStr, Shared<dyn ICommand>> {
-	let mut commands_map = LinkedHashMap::new();
+	let mut commands_map = LinkedHashMap::default();
 	register_into(&mut commands_map, CommandPlugins::default());
 	commands_map
 }

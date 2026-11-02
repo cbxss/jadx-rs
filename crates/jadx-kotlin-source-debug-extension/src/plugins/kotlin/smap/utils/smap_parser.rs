@@ -79,7 +79,7 @@ impl SMAPTokenizer {
 
 fn parse_stratum(mapping_info: &JStr, stratum: &JStr, call_sites: Option<SMAP>) -> Option<SMAP> {
 	// JAVA: `linkedMapOf<Int, FileMapping>()`
-	let mut file_mappings: LinkedHashMap<i32, Shared<FileMapping>> = LinkedHashMap::new();
+	let mut file_mappings: LinkedHashMap<i32, Shared<FileMapping>> = LinkedHashMap::default();
 	let mut header = JStrBuilder::new();
 	header.append(&STRATA_SECTION).append_str(" ").append(stratum);
 	let mut iterator = SMAPTokenizer::new(mapping_info.clone(), header.build());

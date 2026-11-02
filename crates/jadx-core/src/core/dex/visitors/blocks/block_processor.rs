@@ -1068,7 +1068,7 @@ pub fn remove_marked_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
 
 /// Java `private static void removeUnreachableBlocks(MethodNode mth)`.
 fn remove_unreachable_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
-	let mut to_remove: LinkedHashSet<BlockId> = LinkedHashSet::new();
+	let mut to_remove: LinkedHashSet<BlockId> = LinkedHashSet::default();
 	// computeUnreachableFromBlock doesn't change the block list
 	for block in basic_blocks(cx, mth) {
 		compute_unreachable_from_block(cx, &mut to_remove, block, mth);
@@ -1080,7 +1080,7 @@ fn remove_unreachable_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
 /// Java `public static void removeUnreachableBlock(BlockNode blockToRemove, MethodNode mth)`.
 pub fn remove_unreachable_block(cx: &mut Ctx<'_>, block_to_remove: BlockId, mth: MethodId) {
 	let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
-	let mut to_remove: LinkedHashSet<BlockId> = LinkedHashSet::new();
+	let mut to_remove: LinkedHashSet<BlockId> = LinkedHashSet::default();
 	compute_unreachable_from_block(cx, &mut to_remove, block_to_remove, mth);
 	let to_remove: Vec<BlockId> = to_remove.iter().copied().collect();
 	remove_from_method(cx, &to_remove, mth);

@@ -169,13 +169,13 @@ fn get_args_to_fields_mapping(cx: &mut Ctx<'_>, mth: MethodId, used_insns: &mut 
 	} {
 		start_arg = 1;
 	}
-	let mut map: ArgsMap = LinkedHashMap::new();
+	let mut map: ArgsMap = LinkedHashMap::default();
 	let args_count: i32 = arg_list.len() as i32;
 	let mut i: i32 = start_arg;
 	while i < args_count {
 		let arg: ArgId = arg_list[i as usize];
 		let use_insn: InsnId = match get_parent_insn_skip_move(cx, arg) {
-			None => return LinkedHashMap::new(),
+			None => return LinkedHashMap::default(),
 			Some(insn) => insn,
 		};
 		match InsnNode::get_type(cx, use_insn) {
@@ -190,9 +190,9 @@ fn get_args_to_fields_mapping(cx: &mut Ctx<'_>, mth: MethodId, used_insns: &mut 
 				};
 				let field_node: Option<FieldId> = ClassNode::search_field(cx.root, cls, field_info);
 				match field_node {
-					None => return LinkedHashMap::new(),
+					None => return LinkedHashMap::default(),
 					Some(f) if !FieldNode::get_access_flags(cx.root, f).is_synthetic() => {
-						return LinkedHashMap::new();
+						return LinkedHashMap::default();
 					}
 					Some(_) => {}
 				}
@@ -209,12 +209,12 @@ fn get_args_to_fields_mapping(cx: &mut Ctx<'_>, mth: MethodId, used_insns: &mut 
 				}
 				let super_constr: InsnId = use_insn;
 				if !ConstructorInsn::is_super(cx, super_constr) {
-					return LinkedHashMap::new();
+					return LinkedHashMap::default();
 				}
 				used_insns.add(use_insn);
 			}
 
-			_ => return LinkedHashMap::new(),
+			_ => return LinkedHashMap::default(),
 		}
 		i += 1;
 	}

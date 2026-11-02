@@ -74,7 +74,7 @@ pub fn concat_distinct<T: Clone + Eq + Hash>(a: &JList<T>, b: &JList<T>) -> JLis
 	if b_size == 0 {
 		return a.clone();
 	}
-	let mut set: LinkedHashSet<T> = LinkedHashSet::with_capacity(a_size + b_size);
+	let mut set: LinkedHashSet<T> = LinkedHashSet::with_capacity_and_hasher(a_size + b_size, Default::default());
 	for e in a.iter() {
 		set.insert(e.clone());
 	}

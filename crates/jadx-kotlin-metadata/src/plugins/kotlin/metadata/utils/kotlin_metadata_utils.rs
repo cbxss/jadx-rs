@@ -145,7 +145,7 @@ pub fn map_method_args(
 	km_cls: &KmClass,
 ) -> LinkedHashMap<MethodId, Vec<MethodArgRename>> {
 	let root: &RootNode = &*cx.root;
-	let mut map: LinkedHashMap<MethodId, Vec<MethodArgRename>> = LinkedHashMap::new();
+	let mut map: LinkedHashMap<MethodId, Vec<MethodArgRename>> = LinkedHashMap::default();
 	for km_function in km_cls.get_functions() {
 		// JAVA: `cls.searchMethodByShortId(kmFunction.shortId) ?: return@forEach`; a null shortId
 		// passed to Java compares `getShortId().equals(null)` -> false for every method -> null.

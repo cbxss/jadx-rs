@@ -12,7 +12,7 @@ use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_EXCEPTION};
-use crate::core::utils::files::file_utils::prepare_file;
+use crate::core::utils::tasks::output_writer::{self, Job};
 use crate::ir::{ClassId, Shared};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use crate::java::io::{self as jio, Charset, File};
@@ -76,13 +76,22 @@ pub fn save_i_code_info_file(code_info: &Shared<dyn ICodeInfo>, file: &File) {
 }
 
 /// Java `public static void save(String code, File file)`.
+///
+/// With the `-j N > 1` output writer (PORTING.md 20c), `prepareFile` (`cutFileName` + mkdirs)
+/// still runs here on the stage thread, outside the `try` as in Java; only the `try` body and its
+/// catch become a queued job (`save_string_file_body`). Without a writer both run inline.
 pub fn save_string_file(code: &JStr, file: &File) {
-	let out_file = prepare_file(file);
+	let out_file = output_writer::prepare_file(file);
+	output_writer::submit(Job::Text { file: out_file, code: code.clone() });
+}
+
+/// The `try`/`catch` part of `save(String, File)`, after `prepareFile` (an output-writer job body).
+pub(crate) fn save_string_file_body(code: &JStr, out_file: &File) {
 	// JAVA: try (PrintWriter out = new PrintWriter(outFile, StandardCharsets.UTF_8)) { out.println(code); }
 	// catch (Exception e) { LOG.error("Save file error", e); }
 	match java_try(|| {
 		// try-with-resources: PrintWriter.close() throws nothing that reaches here.
-		print_writer_file_utf8_println(&out_file, code)
+		print_writer_file_utf8_println(out_file, code)
 	}) {
 		Ok(()) => {}
 		Err(e) if e.is_instance_of(&EXCEPTION) => {

@@ -84,12 +84,12 @@ pub struct MatchedInsnSet {
 impl MatchedInsnSet {
 	/// Java `new HashSet<>()`.
 	pub fn new() -> MatchedInsnSet {
-		MatchedInsnSet { underlying: LinkedHashMap::new() }
+		MatchedInsnSet { underlying: LinkedHashMap::default() }
 	}
 
 	/// Java `new HashSet<>(int initialCapacity)`.
 	pub fn with_capacity(capacity: usize) -> MatchedInsnSet {
-		MatchedInsnSet { underlying: LinkedHashMap::with_capacity(capacity) }
+		MatchedInsnSet { underlying: LinkedHashMap::with_capacity_and_hasher(capacity, Default::default()) }
 	}
 
 	/// Java `boolean add(E e)`: returns `true` if the pair was not already present.

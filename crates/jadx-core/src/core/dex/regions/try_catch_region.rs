@@ -75,7 +75,7 @@ impl TryCatchRegion {
 		let region = AbstractRegion::new_kind(
 			AbstractRegionKind::TryCatchRegion(TryCatchRegion {
 				try_region,
-				catch_regions: LinkedHashMap::new(),
+				catch_regions: LinkedHashMap::default(),
 				finally_region: None,
 				try_catch_block: None,
 			}),
@@ -88,7 +88,7 @@ impl TryCatchRegion {
 	pub fn set_try_catch_block(cx: &mut Ctx<'_>, this: RegionId, try_catch_block: TryBlockId) {
 		TryCatchRegion::data_mut(cx, this).try_catch_block = Some(try_catch_block);
 		let count: i32 = TryCatchBlockAttr::get_handlers_count(cx, try_catch_block);
-		TryCatchRegion::data_mut(cx, this).catch_regions = LinkedHashMap::with_capacity(count as usize);
+		TryCatchRegion::data_mut(cx, this).catch_regions = LinkedHashMap::with_capacity_and_hasher(count as usize, Default::default());
 		// The handlers list is not modified by the loop body: iterate a snapshot of the IDs.
 		let handlers: Vec<HandlerId> = TryCatchBlockAttr::get_handlers(cx, try_catch_block).to_vec();
 		for handler in handlers {

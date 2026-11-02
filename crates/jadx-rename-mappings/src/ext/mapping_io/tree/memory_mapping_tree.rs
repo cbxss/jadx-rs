@@ -290,7 +290,7 @@ impl MemoryMappingTree {
 			src_namespace: None,
 			dst_namespaces: JList::empty_list(),
 			metadata: Vec::new(),
-			classes_by_src_name: LinkedHashMap::new(),
+			classes_by_src_name: LinkedHashMap::default(),
 			classes: Vec::new(),
 			fields: Vec::new(),
 			methods: Vec::new(),
@@ -779,7 +779,7 @@ impl MemoryMappingTree {
 		let c = &mut self.classes[cls];
 		let map = if is_field { &mut c.fields } else { &mut c.methods };
 		if map.is_none() {
-			*map = Some(LinkedHashMap::new());
+			*map = Some(LinkedHashMap::default());
 		}
 		self.add_member(is_field, cls, entry)
 	}
@@ -1164,7 +1164,7 @@ impl MemoryMappingTree {
 	/// `queuePendingMember(String name, @Nullable String desc, boolean isField)`
 	fn queue_pending_member(&mut self, name: &JStr, desc: Option<&JStr>, is_field: bool) -> usize {
 		if self.pending_members.is_none() {
-			self.pending_members = Some(LinkedHashMap::new());
+			self.pending_members = Some(LinkedHashMap::default());
 		}
 		let Some(current_class) = self.current_class else { npe() };
 		let key: GlobalMemberKey = (current_class, name.clone(), desc.cloned(), is_field);

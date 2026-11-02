@@ -46,14 +46,12 @@ use crate::java::{JStr, JStrBuilder};
 
 /// Java `ITypeListener` bound to `this` (`this::sameFirstArgListener`, ...). Every listener in the
 /// registry is a method reference on this `TypeUpdate`, so the registry stores plain function
-/// pointers that receive `this` explicitly instead of `ITypeListener` objects capturing it.
-/// (`ITypeListener::update` takes `&mut TypeUpdateInfo`, but update info here is the
-/// `Shared<TypeUpdateInfo>` the callbacks also hold, so a `&mut` borrow across the listener would
-/// conflict with their re-entrant accesses; the ordinal table stands in for the `EnumMap`.)
+/// pointers that receive `this` explicitly instead of `ITypeListener` objects capturing it
+/// (the ordinal table stands in for the `EnumMap`).
 type TypeListenerFn = fn(
 	&TypeUpdate,
 	&mut Ctx<'_>,
-	&Shared<TypeUpdateInfo>,
+	&mut TypeUpdateInfo,
 	InsnId,
 	ArgId,
 	&ArgType,
@@ -79,26 +77,8 @@ pub struct TypeUpdate {
 }
 
 /// Java lambda converted to `ITypeUpdateCallback`.
-/// No Java counterpart: drops the requests and callbacks still queued in `TypeUpdateInfo` when
-/// `apply` exits on any path (return or unwind), breaking the TypeUpdateInfo -> request ->
-/// callback -> TypeUpdateInfo Arc cycle that Java's GC collects (see `take_queues`).
-struct ReleaseQueuesOnExit(Shared<TypeUpdateInfo>);
-
-impl Drop for ReleaseQueuesOnExit {
-	fn drop(&mut self) {
-		// Unwinding has already released every guard taken below `apply`; `try_get` only avoids a
-		// double panic if that ever stops holding.
-		let taken = match self.0.try_get() {
-			Some(mut info) => info.take_queues(),
-			None => return,
-		};
-		// Dropped after the guard: callbacks release their own `Shared<TypeUpdateInfo>` handles.
-		drop(taken);
-	}
-}
-
 fn lambda_callback(
-	f: impl Fn(&mut Ctx<'_>, TypeUpdateResult) -> Option<TypeUpdateResult> + 'static,
+	f: impl Fn(&mut Ctx<'_>, &mut TypeUpdateInfo, TypeUpdateResult) -> Option<TypeUpdateResult> + 'static,
 ) -> Shared<dyn ITypeUpdateCallback> {
 	Shared::new(f).upcast(|a| a as _)
 }
@@ -106,10 +86,11 @@ fn lambda_callback(
 /// Java `callback.updateCallback(result)`.
 fn run_callback(
 	cx: &mut Ctx<'_>,
+	update_info: &mut TypeUpdateInfo,
 	callback: &Shared<dyn ITypeUpdateCallback>,
 	result: TypeUpdateResult,
 ) -> Option<TypeUpdateResult> {
-	callback.get_ref().update_callback(cx, result)
+	callback.get_ref().update_callback(cx, update_info, result)
 }
 
 fn arg_to_string(cx: &Ctx<'_>, arg: ArgId) -> JStr {
@@ -204,24 +185,25 @@ impl TypeUpdate {
 					candidate_type
 				);
 			}
-			let update_info = Shared::new(TypeUpdateInfo::new(&*cx.root, mth, flags, &cx.root.get_args()));
-			let _release_queues = ReleaseQueuesOnExit(update_info.clone());
+			// JAVA: new TypeUpdateInfo(...) — a local here, passed down by `&mut` (callbacks receive it
+			// as a parameter, see ITypeUpdateCallback); dropped with its queues when `apply` exits.
+			let mut update_info = TypeUpdateInfo::new(&*cx.root, mth, flags, &cx.root.get_args());
+			let update_info = &mut update_info;
 			let assign = SSAVar::get_assign(cx, ssa_var);
-			let mut result = self.queue_type_update(cx, &update_info, assign, candidate_type, None);
+			let mut result = self.queue_type_update(cx, update_info, assign, candidate_type, None);
 			if result.is_none() {
-				result = self.run_update(cx, &update_info);
+				result = self.run_update(cx, update_info);
 			}
 			if result == Some(REJECT) {
 				return Ok(REJECT);
 			}
-			let is_empty = update_info.get_ref().is_empty();
+			let is_empty = update_info.is_empty();
 			if is_empty {
 				return Ok(SAME);
 			}
 			if consts::DEBUG_TYPE_INFERENCE {
 				tracing::debug!("Applying type {} to {}:", candidate_type, SSAVar::to_short_string(cx, ssa_var));
-				let update_info_ref = update_info.get_ref();
-				let sorted_updates = update_info_ref.get_sorted_updates();
+				let sorted_updates = update_info.get_sorted_updates();
 				for upd in sorted_updates.iter() {
 					let parent = match InsnArg::get_parent_insn(cx, upd.get_arg()) {
 						Some(insn) => InsnNode::to_jstring(cx, insn),
@@ -235,9 +217,8 @@ impl TypeUpdate {
 					);
 				}
 				drop(sorted_updates);
-				drop(update_info_ref);
 			}
-			update_info.get_ref().apply_updates(cx);
+			update_info.apply_updates(cx);
 			Ok(CHANGED)
 		});
 		match r {
@@ -256,10 +237,10 @@ impl TypeUpdate {
 		}
 	}
 
-	fn run_update(&self, cx: &mut Ctx<'_>, update_info: &Shared<TypeUpdateInfo>) -> Option<TypeUpdateResult> {
+	fn run_update(&self, cx: &mut Ctx<'_>, update_info: &mut TypeUpdateInfo) -> Option<TypeUpdateResult> {
 		let mut result: Option<TypeUpdateResult> = Some(REJECT);
 		loop {
-			let request = update_info.get().poll_next_request();
+			let request = update_info.poll_next_request();
 			let request = match request {
 				None => return result,
 				Some(request) => request,
@@ -271,7 +252,7 @@ impl TypeUpdate {
 			} else {
 				self.update_type_for_arg(cx, update_info, update_arg, &update_type)
 			};
-			update_info.get().save_callback(request);
+			update_info.save_callback(request);
 			match new_result {
 				None => {
 					// no result: continue
@@ -292,7 +273,7 @@ impl TypeUpdate {
 	pub fn queue_type_update(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		arg: ArgId,
 		candidate_type: &ArgType,
 		callback: Option<Shared<dyn ITypeUpdateCallback>>,
@@ -305,9 +286,9 @@ impl TypeUpdate {
 				None => return Some(res),
 				Some(callback) => callback,
 			};
-			let result = run_callback(cx, &callback, res);
+			let result = run_callback(cx, update_info, &callback, res);
 			if result.is_none() {
-				update_info.get().save_callback(TypeUpdateRequest::new(
+				update_info.save_callback(TypeUpdateRequest::new(
 					arg,
 					candidate_type.clone(),
 					false,
@@ -316,26 +297,26 @@ impl TypeUpdate {
 			}
 			return result;
 		}
-		update_info.get().queue_request(TypeUpdateRequest::new(arg, candidate_type.clone(), false, callback));
+		update_info.queue_request(TypeUpdateRequest::new(arg, candidate_type.clone(), false, callback));
 		None
 	}
 
 	pub fn queue_direct_type_update(
 		&self,
 		_cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		arg: ArgId,
 		candidate_type: &ArgType,
 		callback: Option<Shared<dyn ITypeUpdateCallback>>,
 	) -> Option<TypeUpdateResult> {
-		update_info.get().queue_request(TypeUpdateRequest::new(arg, candidate_type.clone(), true, callback));
+		update_info.queue_request(TypeUpdateRequest::new(arg, candidate_type.clone(), true, callback));
 		None
 	}
 
 	fn update_type_for_arg(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		arg: ArgId,
 		candidate_type: &ArgType,
 	) -> Option<TypeUpdateResult> {
@@ -352,18 +333,18 @@ impl TypeUpdate {
 	fn verify_type(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		arg: ArgId,
 		candidate_type: &ArgType,
 	) -> Option<TypeUpdateResult> {
 		// JAVA: if (candidateType == null) throw new JadxRuntimeException("Null type update for arg: " + arg);
 		// unreachable — `candidate_type` is a non-null `&ArgType` at every call site.
-		let processed = update_info.get_ref().is_processed(arg);
+		let processed = update_info.is_processed(arg);
 		if processed {
 			return Some(CHANGED);
 		}
 		let current_type: Option<ArgType> = InsnArg::get_type(cx, arg);
-		let type_update_flags: TypeUpdateFlags = update_info.get_ref().get_flags();
+		let type_update_flags: TypeUpdateFlags = update_info.get_flags();
 		if current_type.as_ref() == Some(candidate_type) {
 			if !type_update_flags.is_ignore_same() {
 				return Some(SAME);
@@ -440,7 +421,7 @@ impl TypeUpdate {
 			}
 			if candidate_type.contains_type_variable() {
 				// reject unknown type vars
-				let mth = update_info.get_ref().get_mth();
+				let mth = update_info.get_mth();
 				let type_utils: TypeUtils = *cx.root.get_type_utils();
 				let unknown_type_var: Option<ArgType> =
 					type_utils.check_for_unknown_type_vars(&mut *cx.root, mth, candidate_type);
@@ -463,7 +444,7 @@ impl TypeUpdate {
 	fn update_type_for_ssa_var(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		ssa_var: SsaVarId,
 		candidate_type: &ArgType,
 	) -> Option<TypeUpdateResult> {
@@ -496,20 +477,18 @@ impl TypeUpdate {
 		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();
 		let update_callback = ArgsListUpdateCallback::new(
 			self.clone(),
-			update_info.clone(),
 			use_list,
 			candidate_type.clone(),
 			true,
 		);
-		let final_update_info = update_info.clone();
-		update_callback.get_ref().set_final_result_callback(Some(lambda_callback(move |cx, result| {
+		update_callback.get_ref().set_final_result_callback(Some(lambda_callback(move |cx, final_update_info, result| {
 			if result == REJECT {
 				// rollback update for all registers in current SSA var
 				let assign = SSAVar::get_assign(cx, ssa_var);
-				final_update_info.get().rollback_update(assign);
+				final_update_info.rollback_update(assign);
 				let uses: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();
 				for use_arg in uses {
-					final_update_info.get().rollback_update(use_arg);
+					final_update_info.rollback_update(use_arg);
 				}
 			}
 			Some(result)
@@ -522,15 +501,15 @@ impl TypeUpdate {
 	fn request_update(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		arg: ArgId,
 		candidate_type: &ArgType,
 	) -> Option<TypeUpdateResult> {
-		let processed = update_info.get_ref().is_processed(arg);
+		let processed = update_info.is_processed(arg);
 		if processed {
 			return Some(CHANGED);
 		}
-		update_info.get().request_update(cx, arg, candidate_type.clone());
+		update_info.request_update(cx, arg, candidate_type.clone());
 		let insn = match InsnArg::get_parent_insn(cx, arg) {
 			None => return Some(SAME),
 			Some(insn) => insn,
@@ -581,7 +560,7 @@ impl TypeUpdate {
 	fn in_bounds_type_update_info_ssa_var_set_arg_type(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		ssa_var: SsaVarId,
 		bounds: &[TypeBoundKey],
 		candidate_type: &ArgType,
@@ -592,7 +571,7 @@ impl TypeUpdate {
 			let bound_type: Option<ArgType>;
 			// JAVA: updateInfo != null — always true (only caller passes its non-null updateInfo)
 			if let Some(dynamic) = as_type_bound_dynamic(&*bound) {
-				bound_type = Some(dynamic.get_type_type_update_info(cx, &update_info.get_ref()));
+				bound_type = Some(dynamic.get_type_type_update_info(cx, update_info));
 			} else {
 				// JAVA: bound.getType() — cx-carrying form (see i_type_bound.rs).
 				bound_type = bound.get_type_cx(cx);
@@ -697,7 +676,7 @@ impl TypeUpdate {
 	fn invoke_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -718,7 +697,7 @@ impl TypeUpdate {
 				None => return Some(SAME),
 				Some(method_details) => method_details,
 			};
-			let mth = update_info.get_ref().get_mth();
+			let mth = update_info.get_mth();
 			let type_utils: TypeUtils = *cx.root.get_type_utils();
 			let known_type_vars: HashSet<ArgType> = type_utils.get_known_type_vars_at_method(&mut *cx.root, mth);
 			let type_vars_map: HashMap<ArgType, ArgType> =
@@ -754,14 +733,13 @@ impl TypeUpdate {
 			}
 			let callback = InvokeUpdateCallback::new(
 				self.clone(),
-				update_info.clone(),
 				invoke,
 				args_count,
 				known_type_vars,
 				get_return_type,
 				get_arg_type,
 			);
-			return callback.get_ref().run_queue(cx);
+			return callback.get_ref().run_queue(cx, update_info);
 		}
 		Some(SAME)
 	}
@@ -769,7 +747,7 @@ impl TypeUpdate {
 	fn same_first_arg_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -777,7 +755,7 @@ impl TypeUpdate {
 		let change_arg: Option<ArgId> =
 			if is_assign(cx, insn, arg) { Some(InsnNode::get_arg(cx, insn, 0)) } else { InsnNode::get_result(cx, insn) };
 		let has_update = match change_arg {
-			Some(change_arg) => update_info.get_ref().has_update_with_type(change_arg, candidate_type),
+			Some(change_arg) => update_info.has_update_with_type(change_arg, candidate_type),
 			None => false,
 		};
 		if has_update {
@@ -793,7 +771,7 @@ impl TypeUpdate {
 	fn move_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -815,7 +793,7 @@ impl TypeUpdate {
 		let correct_type = cmp.is_equal() || (if assign_changed { cmp.is_wider() } else { cmp.is_narrow() });
 
 		let cb_candidate_type = candidate_type.clone();
-		let callback = lambda_callback(move |cx, result| {
+		let callback = lambda_callback(move |cx, _update_info, result| {
 			if result == SAME && !correct_type {
 				if consts::DEBUG_TYPE_INFERENCE {
 					tracing::debug!(
@@ -840,7 +818,7 @@ impl TypeUpdate {
 	fn all_same_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -852,15 +830,15 @@ impl TypeUpdate {
 		// update args with same type
 		let arg_list: Vec<ArgId> = InsnNode::get_arg_list(cx, insn).to_vec();
 		let update_callback =
-			ArgsListUpdateCallback::new(self.clone(), update_info.clone(), arg_list, candidate_type.clone(), false);
+			ArgsListUpdateCallback::new(self.clone(), arg_list, candidate_type.clone(), false);
 		update_callback.get_ref().set_args_filter(Some(Box::new(move |a: ArgId| a != arg)));
-		update_callback.get_ref().run_first_queue(cx)
+		update_callback.get_ref().run_first_queue(cx, update_info)
 	}
 
 	fn arith_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -877,14 +855,14 @@ impl TypeUpdate {
 	fn suggest_all_same_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
 	) -> Option<TypeUpdateResult> {
 		let arg_list: Vec<ArgId> = InsnNode::get_arg_list(cx, insn).to_vec();
 		let update_callback =
-			ArgsListUpdateCallback::new(self.clone(), update_info.clone(), arg_list, candidate_type.clone(), false);
+			ArgsListUpdateCallback::new(self.clone(), arg_list, candidate_type.clone(), false);
 		update_callback.get_ref().set_args_filter(Some(Box::new(move |a: ArgId| a != arg)));
 		update_callback.get_ref().set_ignore_reject(true);
 		if !is_assign(cx, insn, arg) {
@@ -896,13 +874,13 @@ impl TypeUpdate {
 			}
 		}
 		// start with first arg
-		update_callback.get_ref().run_first_queue(cx)
+		update_callback.get_ref().run_first_queue(cx, update_info)
 	}
 
 	fn check_cast_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -916,7 +894,7 @@ impl TypeUpdate {
 				update_info,
 				insn_arg,
 				candidate_type,
-				Some(lambda_callback(|_cx, r| if r == REJECT { Some(SAME) } else { Some(r) })),
+				Some(lambda_callback(|_cx, _update_info, r| if r == REJECT { Some(SAME) } else { Some(r) })),
 			);
 		}
 		let cast_type: ArgType = match IndexInsnNode::get_index(cx, check_cast) {
@@ -971,7 +949,7 @@ impl TypeUpdate {
 	fn array_get_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -980,7 +958,7 @@ impl TypeUpdate {
 			let arr_arg = InsnNode::get_arg(cx, insn, 0);
 			let comparator = self.comparator.clone();
 			let cb_candidate_type = candidate_type.clone();
-			let callback = lambda_callback(move |cx, result| {
+			let callback = lambda_callback(move |cx, _update_info, result| {
 				if result == REJECT {
 					let first = InsnNode::get_arg(cx, insn, 0);
 					let arr_type = InsnArg::get_type(cx, first).expect("NPE: arg type is null");
@@ -1017,7 +995,7 @@ impl TypeUpdate {
 			};
 			let comparator = self.comparator.clone();
 			let cb_array_element = array_element.clone();
-			let callback = lambda_callback(move |cx, result| {
+			let callback = lambda_callback(move |cx, _update_info, result| {
 				if result == REJECT {
 					let res = InsnNode::get_result(cx, insn).expect("NPE: insn result is null");
 					let res_type = InsnArg::get_type(cx, res).expect("NPE: arg type is null");
@@ -1042,7 +1020,7 @@ impl TypeUpdate {
 	fn array_put_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -1056,7 +1034,7 @@ impl TypeUpdate {
 			};
 			let comparator = self.comparator.clone();
 			let cb_array_element = array_element.clone();
-			let callback = lambda_callback(move |cx, result| {
+			let callback = lambda_callback(move |cx, _update_info, result| {
 				if result == REJECT {
 					let put_type = InsnArg::get_type(cx, put_arg).expect("NPE: arg type is null");
 					if put_type.is_type_known() {
@@ -1082,7 +1060,7 @@ impl TypeUpdate {
 	fn if_listener(
 		&self,
 		cx: &mut Ctx<'_>,
-		update_info: &Shared<TypeUpdateInfo>,
+		update_info: &mut TypeUpdateInfo,
 		insn: InsnId,
 		arg: ArgId,
 		candidate_type: &ArgType,
@@ -1091,7 +1069,7 @@ impl TypeUpdate {
 		let second_arg = InsnNode::get_arg(cx, insn, 1);
 		let update_arg = if first_arg == arg { second_arg } else { first_arg };
 		let cb_candidate_type = candidate_type.clone();
-		let callback = lambda_callback(move |cx, result| {
+		let callback = lambda_callback(move |cx, _update_info, result| {
 			if result == REJECT {
 				// soft checks for objects and array - exact type not compared
 				let update_arg_type = InsnArg::get_type(cx, update_arg).expect("NPE: arg type is null");
@@ -1125,28 +1103,28 @@ impl TypeUpdate {
 /// Java `private static TypeUpdateResult processCallbacks(TypeUpdateInfo updateInfo, TypeUpdateResult result)`.
 fn process_callbacks(
 	cx: &mut Ctx<'_>,
-	update_info: &Shared<TypeUpdateInfo>,
+	update_info: &mut TypeUpdateInfo,
 	result: TypeUpdateResult,
 ) -> Option<TypeUpdateResult> {
 	let mut current: Option<TypeUpdateResult> = Some(result);
 	loop {
-		let cb_req = update_info.get().poll_next_callback();
+		let cb_req = update_info.poll_next_callback();
 		let cb_req = match cb_req {
 			None => return current,
 			Some(cb_req) => cb_req,
 		};
 		let callback: Shared<dyn ITypeUpdateCallback> =
 			cb_req.get_callback().expect("NPE: Objects.requireNonNull(callback)");
-		current = run_callback(cx, &callback, current.expect("NPE: callback result is null"));
+		current = run_callback(cx, update_info, &callback, current.expect("NPE: callback result is null"));
 		match current {
 			None => {
 				// no result, put callback back into queue
 				// so it can be executed once result is calculated
-				update_info.get().save_callback(cb_req);
+				update_info.save_callback(cb_req);
 				return None;
 			}
 			Some(REJECT) => {
-				update_info.get().rollback_update(cb_req.get_arg());
+				update_info.rollback_update(cb_req.get_arg());
 			}
 			Some(_) => {}
 		}

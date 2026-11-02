@@ -65,7 +65,7 @@ struct MAttr {
 
 impl MAttr {
 	fn new(type_: MAttrType) -> MAttr {
-		MAttr { type_, values: LinkedHashMap::new() }
+		MAttr { type_, values: LinkedHashMap::default() }
 	}
 
 	fn get_type(&self) -> MAttrType {

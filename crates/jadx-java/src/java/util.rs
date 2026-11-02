@@ -961,11 +961,78 @@ impl<E: JavaEnum> EnumSet<E> {
 
 /// `IdentityHashMap` used for lookup. Java's iteration order is identity-hash based and varies per
 /// run (JAVA-NONDET); this one iterates in insertion order (DIVERGENCES.md).
-pub type IdentityMap<K, V> = indexmap::IndexMap<K, V>;
+pub type IdentityMap<K, V> = indexmap::IndexMap<K, V, FxBuildHasher>;
 
 /// `LinkedHashMap` / `LinkedHashSet`: insertion order (use `shift_remove` for Java `remove`).
-pub type LinkedHashMap<K, V> = indexmap::IndexMap<K, V>;
-pub type LinkedHashSet<K> = indexmap::IndexSet<K>;
+/// Hashed with `FxHasher`: iteration order is insertion order whatever the hasher, so output does
+/// not depend on it. Construct with `::default()` / `with_capacity_and_hasher(n, Default::default())`.
+pub type LinkedHashMap<K, V> = indexmap::IndexMap<K, V, FxBuildHasher>;
+pub type LinkedHashSet<K> = indexmap::IndexSet<K, FxBuildHasher>;
+
+/// Not a Java type: a fast non-cryptographic hasher (the rustc `FxHasher` algorithm) for maps
+/// keyed by arena IDs on hot paths. Only for lookup maps or insertion-ordered `IndexMap`s, whose
+/// iteration order does not depend on the hasher.
+#[derive(Default, Clone, Copy)]
+pub struct FxHasher {
+	hash: u64,
+}
+
+const FX_SEED: u64 = 0xf135_7aea_2e62_a9c5;
+
+impl FxHasher {
+	#[inline]
+	fn add(&mut self, word: u64) {
+		self.hash = self.hash.wrapping_add(word).wrapping_mul(FX_SEED);
+	}
+}
+
+impl std::hash::Hasher for FxHasher {
+	#[inline]
+	fn write(&mut self, bytes: &[u8]) {
+		let mut chunks = bytes.chunks_exact(8);
+		for c in &mut chunks {
+			self.add(u64::from_le_bytes(c.try_into().unwrap()));
+		}
+		let rest = chunks.remainder();
+		if !rest.is_empty() {
+			let mut buf = [0u8; 8];
+			buf[..rest.len()].copy_from_slice(rest);
+			self.add(u64::from_le_bytes(buf));
+		}
+		self.add(bytes.len() as u64);
+	}
+	#[inline]
+	fn write_u8(&mut self, i: u8) {
+		self.add(i as u64);
+	}
+	#[inline]
+	fn write_u16(&mut self, i: u16) {
+		self.add(i as u64);
+	}
+	#[inline]
+	fn write_u32(&mut self, i: u32) {
+		self.add(i as u64);
+	}
+	#[inline]
+	fn write_u64(&mut self, i: u64) {
+		self.add(i);
+	}
+	#[inline]
+	fn write_usize(&mut self, i: usize) {
+		self.add(i as u64);
+	}
+	#[inline]
+	fn finish(&self) -> u64 {
+		// rotate so the well-mixed high bits also reach hashbrown's bucket index (low bits)
+		self.hash.rotate_left(26)
+	}
+}
+
+pub type FxBuildHasher = std::hash::BuildHasherDefault<FxHasher>;
+/// Insertion-ordered map with `FxHasher` (iteration order identical to `LinkedHashMap`).
+pub type FxLinkedHashMap<K, V> = indexmap::IndexMap<K, V, FxBuildHasher>;
+/// Lookup-only map with `FxHasher`: never iterate it where order is observable.
+pub type FxHashMap<K, V> = std::collections::HashMap<K, V, FxBuildHasher>;
 
 /// `java.util.BitSet`, ported from the JDK implementation (`long[] words`, `wordsInUse`,
 /// `sizeIsSticky`), so `size()`, `length()`, `hashCode()`, `equals()` and `toString()` match Java.

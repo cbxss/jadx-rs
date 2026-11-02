@@ -423,9 +423,9 @@ fn extract_finally(cx: &mut Ctx<'_>, mth: MethodId, try_info: &mut TryExtractInf
 	};
 	// JAVA-NONDET: Java's `HashSet<InsnNode>` / `HashMap<InsnNode, ..>` use identity hash codes;
 	// insertion order stands in for Java's per-run iteration order.
-	let mut ignored_finally_insns: IdentityMap<InsnId, ()> = IdentityMap::new();
-	let mut ignored_candidate_insns: IdentityMap<InsnId, ()> = IdentityMap::new();
-	let mut insn_map: IdentityMap<InsnId, JList<InsnId>> = IdentityMap::new();
+	let mut ignored_finally_insns: IdentityMap<InsnId, ()> = IdentityMap::default();
+	let mut ignored_candidate_insns: IdentityMap<InsnId, ()> = IdentityMap::default();
+	let mut insn_map: IdentityMap<InsnId, JList<InsnId>> = IdentityMap::default();
 	for (&finally_insn, candidate_insns) in insns.iter() {
 		// For an instruction to have matched, the number of times it has been found must be
 		// equal to the number of edges that the exception handler has which aren't the
@@ -545,7 +545,7 @@ fn find_common_insns(
 	let Some(finally_scope_terminus) = finally_scope_terminus else {
 		return None;
 	};
-	let mut matching_insns: IdentityMap<InsnId, JList<InsnId>> = IdentityMap::new();
+	let mut matching_insns: IdentityMap<InsnId, JList<InsnId>> = IdentityMap::default();
 	// The loop body doesn't modify handlerScopes; iterate a snapshot of its keys.
 	let edges: Vec<TryEdge> = try_info.handler_scopes.key_set().copied().collect();
 	for edge in edges {

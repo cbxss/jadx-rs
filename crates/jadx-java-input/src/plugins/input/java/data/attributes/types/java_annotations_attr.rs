@@ -82,7 +82,7 @@ impl JavaAnnotationsAttr {
 		let pairs_count = reader.read_u2();
 		// JAVA: `new LinkedHashMap<>(pairsCount)` (insertion order = class-file order; a repeated
 		// key keeps its first position and takes the last value, as `IndexMap::insert` does).
-		let mut pairs: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::with_capacity(pairs_count as usize);
+		let mut pairs: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::with_capacity_and_hasher(pairs_count as usize, Default::default());
 		for _j in 0..pairs_count {
 			let name: JStr = const_pool.get_utf8(reader.read_u2()).expect("NPE: annotation element name is null");
 			let value = EncodedValueReader::read(cls_data, reader);

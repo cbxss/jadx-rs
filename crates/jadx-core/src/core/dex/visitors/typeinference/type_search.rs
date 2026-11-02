@@ -1,5 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeSearch.java
 
+use std::sync::Arc;
+
 use crate::core::consts;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
@@ -13,6 +15,7 @@ use crate::core::dex::visitors::typeinference::abstract_type_constraint::Abstrac
 use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::{ITypeBound, TypeBoundKey};
 use crate::core::dex::visitors::typeinference::i_type_constraint::ITypeConstraint;
+use crate::core::dex::visitors::typeinference::type_compare::TypeCompare;
 use crate::core::dex::visitors::typeinference::type_compare_enum::TypeCompareEnum;
 use crate::core::dex::visitors::typeinference::type_search_state::TypeSearchState;
 use crate::core::dex::visitors::typeinference::type_update::TypeUpdate;
@@ -148,28 +151,37 @@ impl TypeSearch {
 			tracing::debug!(" max iterations count = {}", sb.build());
 		}
 
+		// PERF: resolve vars and their constraints to state slots once; the loop below is the
+		// Java loop (same order, same limit) over `fullCheck` / `nextType` on these slots.
+		let slots: Vec<usize> = vars.iter().map(|&var| self.state.slot_of(cx, var)).collect();
+		let compiled: Vec<Vec<CompiledConstraint>> =
+			slots.iter().map(|&slot| self.compile_constraints(cx, slot)).collect();
+		// JAVA: typeCompare field (root TypeUpdate's TypeCompare); checks only read it.
+		let tc_handle = cx.root.get_type_update().get_type_compare();
+		let tc = tc_handle.get_ref();
+
 		// prepare vars
-		for &var in vars {
-			self.state.get_var_info_mut(cx, var).reset();
+		for &slot in &slots {
+			self.state.slot_mut(slot).reset();
 		}
 		// check all types combinations
 		let mut n: i32 = 0;
 		let i: i32 = 0;
-		while !self.full_check(cx, vars) {
-			let first = vars[i as usize];
-			if self.state.get_var_info_mut(cx, first).next_type() {
+		while !self.full_check_compiled(cx, &tc, &slots, &compiled) {
+			let first = slots[i as usize];
+			if self.state.slot_mut(first).next_type() {
 				let mut k = i + 1;
 				if k >= len {
 					return false;
 				}
-				let mut next = vars[k as usize];
+				let mut next = slots[k as usize];
 				loop {
-					if self.state.get_var_info_mut(cx, next).next_type() {
+					if self.state.slot_mut(next).next_type() {
 						k += 1;
 						if k >= len {
 							return false;
 						}
-						next = vars[k as usize];
+						next = slots[k as usize];
 					} else {
 						break;
 					}
@@ -187,10 +199,105 @@ impl TypeSearch {
 			tracing::debug!(" > done after {} iterations", n);
 		}
 		// mark all vars as resolved
-		for &var in vars {
-			self.state.get_var_info_mut(cx, var).set_type_resolved(true);
+		for &slot in &slots {
+			self.state.slot_mut(slot).set_type_resolved(true);
 		}
 		true
+	}
+
+	/// `fullCheck(vars)` over pre-resolved slots (same result and evaluation order).
+	fn full_check_compiled(
+		&self,
+		cx: &Ctx<'_>,
+		tc: &TypeCompare,
+		slots: &[usize],
+		compiled: &[Vec<CompiledConstraint>],
+	) -> bool {
+		for (idx, &slot) in slots.iter().enumerate() {
+			// JAVA: singleCheck(var)
+			if self.state.slot(slot).is_type_resolved() {
+				continue;
+			}
+			for c in &compiled[idx] {
+				if !self.check_compiled(cx, tc, c) {
+					return false;
+				}
+			}
+		}
+		true
+	}
+
+	#[inline]
+	fn src_type<'a>(&'a self, src: &'a ArgSrc) -> Option<&'a ArgType> {
+		match src {
+			ArgSrc::Slot(slot) => self.state.slot(*slot).get_current_type().as_ref(),
+			ArgSrc::Fixed(t) => t.as_ref(),
+		}
+	}
+
+	fn check_compiled(&self, cx: &Ctx<'_>, tc: &TypeCompare, c: &CompiledConstraint) -> bool {
+		match c {
+			CompiledConstraint::Move { res, arg } => {
+				let res_type: &ArgType = self.src_type(res).expect("NPE: TypeSearchState.getArgType()");
+				let arg_type: &ArgType = self.src_type(arg).expect("NPE: TypeSearchState.getArgType()");
+				let r: TypeCompareEnum = tc.compare_types_arg_type_arg_type(&*cx.root, res_type, arg_type);
+				r.is_equal() || r.is_wider()
+			}
+			CompiledConstraint::Phi { res, args } => {
+				let res_type: Option<&ArgType> = self.src_type(res);
+				for a in args {
+					let arg_type: &ArgType = self.src_type(a).expect("NPE: ArgType.equals on null");
+					if !arg_type.java_equals(res_type) {
+						return false;
+					}
+				}
+				true
+			}
+			CompiledConstraint::Generic(constraint) => constraint.get_ref().check(cx, &self.state),
+		}
+	}
+
+	/// Pre-resolve the constraints of the var in `slot` (what `getArgType` would look up on each
+	/// check: instructions and arg types do not change while the search runs). Anything that
+	/// would throw inside `check` stays a `Generic` constraint, so it throws at the same point.
+	fn compile_constraints(&self, cx: &Ctx<'_>, slot: usize) -> Vec<CompiledConstraint> {
+		let var_info = self.state.slot(slot);
+		if var_info.is_type_resolved() {
+			return Vec::new();
+		}
+		let mut list = Vec::new();
+		for constraint in var_info.get_constraints().iter() {
+			list.push(self.compile_constraint(cx, constraint).unwrap_or_else(|| CompiledConstraint::Generic(constraint.clone())));
+		}
+		list
+	}
+
+	fn compile_constraint(&self, cx: &Ctx<'_>, constraint: &Shared<dyn ITypeConstraint>) -> Option<CompiledConstraint> {
+		if let Some(c) = constraint.downcast::<MoveTypeConstraint>(no_as_any) {
+			let insn = c.get_ref().insn;
+			let res = self.compile_arg(cx, InsnNode::get_result(cx, insn)?)?;
+			let arg = self.compile_arg(cx, InsnNode::get_arg(cx, insn, 0))?;
+			return Some(CompiledConstraint::Move { res, arg });
+		}
+		if let Some(c) = constraint.downcast::<PhiTypeConstraint>(no_as_any) {
+			let insn = c.get_ref().insn;
+			let res = self.compile_arg(cx, InsnNode::get_result(cx, insn)?)?;
+			let mut args = Vec::new();
+			for &insn_arg in InsnNode::get_arguments(cx, insn).iter() {
+				args.push(self.compile_arg(cx, insn_arg)?);
+			}
+			return Some(CompiledConstraint::Phi { res, args });
+		}
+		None
+	}
+
+	/// `TypeSearchState.getArgType(arg)` as a slot reference (register) or a fixed type.
+	fn compile_arg(&self, cx: &Ctx<'_>, arg: ArgId) -> Option<ArgSrc> {
+		if InsnArg::is_register(cx, arg) {
+			let s_var = RegisterArg::get_s_var(cx, arg)?;
+			return Some(ArgSrc::Slot(self.state.find_slot(cx, s_var)?));
+		}
+		Some(ArgSrc::Fixed(InsnArg::get_type(cx, arg)))
 	}
 
 	fn resolve_independent_variables(&mut self, cx: &Ctx<'_>, var_info: SsaVarId) -> bool {
@@ -258,8 +365,8 @@ impl TypeSearch {
 			return;
 		}
 
-		let mut assigns: LinkedHashSet<ArgType> = LinkedHashSet::new();
-		let mut uses: LinkedHashSet<ArgType> = LinkedHashSet::new();
+		let mut assigns: LinkedHashSet<ArgType> = LinkedHashSet::default();
+		let mut uses: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		// Snapshot of the live set (same bound objects); getType() below needs `&mut Ctx`.
 		let bounds_snapshot: LinkedHashSet<TypeBoundKey> = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
 		let bounds: &LinkedHashSet<TypeBoundKey> = &bounds_snapshot;
@@ -273,7 +380,7 @@ impl TypeSearch {
 			}
 		}
 
-		let mut candidate_types: LinkedHashSet<ArgType> = LinkedHashSet::new();
+		let mut candidate_types: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		self.add_candidate_types(cx, bounds, &mut candidate_types, assigns.iter());
 		self.add_candidate_types(cx, bounds, &mut candidate_types, uses.iter());
 
@@ -349,11 +456,31 @@ impl TypeSearch {
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_types: impl IntoIterator<Item = &'a ArgType>,
 	) {
+		// PERF: one `TypeUpdate` handle for the whole loop (clones share the same Java object).
+		let type_update = cx.root.get_type_update().clone();
 		for candidate_type in candidate_types {
-			if self.add_candidate_type(cx, bounds, collected_types, candidate_type.clone()) {
+			if Self::add_candidate_type_with(cx, &type_update, bounds, collected_types, candidate_type) {
 				return;
 			}
 		}
+	}
+
+	/// `addCandidateType` with the root `TypeUpdate` handle already taken; the candidate is only
+	/// cloned when it is collected.
+	fn add_candidate_type_with(
+		cx: &mut Ctx<'_>,
+		type_update: &TypeUpdate,
+		bounds: &LinkedHashSet<TypeBoundKey>,
+		collected_types: &mut LinkedHashSet<ArgType>,
+		candidate_type: &ArgType,
+	) -> bool {
+		if candidate_type.is_type_known() && type_update.in_bounds_set_arg_type(cx, bounds, candidate_type) {
+			collected_types.insert(candidate_type.clone());
+			if collected_types.len() as i32 > CANDIDATES_COUNT_LIMIT {
+				return true;
+			}
+		}
+		false
 	}
 
 	fn add_candidate_type(
@@ -392,22 +519,22 @@ impl TypeSearch {
 		Vec::new()
 	}
 
-	fn get_narrow_types(&self, cx: &Ctx<'_>, type_: &ArgType) -> Vec<ArgType> {
+	fn get_narrow_types(&self, cx: &Ctx<'_>, type_: &ArgType) -> Arc<[ArgType]> {
 		if type_.is_type_known() {
 			if type_.is_object() {
 				if *type_ == *arg_type::OBJECT {
 					// a lot of objects to return
-					return vec![arg_type::OBJECT.clone()];
+					return Arc::from([arg_type::OBJECT.clone()]);
 				}
-				let clsp = cx.root.get_clsp();
-				let imp_list: &[JStr] = clsp.get_implementations(&type_.get_object());
-				return imp_list.iter().map(|s| arg_type::object(s)).collect();
+				// JAVA: clsp.getImplementations(type.getObject()).stream().map(ArgType::object)
+				// PERF: the mapped list is memoized per class name in ClspGraph.
+				return cx.root.get_clsp().get_implementation_types(&type_.get_object());
 			}
 		} else {
-			return self.expand_unknown_type(type_);
+			return self.expand_unknown_type(type_).into();
 		}
 		// JAVA: Collections.emptyList()
-		Vec::new()
+		Arc::from([])
 	}
 
 	fn expand_unknown_type(&self, type_: &ArgType) -> Vec<ArgType> {
@@ -471,6 +598,26 @@ impl TypeSearch {
 	}
 }
 
+/// Pre-resolved `getArgType(arg)` source used by `TypeSearch::search`.
+enum ArgSrc {
+	/// Register arg: current type of the var info in this state slot.
+	Slot(usize),
+	/// Non-register arg: `arg.getType()`.
+	Fixed(Option<ArgType>),
+}
+
+/// Pre-resolved form of a constraint for the `search` loop.
+enum CompiledConstraint {
+	Move { res: ArgSrc, arg: ArgSrc },
+	Phi { res: ArgSrc, args: Vec<ArgSrc> },
+	Generic(Shared<dyn ITypeConstraint>),
+}
+
+/// `Shared::downcast` never calls its accessor (it checks the recorded concrete type).
+fn no_as_any<'a>(_: &'a (dyn ITypeConstraint + 'static)) -> &'a (dyn std::any::Any + 'static) {
+	unreachable!()
+}
+
 /// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`) as the Java `ITypeBound` object.
 fn type_bound_of(key: &TypeBoundKey) -> Shared<dyn ITypeBound> {
 	key.bound().clone()
@@ -497,7 +644,7 @@ impl ITypeConstraint for MoveTypeConstraint {
 			state.get_arg_type(cx, InsnNode::get_arg(cx, insn, 0)).expect("NPE: TypeSearchState.getArgType()");
 		// JAVA: typeCompare captured from the enclosing TypeSearch (= root TypeUpdate's TypeCompare)
 		let tc_handle = cx.root.get_type_update().get_type_compare();
-		let res: TypeCompareEnum = tc_handle.get().compare_types_arg_type_arg_type(&*cx.root, &res_type, &arg_type);
+		let res: TypeCompareEnum = tc_handle.get_ref().compare_types_arg_type_arg_type(&*cx.root, &res_type, &arg_type);
 		res.is_equal() || res.is_wider()
 	}
 }

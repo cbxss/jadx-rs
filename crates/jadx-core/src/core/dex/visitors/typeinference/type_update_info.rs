@@ -16,7 +16,7 @@ use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, MethodId};
 use crate::java::exceptions;
-use crate::java::util::IdentityMap;
+use crate::java::util::FxLinkedHashMap;
 use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
 
 /// Java `public class TypeUpdateInfo`. Value class with identity equality (TYPES.tsv).
@@ -27,8 +27,9 @@ pub struct TypeUpdateInfo {
 	flags: TypeUpdateFlags,
 	/// Java `private final Map<InsnArg, TypeUpdateEntry> updateMap = new IdentityHashMap<>();`
 	/// Keyed by arena identity (`ArgId`). Insertion order; only iterated via `sorted()` (by seq),
-	/// so Java's nondeterministic identity order never reaches output.
-	update_map: IdentityMap<ArgId, TypeUpdateEntry>,
+	/// so Java's nondeterministic identity order never reaches output (Fx hash: the hasher only
+	/// affects lookup speed, never the insertion order).
+	update_map: FxLinkedHashMap<ArgId, TypeUpdateEntry>,
 	/// Java `private final List<TypeUpdateRequest> queue = new ArrayList<>();`
 	queue: JList<TypeUpdateRequest>,
 	/// Java `private final List<TypeUpdateRequest> callbackQueue = new ArrayList<>();`
@@ -48,7 +49,7 @@ impl TypeUpdateInfo {
 		TypeUpdateInfo {
 			mth,
 			flags,
-			update_map: IdentityMap::default(),
+			update_map: FxLinkedHashMap::default(),
 			queue: JList::new(),
 			callback_queue: JList::new(),
 			updates_limit_count,
@@ -76,16 +77,6 @@ impl TypeUpdateInfo {
 	/// Java `public @Nullable TypeUpdateRequest pollNextCallback()`.
 	pub fn poll_next_callback(&mut self) -> Option<TypeUpdateRequest> {
 		list_utils::remove_last(&mut self.callback_queue)
-	}
-
-	/// No Java counterpart. Java's GC frees this object, its queued requests and their callbacks
-	/// together once `TypeUpdate.apply` returns. Here the callbacks keep `Shared<TypeUpdateInfo>`
-	/// (Java `final` field), so requests or callbacks still queued when `apply` exits (queue
-	/// emptied with callbacks left, early return, exception unwind) form an Arc cycle. `apply`
-	/// takes both queues on every exit path to break it; nothing reads them after that, so Java
-	/// cannot observe the difference.
-	pub(crate) fn take_queues(&mut self) -> (JList<TypeUpdateRequest>, JList<TypeUpdateRequest>) {
-		(std::mem::take(&mut self.queue), std::mem::take(&mut self.callback_queue))
 	}
 
 	/// Java `public void requestUpdate(InsnArg arg, ArgType changeType)`.

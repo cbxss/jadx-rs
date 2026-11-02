@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/clsp/ClspGraph.java
 
 use std::cell::RefCell;
+use std::sync::Arc;
 use std::sync::LazyLock;
 
 use crate::core::clsp::cls_set::{self, ClsSet};
@@ -38,6 +39,12 @@ pub struct ClspGraph {
 	/// Needs an overrides.tsv row (OWNERSHIP.tsv says plain `java_util::HashSet<JStr>`); mutation
 	/// sites ClspGraph.java:146 (getCommonAncestor) and :235 (getClspClass).
 	missing_classes: RefCell<HashSet<JStr>>,
+
+	/// PERF (not in Java): `getImplementations(cls).stream().map(ArgType::object)` memoized per
+	/// class name for `TypeSearch.getNarrowTypes`. `ArgType::object` is a pure function of the
+	/// name and `ArgType` equality/hash are by value, so sharing the instances is unobservable.
+	/// Same order as the `implements_cache` list. Lookup-only (never iterated).
+	implementation_types_cache: RefCell<std::collections::HashMap<JStr, Arc<[ArgType]>>>,
 }
 
 /// `Collections.emptySet()` returned by `getSuperTypes` for unknown classes.
@@ -62,6 +69,7 @@ impl ClspGraph {
 			super_types_cache: None,
 			implements_cache: None,
 			missing_classes: RefCell::new(HashSet::new()),
+			implementation_types_cache: RefCell::new(std::collections::HashMap::new()),
 		}
 	}
 
@@ -164,6 +172,18 @@ impl ClspGraph {
 		}
 	}
 
+	/// `getImplementations(clsName)` mapped through `ArgType.object` (memoized, see
+	/// `implementation_types_cache`).
+	pub fn get_implementation_types(&self, cls_name: &JStr) -> Arc<[ArgType]> {
+		if let Some(types) = self.implementation_types_cache.borrow().get(cls_name) {
+			return types.clone();
+		}
+		let types: Arc<[ArgType]> =
+			self.get_implementations(cls_name).iter().map(|s| crate::core::dex::instructions::args::arg_type::object(s)).collect();
+		self.implementation_types_cache.borrow_mut().insert(cls_name.clone(), types.clone());
+		types
+	}
+
 	fn fill_implements_cache(&mut self) {
 		let name_map = self.name_map();
 		let mut map: HashMap<JStr, Vec<JStr>> = HashMap::with_capacity(name_map.len());
@@ -175,6 +195,7 @@ impl ClspGraph {
 			}
 		}
 		self.implements_cache = Some(map);
+		self.implementation_types_cache.get_mut().clear();
 	}
 
 	pub fn get_common_ancestor(&self, root: &RootNode, cls_name: &JStr, impl_cls_name: &JStr) -> Option<JStr> {

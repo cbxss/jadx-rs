@@ -186,7 +186,7 @@ pub fn read_annotation(in_: &mut SectionReader, ext: &mut SectionReader, read_vi
 	let type_index = in_.read_uleb128();
 	let size = in_.read_uleb128();
 	// JAVA: `new LinkedHashMap<>(size)` (insertion order = dex declaration order).
-	let mut values: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::with_capacity(size as usize);
+	let mut values: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::with_capacity_and_hasher(size as usize, Default::default());
 	let mut i: i32 = 0;
 	while i < size {
 		let name_idx = in_.read_uleb128();

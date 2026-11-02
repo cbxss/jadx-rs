@@ -362,7 +362,7 @@ impl AttributeStorage {
 		// JAVA: synchronized(this)
 		// Java: attributes == EMPTY_ATTRIBUTES (equivalent to "is empty", see EMPTY_ATTRIBUTES above)
 		if self.attributes.is_empty() {
-			self.attributes = IdentityMap::with_capacity(2); // only 1 or 2 attributes added in most cases
+			self.attributes = IdentityMap::with_capacity_and_hasher(2, Default::default()); // only 1 or 2 attributes added in most cases
 		}
 		map_consumer(&mut self.attributes);
 		if self.attributes.is_empty() {

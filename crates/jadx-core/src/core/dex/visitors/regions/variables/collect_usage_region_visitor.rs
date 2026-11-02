@@ -50,7 +50,7 @@ impl CollectUsageRegionVisitor {
 	pub fn new() -> TracedRegionVisitor {
 		TracedRegionVisitor::new_kind(TracedRegionVisitorKind::CollectUsageRegionVisitor(CollectUsageRegionVisitor {
 			args: JList::new(),
-			usage_map: LinkedHashMap::new(),
+			usage_map: LinkedHashMap::default(),
 		}))
 	}
 

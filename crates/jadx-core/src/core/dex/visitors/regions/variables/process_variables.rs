@@ -349,7 +349,7 @@ impl ProcessVariables {
 	fn collect_code_vars(&self, cx: &mut Ctx<'_>, mth: MethodId) -> JList<CodeVarId> {
 		// Java: Map<CodeVar, List<SSAVar>> codeVars = new LinkedHashMap<>(); CodeVar has identity
 		// equality, so the key is the ID.
-		let mut code_vars: LinkedHashMap<CodeVarId, JList<SsaVarId>> = LinkedHashMap::new();
+		let mut code_vars: LinkedHashMap<CodeVarId, JList<SsaVarId>> = LinkedHashMap::default();
 		// JAVA: for-each over mth.getSVars(); the body does not change the list.
 		let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
 		for ssa_var in s_vars {
@@ -401,7 +401,7 @@ impl ProcessVariables {
 		ssa_usage_map: &'u LinkedHashMap<Option<SSAVarKey>, VarUsage>,
 	) -> LinkedHashMap<CodeVarId, JList<&'u VarUsage>> {
 		let mut code_var_usage: LinkedHashMap<CodeVarId, JList<&'u VarUsage>> =
-			LinkedHashMap::with_capacity(code_vars.len());
+			LinkedHashMap::with_capacity_and_hasher(code_vars.len(), Default::default());
 		for code_var in code_vars.iter().copied() {
 			let mut list: JList<&'u VarUsage> = JList::new();
 			let ssa_vars: Vec<BodyRef<SsaVarId>> = CodeVar::get_ssa_vars(cx, code_var).to_vec();

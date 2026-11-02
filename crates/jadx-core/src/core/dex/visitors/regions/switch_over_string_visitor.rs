@@ -253,7 +253,7 @@ fn restore_switch_over_string(cx: &mut Ctx<'_>, mth: MethodId, part1_region: Reg
 /// Java `private static boolean collectPart1RegionCases(SwitchData data)`.
 fn collect_part1_region_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 	// a map of hashcode keys and case blocks
-	let mut hash_cases: LinkedHashMap<i32, Option<BlockId>> = LinkedHashMap::new();
+	let mut hash_cases: LinkedHashMap<i32, Option<BlockId>> = LinkedHashMap::default();
 	if data.get_type() == SwitchStringType::IF_SWITCH {
 		let part1_if: RegionId = data.get_part1_region();
 		let part2_header: BlockId =

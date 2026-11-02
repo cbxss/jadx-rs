@@ -123,7 +123,7 @@ fn vars_add(cx: &Ctx<'_>, vars: &mut SsaVarSet, var: SsaVarId) -> bool {
 fn set_code_var(cx: &mut Ctx<'_>, ssa_var: SsaVarId, code_var: CodeVarId) {
 	let phi_list: JList<InsnId> = SSAVar::get_phi_list(cx, ssa_var);
 	if !phi_list.is_empty() {
-		let mut vars: SsaVarSet = LinkedHashMap::new();
+		let mut vars: SsaVarSet = LinkedHashMap::default();
 		vars_add(cx, &mut vars, ssa_var);
 		collect_connected_vars(cx, &phi_list, &mut vars);
 		set_code_var_type(cx, code_var, &vars);
