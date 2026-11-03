@@ -43,8 +43,9 @@ impl MethodInfo {
 		sb.append_char('.' as u16);
 		sb.append(&short_id);
 		let raw_full_id = sb.build();
-		// Allocated before InfoStorage.putMethod dedupes: a rejected duplicate stays unreferenced in
-		// the arena (never freed; Java's GC would collect it). Don't iterate method_infos for output.
+		// from_ref allocates before InfoStorage.putMethod dedupes (from_details looks up first): a
+		// rejected duplicate stays unreferenced in the arena (never freed; Java's GC would collect
+		// it). Don't iterate method_infos for output.
 		let this = root.arenas.method_infos.alloc(MethodInfo {
 			name: name.clone(),
 			alias: name,
@@ -97,11 +98,19 @@ pub fn from_details(
 	args: JList<ArgType>,
 	ret_type: ArgType,
 ) -> MethodInfoId {
-	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type);
+	// Java `new MethodInfo(...)` + `InfoStorage.putMethod(newMth)`. uniqueMethods is keyed by
+	// MethodInfo's equals/hashCode (shortId + declClass), which only read the constructor
+	// arguments, so the lookup runs on them first and the arena slot is allocated only on a
+	// miss. Java's discarded duplicate object has no observable effect; the returned object and
+	// the relative order of kept slots are unchanged (PORTING.md 22f item 2).
 	let new_mth_key = MethodInfoKey::new(
-		MethodInfo::get_short_id(root, new_mth).clone(),
+		make_short_id(&name, &args, Some(&ret_type)),
 		ClassInfo::get_type(root, decl_class).clone(),
 	);
+	if let Some(prev) = root.get_info_storage().find_method(&new_mth_key) {
+		return prev;
+	}
+	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type);
 	root.get_info_storage_mut().put_method(new_mth, new_mth_key)
 }
 
