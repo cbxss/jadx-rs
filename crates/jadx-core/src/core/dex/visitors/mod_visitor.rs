@@ -249,7 +249,7 @@ fn fix_field_usage(cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId) {
 		InsnIndex::Field(f) => *f,
 		InsnIndex::Type(_) => panic!("ClassCastException: ArgType cannot be cast to FieldInfo"),
 	};
-	let cls_type: ArgType = ClassInfo::get_type(&*cx.root, FieldInfo::get_decl_class(&*cx.root, field_info));
+	let cls_type: ArgType = ClassInfo::get_type(&*cx.root, FieldInfo::get_decl_class(&*cx.root, field_info)).clone();
 	let instance_type: Option<ArgType> = InsnArg::get_type(cx, instance_arg);
 	// Java: Objects.equals(clsType, instanceType) — clsType.equals(instanceType) (receiver kept)
 	if instance_type.as_ref().is_some_and(|t| cls_type == *t) {

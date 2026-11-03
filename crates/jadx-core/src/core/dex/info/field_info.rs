@@ -39,7 +39,7 @@ pub fn from(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: Arg
     let key = FieldInfoKey::new(
         FieldInfo::get_name(root, field),
         FieldInfo::get_type(root, field),
-        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)),
+        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)).clone(),
     );
     root.get_info_storage_mut().get_field(field, key)
 }
@@ -53,7 +53,7 @@ pub fn from_ref(root: &mut RootNode, field_ref: &dyn IFieldRef) -> FieldInfoId {
     let key = FieldInfoKey::new(
         FieldInfo::get_name(root, field),
         FieldInfo::get_type(root, field),
-        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)),
+        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)).clone(),
     );
     root.get_info_storage_mut().get_field(field, key)
 }

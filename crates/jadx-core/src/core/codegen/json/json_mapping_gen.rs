@@ -81,7 +81,7 @@ fn fill_mapping(mapping: &mut JsonMapping, root: &mut RootNode) {
 	for &cls in classes.iter() {
 		let class_info = ClassNode::get_class_info(root, cls);
 		let mut json_cls = JsonClsMapping::new();
-		json_cls.set_name(Some(ClassInfo::get_raw_name(root, class_info)));
+		json_cls.set_name(Some(ClassInfo::get_raw_name(root, class_info).clone()));
 		json_cls.set_alias(Some(ClassInfo::get_alias_full_name(root, class_info)));
 		json_cls.set_inner(ClassInfo::is_inner(root, class_info));
 		let top_parent = ClassNode::get_top_parent_class(root, cls);
@@ -110,7 +110,7 @@ fn add_methods(root: &mut RootNode, cls: ClassId, json_cls: &mut JsonClsMapping)
 	for &method in methods.iter() {
 		let mut json_method = JsonMthMapping::new();
 		let method_info = MethodNode::get_method_info(root, method);
-		json_method.set_signature(Some(MethodInfo::get_short_id(root, method_info)));
+		json_method.set_signature(Some(MethodInfo::get_short_id(root, method_info).clone()));
 		json_method.set_name(Some(MethodInfo::get_name(root, method_info)));
 		json_method.set_alias(Some(MethodInfo::get_alias(root, method_info)));
 		let mut offset = JStrBuilder::new();

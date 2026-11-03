@@ -12,7 +12,7 @@
 //! - `body(MethodBody)` fields (`thisArg`, `argsList`, `instructions`, `blocks`, `blocksMaxCId`,
 //!   `enterBlock`, `exitBlock`, `sVars`, `exceptionHandlers`, `loops`, `region`) live in the
 //!   method's `MethodBody` (`ir/context.rs`), which exists between `load()` and `unload()`
-//!   (`cx.unit.bodies[this]` is `None` while unloaded).
+//!   (`cx.unit`'s body slot for `this` holds `None` while unloaded).
 //!
 //! Java's unloaded state of the body fields is read from an absent body: `thisArg`, `argsList`,
 //! `instructions`, `blocks`, `enterBlock`, `exitBlock`, `region` are null, `sVars`,
@@ -126,8 +126,8 @@ impl MethodNodeKey {
 		MethodNodeKey {
 			id,
 			mth_info,
-			short_id: MethodInfo::get_short_id(root, mth_info),
-			decl_cls_type: ClassInfo::get_type(root, decl_class),
+			short_id: MethodInfo::get_short_id(root, mth_info).clone(),
+			decl_cls_type: ClassInfo::get_type(root, decl_class).clone(),
 			hash: MethodInfo::java_hash(root, mth_info),
 		}
 	}
@@ -227,10 +227,7 @@ pub fn build(root: &mut RootNode, class_node: ClassId, method_data: &dyn IMethod
 
 /// The body of `this` if loaded (Java: the non-reset decompilation fields), `None` while unloaded.
 fn body_opt<'a>(cx: &'a Ctx<'_>, this: MethodId) -> Option<&'a MethodBody> {
-	match cx.unit.bodies.get(&this) {
-		Some(Some(b)) => Some(&**b),
-		_ => None,
-	}
+	cx.unit.body(cx.root, this)
 }
 
 /// The body of `this` for a write; an unloaded node gets a fresh body (Java's unloaded field values)
@@ -238,7 +235,7 @@ fn body_opt<'a>(cx: &'a Ctx<'_>, this: MethodId) -> Option<&'a MethodBody> {
 fn body_mut_or_create<'a>(cx: &'a mut Ctx<'_>, this: MethodId) -> &'a mut MethodBody {
 	if body_opt(cx, this).is_none() {
 		let epoch = cx.root.arenas.methods[this].body_epoch;
-		cx.unit.bodies.insert(this, Some(Box::new(MethodBody::new(epoch))));
+		cx.unit.put_body(&mut cx.root.arenas.method_body_slot, this, Some(Box::new(MethodBody::new(epoch))));
 	}
 	cx.body_of_mut(this)
 }
@@ -310,9 +307,8 @@ impl MethodNode {
 		// JAVA: thisArg = null; argsList = null; sVars = emptyList(); instructions = null;
 		// blocks = null; blocksMaxCId = 0; enterBlock = null; exitBlock = null; region = null;
 		// exceptionHandlers = emptyList(); loops = emptyList(); — the MethodBody is dropped (kept
-		// only if pinned: objects of it are still referenced from outside, see `RetiredBodies`).
-		let old = cx.unit.bodies.insert(this, None).flatten();
-		cx.unit.retired.retire(this, old);
+		// only if pinned: objects of it are still referenced from outside, see `BodyPins`).
+		cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, this, None);
 		let m = &mut cx.root.arenas.methods[this];
 		m.body_epoch = Epoch(m.body_epoch.0.wrapping_add(1));
 		m.notification_attr_node.line_attr_node.attr_node.unload_attributes();
@@ -346,8 +342,7 @@ impl MethodNode {
 				m.body_epoch = Epoch(m.body_epoch.0.wrapping_add(1));
 			}
 			let epoch = cx.root.arenas.methods[this].body_epoch;
-			let old = cx.unit.bodies.insert(this, Some(Box::new(MethodBody::new(epoch)))).flatten();
-			cx.unit.retired.retire(this, old);
+			cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, this, Some(Box::new(MethodBody::new(epoch))));
 			if cx.root.arenas.methods[this].no_code {
 				cx.root.arenas.methods[this].regs_count = 0;
 				// TODO: registers not needed without code
@@ -909,7 +904,7 @@ impl MethodNode {
 				return true;
 			}
 		}
-		let cls_type = ClassInfo::get_type(root, ClassNode::get_class_info(root, parent_class));
+		let cls_type = ClassInfo::get_type(root, ClassNode::get_class_info(root, parent_class)).clone();
 		let method_utils = root.get_method_utils().clone();
 		method_utils.is_method_args_overloaded(root, &cls_type, this_mth_info)
 	}
@@ -936,7 +931,7 @@ impl MethodNode {
 					if !args_list.is_empty()
 						// JAVA: argsList.get(0).getInitType() — the arg lives in this method's body.
 						&& cx.body_of(this).args[args_list[0]].typed.type_.clone().expect("NPE: getInitType()")
-							== ClassInfo::get_type(root, ClassNode::get_class_info(root, outer_cls))
+							== *ClassInfo::get_type(root, ClassNode::get_class_info(root, outer_cls))
 					{
 						default_arg_count = 1;
 					}

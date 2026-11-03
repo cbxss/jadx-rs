@@ -154,7 +154,7 @@ impl MappingExporter {
 			for cls in classes {
 				let class_info: ClassInfoId = ClassNode::get_class_info(root, cls);
 				let class_path: JStr = ClassInfo::make_raw_full_name(root, class_info).replace(&dot, &slash);
-				let raw_class_name: JStr = ClassInfo::get_raw_name(root, class_info);
+				let raw_class_name: JStr = ClassInfo::get_raw_name(root, class_info).clone();
 
 				if ClassInfo::has_alias(root, class_info)
 					&& ClassInfo::get_alias_short_name(root, class_info) != ClassInfo::get_short_name(root, class_info)
@@ -208,7 +208,7 @@ impl MappingExporter {
 				for mth in methods {
 					let method_info: MethodInfoId = MethodNode::get_method_info(root, mth);
 					let method_name: JStr = MethodInfo::get_name(root, method_info);
-					let method_short_id: JStr = MethodInfo::get_short_id(root, method_info);
+					let method_short_id: JStr = MethodInfo::get_short_id(root, method_info).clone();
 					let method_desc: JStr = method_short_id.substring_from(method_name.len_utf16() as i32);
 					let mth_key: JStr = raw_class_name.concat(&method_short_id);
 					if MethodInfo::has_alias(root, method_info) && mapped_methods.contains(&mth_key) {

@@ -657,8 +657,13 @@ impl ArgType {
     }
 
     pub fn get_object(&self) -> JStr {
+        self.get_object_ref().clone()
+    }
+
+    /// Borrowing `getObject()` (same exception for non-object kinds).
+    pub fn get_object_ref(&self) -> &JStr {
         if let Some(value) = self.object_base() {
-            return value.get_object();
+            return &value.obj_name;
         }
         let class = match &self.0.kind {
             ArgTypeKind::PrimitiveArg(_) => "class jadx.core.dex.instructions.args.ArgType$PrimitiveArg",

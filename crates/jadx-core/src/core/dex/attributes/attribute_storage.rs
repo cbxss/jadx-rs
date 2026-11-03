@@ -8,7 +8,9 @@
 //! Value class (TYPES.tsv scope `value`): methods take `&self` / `&mut self`.
 //! Fields per OWNERSHIP.tsv: `flags: EnumSet<AFlag>`,
 //! `attributes: IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>` (`crate::ir::context::Attr`: every
-//! attribute, core or input-API, as one erased core trait over `IJadxAttribute`).
+//! attribute, core or input-API, as one erased core trait over `IJadxAttribute`). PORTING.md §21:
+//! the map is stored as an insertion-ordered `Vec<(AttrTypeKey, AttrRef<dyn Attr>)>` searched
+//! linearly (see the field comment for the measured bound).
 //!
 //! Subclass `EmptyAttrStorage` (PORTING.md resolved question 5): a kind variant on this value
 //! (`AttributeStorageKind::EmptyAttrStorage`, read as the `kind` field); the methods it overrides
@@ -40,7 +42,7 @@ use crate::core::utils::list_utils;
 use crate::core::utils::utils;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, Shared};
-use crate::java::util::{EnumSet, IdentityMap, JavaEnum};
+use crate::java::util::{EnumSet, JavaEnum};
 use crate::java::{JList, JStr, JStrBuilder};
 
 // PORTING.md shared-core table: input-API attribute types (the concrete `IJadxAttribute`
@@ -115,7 +117,37 @@ pub struct AttributeStorage {
 	/// `matches!(storage.kind, AttributeStorageKind::EmptyAttrStorage)`).
 	pub(crate) kind: AttributeStorageKind,
 	flags: EnumSet<AFlag>,
-	attributes: IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>,
+	/// Java `IdentityHashMap<IJadxAttrType<?>, IJadxAttribute>` as `(key, value)` pairs, at most one
+	/// pair per key (`AttrTypeKey` `==` is Java's identity `==`).
+	// order: insertion order (put of a present key keeps its position, remove keeps the order of
+	// the rest); iterated only by addAll (into another storage), unloadAttributes (removeIf) and
+	// getAttributeStrings (JAVA-NONDET in Java, sorted by toString).
+	// PORTING.md §21 linear-scan bound, measured on the unmodified build (oreo / AuroraStore /
+	// antennapod): peak 11 / 10 / 9 entries per storage, ~90% of writes leave 0-2 entries;
+	// get 5.9M / 22.0M / 15.3M and contains 3.2M / 17.7M / 10.2M calls, ~65% of them on storages
+	// with 0-1 entries, and ~70% of hits at position 0.
+	attributes: Vec<(AttrTypeKey, AttrRef<dyn Attr>)>,
+}
+
+/// Java `Map.put` on `attributes`: replaces the value of a present key in place (its position is
+/// kept), otherwise appends.
+fn put_attr(map: &mut Vec<(AttrTypeKey, AttrRef<dyn Attr>)>, key: AttrTypeKey, attr: AttrRef<dyn Attr>) {
+	match map.iter_mut().find(|(k, _)| *k == key) {
+		Some(entry) => entry.1 = attr,
+		None => map.push((key, attr)),
+	}
+}
+
+/// Java `Map.get` on `attributes`.
+fn get_attr<'a>(map: &'a [(AttrTypeKey, AttrRef<dyn Attr>)], key: &AttrTypeKey) -> Option<&'a AttrRef<dyn Attr>> {
+	map.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+/// Java `Map.remove` on `attributes` (the rest keep their order).
+fn remove_attr(map: &mut Vec<(AttrTypeKey, AttrRef<dyn Attr>)>, key: &AttrTypeKey) {
+	if let Some(i) = map.iter().position(|(k, _)| k == key) {
+		map.remove(i);
+	}
 }
 
 /// Java `public static AttributeStorage fromList(List<IJadxAttribute> list)`.
@@ -139,8 +171,8 @@ static FLAGS_COUNT_CHECK: LazyLock<()> = LazyLock::new(|| {
 });
 
 // Java `private static final Map<IJadxAttrType<?>, IJadxAttribute> EMPTY_ATTRIBUTES =
-// Collections.emptyMap();` — the shared immutable empty map. In Rust every empty `IdentityMap` is
-// equivalent: Java only ever compares `attributes == EMPTY_ATTRIBUTES`, and `attributes` is reset
+// Collections.emptyMap();` — the shared immutable empty map. In Rust every empty (unallocated) `Vec`
+// is equivalent: Java only ever compares `attributes == EMPTY_ATTRIBUTES`, and `attributes` is reset
 // to `EMPTY_ATTRIBUTES` whenever it becomes empty, so "is EMPTY_ATTRIBUTES" == "is empty".
 
 impl AttributeStorage {
@@ -157,7 +189,7 @@ impl AttributeStorage {
 			kind,
 			flags: EnumSet::none_of(),
 			// attributes = EMPTY_ATTRIBUTES
-			attributes: IdentityMap::default(),
+			attributes: Vec::new(),
 		}
 	}
 
@@ -170,7 +202,7 @@ impl AttributeStorage {
 	pub fn add_i_jadx_attribute(&mut self, attr: AttrRef<dyn Attr>) {
 		self.write_attributes(|map| {
 			let key = attr.get_ref().get_attr_type();
-			map.insert(key, attr);
+			put_attr(map, key, attr);
 		});
 	}
 
@@ -179,7 +211,7 @@ impl AttributeStorage {
 		self.write_attributes(|map| {
 			for attr in list.iter() {
 				let key = attr.get_ref().get_attr_type();
-				map.insert(key, attr.clone());
+				put_attr(map, key, attr.clone());
 			}
 		});
 	}
@@ -226,7 +258,7 @@ impl AttributeStorage {
 			self.write_attributes(|m| {
 				// Java: m.putAll(otherList.attributes) — copies the handles (attribute aliasing).
 				for (k, v) in other_list.attributes.iter() {
-					m.insert(k.clone(), v.clone());
+					put_attr(m, *k, v.clone());
 				}
 			});
 		}
@@ -244,7 +276,7 @@ impl AttributeStorage {
 	pub fn contains_i_jadx_attr_type(&self, type_: &AttrTypeKey) -> bool {
 		match self.kind {
 			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::contains_i_jadx_attr_type(self, type_),
-			AttributeStorageKind::AttributeStorage => self.attributes.contains_key(type_),
+			AttributeStorageKind::AttributeStorage => get_attr(&self.attributes, type_).is_some(),
 		}
 	}
 
@@ -257,7 +289,7 @@ impl AttributeStorage {
 	pub fn get<T: 'static>(&self, type_: &AttrTypeKey) -> Option<AttrRef<T>> {
 		match self.kind {
 			AttributeStorageKind::EmptyAttrStorage => EmptyAttrStorage::get::<T>(self, type_),
-			AttributeStorageKind::AttributeStorage => self.attributes.get(type_).map(|attr| {
+			AttributeStorageKind::AttributeStorage => get_attr(&self.attributes, type_).map(|attr| {
 				attr.downcast::<T>(|a| a)
 					.expect("ClassCastException: attribute is not of the requested type")
 			}),
@@ -269,7 +301,7 @@ impl AttributeStorage {
 	pub fn get_i_jadx_attribute(&self, type_: &AttrTypeKey) -> Option<AttrRef<dyn Attr>> {
 		match self.kind {
 			AttributeStorageKind::EmptyAttrStorage => None,
-			AttributeStorageKind::AttributeStorage => self.attributes.get(type_).cloned(),
+			AttributeStorageKind::AttributeStorage => get_attr(&self.attributes, type_).cloned(),
 		}
 	}
 
@@ -327,8 +359,8 @@ impl AttributeStorage {
 			AttributeStorageKind::AttributeStorage => {
 				if !self.attributes.is_empty() {
 					self.write_attributes(|map| {
-						// Java Map.remove; shift_remove keeps the remaining insertion order.
-						map.shift_remove(type_);
+						// Java Map.remove; the remaining entries keep their insertion order.
+						remove_attr(map, type_);
 					});
 				}
 			}
@@ -343,10 +375,10 @@ impl AttributeStorage {
 				if !self.attributes.is_empty() {
 					self.write_attributes(|map| {
 						let type_: AttrTypeKey = attr.get_ref().get_attr_type();
-						let a: Option<&AttrRef<dyn Attr>> = map.get(&type_);
-						// Java: a == attr (identity; a null `a` never equals non-null `attr`)
-						if a.is_some_and(|a| a.ptr_eq(attr)) {
-							map.shift_remove(&type_);
+						// Java: a == attr (identity; a null `a` never equals non-null `attr`), then
+						// Map.remove(type)
+						if let Some(i) = map.iter().position(|(k, a)| *k == type_ && a.ptr_eq(attr)) {
+							map.remove(i);
 						}
 					});
 				}
@@ -357,17 +389,17 @@ impl AttributeStorage {
 	/// Java `private void writeAttributes(Consumer<Map<IJadxAttrType<?>, IJadxAttribute>> mapConsumer)`.
 	fn write_attributes(
 		&mut self,
-		map_consumer: impl FnOnce(&mut IdentityMap<AttrTypeKey, AttrRef<dyn Attr>>),
+		map_consumer: impl FnOnce(&mut Vec<(AttrTypeKey, AttrRef<dyn Attr>)>),
 	) {
 		// JAVA: synchronized(this)
 		// Java: attributes == EMPTY_ATTRIBUTES (equivalent to "is empty", see EMPTY_ATTRIBUTES above)
 		if self.attributes.is_empty() {
-			self.attributes = IdentityMap::with_capacity_and_hasher(2, Default::default()); // only 1 or 2 attributes added in most cases
+			self.attributes = Vec::with_capacity(2); // only 1 or 2 attributes added in most cases
 		}
 		map_consumer(&mut self.attributes);
 		if self.attributes.is_empty() {
 			// attributes = EMPTY_ATTRIBUTES
-			self.attributes = IdentityMap::default();
+			self.attributes = Vec::new();
 		}
 	}
 
@@ -378,7 +410,7 @@ impl AttributeStorage {
 		}
 		self.write_attributes(|map| {
 			// Java: map.entrySet().removeIf(entry -> !entry.getValue().keepLoaded())
-			map.retain(|_, v| v.get_ref().keep_loaded()); // keep entries that are not removed
+			map.retain(|(_, v)| v.get_ref().keep_loaded()); // keep entries that are not removed
 		});
 	}
 
@@ -396,9 +428,9 @@ impl AttributeStorage {
 		for a in self.flags.iter() {
 			list.add(a.to_jstring());
 		}
-		// JAVA-NONDET: IdentityHashMap value order varies per JVM run; IdentityMap iterates in
+		// JAVA-NONDET: IdentityHashMap value order varies per JVM run; `attributes` iterates in
 		// insertion order (DIVERGENCES.md). toString() sorts the result.
-		for a in self.attributes.values() {
+		for (_, a) in self.attributes.iter() {
 			// Java a.toAttrString(); core attributes rendering IR override to_attr_string_cx.
 			list.add(a.get_ref().to_attr_string_cx(cx));
 		}

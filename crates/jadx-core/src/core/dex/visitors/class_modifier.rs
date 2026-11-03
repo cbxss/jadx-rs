@@ -193,7 +193,7 @@ fn remove_field_usage_from_constructor(cx: &mut Ctx<'_>, mth: MethodId, field: F
 		return false;
 	}
 	let arg: ArgId = args[0];
-	if RegisterArg::get_type(cx, arg) != ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, fields_cls)) {
+	if RegisterArg::get_type(cx, arg) != *ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, fields_cls)) {
 		return false;
 	}
 	let enter_block: BlockId = MethodNode::get_enter_block(cx, mth).expect("NPE: mth.getEnterBlock()");
@@ -331,7 +331,7 @@ fn modify_synthetic_method(cx: &mut Ctx<'_>, cls: ClassId, mth: MethodId, insn: 
 			let first_arg: ArgId = args[0];
 			let outer_cls: ClassId = ClassNode::get_parent_class(cx.root, cls);
 			if RegisterArg::get_type(cx, first_arg)
-				== ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, outer_cls))
+				== *ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, outer_cls))
 			{
 				SkipMethodArgsAttr::skip_arg_method_node_int(cx.root, mth, 0);
 			}

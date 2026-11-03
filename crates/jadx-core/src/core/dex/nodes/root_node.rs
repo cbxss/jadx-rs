@@ -57,7 +57,7 @@ use crate::core::xmlgen::resource_storage::ResourceStorage;
 use crate::core::xmlgen::entry::resource_entry::ResourceEntry;
 use crate::core::xmlgen::entry::values_parser::ValuesParser;
 use crate::ir::context::{Ctx, RootArenas, Unit};
-use crate::ir::{Arena, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
+use crate::ir::{Arena, IdVec, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
 use crate::java::object::{JavaObject, ObjectIdentity};
 use crate::ir::shared::{SharedRef, WeakShared};
 use crate::java::exceptions::{self, java_try, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, RUNTIME_EXCEPTION};
@@ -77,7 +77,7 @@ struct ClassInfoKey {
 
 impl ClassInfoKey {
 	fn of(root: &RootNode, id: ClassInfoId) -> ClassInfoKey {
-		ClassInfoKey { id, type_: ClassInfo::get_type(root, id) }
+		ClassInfoKey { id, type_: ClassInfo::get_type(root, id).clone() }
 	}
 }
 
@@ -219,6 +219,7 @@ impl RootNode {
 				field_infos: Arena::new(),
 				clsp_classes: Arena::new(),
 				clsp_methods: Arena::new(),
+				method_body_slot: IdVec::new(),
 			},
 			units: Arena::new(),
 			class_units: Default::default(),
@@ -297,15 +298,7 @@ impl RootNode {
 		if let Some(&id) = self.class_units.get(&top) {
 			return id;
 		}
-		let id: UnitId = self.units.alloc_with(|id| {
-			Some(Unit {
-				id,
-				top,
-				bodies: Default::default(),
-				code_vars: Arena::new(),
-				retired: Default::default(),
-			})
-		});
+		let id: UnitId = self.units.alloc_with(|id| Some(Unit::new(id, top)));
 		self.class_units.insert(top, id);
 		id
 	}
@@ -1016,7 +1009,6 @@ impl RootNode {
 	/// Searches for ClassNode by its full name (original or alias name)
 	///
 	/// Warning: This method has a runtime of O(n) (n = number of classes).
-	/// If you need to call it more than once consider `build_full_alias_class_cache()` instead
 	pub fn search_class_by_full_alias(&self, full_name: &JStr) -> Option<ClassId> {
 		for &cls in self.classes.iter() {
 			let class_info = ClassNode::get_class_info(self, cls);
@@ -1027,21 +1019,6 @@ impl RootNode {
 			}
 		}
 		None
-	}
-
-	pub fn build_full_alias_class_cache(&self) -> HashMap<JStr, ClassId> {
-		let mut class_name_cache: HashMap<JStr, ClassId> = HashMap::with_capacity(self.classes.len());
-		for &cls in self.classes.iter() {
-			let class_info = ClassNode::get_class_info(self, cls);
-			let full_name: JStr = ClassInfo::get_full_name(self, class_info);
-			let alias: JStr = ClassInfo::get_alias_full_name(self, class_info);
-			class_name_cache.insert(full_name.clone(), cls);
-			// JAVA: alias != null — always true: ClassInfo.getAliasFullName never returns null
-			if full_name != alias {
-				class_name_cache.insert(alias, cls);
-			}
-		}
-		class_name_cache
 	}
 
 	pub fn search_class_by_short_name(&self, short_name: &JStr) -> JList<ClassId> {

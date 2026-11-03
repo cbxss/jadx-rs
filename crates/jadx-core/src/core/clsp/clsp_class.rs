@@ -96,7 +96,7 @@ impl ClspClass {
 		let mut map: HashMap<JStr, ClspMethodId> = HashMap::with_capacity(methods.len());
 		for &mth in methods {
 			let mth_info = ClspMethod::get_method_info(root, mth);
-			map.insert(MethodInfo::get_short_id(root, mth_info), mth);
+			map.insert(MethodInfo::get_short_id(root, mth_info).clone(), mth);
 		}
 		ClspClass::set_methods_map(root, this, map);
 	}

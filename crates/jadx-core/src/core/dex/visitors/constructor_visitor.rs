@@ -134,7 +134,7 @@ fn process_invoke(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, index_in_bloc
 	let inst_type: Option<ArgType> = search_instance_type(cx, inv);
 	if let Some(inst_type) = &inst_type {
 		let decl_class: ClassInfoId = MethodInfo::get_decl_class(&*cx.root, call_mth);
-		let decl_type: ArgType = ClassInfo::get_type(&*cx.root, decl_class);
+		let decl_type: ArgType = ClassInfo::get_type(&*cx.root, decl_class).clone();
 		if !inst_type.java_equals(Some(&decl_type)) {
 			let inst_cls: ClassInfoId = class_info::from_type(&mut *cx.root, inst_type);
 			let name: JStr = MethodInfo::get_name(&*cx.root, call_mth);
@@ -291,8 +291,8 @@ fn can_remove_constructor(cx: &mut Ctx<'_>, mth: MethodId, co: InsnId) -> bool {
 	}
 	if ConstructorInsn::is_this(cx, co) && InsnNode::get_args_count(cx, co) == 0 {
 		let co_call_mth: MethodInfoId = ConstructorInsn::get_call_mth(cx, co);
-		let short_id: JStr = MethodInfo::get_short_id(&*cx.root, co_call_mth);
-		let def_co: Option<MethodId> = ClassNode::search_method_by_short_id(&*cx.root, parent_class, &short_id);
+		let short_id: &JStr = MethodInfo::get_short_id(&*cx.root, co_call_mth);
+		let def_co: Option<MethodId> = ClassNode::search_method_by_short_id(&*cx.root, parent_class, short_id);
 		if def_co.is_none() || MethodNode::is_no_code(&*cx.root, def_co.expect("checked above")) {
 			// default constructor not implemented
 			return true;

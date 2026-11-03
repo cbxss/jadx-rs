@@ -402,7 +402,7 @@ impl FixTypesVisitor {
 			let raw_type: ArgType = if obj_type.is_generic_type() {
 				arg_type::OBJECT.clone()
 			} else {
-				arg_type::object(&obj_type.get_object())
+				arg_type::object(obj_type.get_object_ref())
 			};
 			let result: TypeUpdateResult = self.type_update().apply_with_wider_allow(cx, mth, var, &raw_type);
 			return result == TypeUpdateResult::CHANGED;
@@ -991,13 +991,9 @@ impl FixTypesVisitor {
 		}
 		// JAVA: ClspGraph clsp = mth.root().getClsp(); — re-read per use (owned by RootNode).
 		for obj_type in obj_types.iter() {
-			// JAVA: for-each over clsp.getSuperTypes(..); type updates never change the classpath graph.
-			let ancestors: Vec<JStr> = MethodNode::root(&*cx.root, mth)
-				.get_clsp()
-				.get_super_types(&obj_type.get_object())
-				.iter()
-				.cloned()
-				.collect();
+			// JAVA: for-each over clsp.getSuperTypes(..); the set is built per call (owned), so the
+			// root borrow ends here.
+			let ancestors = MethodNode::root(&*cx.root, mth).get_clsp().get_super_types(&*cx.root, obj_type.get_object_ref());
 			for ancestor in ancestors.iter() {
 				let ancestor_type: ArgType = arg_type::object(ancestor);
 				let result: TypeUpdateResult = self.type_update().apply_with_wider_allow(cx, mth, var, &ancestor_type);

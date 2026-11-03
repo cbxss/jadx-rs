@@ -45,7 +45,7 @@ pub fn from_type(root: &mut RootNode, type_: &ArgType) -> ClassInfoId {
     let can_be_inner = root.get_args().is_move_inner_classes();
     let new_cls_info = ClassInfo::new(root, cls_type.clone(), can_be_inner);
     // InfoStorage::put_cls takes the type before borrowing root-owned storage mutably.
-    let cls_type = ClassInfo::get_type(root, new_cls_info);
+    let cls_type = ClassInfo::get_type(root, new_cls_info).clone();
     root.get_info_storage_mut().put_cls(new_cls_info, cls_type)
 }
 
@@ -171,6 +171,59 @@ impl ClassInfo {
             }
         }
         Self::get_full_name(root, this)
+    }
+
+    /// `getAliasFullName().equals(name)` without building the alias name: walks the same
+    /// branches as `get_alias_full_name` / `make_alias_full_name` / `make_full_cls_name`
+    /// (alias, non-raw) and matches `name` from its end, piece by piece, against the borrowed
+    /// short names, `'.'` separators, and the parent's (recursive) alias full name or package.
+    pub fn alias_full_name_equals(root: &RootNode, this: ClassInfoId, name: &[u16]) -> bool {
+        let info = &root.arenas.class_infos[this];
+        if let Some(alias) = &info.alias {
+            if let Some(alias_full_name) = alias.get_full_name() {
+                return alias_full_name.as_utf16() == name;
+            }
+            return Self::make_alias_full_name_equals(root, this, alias.get_short_name(), name);
+        }
+        if let Some(parent_class) = info.parent_class {
+            if Self::has_alias(root, parent_class) {
+                let short_name = info.name.as_ref().expect("NPE: ClassInfo.name");
+                return Self::make_alias_full_name_equals(root, this, short_name, name);
+            }
+        }
+        Self::get_full_name_ref(root, this).as_utf16() == name
+    }
+
+    /// `makeAliasFullName().equals(name)`; `alias_short_name` is `getAliasShortName()`.
+    fn make_alias_full_name_equals(root: &RootNode, this: ClassInfoId, alias_short_name: &JStr, name: &[u16]) -> bool {
+        let short = alias_short_name.as_utf16();
+        let info = &root.arenas.class_infos[this];
+        if let Some(parent_class) = info.parent_class {
+            // parent.getAliasFullName() + '.' + aliasShortName
+            if name.len() <= short.len() || !name.ends_with(short) {
+                return false;
+            }
+            let sep = name.len() - short.len() - 1;
+            return name[sep] == '.' as u16 && Self::alias_full_name_equals(root, parent_class, &name[..sep]);
+        }
+        // Not inner: getAliasPkg() is the alias package, or getPackage() without an alias.
+        let pkg = match &info.alias {
+            Some(alias) => alias.get_pkg(),
+            None => {
+                if info.pkg.is_none() {
+                    throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, "Package is null for not inner class"));
+                }
+                info.pkg.as_ref()
+            }
+        };
+        let pkg = pkg.expect("NPE: pkg").as_utf16();
+        if pkg.is_empty() {
+            return short == name;
+        }
+        name.len() == pkg.len() + 1 + short.len()
+            && name.starts_with(pkg)
+            && name[pkg.len()] == '.' as u16
+            && name.ends_with(short)
     }
 
     pub fn has_alias(root: &RootNode, this: ClassInfoId) -> bool {
@@ -342,6 +395,11 @@ impl ClassInfo {
         root.arenas.class_infos[this].full_name.clone().expect("NPE: ClassInfo.fullName")
     }
 
+    /// Borrowed `fullName`; owned callers use `get_full_name`.
+    pub fn get_full_name_ref(root: &RootNode, this: ClassInfoId) -> &JStr {
+        root.arenas.class_infos[this].full_name.as_ref().expect("NPE: ClassInfo.fullName")
+    }
+
     pub fn get_short_name(root: &RootNode, this: ClassInfoId) -> JStr {
         root.arenas.class_infos[this].name.clone().expect("NPE: ClassInfo.name")
     }
@@ -360,8 +418,9 @@ impl ClassInfo {
         Self::get_package(root, this).is_empty()
     }
 
-    pub fn get_raw_name(root: &RootNode, this: ClassInfoId) -> JStr {
-        root.arenas.class_infos[this].type_.get_object()
+    /// Borrowed `type.getObject()`; owned callers clone.
+    pub fn get_raw_name(root: &RootNode, this: ClassInfoId) -> &JStr {
+        root.arenas.class_infos[this].type_.get_object_ref()
     }
 
     pub fn get_alias_name_without_package(root: &RootNode, this: ClassInfoId) -> JStr {
@@ -414,8 +473,10 @@ impl ClassInfo {
         Self::split_and_apply_names(root, this, &type_, is_inner);
     }
 
-    pub fn get_type(root: &RootNode, this: ClassInfoId) -> ArgType {
-        root.arenas.class_infos[this].type_.clone()
+    /// Borrowed from the root-scoped `ClassInfo` (Java returns the field reference); owned
+    /// callers clone.
+    pub fn get_type(root: &RootNode, this: ClassInfoId) -> &ArgType {
+        &root.arenas.class_infos[this].type_
     }
 
     pub fn to_jstring(root: &RootNode, this: ClassInfoId) -> JStr {
@@ -440,6 +501,6 @@ impl ClassInfo {
     }
 
     pub fn compare_to(root: &RootNode, this: ClassInfoId, other: ClassInfoId) -> Ordering {
-        Self::get_raw_name(root, this).java_cmp(&Self::get_raw_name(root, other))
+        Self::get_raw_name(root, this).java_cmp(Self::get_raw_name(root, other))
     }
 }

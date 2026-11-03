@@ -207,10 +207,10 @@ impl OverrideMethodVisitor {
 	) -> Option<MethodId> {
 		// search by exact full signature (with return value) to fight obfuscation (see test
 		// 'TestOverrideWithSameName')
-		let short_id: JStr = MethodInfo::get_short_id(&*cx.root, MethodNode::get_method_info(&*cx.root, mth));
+		let short_id: &JStr = MethodInfo::get_short_id(&*cx.root, MethodNode::get_method_info(&*cx.root, mth));
 		let methods: Vec<MethodId> = ClassNode::get_methods(&*cx.root, cls).to_vec();
 		for &sup_mth in methods.iter() {
-			if MethodInfo::get_short_id(&*cx.root, MethodNode::get_method_info(&*cx.root, sup_mth)) == short_id
+			if *MethodInfo::get_short_id(&*cx.root, MethodNode::get_method_info(&*cx.root, sup_mth)) == *short_id
 				&& !MethodNode::get_access_flags(&*cx.root, sup_mth).is_static()
 			{
 				return Some(sup_mth);
@@ -513,7 +513,8 @@ impl OverrideMethodVisitor {
 		let base_cls: ArgType = ClassInfo::get_type(
 			&*cx.root,
 			MethodInfo::get_decl_class(&*cx.root, i_method_details::get_method_info(&*cx.root, base_mth)),
-		);
+		)
+		.clone();
 		for super_type in super_data.get_super_types().iter() {
 			let compare_result: TypeCompareEnum =
 				type_compare.get_ref().compare_types_arg_type_arg_type(&*cx.root, super_type, &base_cls);
@@ -597,7 +598,8 @@ impl OverrideMethodVisitor {
 		let base_cls: ArgType = ClassInfo::get_type(
 			&*cx.root,
 			MethodInfo::get_decl_class(&*cx.root, i_method_details::get_method_info(&*cx.root, base_mth)),
-		);
+		)
+		.clone();
 		for super_type in super_data.get_super_types().iter() {
 			let compare_result: TypeCompareEnum =
 				type_compare.get_ref().compare_types_arg_type_arg_type(&*cx.root, super_type, &base_cls);

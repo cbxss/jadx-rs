@@ -315,7 +315,7 @@ impl ApplyVariableNames {
 		if name == "toString" {
 			return Some(self.make_name_for_class(cx, decl_class));
 		}
-		if name == "forName" && ClassInfo::get_type(cx.root, decl_class) == *arg_type::CLASS {
+		if name == "forName" && *ClassInfo::get_type(cx.root, decl_class) == *arg_type::CLASS {
 			return OBJ_ALIAS.get(&JStr::from(consts::CLASS_CLASS)).cloned();
 		}
 		// use method name as a variable name not the best idea in most cases

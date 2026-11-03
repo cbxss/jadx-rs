@@ -289,7 +289,7 @@ impl PackageNode {
 		let mut set: HashSet<ClassInfoKey> = HashSet::new();
 		for cls in root.arenas.packages[this].classes.iter() {
 			let cls_info: ClassInfoId = ClassNode::get_class_info(root, *cls);
-			set.add(ClassInfoKey { id: cls_info, type_: ClassInfo::get_type(root, cls_info) });
+			set.add(ClassInfoKey { id: cls_info, type_: ClassInfo::get_type(root, cls_info).clone() });
 		}
 		let mut result: JList<ClassId> = JList::new();
 		for e in set.iter() {

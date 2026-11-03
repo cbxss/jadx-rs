@@ -173,7 +173,7 @@ impl ClsSet {
 		let mut names: HashMap<JStr, ClspClassId> = HashMap::with_capacity(list.len());
 		let mut k: i32 = 0;
 		for &cls in &list {
-			let cls_type: ArgType = ClassInfo::get_type(root, ClassNode::get_class_info(root, cls));
+			let cls_type: ArgType = ClassInfo::get_type(root, ClassNode::get_class_info(root, cls)).clone();
 			let cls_raw_name: JStr = cls_type.get_object();
 			// JAVA: cls.load(); — ClassNode::load takes `cx` (it touches the unit's bodies), so the
 			// unit holding `cls` is checked out through RootNode::with_class_unit.

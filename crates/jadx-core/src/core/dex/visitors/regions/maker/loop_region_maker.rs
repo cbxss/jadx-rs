@@ -102,6 +102,7 @@ impl<'a> LoopRegionMaker<'a> {
 	/// at each use (`get_stack_mut()`), which is the same object.
 	pub(crate) fn process(&mut self, cx: &mut Ctx<'_>, cur_region: RegionId, loop_: LoopId) -> Option<BlockId> {
 		let loop_start: BlockId = LoopInfo::get_start(cx, loop_);
+		// order: java HashSet bucket order (the rest is appended to `exitBlocks` in iteration order).
 		let mut exit_blocks_set: HashSet<BlockId> = LoopInfo::get_exit_nodes(cx, loop_);
 
 		// set exit blocks scan order priority
@@ -240,6 +241,7 @@ impl<'a> LoopRegionMaker<'a> {
 			// add blocks from loop start to first condition block
 			let condition_block: BlockId = cond_info.get_first_if_block(cx);
 			if loop_start != condition_block {
+				// order: java HashSet bucket order (blocks are added to the region in iteration order).
 				let mut blocks: HashSet<BlockId> = block_utils::get_all_paths_blocks(cx, loop_start, condition_block);
 				blocks.remove(&condition_block);
 				let blocks_list: Vec<BlockId> = blocks.iter().copied().collect();
@@ -487,6 +489,7 @@ impl<'a> LoopRegionMaker<'a> {
 				let loop_end: BlockId = LoopInfo::get_end(cx, outer_loop);
 				let predecessors: Vec<BlockId> = BlockNode::get_predecessors(cx, loop_end).to_vec();
 				if predecessors.len() > 1 {
+					// order: java HashSet bucket order (built by LoopInfo; `canInsertContinue` iterates it).
 					let outer_exit_nodes: HashSet<BlockId> = LoopInfo::get_exit_nodes(cx, outer_loop);
 					for &predecessor in predecessors.iter() {
 						// Do not accept if a predecessor to the loop end reachable from the exit would not have a
@@ -772,6 +775,7 @@ impl<'a> LoopRegionMaker<'a> {
 		}
 		// check if there no outer switch (TODO: very expensive check)
 		let enter_block: BlockId = MethodNode::get_enter_block(cx, self.mth).expect("NPE: LoopRegionMaker.java:634: mth.getEnterBlock()");
+		// order: java HashSet bucket order (iterated; the set is built by BlockUtils, not here).
 		let paths: HashSet<BlockId> = block_utils::get_all_paths_blocks(cx, enter_block, exit);
 		for &block in paths.iter() {
 			if block_utils::check_last_insn_type(cx, BlockRef::BlockNode(block), InsnType::SWITCH) {
@@ -910,6 +914,7 @@ fn insert_continue(cx: &mut Ctx<'_>, loop_: LoopId) {
 	if predecessors.len() <= 1 {
 		return;
 	}
+	// order: java HashSet bucket order (built by LoopInfo; `canInsertContinue` iterates it).
 	let loop_exit_nodes: HashSet<BlockId> = LoopInfo::get_exit_nodes(cx, loop_);
 	for &pred in predecessors.iter() {
 		if can_insert_continue(cx, pred, &predecessors, loop_end, &loop_exit_nodes) {

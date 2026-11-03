@@ -80,8 +80,8 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	let new_mth = MethodInfo::new(root, parent_class, method_ref.get_name(), args, return_type);
 	// InfoStorage keys uniqueMethods by MethodInfo.equals/hashCode (shortId + declClass).
 	let new_mth_key = MethodInfoKey::new(
-		MethodInfo::get_short_id(root, new_mth),
-		ClassInfo::get_type(root, parent_class),
+		MethodInfo::get_short_id(root, new_mth).clone(),
+		ClassInfo::get_type(root, parent_class).clone(),
 	);
 	let uniq_mth = root.get_info_storage_mut().put_method(new_mth, new_mth_key);
 	if uniq_id != 0 {
@@ -99,8 +99,8 @@ pub fn from_details(
 ) -> MethodInfoId {
 	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type);
 	let new_mth_key = MethodInfoKey::new(
-		MethodInfo::get_short_id(root, new_mth),
-		ClassInfo::get_type(root, decl_class),
+		MethodInfo::get_short_id(root, new_mth).clone(),
+		ClassInfo::get_type(root, decl_class).clone(),
 	);
 	root.get_info_storage_mut().put_method(new_mth, new_mth_key)
 }
@@ -193,8 +193,9 @@ impl MethodInfo {
 	}
 
 	/// Method name and signature
-	pub fn get_short_id(root: &RootNode, this: MethodInfoId) -> JStr {
-		root.arenas.method_infos[this].short_id.clone()
+	/// Borrowed from the root-scoped `MethodInfo`; owned callers clone.
+	pub fn get_short_id(root: &RootNode, this: MethodInfoId) -> &JStr {
+		&root.arenas.method_infos[this].short_id
 	}
 
 	pub fn get_decl_class(root: &RootNode, this: MethodInfoId) -> ClassInfoId {

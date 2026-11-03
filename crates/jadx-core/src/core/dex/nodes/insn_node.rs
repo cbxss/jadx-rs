@@ -60,7 +60,7 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::{insn_remover, insn_utils, utils};
 use crate::ir::arena::ArenaId;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::context::{Ctx, JavaToString, MethodBody};
 use crate::ir::insn_tree::{DetachedCopy, IdMap};
 use crate::ir::{ArgId, InsnId, MethodId};
 use crate::java::exceptions::{throw, JavaThrowable, ILLEGAL_ARGUMENT_EXCEPTION};
@@ -314,9 +314,10 @@ impl InsnNode {
 
 	/// Java `public InsnArg getArg(int n)` (overridden by PhiInsn).
 	pub fn get_arg(cx: &Ctx<'_>, this: InsnId, n: i32) -> ArgId {
-		match &cx.body().insns[this].kind {
+		let insn = &cx.body().insns[this];
+		match &insn.kind {
 			InsnNodeKind::PhiInsn(_) => PhiInsn::get_arg(cx, this, n),
-			_ => Self::get_arg_base(cx, this, n),
+			_ => insn.arguments[n as usize],
 		}
 	}
 
@@ -327,10 +328,11 @@ impl InsnNode {
 
 	/// Java `public boolean containsArg(InsnArg arg)` (identity comparison).
 	pub fn contains_arg(cx: &Ctx<'_>, this: InsnId, arg: ArgId) -> bool {
-		if Self::get_args_count(cx, this) == 0 {
+		let arguments = &cx.body().insns[this].arguments;
+		if arguments.is_empty() {
 			return false;
 		}
-		for &a in cx.body().insns[this].arguments.iter() {
+		for &a in arguments.iter() {
 			if a == arg {
 				return true;
 			}
@@ -340,10 +342,11 @@ impl InsnNode {
 
 	/// Java `public boolean containsVar(RegisterArg arg)`.
 	pub fn contains_var(cx: &Ctx<'_>, this: InsnId, arg: ArgId) -> bool {
-		if Self::get_args_count(cx, this) == 0 {
+		let arguments = &cx.body().insns[this].arguments;
+		if arguments.is_empty() {
 			return false;
 		}
-		insn_utils::contains_var_list_register_arg(cx, &cx.body().insns[this].arguments, arg)
+		insn_utils::contains_var_list_register_arg(cx, arguments, arg)
 	}
 
 	/// Replace instruction arg with another using recursive search.
@@ -413,10 +416,10 @@ impl InsnNode {
 
 	/// Java `public int getArgIndex(InsnArg arg)` (identity comparison).
 	pub fn get_arg_index(cx: &Ctx<'_>, this: InsnId, arg: ArgId) -> i32 {
-		let count = Self::get_args_count(cx, this);
-		for i in 0..count {
-			if arg == cx.body().insns[this].arguments[i as usize] {
-				return i;
+		let arguments = &cx.body().insns[this].arguments;
+		for (i, &a) in arguments.iter().enumerate() {
+			if arg == a {
+				return i as i32;
 			}
 		}
 		-1
@@ -576,10 +579,8 @@ impl InsnNode {
 		visitor(cx, this);
 		// for-each over the live list: the visitor may modify it (ArrayListItr semantics).
 		let mut it = ArrayListItr::new(&cx.body().insns[this].arguments);
-		while it.has_next(&cx.body().insns[this].arguments) {
-			let arg = it.next(&cx.body().insns[this].arguments);
-			if InsnArg::is_insn_wrap(cx, arg) {
-				let wrap_insn = InsnWrapArg::get_wrap_insn(cx, arg);
+		while let Some((_, wrap)) = next_arg_and_wrap(cx.body(), this, &mut it) {
+			if let Some(wrap_insn) = wrap {
 				Self::visit_insns_consumer(cx, wrap_insn, visitor);
 			}
 		}
@@ -598,10 +599,8 @@ impl InsnNode {
 			return result;
 		}
 		let mut it = ArrayListItr::new(&cx.body().insns[this].arguments);
-		while it.has_next(&cx.body().insns[this].arguments) {
-			let arg = it.next(&cx.body().insns[this].arguments);
-			if InsnArg::is_insn_wrap(cx, arg) {
-				let inner_insn = InsnWrapArg::get_wrap_insn(cx, arg);
+		while let Some((_, wrap)) = next_arg_and_wrap(cx.body(), this, &mut it) {
+			if let Some(inner_insn) = wrap {
 				let res = Self::visit_insns_function(cx, inner_insn, visitor);
 				if res.is_some() {
 					return res;
@@ -615,10 +614,8 @@ impl InsnNode {
 	/// Java `public void visitArgs(Consumer<InsnArg> visitor)`.
 	pub fn visit_args_consumer(cx: &mut Ctx<'_>, this: InsnId, visitor: &mut dyn FnMut(&mut Ctx<'_>, ArgId)) {
 		let mut it = ArrayListItr::new(&cx.body().insns[this].arguments);
-		while it.has_next(&cx.body().insns[this].arguments) {
-			let arg = it.next(&cx.body().insns[this].arguments);
-			if InsnArg::is_insn_wrap(cx, arg) {
-				let wrap_insn = InsnWrapArg::get_wrap_insn(cx, arg);
+		while let Some((arg, wrap)) = next_arg_and_wrap(cx.body(), this, &mut it) {
+			if let Some(wrap_insn) = wrap {
 				Self::visit_args_consumer(cx, wrap_insn, visitor);
 			} else {
 				visitor(cx, arg);
@@ -635,11 +632,9 @@ impl InsnNode {
 		visitor: &mut dyn FnMut(&mut Ctx<'_>, ArgId) -> Option<R>,
 	) -> Option<R> {
 		let mut it = ArrayListItr::new(&cx.body().insns[this].arguments);
-		while it.has_next(&cx.body().insns[this].arguments) {
-			let arg = it.next(&cx.body().insns[this].arguments);
+		while let Some((arg, wrap)) = next_arg_and_wrap(cx.body(), this, &mut it) {
 			let result: Option<R>;
-			if InsnArg::is_insn_wrap(cx, arg) {
-				let wrap_insn = InsnWrapArg::get_wrap_insn(cx, arg);
+			if let Some(wrap_insn) = wrap {
 				result = Self::visit_args_function(cx, wrap_insn, visitor);
 			} else {
 				result = visitor(cx, arg);
@@ -684,23 +679,24 @@ impl InsnNode {
 		if this == other {
 			return true;
 		}
-		if cx.body().insns[this].insn_type != cx.body().insns[other].insn_type {
+		let body = cx.body();
+		let (this_insn, other_insn) = (&body.insns[this], &body.insns[other]);
+		if this_insn.insn_type != other_insn.insn_type {
 			return false;
 		}
-		let size = cx.body().insns[this].arguments.len();
-		if size != cx.body().insns[other].arguments.len() {
+		let size = this_insn.arguments.len();
+		if size != other_insn.arguments.len() {
 			return false;
 		}
 		// check wrapped instructions
 		for i in 0..size {
-			let arg = cx.body().insns[this].arguments[i];
-			let other_arg = cx.body().insns[other].arguments[i];
-			if InsnArg::is_insn_wrap(cx, arg) {
-				if !InsnArg::is_insn_wrap(cx, other_arg) {
-					return false;
-				}
-				let wrap_insn = InsnWrapArg::get_wrap_insn(cx, arg);
-				let other_wrap_insn = InsnWrapArg::get_wrap_insn(cx, other_arg);
+			let arg = this_insn.arguments[i];
+			let other_arg = other_insn.arguments[i];
+			if let Some(wrap_insn) = wrap_insn_in(body, arg) {
+				let other_wrap_insn = match wrap_insn_in(body, other_arg) {
+					Some(other_wrap_insn) => other_wrap_insn,
+					None => return false,
+				};
 				if !Self::is_same(cx, wrap_insn, other_wrap_insn) {
 					return false;
 				}
@@ -715,9 +711,13 @@ impl InsnNode {
 		if this == other {
 			return true;
 		}
-		Self::is_same(cx, this, other)
-			&& objects_equals_arg(cx, cx.body().insns[this].result, cx.body().insns[other].result)
-			&& list_equals_args(cx, &cx.body().insns[this].arguments, &cx.body().insns[other].arguments)
+		if !Self::is_same(cx, this, other) {
+			return false;
+		}
+		let body = cx.body();
+		let (this_insn, other_insn) = (&body.insns[this], &body.insns[other]);
+		objects_equals_arg(cx, this_insn.result, other_insn.result)
+			&& list_equals_args(cx, &this_insn.arguments, &other_insn.arguments)
 	}
 
 	/// Java `isSame(InsnNode other)` where `this` and `other` live in two different method bodies
@@ -798,36 +798,9 @@ impl InsnNode {
 	}
 }
 
-/// `InsnWrapArg.getWrapInsn()` on a payload read from an explicit body (the field is private to
-/// `insn_wrap_arg.rs` and `InsnWrapArg::get_wrap_insn` reads `cx.body()`): read through the
-/// shared-core `DetachedCopy` id translation, recording the owned insn id unchanged.
+/// `InsnWrapArg.getWrapInsn()` on a payload read from an explicit body.
 fn wrapped_insn_of(wrap: &InsnWrapArg) -> InsnId {
-	struct Recorder(Option<InsnId>);
-	impl IdMap for Recorder {
-		fn insn(&mut self, id: InsnId) -> InsnId {
-			self.0 = Some(id);
-			id
-		}
-		fn arg(&mut self, id: ArgId) -> ArgId {
-			id
-		}
-		fn parent_insn(&mut self, id: InsnId) -> InsnId {
-			id
-		}
-		fn cond(&mut self, id: crate::ir::CondId) -> crate::ir::CondId {
-			id
-		}
-		fn compare(&mut self, id: crate::ir::CompareId) -> crate::ir::CompareId {
-			id
-		}
-		fn ssa_var(&mut self, id: crate::ir::SsaVarId) -> Option<crate::ir::SsaVarId> {
-			Some(id)
-		}
-		fn body_ref(&mut self, _what: &'static str) {}
-	}
-	let mut rec = Recorder(None);
-	let _ = wrap.detached_copy(&mut rec);
-	rec.0.expect("InsnWrapArg.wrappedInsn is non-null")
+	wrap.wrapped_insn()
 }
 
 /// Java `public static <T extends InsnArg> @Nullable T duplicateArg(@Nullable T arg)`.
@@ -1338,4 +1311,26 @@ impl DetachedCopy for InsnNodeKind {
 			InsnNodeKind::TernaryInsn(p) => InsnNodeKind::TernaryInsn(p.detached_copy(m)),
 		}
 	}
+}
+
+/// The wrapped insn of `arg` when it is an `InsnWrapArg` (Java `arg.isInsnWrap()` +
+/// `((InsnWrapArg) arg).getWrapInsn()`), read from a body the caller already borrowed.
+#[inline]
+fn wrap_insn_in(body: &MethodBody, arg: ArgId) -> Option<InsnId> {
+	match &body.args[arg].kind {
+		InsnArgKind::InsnWrapArg(wrap) => Some(wrap.wrapped_insn()),
+		_ => None,
+	}
+}
+
+/// One step of a for-each over `this`'s live argument list (`ArrayListItr` semantics): the next
+/// argument and, if it is an `InsnWrapArg`, its wrapped insn. `None` when the iteration ends.
+#[inline]
+fn next_arg_and_wrap(body: &MethodBody, this: InsnId, it: &mut ArrayListItr) -> Option<(ArgId, Option<InsnId>)> {
+	let arguments = &body.insns[this].arguments;
+	if !it.has_next(arguments) {
+		return None;
+	}
+	let arg = it.next(arguments);
+	Some((arg, wrap_insn_in(body, arg)))
 }

@@ -112,7 +112,7 @@ pub struct MethodGen<'a> {
 	class_gen: ClassGenRef<'a>,
 	// JAVA: `private final AnnotationGen annotationGen = classGen.getAnnotationGen();` — see
 	// `annotation_gen()`.
-	name_gen: RefCell<NameGen>,
+	name_gen: RefCell<NameGen<'a>>,
 }
 
 impl<'a> MethodGen<'a> {
@@ -139,7 +139,7 @@ impl<'a> MethodGen<'a> {
 
 	/// Java `public NameGen getNameGen()`. Callers borrow it for one call
 	/// (`borrow_mut()` for `assignArg`/`assignNamedArg`/`getLoopLabel`).
-	pub fn get_name_gen(&self) -> &RefCell<NameGen> {
+	pub fn get_name_gen(&self) -> &RefCell<NameGen<'a>> {
 		&self.name_gen
 	}
 
@@ -383,7 +383,7 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `public void addInstructions(ICodeWriter code) throws CodegenException`.
-	pub fn add_instructions(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
+	pub fn add_instructions(&'a self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		let mode: DecompilationMode = {
 			let root: &RootNode = &*cx.root;
 			let args = root.get_args();
@@ -422,7 +422,7 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `public void addRegionInsns(ICodeWriter code) throws CodegenException`.
-	pub fn add_region_insns(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
+	pub fn add_region_insns(&'a self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		let mth = self.mth;
 		let r = java_try(|| {
 			let mut region_gen = RegionGen::new(self);
@@ -468,7 +468,7 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `private void addSimpleMethodCode(ICodeWriter code)`.
-	fn add_simple_method_code(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) {
+	fn add_simple_method_code(&'a self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) {
 		let mth = self.mth;
 		if MethodNode::get_basic_blocks(cx, mth).is_none() {
 			code.get().start_line_string(&JStr::from("// Blocks not ready for simple mode, using fallback"));
@@ -503,7 +503,7 @@ impl<'a> MethodGen<'a> {
 	}
 
 	/// Java `private void generateSimpleCode(ICodeWriter code) throws CodegenException`.
-	fn generate_simple_code(&self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
+	fn generate_simple_code(&'a self, cx: &mut Ctx<'_>, code: &Shared<dyn ICodeWriter>) -> JResult<()> {
 		let mut helper = SimpleModeHelper::new(cx, self.mth);
 		let blocks: JList<BlockId> = helper.prepare_blocks(cx);
 		let insn_gen = InsnGen::new(self, true);
@@ -934,7 +934,7 @@ fn need_label(cx: &Ctx<'_>, insn: InsnId, prev_insn: Option<InsnId>) -> bool {
 
 /// Return fallback variant of method codegen
 /// Java `public static MethodGen getFallbackMethodGen(MethodNode mth)`.
-pub fn get_fallback_method_gen(root: &RootNode, mth: MethodId) -> MethodGen<'static> {
+pub fn get_fallback_method_gen<'a>(root: &RootNode, mth: MethodId) -> MethodGen<'a> {
 	let cls_gen = ClassGen::new_class_node_class_gen_boolean_boolean_boolean_integer_format(
 		MethodNode::get_parent_class(root, mth),
 		None,

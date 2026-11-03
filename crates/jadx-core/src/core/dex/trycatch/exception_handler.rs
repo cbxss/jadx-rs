@@ -143,7 +143,7 @@ impl ExceptionHandler {
 			return arg_type::THROWABLE.clone();
 		}
 		if types.len() == 1 {
-			ClassInfo::get_type(&*cx.root, *types.iter().next().expect("NoSuchElementException"))
+			ClassInfo::get_type(&*cx.root, *types.iter().next().expect("NoSuchElementException")).clone()
 		} else {
 			arg_type::THROWABLE.clone()
 		}

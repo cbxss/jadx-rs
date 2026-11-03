@@ -200,10 +200,14 @@ fn body_ref(cx: &Ctx<'_>, insn: InsnId) -> BodyRef<InsnId> {
 /// there, else the outer (already checked-out) unit if the body is there or `mth`'s class maps to
 /// it, else re-enter that class's unit via `Ctx::with_unit`. Java reads any method's body directly.
 fn with_body_unit<R>(cx: &mut Ctx<'_>, mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-	if !cx.unit.bodies.contains_key(&mth) {
+	if !cx.unit.has_body(cx.root, mth) {
 		let cls: ClassId = MethodNode::get_parent_class(cx.root, mth);
 		let u = cx.root.get_class_unit(cls);
-		let in_outer = cx.outer_unit().is_some_and(|o| o.bodies.contains_key(&mth) || o.id == u);
+		// JAVA: reads `mth`'s body directly; the parked outer unit is asked live (it may have gained
+		// bodies while parked, through `with_outer_unit` / `with_chain_unit`).
+		let in_outer = cx
+			.outer_unit()
+			.is_some_and(|o| o.id == u || cx.root.peek_unit(o.id).is_some_and(|ou| ou.has_body(cx.root, mth)));
 		if in_outer {
 			return cx.with_outer_unit(f).expect("outer unit checked above");
 		}
@@ -220,7 +224,7 @@ fn with_body_unit<R>(cx: &mut Ctx<'_>, mth: MethodId, f: impl FnOnce(&mut Ctx<'_
 /// values method's unit); `Ctx::with_unit` parks every ancestor unit in `RootNode`, so it is
 /// reachable at any depth. Java reads the body directly.
 fn with_class_init_body<R>(cx: &mut Ctx<'_>, class_init_mth: MethodId, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-	if !cx.unit.bodies.contains_key(&class_init_mth) {
+	if !cx.unit.has_body(cx.root, class_init_mth) {
 		let cls: ClassId = MethodNode::get_parent_class(cx.root, class_init_mth);
 		let u = cx.root.get_class_unit(cls);
 		if u != cx.unit.id {
@@ -429,7 +433,7 @@ impl EnumVisitor {
 	///
 	/// `cx` is scoped to `data.classInitMth`.
 	fn search_values_field(&self, cx: &mut Ctx<'_>, data: &mut EnumData) -> bool {
-		let cls_type: ArgType = ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, data.cls));
+		let cls_type: ArgType = ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, data.cls)).clone();
 		let mut values_candidates: JList<FieldId> = {
 			let root: &RootNode = &*cx.root;
 			let mut list: JList<FieldId> = JList::new();
@@ -950,7 +954,7 @@ impl EnumVisitor {
 
 	/// `cx` may be scoped to any method of the class; each method's body is reached via `for_mth`.
 	fn remove_enum_methods(&self, cx: &mut Ctx<'_>, cls: ClassId, values_field: FieldId) {
-		let cls_type: ArgType = ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, cls));
+		let cls_type: ArgType = ClassInfo::get_type(cx.root, ClassNode::get_class_info(cx.root, cls)).clone();
 		let values_method_short_id: JStr = {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("values()");
@@ -966,7 +970,7 @@ impl EnumVisitor {
 			if MethodInfo::is_class_init(cx.root, mi) || MethodNode::is_no_code(cx.root, mth) {
 				continue;
 			}
-			let short_id: JStr = MethodInfo::get_short_id(cx.root, mi);
+			let short_id: JStr = MethodInfo::get_short_id(cx.root, mi).clone();
 			let mcx: &mut Ctx<'_> = &mut cx.for_mth(mth);
 			if MethodInfo::is_constructor(mcx.root, mi) {
 				self.mark_args_for_skip(mcx.root, mth);
@@ -979,7 +983,7 @@ impl EnumVisitor {
 				if self.is_default_constructor(mcx, mth, &short_id) {
 					mcx.root.arenas.methods[mth].add_a_flag(AFlag::DONT_GENERATE);
 				}
-			} else if MethodInfo::get_short_id(mcx.root, mi) == values_method_short_id {
+			} else if *MethodInfo::get_short_id(mcx.root, mi) == values_method_short_id {
 				if self.is_values_method(mcx, mth, &cls_type) {
 					values_method = Some(mth);
 					mcx.root.arenas.methods[mth].add_a_flag(AFlag::DONT_GENERATE);

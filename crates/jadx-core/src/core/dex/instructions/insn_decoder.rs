@@ -413,7 +413,7 @@ impl InsnDecoder {
 				let res_type = self.try_resolve_field_type(cx, iget_fld);
 				let res = insn_arg::reg_insn_data_int_arg_type(cx, insn, 0, Some(res_type));
 				InsnNode::set_result(cx, iget_insn, Some(res));
-				let decl_type = ClassInfo::get_type(cx.root, FieldInfo::get_decl_class(cx.root, iget_fld));
+				let decl_type = ClassInfo::get_type(cx.root, FieldInfo::get_decl_class(cx.root, iget_fld)).clone();
 				let arg = insn_arg::reg_insn_data_int_arg_type(cx, insn, 1, Some(decl_type));
 				InsnNode::add_arg(cx, iget_insn, arg);
 				Ok(iget_insn)
@@ -425,7 +425,7 @@ impl InsnDecoder {
 				let val_type = self.try_resolve_field_type(cx, iput_fld);
 				let val = insn_arg::reg_insn_data_int_arg_type(cx, insn, 0, Some(val_type));
 				InsnNode::add_arg(cx, iput_insn, val);
-				let decl_type = ClassInfo::get_type(cx.root, FieldInfo::get_decl_class(cx.root, iput_fld));
+				let decl_type = ClassInfo::get_type(cx.root, FieldInfo::get_decl_class(cx.root, iput_fld)).clone();
 				let arg = insn_arg::reg_insn_data_int_arg_type(cx, insn, 1, Some(decl_type));
 				InsnNode::add_arg(cx, iput_insn, arg);
 				Ok(iput_insn)

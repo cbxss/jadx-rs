@@ -576,7 +576,7 @@ fn check_invoke(cx: &Ctx<'_>, insn: Option<InsnId>, decl_cls_full_name: Option<&
 		let call_mth = InvokeNode::get_call_mth(cx, inv);
 		let invoke_type: InvokeType = InvokeNode::get_invoke_type(cx, inv);
 		if (invoke_type == InvokeType::INTERFACE || invoke_type == InvokeType::VIRTUAL)
-			&& MethodInfo::get_short_id(&*cx.root, call_mth) == JStr::from(mth_id)
+			&& *MethodInfo::get_short_id(&*cx.root, call_mth) == *mth_id
 		{
 			let decl_cls_full_name: &str = match decl_cls_full_name {
 				None => return true,

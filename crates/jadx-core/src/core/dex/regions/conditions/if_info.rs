@@ -37,6 +37,9 @@ pub struct IfInfo {
 	else_block: Option<BlockId>,
 	/// Java `private final Set<BlockNode> skipBlocks` (`HashSet`). Key hash is `BlockNode.hashCode()`
 	/// = `cid`; needs `impl JavaHash for BlockId` (block_node.rs, shared with `LoopInfo.loopBlocks`).
+	/// order: java HashSet bucket order. It is iterated (`merge`, `IfRegionMaker.confirmMerge`), so it
+	/// stays a HashSet. Both loops only add to a set / set a flag, so the order does not reach output;
+	/// turning it into an `IdBitSet` would also change `IfRegionMaker.getBranchBlock`'s parameter.
 	skip_blocks: HashSet<BlockId>,
 	/// Java `private final List<InsnNode> forceInlineInsns` (`ArrayList`).
 	force_inline_insns: JList<InsnId>,

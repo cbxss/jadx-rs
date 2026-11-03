@@ -28,7 +28,7 @@ use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
 use crate::java::JList;
 use crate::ir::{
 	ArgId, BlockId, CompareId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, RegionId, SsaVarId, TryBlockId,
-	Arena, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
+	Arena, IdVec, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
 	PackageId, UnitId,
 };
 
@@ -52,6 +52,34 @@ pub struct RootArenas {
 	pub field_infos: Arena<FieldInfoId, FieldInfo>,
 	pub clsp_classes: Arena<ClspClassId, ClspClass>,
 	pub clsp_methods: Arena<ClspMethodId, ClspMethod>,
+	/// Column (PORTING.md 21a "Method bodies"): where each method's most recent `Unit.bodies`
+	/// entry is. Written by `Unit::put_body` in the same operation that appends the slot, never on
+	/// read; `BodySlot::NONE` (also past the end) for a method that has no entry in any unit.
+	pub method_body_slot: IdVec<MethodId, BodySlot>,
+}
+
+/// Location of a method's most recent body entry: its unit and the slot index in that unit's
+/// `bodies` (PORTING.md 21a "Method bodies"). The `MULTI` bit marks a method that also has an
+/// entry in an earlier unit (its class was re-linked by `link_units` / re-keyed by
+/// `get_class_unit` after its bodies were loaded); only then can a unit other than `unit` hold
+/// an entry for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodySlot {
+	unit: UnitId,
+	/// Slot index with the `MULTI` bit; `NO_SLOT` = no entry in any unit.
+	slot: u32,
+}
+
+impl BodySlot {
+	pub const NO_SLOT: u32 = u32::MAX;
+	const MULTI: u32 = 1 << 31;
+	pub const NONE: BodySlot = BodySlot { unit: UnitId(u32::MAX), slot: BodySlot::NO_SLOT };
+}
+
+impl Default for BodySlot {
+	fn default() -> Self {
+		BodySlot::NONE
+	}
 }
 use crate::java::exceptions::NULL_POINTER_EXCEPTION;
 use crate::jthrow;
@@ -218,34 +246,171 @@ pub trait Attr:
 pub struct Unit {
 	pub id: UnitId,
 	pub top: ClassId,
-	/// `None` while unloaded (`MethodNode.unload`); `Some` after `load`.
-	pub bodies: crate::java::util::FxLinkedHashMap<MethodId, Option<Box<MethodBody>>>,
+	/// One slot per method with a body entry in this unit, appended at its first entry
+	/// (`put_body`) and never removed or moved (a slot index is a location: see
+	/// `RootArenas.method_body_slot`). The body is `None` while unloaded (`MethodNode.unload`),
+	/// `Some` after `load` (or a write to an unloaded node, `body_mut_or_create`).
+	/// order: never iterated in order (`body_keys` has no order-sensitive caller).
+	bodies: Vec<BodyEntry>,
 	pub code_vars: Arena<CodeVarId, CodeVar>,
-	/// Bodies still referenced from outside after their method was unloaded or reloaded.
-	pub retired: RetiredBodies,
+}
+
+/// One `Unit.bodies` slot: the method, its current body, and the pins/retired bodies of that
+/// method in this unit (see `BodyPins`).
+struct BodyEntry {
+	mth: MethodId,
+	body: Option<Box<MethodBody>>,
+	/// `None` until the first `pin_body` of this method in this unit (most methods never get one).
+	pins: Option<Box<BodyPins>>,
 }
 
 /// Not a Java type. In Java, an object of a method body that a node outside that body still
 /// references (e.g. the `InsnArg` held by a pinned `FieldReplaceAttr`) stays alive and usable after
 /// `MethodNode.unload()` / reload. Here unload drops the body, so the holder pins the body when it
-/// takes the reference (`Ctx::pin_body`). When a pinned body is replaced, it moves to `bodies`
-/// under `(method, epoch)` and stays readable through `Ctx::body_at` / `Ctx::with_body_at`.
+/// takes the reference (`Ctx::pin_body`). When a pinned body is replaced, it moves to `retired`
+/// under its epoch and stays readable through `Ctx::body_at` / `Ctx::with_body_at`.
 /// Pins are counted per holder; when the last holder lets go (`Ctx::unpin_body`, Java: the object
 /// becomes unreachable and is collected) the pin and its retired body are dropped.
+/// Stored in the method's body slot (PORTING.md 21a: the peak pinned count per unit is up to 100
+/// on antennapod, too many for a per-unit linear list); per slot it holds one or two epochs.
 #[derive(Default)]
-pub struct RetiredBodies {
-	pinned: crate::java::util::FxHashMap<(MethodId, Epoch), usize>,
-	bodies: crate::java::util::FxHashMap<(MethodId, Epoch), Box<MethodBody>>,
+struct BodyPins {
+	/// `(epoch, holder count)`; count > 0.
+	pinned: Vec<(Epoch, usize)>,
+	retired: Vec<(Epoch, Box<MethodBody>)>,
 }
 
-impl RetiredBodies {
-	/// Called with the body that `MethodNode.unload` / `load` replaces: keep it if pinned.
-	pub fn retire(&mut self, mth: MethodId, body: Option<Box<MethodBody>>) {
-		if let Some(body) = body {
-			if self.pinned.contains_key(&(mth, body.epoch)) {
-				self.bodies.insert((mth, body.epoch), body);
+
+impl Unit {
+	/// A unit with no body entries (`RootNode.get_class_unit`; the `with_unit` placeholder).
+	pub fn new(id: UnitId, top: ClassId) -> Unit {
+		Unit { id, top, bodies: Vec::new(), code_vars: Arena::new() }
+	}
+
+	/// The slot of `mth`'s entry in this unit, if it has one (PORTING.md 21a "Method bodies").
+	#[inline]
+	pub fn slot_of(&self, root: &RootNode, mth: MethodId) -> Option<u32> {
+		self.find_slot(&root.arenas.method_body_slot, mth)
+	}
+
+	#[inline]
+	fn find_slot(&self, column: &IdVec<MethodId, BodySlot>, mth: MethodId) -> Option<u32> {
+		let loc: BodySlot = match column.slot(mth) {
+			Some(&loc) if loc.slot != BodySlot::NO_SLOT => loc,
+			_ => return None,
+		};
+		if loc.unit == self.id {
+			// Bounds-checked: the `with_unit` placeholder has this id and no slots. A slot holding
+			// `mth` in this unit's own `bodies` is its entry here. On a mismatch (another `Unit`
+			// value with the same id wrote the column, e.g. a test's standalone unit) fall through:
+			// the `MULTI` bit and the scan answer, as for any unit the column does not name.
+			let slot = loc.slot & !BodySlot::MULTI;
+			if let Some(e) = self.bodies.get(slot as usize) {
+				if e.mth == mth {
+					return Some(slot);
+				}
 			}
 		}
+		if loc.slot & BodySlot::MULTI == 0 {
+			// The only entry of `mth` is in the unit that wrote the column.
+			return None;
+		}
+		self.scan_slot(mth)
+	}
+
+	/// Multi-unit case: an earlier entry of a re-linked class's method (see `BodySlot`).
+	#[cold]
+	#[inline(never)]
+	fn scan_slot(&self, mth: MethodId) -> Option<u32> {
+		self.bodies.iter().position(|e| e.mth == mth).map(|i| i as u32)
+	}
+
+	/// Java-map `containsKey`: `mth` has an entry here, loaded or not.
+	#[inline]
+	pub fn has_body(&self, root: &RootNode, mth: MethodId) -> bool {
+		self.slot_of(root, mth).is_some()
+	}
+
+	/// The loaded body of `mth` in this unit, `None` when it has no entry or is unloaded.
+	#[inline]
+	pub fn body(&self, root: &RootNode, mth: MethodId) -> Option<&MethodBody> {
+		let slot = self.slot_of(root, mth)?;
+		self.bodies[slot as usize].body.as_deref()
+	}
+
+	#[inline]
+	pub fn body_mut(&mut self, root: &RootNode, mth: MethodId) -> Option<&mut MethodBody> {
+		let slot = self.slot_of(root, mth)?;
+		self.bodies[slot as usize].body.as_deref_mut()
+	}
+
+	/// Java-map `put(mth, body)`: replace the body in `mth`'s slot, or append a slot (and write
+	/// its location into `column` in the same step). Returns the replaced body.
+	pub fn put_body(
+		&mut self,
+		column: &mut IdVec<MethodId, BodySlot>,
+		mth: MethodId,
+		body: Option<Box<MethodBody>>,
+	) -> Option<Box<MethodBody>> {
+		if let Some(slot) = self.find_slot(column, mth) {
+			return std::mem::replace(&mut self.bodies[slot as usize].body, body);
+		}
+		let slot = u32::try_from(self.bodies.len()).ok().filter(|&s| s < BodySlot::MULTI).expect("body slot overflow");
+		self.bodies.push(BodyEntry { mth, body, pins: None });
+		let loc: &mut BodySlot = column.slot_or_default(mth);
+		// Any earlier entry is in another unit (this unit had none): from now on `mth` has entries
+		// in more than one unit.
+		let multi = if loc.slot == BodySlot::NO_SLOT { 0 } else { BodySlot::MULTI };
+		*loc = BodySlot { unit: self.id, slot: slot | multi };
+		None
+	}
+
+	/// The methods with an entry in this unit (Java: the map's key set).
+	pub fn body_keys(&self) -> impl Iterator<Item = MethodId> + '_ {
+		self.bodies.iter().map(|e| e.mth)
+	}
+
+	/// `MethodNode.unload` / `load`: `put_body`, keeping the replaced body if it is pinned.
+	pub fn replace_body(&mut self, column: &mut IdVec<MethodId, BodySlot>, mth: MethodId, body: Option<Box<MethodBody>>) {
+		if let Some(old) = self.put_body(column, mth, body) {
+			// `put_body` returned a body, so `mth` has a slot here.
+			let slot = self.find_slot(column, mth).expect("body slot");
+			if let Some(p) = self.bodies[slot as usize].pins.as_deref_mut() {
+				let epoch = old.epoch;
+				if p.pinned.iter().any(|&(e, _)| e == epoch) {
+					p.put_retired(epoch, old);
+				}
+			}
+		}
+	}
+
+	fn pins(&self, root: &RootNode, mth: MethodId) -> Option<&BodyPins> {
+		let slot = self.slot_of(root, mth)?;
+		self.bodies[slot as usize].pins.as_deref()
+	}
+
+	fn pins_mut(&mut self, root: &RootNode, mth: MethodId) -> Option<&mut BodyPins> {
+		let slot = self.slot_of(root, mth)?;
+		self.bodies[slot as usize].pins.as_deref_mut()
+	}
+}
+
+impl BodyPins {
+	/// Java-map `put((mth, epoch), body)` on the retired bodies.
+	fn put_retired(&mut self, epoch: Epoch, body: Box<MethodBody>) {
+		match self.retired.iter_mut().find(|(e, _)| *e == epoch) {
+			Some(r) => r.1 = body,
+			None => self.retired.push((epoch, body)),
+		}
+	}
+
+	fn take_retired(&mut self, epoch: Epoch) -> Option<Box<MethodBody>> {
+		let i = self.retired.iter().position(|(e, _)| *e == epoch)?;
+		Some(self.retired.swap_remove(i).1)
+	}
+
+	fn retired(&self, epoch: Epoch) -> Option<&MethodBody> {
+		self.retired.iter().find(|(e, _)| *e == epoch).map(|(_, b)| &**b)
 	}
 }
 
@@ -366,31 +531,38 @@ impl<'a> Ctx<'a> {
 	/// keeps the body's objects alive) and return its epoch for the `BodyRef`.
 	pub fn pin_body(&mut self, mth: MethodId) -> Epoch {
 		let epoch = self.body_of(mth).epoch;
-		*self.unit.retired.pinned.entry((mth, epoch)).or_insert(0) += 1;
+		// `body_of` succeeded, so `mth` has a slot in this unit.
+		let slot = self.unit.slot_of(self.root, mth).expect("body slot");
+		let p: &mut BodyPins = self.unit.bodies[slot as usize].pins.get_or_insert_with(Default::default);
+		match p.pinned.iter_mut().find(|(e, _)| *e == epoch) {
+			Some(n) => n.1 += 1,
+			None => p.pinned.push((epoch, 1)),
+		}
 		epoch
 	}
 
 	/// A holder that pinned `(mth, epoch)` (`pin_body`) no longer references it. When no holder is
 	/// left, the pin and the retired body it kept (if any) are dropped.
 	pub fn unpin_body(&mut self, mth: MethodId, epoch: Epoch) {
-		let key = (mth, epoch);
-		if let Some(n) = self.unit.retired.pinned.get_mut(&key) {
-			*n -= 1;
-			if *n == 0 {
-				self.unit.retired.pinned.remove(&key);
-				self.unit.retired.bodies.remove(&key);
+		if let Some(p) = self.unit.pins_mut(&*self.root, mth) {
+			if let Some(i) = p.pinned.iter().position(|&(e, _)| e == epoch) {
+				p.pinned[i].1 -= 1;
+				if p.pinned[i].1 == 0 {
+					p.pinned.swap_remove(i);
+					p.take_retired(epoch);
+				}
 			}
 		}
 	}
 
 	/// The body of `mth` at `epoch`: the current body, or the pinned body it replaced.
 	pub fn body_at(&self, mth: MethodId, epoch: Epoch) -> &MethodBody {
-		if let Some(Some(b)) = self.unit.bodies.get(&mth) {
+		if let Some(b) = self.unit.body(self.root, mth) {
 			if b.epoch == epoch {
 				return b;
 			}
 		}
-		match self.unit.retired.bodies.get(&(mth, epoch)) {
+		match self.unit.pins(self.root, mth).and_then(|p| p.retired(epoch)) {
 			Some(b) => b,
 			None => panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch),
 		}
@@ -400,18 +572,22 @@ impl<'a> Ctx<'a> {
 	/// body, or the pinned body it replaced, swapped in for the duration of `f` and restored after,
 	/// even when `f` throws).
 	pub fn with_body_at<R>(&mut self, mth: MethodId, epoch: Epoch, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-		let current = matches!(self.unit.bodies.get(&mth), Some(Some(b)) if b.epoch == epoch);
+		let current = matches!(self.unit.body(self.root, mth), Some(b) if b.epoch == epoch);
 		if current {
 			return f(&mut self.for_mth(mth));
 		}
-		let old: Box<MethodBody> = match self.unit.retired.bodies.remove(&(mth, epoch)) {
+		let old: Box<MethodBody> = match self.unit.pins_mut(&*self.root, mth).and_then(|p| p.take_retired(epoch)) {
 			Some(b) => b,
 			None => panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch),
 		};
-		let cur: Option<Box<MethodBody>> = self.unit.bodies.insert(mth, Some(old)).flatten();
+		// Swapped inside `mth`'s slot (appended if this unit has none, as Java-map `put` would).
+		let cur: Option<Box<MethodBody>> = self.unit.put_body(&mut self.root.arenas.method_body_slot, mth, Some(old));
 		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.for_mth(mth))));
-		if let Some(Some(old)) = self.unit.bodies.insert(mth, cur) {
-			self.unit.retired.bodies.insert((mth, epoch), old);
+		if let Some(old) = self.unit.put_body(&mut self.root.arenas.method_body_slot, mth, cur) {
+			// `mth` has a slot here (`put_body` above appended one if needed).
+			let root: &RootNode = &*self.root;
+			let slot = self.unit.slot_of(root, mth).expect("body slot");
+			self.unit.bodies[slot as usize].pins.get_or_insert_with(Default::default).put_retired(epoch, old);
 		}
 		match r {
 			Ok(v) => v,
@@ -438,16 +614,16 @@ impl<'a> Ctx<'a> {
 	}
 
 	pub fn body_of(&self, mth: MethodId) -> &MethodBody {
-		match self.unit.bodies.get(&mth) {
-			Some(Some(b)) => b,
-			_ => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
+		match self.unit.body(self.root, mth) {
+			Some(b) => b,
+			None => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
 		}
 	}
 
 	pub fn body_of_mut(&mut self, mth: MethodId) -> &mut MethodBody {
-		match self.unit.bodies.get_mut(&mth) {
-			Some(Some(b)) => b,
-			_ => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
+		match self.unit.body_mut(&*self.root, mth) {
+			Some(b) => b,
+			None => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
 		}
 	}
 
@@ -501,19 +677,9 @@ impl<'a> Ctx<'a> {
 		let cur_top: ClassId = self.unit.top;
 		let outer = std::sync::Arc::new(OuterUnit {
 			id: cur_id,
-			bodies: BodyKeys(self.unit.bodies.keys().copied().collect()),
 			parent: self.outer_unit.clone(),
 		});
-		let cur: Unit = std::mem::replace(
-			&mut *self.unit,
-			Unit {
-				id: cur_id,
-				top: cur_top,
-				bodies: Default::default(),
-				code_vars: Arena::new(),
-				retired: RetiredBodies::default(),
-			},
-		);
+		let cur: Unit = std::mem::replace(&mut *self.unit, Unit::new(cur_id, cur_top));
 		self.root.put_unit(cur);
 		let root: &mut RootNode = &mut *self.root;
 		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -548,8 +714,8 @@ impl<'a> Ctx<'a> {
 		Some(self.with_unit(outer, f))
 	}
 
-	/// The unit that was current before `with_unit` re-entered this one, if any (its id and the
-	/// methods whose bodies it held at re-entry).
+	/// The unit that was current before `with_unit` re-entered this one, if any (it is parked in
+	/// `RootNode` under its id; read it there with `RootNode::peek_unit`).
 	pub fn outer_unit(&self) -> Option<&OuterUnit> {
 		self.outer_unit.as_deref()
 	}
@@ -579,7 +745,6 @@ impl<'a> Ctx<'a> {
 /// Not a Java type: what `Ctx::outer_unit` reports about the unit parked by `Ctx::with_unit`.
 pub struct OuterUnit {
 	pub id: UnitId,
-	pub bodies: BodyKeys,
 	/// The unit parked before this one (next entry further up the re-entry stack), if any.
 	parent: Option<std::sync::Arc<OuterUnit>>,
 }
@@ -591,19 +756,138 @@ impl OuterUnit {
 	}
 }
 
-/// Not a Java type: the methods whose bodies a parked unit held when it was parked.
-pub struct BodyKeys(std::collections::HashSet<MethodId>);
-
-impl BodyKeys {
-	pub fn contains_key(&self, mth: &MethodId) -> bool {
-		self.0.contains(mth)
-	}
-}
-
 #[cfg(test)]
 mod tests {
-	use super::JavaToStringNoCx;
+	use super::{BodySlot, JavaToStringNoCx, MethodBody, Unit};
+	use crate::ir::{ClassId, Epoch, IdVec, MethodId, UnitId};
 	use crate::java::{JStr, JavaBoxed};
+
+	fn has(u: &Unit, col: &IdVec<MethodId, BodySlot>, m: MethodId) -> bool {
+		u.find_slot(col, m).is_some()
+	}
+
+	fn epoch_of(u: &Unit, col: &IdVec<MethodId, BodySlot>, m: MethodId) -> Option<u32> {
+		u.find_slot(col, m).and_then(|s| u.bodies[s as usize].body.as_ref().map(|b| b.epoch.0))
+	}
+
+	/// PORTING.md 21a "Method bodies": a class's bodies are loaded in unit A, the class is then
+	/// re-linked (`link_units`) into unit B and reloaded there. Both units keep their entry (Java
+	/// map `containsKey` in each), each answers with its own body, and the placeholder `Unit` that
+	/// `with_unit` parks with A's id has none.
+	#[test]
+	fn body_slots_multi_unit() {
+		let mut col: IdVec<MethodId, BodySlot> = IdVec::new();
+		let (m1, m2, other) = (MethodId(5), MethodId(9), MethodId(2));
+		let mut a = Unit::new(UnitId(0), ClassId(0));
+		let mut b = Unit::new(UnitId(1), ClassId(1));
+		// load in A
+		assert!(a.put_body(&mut col, m1, Some(Box::new(MethodBody::new(Epoch(0))))).is_none());
+		assert!(a.put_body(&mut col, m2, Some(Box::new(MethodBody::new(Epoch(0))))).is_none());
+		assert!(b.put_body(&mut col, other, None).is_none());
+		assert!(has(&a, &col, m1) && has(&a, &col, m2) && !has(&a, &col, other));
+		assert!(!has(&b, &col, m1) && has(&b, &col, other) && epoch_of(&b, &col, other).is_none());
+		// unload in A: the key stays (value None)
+		assert_eq!(a.put_body(&mut col, m1, None).map(|b| b.epoch.0), Some(0));
+		assert!(has(&a, &col, m1) && epoch_of(&a, &col, m1).is_none());
+		// re-linked into B, reloaded there: a second entry; A keeps its own
+		assert!(b.put_body(&mut col, m1, Some(Box::new(MethodBody::new(Epoch(1))))).is_none());
+		assert!(has(&b, &col, m1) && epoch_of(&b, &col, m1) == Some(1));
+		assert!(has(&a, &col, m1) && epoch_of(&a, &col, m1).is_none());
+		// a write through A replaces A's slot, not B's
+		assert!(a.put_body(&mut col, m1, Some(Box::new(MethodBody::new(Epoch(7))))).is_none());
+		assert_eq!(epoch_of(&a, &col, m1), Some(7));
+		assert_eq!(epoch_of(&b, &col, m1), Some(1));
+		assert_eq!(epoch_of(&a, &col, m2), Some(0));
+		assert!(!has(&b, &col, m2));
+		// the with_unit placeholder: same id as A, no slots
+		let placeholder = Unit::new(UnitId(0), ClassId(0));
+		assert!(!has(&placeholder, &col, m1) && !has(&placeholder, &col, m2));
+		// a method past the column's end, and the key list
+		assert!(!has(&a, &col, MethodId(1000)));
+		let mut keys: Vec<MethodId> = a.body_keys().collect();
+		keys.sort();
+		assert_eq!(keys, vec![m1, m2]);
+	}
+
+	/// Two `Unit` values with the same id (a test's standalone unit next to a root-allocated one):
+	/// each answers for its own entries, whichever wrote the column last.
+	#[test]
+	fn body_slots_same_id() {
+		let mut col: IdVec<MethodId, BodySlot> = IdVec::new();
+		let (m, n) = (MethodId(3), MethodId(4));
+		let mut x = Unit::new(UnitId(0), ClassId(0));
+		let mut y = Unit::new(UnitId(0), ClassId(1));
+		x.put_body(&mut col, m, Some(Box::new(MethodBody::new(Epoch(1)))));
+		y.put_body(&mut col, n, None);
+		assert!(y.put_body(&mut col, m, Some(Box::new(MethodBody::new(Epoch(2))))).is_none());
+		assert_eq!(epoch_of(&x, &col, m), Some(1));
+		assert_eq!(epoch_of(&y, &col, m), Some(2));
+		assert!(!has(&x, &col, n) && has(&y, &col, n));
+		// a write through x replaces x's slot (no duplicate) and leaves y's entry visible
+		assert_eq!(x.put_body(&mut col, m, None).map(|b| b.epoch.0), Some(1));
+		assert_eq!(x.bodies.len(), 1);
+		assert_eq!(epoch_of(&y, &col, m), Some(2));
+		assert!(has(&x, &col, m) && epoch_of(&x, &col, m).is_none());
+	}
+
+	/// Pins and retired bodies (`Ctx::pin_body` / `unpin_body` / `body_at` / `with_body_at`, and
+	/// `Unit::replace_body` as `MethodNode.unload` / `load` call it).
+	#[test]
+	fn body_pins_retire_and_drop() {
+		use super::Ctx;
+		use crate::api::jadx_args::JadxArgs;
+		use crate::core::dex::nodes::root_node::RootNode;
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let (m, q) = (MethodId(0), MethodId(1));
+		let mut unit = Unit::new(UnitId(0), ClassId(0));
+		unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		unit.put_body(&mut root.arenas.method_body_slot, q, Some(Box::new(MethodBody::new(Epoch(0)))));
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(m));
+		let retired = |cx: &Ctx<'_>, e: u32| cx.unit.pins(cx.root, m).and_then(|p| p.retired(Epoch(e))).is_some();
+		// two holders pin epoch 0
+		assert_eq!(cx.pin_body(m), Epoch(0));
+		assert_eq!(cx.pin_body(m), Epoch(0));
+		// unload: the pinned body is retired; reload as epoch 1
+		cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, m, None);
+		assert!(retired(&cx, 0));
+		cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(1)))));
+		// an unpinned body is not retired
+		cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, q, None);
+		assert!(cx.unit.pins(cx.root, q).is_none());
+		assert_eq!(cx.body_at(m, Epoch(0)).epoch, Epoch(0));
+		assert_eq!(cx.body_at(m, Epoch(1)).epoch, Epoch(1));
+		// with_body_at on the current epoch
+		assert_eq!(cx.with_body_at(m, Epoch(1), |c| c.body().epoch.0), 1);
+		// with_body_at on the retired epoch: swapped in, then restored
+		assert_eq!(cx.with_body_at(m, Epoch(0), |c| c.body().epoch.0), 0);
+		assert_eq!(cx.body_of(m).epoch, Epoch(1));
+		assert!(retired(&cx, 0));
+		// a panicking closure still restores both bodies
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			cx.with_body_at(m, Epoch(0), |c| {
+				assert_eq!(c.body().epoch, Epoch(0));
+				panic!("in closure");
+			})
+		}));
+		assert!(r.is_err());
+		assert_eq!(cx.body_of(m).epoch, Epoch(1));
+		assert_eq!(cx.body_at(m, Epoch(0)).epoch, Epoch(0));
+		assert_eq!(cx.unit.bodies.len(), 2);
+		// one holder lets go: still retired; the last one: dropped
+		cx.unpin_body(m, Epoch(0));
+		assert!(retired(&cx, 0));
+		cx.unpin_body(m, Epoch(0));
+		assert!(!retired(&cx, 0));
+		let p = cx.unit.pins(cx.root, m).expect("pins");
+		assert!(p.pinned.is_empty() && p.retired.is_empty());
+		// unpinning an unknown pin is a no-op
+		cx.unpin_body(m, Epoch(0));
+		cx.unpin_body(q, Epoch(0));
+		let stale = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			cx.body_at(m, Epoch(0)).epoch
+		}));
+		assert!(stale.is_err());
+	}
 
 	/// Expected strings from JDK 25: `String.valueOf(x)` for each Java type.
 	#[test]

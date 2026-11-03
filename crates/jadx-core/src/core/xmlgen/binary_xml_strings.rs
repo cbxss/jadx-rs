@@ -5,7 +5,6 @@ use crate::java::exceptions::ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION;
 use crate::java::io::new_string;
 use crate::java::nio::{ByteBuffer, ByteOrder};
 use crate::java::util::Arrays;
-use crate::java::util::HashMap;
 use crate::java::JStr;
 use crate::jthrow;
 
@@ -21,8 +20,17 @@ pub struct BinaryXMLStrings {
 
 	is_utf8: bool,
 
-	// This cache include strings that have been overridden by the deobfuscator.
-	cache: HashMap<i32, JStr>,
+	// JAVA: `Map<Integer, String> cache` held both decoded strings (a memo) and strings overridden
+	// by the deobfuscator via `put`. PORTING 21 (W16): the decode memo is gone, `get` decodes from
+	// the immutable `buffer` each time. Only the `put` overrides remain, as semantic state.
+	// order: never iterated.
+	// `overrides`: dense by string id for ids in `[0, string_count)`; grows only on `put`
+	// (empty when nothing is overridden, which is every production pool).
+	overrides: Vec<Option<JStr>>,
+	// `put` ids outside `[0, string_count)` (Java's HashMap accepts any int key, e.g. tests that
+	// `put(0, ..)` on an empty `new BinaryXMLStrings()`). Linear search: no production caller
+	// produces these, so the list holds at most the few entries a test writes.
+	extra_overrides: Vec<(i32, JStr)>,
 }
 
 impl BinaryXMLStrings {
@@ -31,7 +39,7 @@ impl BinaryXMLStrings {
 		let strings_start = 0;
 		let buffer: ByteBuffer = ByteBuffer::allocate(0).order(ByteOrder::LITTLE_ENDIAN);
 		let is_utf8 = false;
-		BinaryXMLStrings { string_count, strings_start, buffer, is_utf8, cache: HashMap::new() }
+		BinaryXMLStrings { string_count, strings_start, buffer, is_utf8, overrides: Vec::new(), extra_overrides: Vec::new() }
 	}
 
 	pub fn new_int_long_byte_arr_boolean(
@@ -41,13 +49,21 @@ impl BinaryXMLStrings {
 		is_utf8: bool,
 	) -> BinaryXMLStrings {
 		let buffer: ByteBuffer = ByteBuffer::wrap(buffer).order(ByteOrder::LITTLE_ENDIAN);
-		BinaryXMLStrings { string_count, strings_start, buffer, is_utf8, cache: HashMap::new() }
+		BinaryXMLStrings { string_count, strings_start, buffer, is_utf8, overrides: Vec::new(), extra_overrides: Vec::new() }
 	}
 
-	pub fn get(&mut self, id: i32) -> JStr {
-		let cached = self.cache.get(&id).cloned();
-		if let Some(cached) = cached {
-			return cached;
+	/// Java `cache.get(id)` for an id stored by `put`.
+	fn override_of(&self, id: i32) -> Option<&JStr> {
+		if 0 <= id && id < self.string_count {
+			self.overrides.get(id as usize).and_then(Option::as_ref)
+		} else {
+			self.extra_overrides.iter().find(|(k, _)| *k == id).map(|(_, v)| v)
+		}
+	}
+
+	pub fn get(&self, id: i32) -> JStr {
+		if let Some(overridden) = self.override_of(id) {
+			return overridden.clone();
 		}
 
 		let limit: i32 = self.buffer.limit();
@@ -72,12 +88,21 @@ impl BinaryXMLStrings {
 			// stringsOffset can be same for different indexes
 			extracted = extract_string16(str_array, offset as i32);
 		}
-		self.cache.insert(id, extracted.clone());
 		extracted
 	}
 
 	pub fn put(&mut self, id: i32, content: JStr) {
-		self.cache.insert(id, content);
+		if 0 <= id && id < self.string_count {
+			let idx = id as usize;
+			if idx >= self.overrides.len() {
+				self.overrides.resize(idx + 1, None);
+			}
+			self.overrides[idx] = Some(content);
+		} else if let Some(slot) = self.extra_overrides.iter_mut().find(|(k, _)| *k == id) {
+			slot.1 = content;
+		} else {
+			self.extra_overrides.push((id, content));
+		}
 	}
 
 	pub fn size(&self) -> i32 {
