@@ -4,6 +4,8 @@ use crate::api::i_code_info::ICodeInfo;
 use crate::api::i_code_writer::ICodeWriter;
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::api::resources_loader;
+use crate::core::dex::info::class_info::ClassInfo;
+use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::android::android_resources_map;
 use crate::core::utils::exceptions::jadx_runtime_exception::{new_string_throwable, JADX_RUNTIME_EXCEPTION};
@@ -60,8 +62,6 @@ pub struct BinaryXMLParser<'a> {
 	namespace_depth: i32,
 	resource_ids: Option<Box<[i32]>>,
 	app_package_name: Option<JStr>,
-
-	class_name_cache: Option<HashMap<JStr, ClassId>>,
 }
 
 impl<'a> BinaryXMLParser<'a> {
@@ -89,7 +89,6 @@ impl<'a> BinaryXMLParser<'a> {
 			namespace_depth: self.namespace_depth,
 			resource_ids: self.resource_ids,
 			app_package_name: self.app_package_name,
-			class_name_cache: self.class_name_cache,
 		}
 	}
 
@@ -126,7 +125,6 @@ impl<'a> BinaryXMLParser<'a> {
 			namespace_depth: 0,
 			resource_ids: None,
 			app_package_name: None,
-			class_name_cache: None,
 		}
 	}
 
@@ -173,7 +171,6 @@ impl<'a> BinaryXMLParser<'a> {
 			self.ns_map = None;
 			self.defined_namespaces = None;
 			let code_info = self.writer().get().finish();
-			self.class_name_cache = None; // reset class name cache
 			Ok(code_info)
 		})();
 		// JAVA: `is` keeps the stream after return, but is never read outside parse.
@@ -739,10 +736,18 @@ impl<'a> BinaryXMLParser<'a> {
 		} else {
 			cls_full_name = cls_name.clone();
 		}
-		if self.class_name_cache.is_none() {
-			self.class_name_cache = Some(root.build_full_alias_class_cache());
-		}
-		let class_node = self.class_name_cache.as_ref().expect("set above").get(&cls_full_name).copied();
+		// JAVA: `classNameCache` (`rootNode.buildFullAliasClassCache()`, rebuilt per parsed file) is
+		// a HashMap filled in `classes` order: per class `put(fullName, cls)`, then
+		// `put(aliasFullName, cls)` if it differs. The value read for a name is the last class
+		// whose full or alias name equals it, so scan the classes backwards and take the first hit.
+		// Borrowed comparisons only: no per-class clone of the full name, and the alias name is
+		// matched in place instead of being built by `make_alias_full_name`.
+		let name = cls_full_name.as_utf16();
+		let class_node = root.get_classes().iter().rev().copied().find(|&cls| {
+			let class_info = ClassNode::get_class_info(root, cls);
+			ClassInfo::get_full_name_ref(root, class_info).as_utf16() == name
+				|| ClassInfo::alias_full_name_equals(root, class_info, name)
+		});
 		if let Some(class_node) = class_node {
 			writer.get().attach_annotation_i_code_annotation(Shared::new(CodeNodeRef::Class(class_node)).upcast(|a| a as _));
 		}

@@ -220,7 +220,7 @@ impl RemoveUnusedResultsVisitor {
 						let arg_type: ArgType = RegisterArg::get_type(cx, arg);
 						// The resolved method's argument registers live in its own body, which may
 						// belong to another decompilation unit (its top-level class).
-						let removed_same_type: bool = if cx.unit.bodies.contains_key(&resolve_mth) {
+						let removed_same_type: bool = if cx.unit.has_body(cx.root, resolve_mth) {
 							resolved_arg_removed_same_type(cx, resolve_mth, insn_pos, &arg_type)
 						} else {
 							let resolve_cls: ClassId = MethodNode::get_parent_class(&*cx.root, resolve_mth);

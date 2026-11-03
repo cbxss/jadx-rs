@@ -231,7 +231,7 @@ fn execute_replace(
 /// InvokeNode invInsn, InsnArg arg)`.
 fn process_direct_enum_switch(cx: &mut Ctx<'_>, _mth: MethodId, sw_insn: InsnId, inv_insn: InsnId, arg: ArgId) -> bool {
 	let call_mth = InvokeNode::get_call_mth(cx, inv_insn);
-	if MethodInfo::get_short_id(&*cx.root, call_mth) != JStr::from("ordinal()I") {
+	if *MethodInfo::get_short_id(&*cx.root, call_mth) != "ordinal()I" {
 		return false;
 	}
 	let inv_var: ArgId = InsnNode::get_arg(cx, inv_insn, 0);
@@ -435,7 +435,7 @@ fn check_enum_map_access(cx: &mut Ctx<'_>, check_insn: InsnId) -> Option<EnumMap
 	// JAVA: (InvokeNode) invInsn — same InsnId.
 	let inv: InsnId = inv_insn;
 	let call_mth = InvokeNode::get_call_mth(cx, inv);
-	if MethodInfo::get_short_id(&*cx.root, call_mth) != JStr::from("ordinal()I") {
+	if *MethodInfo::get_short_id(&*cx.root, call_mth) != "ordinal()I" {
 		return None;
 	}
 	let decl_class = MethodInfo::get_decl_class(&*cx.root, call_mth);

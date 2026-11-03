@@ -1194,6 +1194,276 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        `output_writer.rs` (a `#[cfg(test)]` job variant that raises an `Error`): later jobs are
        not written, a full queue does not hang submit/barrier, and the guard's unwind path joins
        without re-raising.
+21. **Data layout for speed (no caches).** The owner's directive: "caching is cope for a slow design. do
+    not add caches and delete all existing caches. instead, redesign it to be faster". This is the
+    post-port refactor that the goal line allows ("only after the port passes the test suite"):
+    storage and algorithms are redesigned, Java behavior is not. Speed comes from data layout and
+    algorithms. The output stays byte-identical (`diff -r` against the
+    goldens of the unmodified build), and Java semantics stay: collection order where it reaches
+    output or control flow, exceptions, string semantics, and identity. Baseline numbers are
+    AuroraStore-4.8.1 at HEAD a92e077: 22.3 s wall, 20.8 s user, 3.13 GB RSS. The biggest cost
+    is the per-access `Unit.bodies` hash lookup: 1.46 G lookups, about 2.9 s.
+    a. *Dense ID-indexed storage instead of ID-keyed maps.*
+       - **IDs.** Every typed ID comes from `Arena::alloc`/`alloc_with`. IDs are dense from 0,
+         never reused, and arena index == ID (`ir/arena.rs`). So a map keyed by an ID is a `Vec`
+         indexed by that ID. Shared core adds two types next to `Arena` in `ir/arena.rs`:
+         `IdVec<I, T>` (`get(id) -> Option<&T>`, where a read past the end is "absent";
+         `get_mut`; `insert(id, v) -> Option<T>`, which grows to `id + 1` with the empty value;
+         `remove(id)`) and `IdBitSet<I>` (`insert -> bool` with `Set.add` semantics,
+         `contains`, `remove`, `clear`, iteration in ascending ID order). A ported file never
+         rolls its own.
+       - **Scope.** A side table indexed by an ID lives in the scope that owns the arena:
+         `RootArenas` for root IDs, `MethodBody` for body IDs, or a local of the pass for
+         pass-local data. A body-ID table that a pass builds is sized from `body.<arena>.len()`
+         when the visit starts. It is a local, never a field of the pass object, because pass
+         objects are re-entered (resolved question 18).
+       - **Holes and retired entries.** "Absent" is `None` in an `IdVec<I, Option<T>>`, or the
+         sentinel `u32::MAX` in an index column (`const NO_SLOT`). Removing an entry writes the
+         hole; slots are never compacted, because IDs are identities. An unloaded method body is
+         `None` in its slot (same meaning as today's `Unit.bodies` value `None`).
+       - **Linear scans need a measured bound.** A `Vec` scanned linearly replaces a map only
+         when the peak entry count *and* the number of scans are measured and small. Count every
+         operation that scans, not only the entries. Example: `RetiredBodies` keeps 77 retired
+         bodies on AuroraStore, but `retire()` checks the `pinned` map on each of 97,550 calls, and
+         `pin_body`/`unpin_body` touch it too. The peak pinned count per unit decides its layout:
+         if it is small, use a `Vec<(MethodId, Epoch, count)>`; otherwise the pin counts live next
+         to the body slot (`(Epoch, count)` pairs in the slot), indexed by the slot.
+       - **Order.** Before changing a map or set keyed by an ID, read every use of the field and
+         classify it. Write the result as a comment on the field.
+         - `// order: never iterated`: becomes `IdVec` / `IdBitSet`.
+         - `// order: LinkedHashMap insertion order`: if the Java collection is a
+           `LinkedHashMap`/`LinkedHashSet` and its iteration reaches output or control flow, use
+           `IdVec<I, Option<T>>` for lookup plus a `Vec<I>` holding insertion order. Java
+           semantics to keep:
+           - `put` of a present key keeps its position.
+           - `remove` drops the key from the order. Use `retain` when removals are rare; when
+             they are frequent, leave the key as a tombstone, skip it on iteration, and compact
+             the order list when tombstones reach half of it.
+           - re-insert after `remove` appends.
+         - `// order: java HashMap bucket order`: if the Java collection is a `HashMap`/`HashSet`
+           and it is iterated, its order is bucket order of `JavaHash` (for example `BlockId`
+           hash = cid). It stays a `java::util::HashMap`/`HashSet`. An ascending-ID `IdBitSet`
+           iterates in a different order, so use it only for membership-only sets.
+         - `IdentityMap` (insertion order) with a few entries: a `Vec<(K, V)>` with linear search.
+       - **Last resort.** A hash map keyed by IDs is allowed only where the keys are sparse in a
+         huge ID space and no owner can hold a column. Write the reason on the field. An `Fx`
+         hasher is not a fix for a map that should be dense.
+       - **Method bodies (work item W1).** A method can have body entries in more than one unit.
+         `get_class_unit` keeps a re-linked class's earlier bodies in the old unit, and
+         `link_units` (EnumVisitor, InsnGen, ProcessAnonymous on reload) moves a class onto another
+         unit after its bodies were loaded. A reload after the re-link creates a second entry in
+         the new unit, and the old unit keeps its key. `enum_visitor.rs` `with_body_unit` and
+         `process_variables.rs:223` exist because of this. Entries are never removed from a unit
+         (only `insert`). The design handles this case as normal operation:
+         - `Unit.bodies: Vec<(MethodId, Option<Box<MethodBody>>)>`, one slot per (unit, method)
+           entry, appended at the first entry for that method in that unit. The `MethodId` in
+           the slot names the owner, so `BodyKeys`-style key lists can be read from the slots.
+           The `Box` stays unless W1 measures that inline storage does not raise RSS: an unloaded
+           inline `MethodBody` keeps about 480 B for the whole run (about 90 MB on AuroraStore),
+           where a `None` box is freed.
+         - Column `RootArenas.method_body_slot: IdVec<MethodId, BodySlot { unit: UnitId, slot:
+           u32 }>` holds the *most recent* entry location. It is written in the same operation
+           that appends the slot (a location index, not a cache).
+         - Lookup `Unit::slot_of(root, mth) -> Option<u32>`: if the column names this unit, use
+           its slot, read with `bodies.get(slot)`, and check that the slot's `MethodId == mth`.
+           Otherwise scan this unit's `bodies` linearly for `mth`: this is the multi-unit case.
+           Always use bounds-checked `get`: the `with_unit` placeholder `Unit` has the parked
+           unit's id but an empty `bodies`.
+         - `Unit::has_body(root, mth)` = `slot_of(..).is_some()`. This is exactly today's
+           `contains_key`: true for a present key even when its value is `None` (unloaded), and
+           true for a `body_mut_or_create` entry. `body_of` = `slot_of` then `Some(Some(b))`,
+           else the same NPE as today.
+         - W1 counts the fallback scans (temporary counter) and reports them. It adds a test
+           that loads a class's bodies, re-links it with `link_units`, reloads it, and checks
+           `has_body`/`body_of` in both units.
+         - Nothing iterates `Unit.bodies` in order except `BodyKeys`, which goes away (W12).
+         - *Done (W1).* Measured on the unmodified code: peak pinned `(method, epoch)` per unit
+           20 / 24 / 100 (oreo / AuroraStore / antennapod), `retire` 61k / 279k / 192k calls,
+           `pin_body` 394 / 3,545 / 2,342, `unpin_body` 0 / 2 / 0. The peak is above 16, so
+           `RetiredBodies` is gone: each slot is `BodyEntry { mth, body, pins:
+           Option<Box<BodyPins>> }`, and `BodyPins` holds that method's `(epoch, count)` pins
+           and its retired `(epoch, body)` list (one or two epochs). `Unit::replace_body` is
+           unload/load's `put` + retire. A `MULTI` bit in `BodySlot.slot` (set when a slot is
+           appended while the method already has an entry elsewhere) lets a lookup from a unit
+           that is not the column's unit answer "absent" without scanning when the method has
+           only one entry. When the column names this unit's id but the slot there does not hold `mth`
+           (another `Unit` value with the same id, e.g. a test's standalone unit), the lookup falls
+           through to the same `MULTI` check and scan, never answers "absent" from the column alone.
+           Fallback scans: 0 on all three DEV APKs; `MULTI` appends: 35 on
+           oreo, 0 on AuroraStore/antennapod. `Box<MethodBody>` kept (inline not tried).
+    b. *Struct-of-arrays.*
+       - **When.** A hot loop reads one or two fields over many elements of a global arena, and
+         the struct is fat. Examples: `MethodNode` 376 B × 183k, `ClassNode` 560 B × 27.6k,
+         `MethodInfo`/`ClassInfo` 112 B. The candidates are whole-program loops
+         (`JadxDecompiler.load`, `UsageInfoVisitor.init`) and per-visit checks done for every
+         method × about 60 passes.
+       - **Not per-body arenas.** A body averages 7.3 blocks, 16.4 insns, 34.4 args and 8.7 SSA
+         vars, so it already sits in L1/L2. There the cost is the per-access body lookup (a), not
+         the struct width, so do not split `BlockNode`/`InsnNode`/`SSAVar`.
+       - **How, without touching call sites.**
+         - The column is a `pub` field of `RootArenas` next to its arena, named
+           `<arena>_<field>` (e.g. `methods_state`).
+         - It is allocated in the same function that calls `alloc` (one helper per arena,
+           `debug_assert_eq!` on the lengths). An `IdVec` column filled on first write is fine
+           when "absent" is the Java default value.
+         - The field leaves the struct. Its accessors (`MethodNode::get_x(root, id)`,
+           `set_x`, `contains_x`) keep their names and signatures and read or write the column.
+           Callers do not change.
+         - Grep for direct field access (`arenas.methods[id].x`) and turn each site into the
+           accessor in the same item. If that is more than about 40 sites, leave that field in
+           the struct.
+         - A `Ctx` gets no new fields for SoA: root columns go through `cx.root`.
+       - **Grouping.** Fields read together stay together; split only into hot (read in the loop)
+         and cold.
+       - **Keep only if faster.** A SoA change stays only if its item's timing improves (min of
+         3 runs). Otherwise it is reverted and reported.
+    c. *The cache ban.*
+       - **Definition.** A cache is any stored value that can be recomputed from other stored
+         state and exists only to save time:
+         - memo tables filled on first query;
+         - lazily built lookup maps;
+         - `OnceLock` / `RefCell<Option<..>>` / `Cell` derived data;
+         - copies of a collection that already exists elsewhere;
+         - snapshots of state that is still reachable;
+         - a second representation kept in sync with the first ("fast accumulator replayed into
+           the Java map").
+       - **Rule.** Adding one is forbidden. The existing ones listed below are deleted (unless
+         d says the behavior must stay), and the code is restructured so the cache is not needed.
+       - **Not caches:**
+         - the single primary storage of some data, even when reorganized (dense, SoA, inline);
+         - a location index written in the same operation that places the object (`BodySlot`):
+           it names where the object is and is never computed on read;
+         - an inverse edge written in the same operation as its forward edge, when the algorithm
+           must walk the relation backwards (Java holds such back-references as fields);
+         - a name-keyed edge resolved to an ID in the single graph-build pass that Java's own
+           init runs at (`ClspGraph` `parent_nodes` next to `parents`). It is written once, never
+           on read, and the pass runs after every node exists;
+         - scratch buffers local to one algorithm run (e.g. `TypeSearch`'s compiled constraints,
+           built at the start of one `search()` and dropped at its end);
+         - Java `static final` constants (`LazyLock` statics).
+       - **Replacement for each existing cache.** Every row is a W item in e.
+
+         | Cache | Replacement | Item |
+         |---|---|---|
+         | `ClspGraph.super_types_cache` / `implements_cache` / `implementation_types_cache` (Java `initCache`) | the graph is built in one pass at the `init_cache` point (`root_node.rs:618`, after `add_classpath` and `add_app`), through the final `name_map`: per class in `name_map`, `parent_nodes: Box<[Option<u32>]>` parallel to `ClspClass.parents` (`None` = unresolved; its name is `parents[i].get_object()`, borrowed, so unresolved names stay part of the ancestor relation without a copy), plus the inverse `children` edges (and an inverse map unresolved name → direct children, since Java's `implementsCache` has unresolved names as keys). The same pass adds each unresolved parent name to `missing_classes`, as `fill_super_types_cache` does today. The graph nodes are numbered in `java_cmp` name order (the sort Java runs in `fillImplementsCache`), so a descendant `IdBitSet` iterated in ascending order is Java's `getImplementations` list order with no sort per query. `is_implements` / `get_common_ancestor` / `search_common_parent` = reachability over `parent_nodes`, also matching the unresolved parent names met on the way. `get_super_types` keeps Java's `HashSet<String>` order for its iterating callers (`type_search.rs` `get_wider_types`, `fix_types_visitor.rs:997`): it builds the set per call in `add_super_types` insertion order, then copies it with the copy-constructor capacity (0 / 1 / copy cases as today). `visibility_utils.rs:108` only tests membership. `get_implementation_types` borrows each class's stored `ArgType` | W10 |
+         | `NameGenBase` (`name_gen.rs`, `class_gen.rs:177`) | Java's per-NameGen set: at creation the local set gets the static field aliases and inner alias short names, as Java's `addNamesUsedInClass` does (that is Java's single set, not a copy). Two parts are borrowed instead of copied: `CacheStorage.root_pkgs` (7.9M clones today) and the outer `NameGen`. The outer is safe to borrow: `ClassGen` holds it as `&'a NameGen`, so it cannot change while the inner one is alive. `contains_name` = local, then the outer chain, then `root_pkgs`, compared by reference without allocating | W8 |
+         | `ResolveMemo` (`usage_info.rs:80`) | none: Java's `root.resolveDirectMethod(rawName, shortId)` per call, with the raw name and short id borrowed instead of cloned. No dependency on W6 | W7 |
+         | `TypeSearchState.id_slot` + key→slot `var_info_map` (two indexes over one `Vec`) | one index. The var→slot vector is built from `get_s_vars`, and duplicate equal `SSAVarKey`s are resolved while building, as `LinkedHashMap.put` does (first position, last value). The key map is a build-time local. For a var outside the build list, the Java equals-keyed `get` is kept as a linear scan comparing `SSAVarKey`s against the slots' vars. A temporary counter shows how often that path runs. The compiled constraints are scratch (above), so they stay. `current_type` becomes `enum { Candidate(i), Explicit(ArgType) }` (`set_current_type` and `mark_resolved` store types that are not candidates) | W3 |
+         | `OuterUnit.bodies: BodyKeys` | `root.peek_unit(o.id)` + `Unit::has_body` (the parked unit is in root). Verify with a temporary assertion that live and snapshot answers agree | W12 |
+         | `IdUseSet` + `keys_in_java_order` + `to_java`, `IdUses.index` (a lazily built `FxHashSet` past 16 entries, `use_set.rs:118`), `UsageInfo.java_sets: OnceLock` | Java's `UseSet` (`HashMap<K, HashSet<V>>` with the content keys `ClassNodeKey`/`MethodNodeKey`/`FieldNodeKey`) is the single store, written directly by the `*_use` methods and iterated directly. Java-equal distinct IDs (duplicate classes) merge exactly as in Java because the store *is* the Java map. It is made fast by W5, not by a second structure | W11 |
+         | `ClassNode.mth_info_map` (Java `buildCache`) | no global key: `MethodInfo` is interned per (declClass, shortId) and `ClassInfo` per type, so duplicate `ClassNode`s (same type in two dex files, kept until `fix_duplicated_classes`) share every `MethodInfoId`. `search_method(this, info)` scans `this`'s methods list for `mth_info == info` and returns the *last* match (`HashMap.put` keeps the last). That equals the map because the list never changes between `buildCache` runs (Java assigns `methods` only in the constructor and reload, right before `buildCache`; Rust `get_methods_mut` has no caller). W6 first measures the call count and list lengths | W6 |
+         | `BinaryXMLParser.class_name_cache` ← `build_full_alias_class_cache` | no per-file map. One borrowed scan of `root.classes` per lookup, reproducing the map's last-writer-wins result (per class: full name, then alias if different; later classes win) | W15 |
+         | `BinaryXMLStrings.cache`, decode part | decode on each `get`; deobfuscator overrides stay as state (d) in an `IdVec<u32, Option<JStr>>`-style dense vector by string id | W16 |
+         | `AttributesReader.attr_cache` (java-input) | kept, see d (a miss moves the shared const-pool reader position) | W17 (reverted) |
+
+       - *Done (W10).* Measured on the unmodified code (oreo / AuroraStore / antennapod):
+         `get_super_types` from `type_search.rs` 1,541 / 21,095 / 196 calls, from
+         `fix_types_visitor.rs` 6,018 / 35,331 / 1,796, from `visibility_utils.rs` 68 / 0 / 0
+         (result size max 14 / 28 / 28); `is_implements` 3.34M / 3.87M / 0.52M calls (66% / 83% /
+         56% true); `get_implementation_types` 2,972 / 4,864 / 451 calls, 11.2M / 0.97M / 22k
+         types in total, max 9,441 / 21,741 / 634 (`java.lang.Object`: a wildcard use type such as
+         `? super T` narrows through `getObject()` to every class). Ancestor sets are at most 35
+         names over all classes. Layout: `ClspGraph.hierarchy`, CSR parent / child edge arrays
+         indexed by node (name order), `cls_node` indexed by `ClspClassId`, missing names as
+         `MISSING | id` edges; per-call walks use an inline 48-entry edge set (no heap, no
+         all-nodes bitset; 3.9M calls) and a node bitset for descendants. Two findings beyond
+         the plan: (1) Java's `fillSuperTypesCache` reuses one `tmpSet` and `clear()` keeps its
+         table, so a class's copied set is filled in the order of a table as large as any
+         earlier class (in `nameMap` order) needed; a fresh 16-bucket set gives a different
+         order for colliding names (seen on oreo, e.g.
+         `android.app.BackgroundServiceStartNotAllowedException`). `hierarchy.tmp_table_log2`
+         keeps that table length per class (one byte of Java collection state, not a result);
+         the test `super_types_order_matches_java` fails without it. `init_cache` gets it by
+         running Java's own `tmpSet` loop on one reused `java::util::HashSet` and reading its
+         `table_len()`, so the treeifyBin resize (9 names in one bucket of a table under 64,
+         below the load-factor threshold) is modelled too (test
+         `treeify_resize_of_tmp_set_is_modelled`). (2) The eager
+         `Vec<ArgType>` of the implementations cost 3.7% on oreo (11.2M Arc clones, of which the
+         candidate loop reads about 1M before `CANDIDATES_COUNT_LIMIT` stops it), so
+         `get_implementation_nodes` returns an owned node set and `TypeSearch` maps one node at
+         a time (`NarrowTypes`).
+       - *Done (W15).* `class_name_cache` / `build_full_alias_class_cache` are gone. Each
+         `android:name` lookup scans `root.classes` backwards. That reproduces the map's
+         last-writer-wins result. The scan is O(lookups x classes), where the map was
+         O(XML files x classes), so a manifest with many components costs more as it grows. This
+         is a known algorithmic regression and not neutral. It only runs when the writer supports
+         metadata, which means `--output-format json`. The scan does not allocate: it compares
+         `ClassInfo::get_full_name_ref` (borrowed) and then
+         `ClassInfo::alias_full_name_equals`. That second check matches the name from its end
+         against the borrowed alias short names, `'.'` separators and the parent's alias name or
+         package, so it never builds `make_alias_full_name`. Lookups / misses / classes measured
+         with a temporary timer: oreo 13 / 9 / 3,243, AuroraStore 237 / 189 / 15,568, antennapod
+         271 / 225 / 12,076. Total scan time with the borrowed comparison: 0.24 / 23.6 / 19.7 ms.
+         The first cut of the scan (cloned full name plus `get_alias_full_name`) took 1.4 / 72.6 /
+         73.0 ms. Both scans returned the same class on every lookup (checked with an assertion).
+         AuroraStore JSON, min of 3: wall 21.16 s, user 19.96 s, RSS 2,699,396 KB, against
+         21.31 s / 20.00 s / 2,699,472 KB before W15. Output is byte-identical (java and json).
+       - **Measured gain.** The cache removals are worth under about 0.5 s together. They are done
+         because of the directive. Each one must not be slower than the code it replaces; if it
+         is, fix the replacement's layout or algorithm, never by bringing the cache back.
+    d. *Java-original caches whose behavior stays.* These hold state that cannot be recomputed,
+       or their identity is observable. They keep their behavior and their Java names:
+       - `CodeVar.cachedVarNode` (`code_var.rs:24`). Its value is identity: every reference in
+         the code metadata shares one `VarNode` (`ptr_eq`). Building a fresh one per call changes
+         identity-based results.
+       - The finally-extraction traverser cache (`traverser_global_common_state.rs`,
+         `recovered_from_cache_traverser_state.rs`). It is algorithm state:
+         `MergePathActivePathTraverserHandler` branches on the runtime class
+         `RecoveredFromCacheTraverserState`, so removing it changes the algorithm.
+       - `BinaryXMLStrings` override entries (`put` from the deobfuscator). These are semantic
+         state that nothing can recompute. Only the decode memo goes (W16).
+       - `InfoStorage` interning of `ClassInfo`/`MethodInfo`/`FieldInfo`. It is the ID allocator
+         and gives `==` identity and identity-hash order.
+       - `CacheStorage.rootPkgs`. This is data computed by `RenameVisitor`, not a memo; only the
+         copies of it go (W8).
+       - The `ICodeCache` / `IUsageInfoCache` implementations (`api/impl_/*code_cache.rs`,
+         `api/usage/impl_/*`). They are public plugin API types. The CLI installs `NoOpCodeCache`
+         / the empty usage cache as Java does. Keep the types, never add uses.
+       - `synchronized_region_maker.rs` `cache_set`. It is a visited set (algorithm state)
+         despite the name.
+       - `AttributesReader.attrCache` (java-input, W17 reverted). A miss runs
+         `constPool.getUtf8`, which moves the const pool's `data` position. In
+         `ConstPoolReader.resolveMethodCallSite` that same `data` reader is the one `loadOne` is
+         reading the BootstrapMethods attribute from, so the cache hit is what keeps the reader
+         position correct. Without it, 7 bridge tests regressed (java-input `invokedynamic`:
+         `DataReader` index out of bounds). Whether a lookup hits is Java state, so the map stays.
+
+       Java-original caches that are pure derived data have no semantics beyond their query
+       results: `ClspGraph.initCache`, `ClassNode.buildCache`, `BinaryXMLParser.classNameCache`.
+       They are replaced (c), but the replacement must give the
+       same answers and the same order:
+       - `getImplementations` keeps the name-sorted list, and its keys include unresolved names.
+       - `getSuperTypes` keeps the bucket order of the Java `HashSet<String>` copy, including
+         the unresolved parent names, because `TypeSearch` and `FixTypesVisitor` iterate it.
+       - `mthInfoMap` keeps last-put-wins per class, including for duplicate classes that share
+         `MethodInfo`s.
+       - `ClspGraph` resolution happens after every class is added, through the final
+         `name_map` (an app class can shadow an android.jar class, and a parent can be a later
+         app class).
+       Any other cache found later follows c unless it fits one of the reasons above; add it
+       here with its reason.
+    e. *Work order and protocol.*
+       - **Order.** Phase A: W0 core types, W1 body slots, W2 hot body borrows, W4a/W4b
+         borrowed type getters, W5 `java::util::HashMap` node arena, W3 TypeSearch state, W9
+         attribute storage, W19 `Shared` guards. Phase B: W6 `mth_info_map`, W7 `ResolveMemo`,
+         W10 clsp graph, W12 `BodyKeys`, W13a root ID maps, W13b `TypeUpdateInfo`, W14 block
+         sets, W8 `NameGenBase`, W15/W16/W17 XML and java-input caches, W18 hot `MethodNode`
+         column. Phase C, after W5 has landed and been measured: W11 use sets.
+       - **Measure before choosing.** Where an item gives a count to measure (call counts, list
+         lengths, peak sizes), measure it with a temporary counter on the unmodified code
+         first, and pick the layout from the numbers. Put the numbers in the report.
+       - **One agent per item.** Each item touches only its files.
+       - **Per item:**
+         - run the module tests;
+         - run the 3 iteration APKs under the memory cap, then `diff -r` against
+           `target/tmp/golden/<N>`;
+         - time AuroraStore, min of 3 runs: wall, user and max RSS, with no other
+           cargo/rustc/jadx-rs/java process running;
+         - put the numbers in the report.
+       - **Temporary instrumentation.** Counters, `Instant` timers and assertions are removed
+         before the item ends.
+       - **Output change.** If an item changes output, it is wrong: fix it or revert it. Never
+         "accept" new goldens.
 
 ## External libraries
 

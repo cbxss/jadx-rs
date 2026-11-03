@@ -154,7 +154,7 @@ fn field_info_key(root: &RootNode, fi: FieldInfoId) -> FieldInfoKey {
 	FieldInfoKey::new(
 		FieldInfo::get_name(root, fi),
 		FieldInfo::get_type(root, fi),
-		ClassInfo::get_type(root, FieldInfo::get_decl_class(root, fi)),
+		ClassInfo::get_type(root, FieldInfo::get_decl_class(root, fi)).clone(),
 	)
 }
 

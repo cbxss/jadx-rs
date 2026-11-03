@@ -24,7 +24,7 @@ struct ClassNodeKey {
 
 impl ClassNodeKey {
     fn new(root: &RootNode, cls: ClassId) -> Self {
-        Self { type_: ClassInfo::get_type(root, ClassNode::get_class_info(root, cls)) }
+        Self { type_: ClassInfo::get_type(root, ClassNode::get_class_info(root, cls)).clone() }
     }
 }
 

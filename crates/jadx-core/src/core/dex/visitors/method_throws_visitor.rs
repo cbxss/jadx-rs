@@ -365,7 +365,7 @@ impl MethodThrowsVisitor {
 					}
 				}
 			} else {
-				let cls_type: ArgType = ClassInfo::get_type(cx.root, class_info);
+				let cls_type: ArgType = ClassInfo::get_type(cx.root, class_info).clone();
 				let cls_details: Option<ClspClassId> =
 					cx.root.get_clsp().get_cls_details(&cls_type);
 				if let Some(cls_details) = cls_details {
@@ -472,7 +472,7 @@ impl MethodThrowsVisitor {
 	) -> Option<MethodId> {
 		// search by exact full signature (with return value) to fight obfuscation (see test
 		// 'TestOverrideWithSameName')
-		let short_id: JStr = MethodInfo::get_short_id(root, mth);
+		let short_id: &JStr = MethodInfo::get_short_id(root, mth);
 		for &sup_mth in ClassNode::get_methods(root, cls).iter() {
 			let sup_info = MethodNode::get_method_info(root, sup_mth);
 			if MethodInfo::get_short_id(root, sup_info) == short_id {

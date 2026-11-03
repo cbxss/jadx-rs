@@ -219,7 +219,7 @@ fn build_invoke_node(
 			if call_arg_num < 0 {
 				// instance arg type
 				let decl_class = MethodInfo::get_decl_class(&*cx.root, call_mth_info);
-				arg_type = ClassInfo::get_type(&*cx.root, decl_class);
+				arg_type = ClassInfo::get_type(&*cx.root, decl_class).clone();
 			} else {
 				arg_type = call_arg_types[call_arg_num as usize].clone();
 				call_arg_num += 1;

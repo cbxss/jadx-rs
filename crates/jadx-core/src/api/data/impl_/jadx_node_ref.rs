@@ -78,7 +78,7 @@ fn for_mth_parts(root: &RootNode, decl_cls: &JavaClass, mth_node: MethodId) -> J
 	JadxNodeRef::new_ref_type_string_string(
 		RefType::METHOD,
 		get_class_ref_str(root, decl_cls),
-		Some(MethodInfo::get_short_id(root, MethodNode::get_method_info(root, mth_node))),
+		Some(MethodInfo::get_short_id(root, MethodNode::get_method_info(root, mth_node)).clone()),
 	)
 }
 
@@ -110,7 +110,7 @@ fn get_class_ref_str(root: &RootNode, cls: &JavaClass) -> JStr {
 
 /// `cls.getClassNode().getClassInfo().getRawName()` from the `ClassNode` (used by `forJavaNode`).
 fn get_class_ref_str_for_node(root: &RootNode, cls_node: ClassId) -> JStr {
-	ClassInfo::get_raw_name(root, ClassNode::get_class_info(root, cls_node))
+	ClassInfo::get_raw_name(root, ClassNode::get_class_info(root, cls_node)).clone()
 }
 
 /// Java `public class JadxNodeRef implements IJavaNodeRef`.

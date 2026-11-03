@@ -16,7 +16,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::visitors::typeinference::type_info::TypeInfo;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::string_utils;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, MethodBody};
 use crate::ir::{ArgId, BodyRef, CodeVarId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::util::HashSet;
@@ -24,9 +24,9 @@ use crate::java::{ArrayListItr, JList, JStr, JStrBuilder, JavaHash};
 
 // Java LOG is represented by the tracing call at its original use site.
 const SSA_VAR_COMPARATOR: fn(&Ctx<'_>, SsaVarId, SsaVarId) -> Ordering = |cx, a, b| {
-    SSAVar::get_reg_num(cx, a)
-        .cmp(&SSAVar::get_reg_num(cx, b))
-        .then_with(|| SSAVar::get_version(cx, a).cmp(&SSAVar::get_version(cx, b)))
+    let vars = &cx.body().ssa_vars;
+    let (a, b) = (&vars[a], &vars[b]);
+    a.reg_num.cmp(&b.reg_num).then_with(|| a.version.cmp(&b.version))
 };
 
 pub struct SSAVar {
@@ -72,8 +72,13 @@ impl SSAVar {
     }
 
     pub fn get_assign_insn(cx: &Ctx<'_>, this: SsaVarId) -> Option<InsnId> {
-        let assign = cx.body().ssa_vars[this].assign;
-        InsnArg::get_parent_insn(cx, assign)
+        Self::get_assign_insn_in(cx.body(), this)
+    }
+
+    /// `getAssignInsn()` over a body the caller already borrowed.
+    #[inline]
+    pub(crate) fn get_assign_insn_in(body: &MethodBody, this: SsaVarId) -> Option<InsnId> {
+        body.args[body.ssa_vars[this].assign].parent_insn
     }
 
     pub fn set_assign(cx: &mut Ctx<'_>, this: SsaVarId, assign: ArgId) {
@@ -104,8 +109,13 @@ impl SSAVar {
     }
 
     pub fn is_type_immutable(cx: &Ctx<'_>, this: SsaVarId) -> bool {
-        let assign = cx.body().ssa_vars[this].assign;
-        cx.body().args[assign]
+        Self::is_type_immutable_in(cx.body(), this)
+    }
+
+    /// `isTypeImmutable()` over a body the caller already borrowed.
+    #[inline]
+    pub(crate) fn is_type_immutable_in(body: &MethodBody, this: SsaVarId) -> bool {
+        body.args[body.ssa_vars[this].assign]
             .typed
             .attr_node
             .contains_a_flag(AFlag::IMMUTABLE_TYPE)
@@ -248,40 +258,27 @@ impl SSAVar {
         let assign_insn = InsnArg::get_parent_insn(cx, assign);
         if let Some(assign_insn) = assign_insn {
             if InsnNode::get_type(cx, assign_insn) == InsnType::PHI {
-                let assign_phi: InsnId = match cx.body().insns[assign_insn].kind {
+                let body = cx.body();
+                let assign_phi: InsnId = match body.insns[assign_insn].kind {
                     InsnNodeKind::PhiInsn(..) => assign_insn,
                     _ => panic!("ClassCastException: InsnNode cannot be cast to PhiInsn"),
                 };
-                if cx.body().ssa_vars[this].used_in_phi.is_none() {
-                    return JList::singleton_list(assign_phi);
-                }
-                let count = cx.body().ssa_vars[this]
-                    .used_in_phi
-                    .as_ref()
-                    .expect("NPE: usedInPhi")
-                    .len() as i32;
+                let used_in_phi = match &body.ssa_vars[this].used_in_phi {
+                    None => return JList::singleton_list(assign_phi),
+                    Some(used_in_phi) => used_in_phi,
+                };
+                let count = used_in_phi.len() as i32;
                 let mut list = JList::with_capacity(1i32.wrapping_add(count) as usize);
                 list.add(assign_phi);
-                list.add_all(
-                    cx.body().ssa_vars[this]
-                        .used_in_phi
-                        .as_ref()
-                        .expect("NPE: usedInPhi")
-                        .iter()
-                        .copied(),
-                );
+                list.add_all(used_in_phi.iter().copied());
                 return list;
             }
         }
-        if cx.body().ssa_vars[this].used_in_phi.is_none() {
-            return JList::empty_list();
+        match &cx.body().ssa_vars[this].used_in_phi {
+            None => JList::empty_list(),
+            // JAVA: returns the live usedInPhi list; no caller mutates or aliases it.
+            Some(used_in_phi) => used_in_phi.clone(),
         }
-        // JAVA: returns the live usedInPhi list; no caller mutates or aliases it.
-        cx.body().ssa_vars[this]
-            .used_in_phi
-            .as_ref()
-            .expect("NPE: usedInPhi")
-            .clone()
     }
 
     pub fn is_assign_in_phi(cx: &Ctx<'_>, this: SsaVarId) -> bool {
@@ -326,13 +323,15 @@ impl SSAVar {
     }
 
     pub fn get_code_var(cx: &Ctx<'_>, this: SsaVarId) -> CodeVarId {
-        if cx.body().ssa_vars[this].code_var.is_none() {
-            let mut message = JStrBuilder::new();
-            message.append_str("Code variable not set in ");
-            message.append(&Self::to_jstring(cx, this));
-            throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
+        match cx.body().ssa_vars[this].code_var {
+            Some(code_var) => code_var,
+            None => {
+                let mut message = JStrBuilder::new();
+                message.append_str("Code variable not set in ");
+                message.append(&Self::to_jstring(cx, this));
+                throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
+            }
         }
-        cx.body().ssa_vars[this].code_var.expect("NPE: codeVar")
     }
 
     pub fn set_code_var(cx: &mut Ctx<'_>, this: SsaVarId, code_var: CodeVarId) {
@@ -453,14 +452,28 @@ impl SSAVar {
         if this == o {
             return true;
         }
-        cx.body().ssa_vars[this].reg_num == cx.body().ssa_vars[o].reg_num
-            && cx.body().ssa_vars[this].version == cx.body().ssa_vars[o].version
+        Self::java_equals_in(cx.body(), this, o)
+    }
+
+    /// `java_equals` over a body the caller already borrowed (one body lookup per call site).
+    #[inline]
+    pub(crate) fn java_equals_in(body: &MethodBody, this: SsaVarId, o: SsaVarId) -> bool {
+        if this == o {
+            return true;
+        }
+        let (a, b) = (&body.ssa_vars[this], &body.ssa_vars[o]);
+        a.reg_num == b.reg_num && a.version == b.version
+    }
+
+    /// `getTypeInfo()` over a body the caller already borrowed.
+    #[inline]
+    pub(crate) fn type_info_in(body: &MethodBody, this: SsaVarId) -> &TypeInfo {
+        &body.ssa_vars[this].type_info
     }
 
     pub fn hash_code(cx: &Ctx<'_>, this: SsaVarId) -> i32 {
-        31i32
-            .wrapping_mul(cx.body().ssa_vars[this].reg_num)
-            .wrapping_add(cx.body().ssa_vars[this].version)
+        let var = &cx.body().ssa_vars[this];
+        31i32.wrapping_mul(var.reg_num).wrapping_add(var.version)
     }
 
     pub fn compare_to(cx: &Ctx<'_>, this: SsaVarId, o: SsaVarId) -> Ordering {
@@ -469,10 +482,11 @@ impl SSAVar {
 
     pub fn to_short_string(cx: &Ctx<'_>, this: SsaVarId) -> JStr {
         let mut sb = JStrBuilder::new();
+        let var = &cx.body().ssa_vars[this];
         sb.append_str("r");
-        sb.append_str(&cx.body().ssa_vars[this].reg_num.to_string());
+        sb.append_str(&var.reg_num.to_string());
         sb.append_char('v' as u16);
-        sb.append_str(&cx.body().ssa_vars[this].version.to_string());
+        sb.append_str(&var.version.to_string());
         sb.build()
     }
 
@@ -506,10 +520,8 @@ pub struct SSAVarKey {
 
 impl SSAVarKey {
     pub fn of(cx: &Ctx<'_>, ssa_var: SsaVarId) -> Self {
-        Self {
-            reg_num: SSAVar::get_reg_num(cx, ssa_var),
-            version: SSAVar::get_version(cx, ssa_var),
-        }
+        let var = &cx.body().ssa_vars[ssa_var];
+        Self { reg_num: var.reg_num, version: var.version }
     }
 }
 

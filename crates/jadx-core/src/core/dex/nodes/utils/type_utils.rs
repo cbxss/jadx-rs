@@ -392,7 +392,7 @@ impl TypeUtils {
 	/// Java `private ClassTypeVarsAttr buildClassTypeVarsAttr(ClassNode cls)`.
 	fn build_class_type_vars_attr(&self, root: &mut RootNode, cls: ClassId) -> AttrRef<ClassTypeVarsAttr> {
 		let mut map: HashMap<JStr, HashMap<ArgType, ArgType>> = HashMap::new();
-		let current_cls_type: ArgType = ClassInfo::get_type(&*root, ClassNode::get_class_info(&*root, cls));
+		let current_cls_type: ArgType = ClassInfo::get_type(&*root, ClassNode::get_class_info(&*root, cls)).clone();
 		let current_mapping: HashMap<ArgType, ArgType> = self.get_type_variables_mapping(root, &current_cls_type);
 		map.insert(current_cls_type.get_object(), current_mapping);
 

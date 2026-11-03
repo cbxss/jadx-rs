@@ -222,7 +222,7 @@ impl JsonCodeGen {
 			if MethodInfo::has_alias(cx.root, method_info) {
 				json_mth.set_alias(Some(MethodNode::get_alias(cx.root, mth)));
 			}
-			JsonMethod::set_signature(&mut json_mth, Some(MethodInfo::get_short_id(cx.root, method_info)));
+			JsonMethod::set_signature(&mut json_mth, Some(MethodInfo::get_short_id(cx.root, method_info).clone()));
 			let return_type: ArgType = MethodNode::get_return_type(cx.root, mth);
 			let return_type_alias = self.get_type_alias(cx, class_gen, &return_type);
 			JsonMethod::set_return_type(&mut json_mth, Some(return_type_alias));
@@ -253,7 +253,7 @@ impl JsonCodeGen {
 	///
 	/// Java returns `Collections.emptyList()` for the empty cases; the value is only stored in
 	/// `JsonMethod.lines` and serialized (as `[]`), never mutated, so an empty `Vec` is equivalent.
-	fn fill_mth_code(&self, cx: &mut Ctx<'_>, mth: MethodId, mth_gen: &MethodGen<'_>) -> Vec<JsonCodeLine> {
+	fn fill_mth_code<'m>(&self, cx: &mut Ctx<'_>, mth: MethodId, mth_gen: &'m MethodGen<'m>) -> Vec<JsonCodeLine> {
 		if MethodNode::is_no_code(cx.root, mth) {
 			return Vec::new();
 		}

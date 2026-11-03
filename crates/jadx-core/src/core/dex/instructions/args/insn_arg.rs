@@ -468,9 +468,11 @@ impl InsnArg {
 	}
 
 	pub fn get_type(cx: &Ctx, this: ArgId) -> Option<ArgType> {
-		match &cx.body().args[this].kind {
-			InsnArgKind::RegisterArg(_) => Some(RegisterArg::get_type(cx, this)),
-			_ => cx.body().args[this].typed.get_type(),
+		let body = cx.body();
+		let arg = &body.args[this];
+		match &arg.kind {
+			InsnArgKind::RegisterArg(_) => Some(RegisterArg::get_type_in(body, this)),
+			_ => arg.typed.get_type(),
 		}
 	}
 
@@ -512,16 +514,19 @@ impl InsnArg {
 	}
 
 	pub fn is_type_immutable(cx: &Ctx, this: ArgId) -> bool {
-		match &cx.body().args[this].kind {
-			InsnArgKind::RegisterArg(_) => RegisterArg::is_type_immutable(cx, this),
-			_ => cx.body().args[this].typed.is_type_immutable(),
+		let body = cx.body();
+		let arg = &body.args[this];
+		match &arg.kind {
+			InsnArgKind::RegisterArg(_) => RegisterArg::is_type_immutable_in(body, this),
+			_ => arg.typed.is_type_immutable(),
 		}
 	}
 
 	/// Java `equals(Object)`: virtual dispatch; no caller passes null (guide v2.1 question 4).
 	pub fn java_equals(cx: &Ctx, this: ArgId, other: ArgId) -> bool {
-		match &cx.body().args[this].kind {
-			InsnArgKind::RegisterArg(_) => RegisterArg::java_equals(cx, this, other),
+		let body = cx.body();
+		match &body.args[this].kind {
+			InsnArgKind::RegisterArg(_) => RegisterArg::java_equals_in(body, this, other),
 			InsnArgKind::LiteralArg(_) => LiteralArg::java_equals(cx, this, other),
 			InsnArgKind::InsnWrapArg(_) => InsnWrapArg::java_equals(cx, this, other),
 			InsnArgKind::NamedArg(_) => NamedArg::java_equals(cx, this, other),

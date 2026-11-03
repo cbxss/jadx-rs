@@ -60,7 +60,7 @@ impl TypeBoundInvokeAssign {
 			// use methods detail to resolve declaration class for virtual invokes
 			let mth_info = i_method_details::get_method_info(&*cx.root, &method_details);
 			let decl_class = MethodInfo::get_decl_class(&*cx.root, mth_info);
-			mth_decl_type = ClassInfo::get_type(&*cx.root, decl_class);
+			mth_decl_type = ClassInfo::get_type(&*cx.root, decl_class).clone();
 		} else {
 			mth_decl_type = instance_type.clone();
 		}

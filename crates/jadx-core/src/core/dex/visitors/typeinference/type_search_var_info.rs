@@ -7,11 +7,22 @@ use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{Shared, SsaVarId};
 use crate::java::{JList, JStr, JStrBuilder};
 
+/// Java `private ArgType currentType`: either null, the candidate at an index of
+/// `candidate_types` (what `reset`/`nextType` store, held as the index instead of a copy), or a
+/// type set from outside (`setCurrentType`/`markResolved`). `candidate_types` is never replaced
+/// while a `Candidate` index points into it: every `setCandidateTypes` call is preceded by a
+/// `setCurrentType`/`markResolved` on the same info (TypeSearch.fillTypeCandidates).
+enum CurrentType {
+	None,
+	Candidate(u32),
+	Explicit(ArgType),
+}
+
 /// Java `public class TypeSearchVarInfo` (value type, identity equality).
 pub struct TypeSearchVarInfo {
 	var: SsaVarId,
 	type_resolved: bool,
-	current_type: Option<ArgType>,
+	current_type: CurrentType,
 	candidate_types: Option<JList<ArgType>>,
 	current_index: i32,
 	constraints: Option<JList<Shared<dyn ITypeConstraint>>>,
@@ -22,7 +33,7 @@ impl TypeSearchVarInfo {
 		TypeSearchVarInfo {
 			var,
 			type_resolved: false,
-			current_type: None,
+			current_type: CurrentType::None,
 			candidate_types: None,
 			current_index: -1,
 			constraints: None,
@@ -30,7 +41,7 @@ impl TypeSearchVarInfo {
 	}
 
 	pub fn mark_resolved(&mut self, type_: ArgType) {
-		self.current_type = Some(type_);
+		self.current_type = CurrentType::Explicit(type_);
 		self.type_resolved = true;
 		self.candidate_types = Some(JList::empty_list());
 	}
@@ -41,7 +52,9 @@ impl TypeSearchVarInfo {
 		}
 		self.current_index = 0;
 		let candidate_types = self.candidate_types.as_ref().expect("NPE: TypeSearchVarInfo.candidateTypes");
-		self.current_type = Some(candidate_types[0].clone());
+		// JAVA: candidateTypes.get(0) throws IndexOutOfBoundsException on an empty list
+		let _ = &candidate_types[0];
+		self.current_type = CurrentType::Candidate(0);
 	}
 
 	/// Switch `currentType` to next candidate
@@ -55,7 +68,8 @@ impl TypeSearchVarInfo {
 		let len = candidate_types.len() as i32;
 		// JAVA: `% len` throws ArithmeticException for len == 0; Rust's `%` panics likewise
 		self.current_index = self.current_index.wrapping_add(1) % len;
-		self.current_type = Some(candidate_types[self.current_index as usize].clone());
+		// JAVA: currentType = candidateTypes.get(currentIndex)
+		self.current_type = CurrentType::Candidate(self.current_index as u32);
 		self.current_index == 0
 	}
 
@@ -71,12 +85,20 @@ impl TypeSearchVarInfo {
 		self.type_resolved = type_resolved;
 	}
 
-	pub fn get_current_type(&self) -> &Option<ArgType> {
-		&self.current_type
+	/// Java `getCurrentType()` (None = null).
+	#[inline]
+	pub fn get_current_type(&self) -> Option<&ArgType> {
+		match &self.current_type {
+			CurrentType::None => None,
+			CurrentType::Candidate(i) => {
+				Some(&self.candidate_types.as_ref().expect("NPE: TypeSearchVarInfo.candidateTypes")[*i as usize])
+			}
+			CurrentType::Explicit(t) => Some(t),
+		}
 	}
 
 	pub fn set_current_type(&mut self, current_type: ArgType) {
-		self.current_type = Some(current_type);
+		self.current_type = CurrentType::Explicit(current_type);
 	}
 
 	/// Java returns the stored list (null before it is set; no Java caller reads it then).
@@ -106,9 +128,9 @@ impl TypeSearchVarInfo {
 		let mut sb = JStrBuilder::new();
 		sb.append(&SSAVar::to_short_string(cx, self.var));
 		if self.type_resolved {
-			sb.append_str(", resolved type: ").append(&arg_type_to_string(&self.current_type));
+			sb.append_str(", resolved type: ").append(&arg_type_to_string(self.get_current_type()));
 		} else {
-			sb.append_str(", currentType=").append(&arg_type_to_string(&self.current_type));
+			sb.append_str(", currentType=").append(&arg_type_to_string(self.get_current_type()));
 			sb.append_str(", candidateTypes=").append(&candidate_types_to_string(&self.candidate_types));
 			sb.append_str(", constraints=").append(&constraints_to_string(cx, &self.constraints));
 		}
@@ -124,7 +146,7 @@ impl JavaToString for TypeSearchVarInfo {
 }
 
 /// `String.valueOf(ArgType)`: "null" for null.
-fn arg_type_to_string(t: &Option<ArgType>) -> JStr {
+fn arg_type_to_string(t: Option<&ArgType>) -> JStr {
 	match t {
 		Some(t) => t.to_jstring(),
 		None => JStr::from("null"),

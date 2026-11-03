@@ -44,7 +44,7 @@ use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::core::codegen::annotation_gen::AnnotationGen;
 use crate::core::codegen::insn_gen::{self, InsnGen};
 use crate::core::codegen::method_gen::{self, MethodGen};
-use crate::core::codegen::name_gen::{NameGen, NameGenBase};
+use crate::core::codegen::name_gen::NameGen;
 use crate::core::codegen::type_gen;
 use crate::core::codegen::utils::code_gen_utils;
 use crate::core::consts;
@@ -171,12 +171,9 @@ pub struct ClassGen<'a> {
 
 	body_gen_started: Cell<bool>,
 
-	/// `@Nullable`
-	outer_name_gen: Option<&'a NameGen>,
-
-	/// Not in Java: cache of the class-level part of `NameGen` (outer names, static field aliases,
-	/// inner class names, root packages), identical for every method of this class.
-	name_gen_base: NameGenBase,
+	/// `@Nullable`. Borrowed for `'a`, so the outer generator cannot change while this one (and
+	/// every method `NameGen` that borrows it) is alive.
+	outer_name_gen: Option<&'a NameGen<'a>>,
 }
 
 impl<'a> ClassGen<'a> {
@@ -226,7 +223,6 @@ impl<'a> ClassGen<'a> {
 			cls_decl_offset: Cell::new(0),
 			body_gen_started: Cell::new(false),
 			outer_name_gen: None,
-			name_gen_base: NameGenBase::default(),
 		}
 	}
 
@@ -1177,20 +1173,14 @@ impl<'a> ClassGen<'a> {
 	}
 
 	/// Java `@Nullable public NameGen getOuterNameGen()`.
-	pub fn get_outer_name_gen(&self) -> Option<&'a NameGen> {
+	pub fn get_outer_name_gen(&self) -> Option<&'a NameGen<'a>> {
 		self.outer_name_gen
 	}
 
 	/// Java `public void setOuterNameGen(@NotNull NameGen outerNameGen)`.
 	/// Only called on a freshly created generator (InsnGen.java:844), so `&mut self`.
-	pub fn set_outer_name_gen(&mut self, outer_name_gen: &'a NameGen) {
+	pub fn set_outer_name_gen(&mut self, outer_name_gen: &'a NameGen<'a>) {
 		self.outer_name_gen = Some(outer_name_gen);
-		self.name_gen_base.invalidate();
-	}
-
-	/// Not in Java: see `name_gen_base`.
-	pub fn name_gen_base(&self) -> &NameGenBase {
-		&self.name_gen_base
 	}
 }
 

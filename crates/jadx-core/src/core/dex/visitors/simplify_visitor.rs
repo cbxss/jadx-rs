@@ -207,7 +207,7 @@ impl SimplifyVisitor {
 	fn simplify_string_constructor(&self, cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<InsnId> {
 		let call_mth: MethodInfoId = ConstructorInsn::get_call_mth(cx, insn);
 		let decl_class = MethodInfo::get_decl_class(cx.root, call_mth);
-		if ClassInfo::get_type(cx.root, decl_class) == *arg_type::STRING
+		if *ClassInfo::get_type(cx.root, decl_class) == *arg_type::STRING
 			&& InsnNode::get_args_count(cx, insn) != 0
 			&& InsnArg::is_insn_wrap(cx, InsnNode::get_arg(cx, insn, 0))
 		{
@@ -455,7 +455,7 @@ fn convert_invoke(cx: &mut Ctx<'_>, mth: MethodId, insn: InsnId) -> Option<InsnI
 
 	let decl_class = MethodInfo::get_decl_class(cx.root, call_mth);
 	if ClassInfo::get_full_name(cx.root, decl_class) == JStr::from(consts::CLASS_STRING_BUILDER)
-		&& MethodInfo::get_short_id(cx.root, call_mth) == JStr::from(consts::MTH_TOSTRING_SIGNATURE)
+		&& *MethodInfo::get_short_id(cx.root, call_mth) == consts::MTH_TOSTRING_SIGNATURE
 	{
 		let instance_arg: ArgId = InsnNode::get_arg(cx, insn, 0);
 		if InsnArg::is_insn_wrap(cx, instance_arg) {

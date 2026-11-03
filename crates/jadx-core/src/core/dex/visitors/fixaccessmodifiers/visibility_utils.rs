@@ -103,11 +103,9 @@ impl VisibilityUtils {
 
 	/// Java `private boolean isSuperType(ClassNode cls, ClassNode superCls)`.
 	fn is_super_type(&self, root: &RootNode, cls: ClassId, super_cls: ClassId) -> bool {
-		let cls_raw_name = ClassNode::get_raw_name(root, cls);
-		root.get_clsp()
-			.get_super_types(&cls_raw_name)
-			.iter()
-			.any(|x| *x == ClassNode::get_raw_name(root, super_cls))
+		// JAVA: root.getClsp().getSuperTypes(cls.getRawName()).stream().anyMatch(x -> x.equals(superCls.getRawName()))
+		// is isImplements(cls.getRawName(), superCls.getRawName()).
+		root.get_clsp().is_implements(&ClassNode::get_raw_name(root, cls), &ClassNode::get_raw_name(root, super_cls))
 	}
 }
 

@@ -14,7 +14,7 @@ use crate::core::dex::instructions::args::ssa_var::{SSAVar, SSAVarKey};
 use crate::core::dex::instructions::args::typed::Typed;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, MethodBody};
 use crate::ir::insn_tree::ForeignSsaVar;
 use crate::ir::{ArgId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
@@ -78,8 +78,14 @@ impl RegisterArg {
     }
 
     pub fn get_type(cx: &Ctx<'_>, this: ArgId) -> ArgType {
-        if let Some(s_var) = Self::data(cx, this).s_var {
-            return SSAVar::get_type_info(cx, s_var).get_type().clone();
+        Self::get_type_in(cx.body(), this)
+    }
+
+    /// `getType()` over a body the caller already borrowed.
+    #[inline]
+    pub(crate) fn get_type_in(body: &MethodBody, this: ArgId) -> ArgType {
+        if let Some(s_var) = Self::data_in(body, this).s_var {
+            return SSAVar::type_info_in(body, s_var).get_type().clone();
         }
         arg_type::UNKNOWN.clone()
     }
@@ -103,17 +109,24 @@ impl RegisterArg {
         if let Some(s_var) = Self::data(cx, this).s_var {
             return SSAVar::get_immutable_type(cx, s_var);
         }
-        if cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::IMMUTABLE_TYPE) {
-            return cx.body().args[this].typed.type_.clone();
+        let typed = &cx.body().args[this].typed;
+        if typed.attr_node.contains_a_flag(AFlag::IMMUTABLE_TYPE) {
+            return typed.type_.clone();
         }
         None
     }
 
     pub fn is_type_immutable(cx: &Ctx<'_>, this: ArgId) -> bool {
-        if let Some(s_var) = Self::data(cx, this).s_var {
-            return SSAVar::is_type_immutable(cx, s_var);
+        Self::is_type_immutable_in(cx.body(), this)
+    }
+
+    /// `isTypeImmutable()` over a body the caller already borrowed.
+    #[inline]
+    pub(crate) fn is_type_immutable_in(body: &MethodBody, this: ArgId) -> bool {
+        if let Some(s_var) = Self::data_in(body, this).s_var {
+            return SSAVar::is_type_immutable_in(body, s_var);
         }
-        cx.body().args[this].typed.attr_node.contains_a_flag(AFlag::IMMUTABLE_TYPE)
+        body.args[this].typed.attr_node.contains_a_flag(AFlag::IMMUTABLE_TYPE)
     }
 
     pub fn get_s_var(cx: &Ctx<'_>, this: ArgId) -> Option<SsaVarId> {
@@ -225,18 +238,16 @@ impl RegisterArg {
     }
 
     pub fn get_assign_insn(cx: &Ctx<'_>, this: ArgId) -> Option<InsnId> {
-        let s_var = Self::data(cx, this).s_var;
-        if s_var.is_none() {
-            return None;
-        }
-        let assign = SSAVar::get_assign(cx, s_var.expect("NPE: RegisterArg.sVar is null"));
-        InsnArg::get_parent_insn(cx, assign)
+        let body = cx.body();
+        let s_var = Self::data_in(body, this).s_var?;
+        SSAVar::get_assign_insn_in(body, s_var)
     }
 
     pub fn equal_register_and_type(cx: &Ctx<'_>, this: ArgId, arg: ArgId) -> bool {
-        Self::data(cx, this).reg_num == Self::data(cx, arg).reg_num && {
-            let type_ = cx.body().args[this].typed.type_.clone().expect("NPE: RegisterArg.type is null");
-            let other_type = cx.body().args[arg].typed.type_.clone();
+        let body = cx.body();
+        Self::data_in(body, this).reg_num == Self::data_in(body, arg).reg_num && {
+            let type_ = body.args[this].typed.type_.as_ref().expect("NPE: RegisterArg.type is null");
+            let other_type = body.args[arg].typed.type_.as_ref();
             other_type.is_some_and(|other_type| type_ == other_type)
         }
     }
@@ -245,22 +256,20 @@ impl RegisterArg {
         if this == arg {
             return true;
         }
-        if !InsnArg::is_register(cx, arg) {
-            return false;
-        }
-        Self::data(cx, this).reg_num == Self::get_reg_num(cx, arg)
-            && match (Self::data(cx, this).s_var, Self::get_s_var(cx, arg)) {
-                (Some(a), Some(b)) => a == b || SSAVar::java_equals(cx, a, b),
-                (None, None) => true,
-                _ => false,
-            }
+        let body = cx.body();
+        let other = match &body.args[arg].kind {
+            InsnArgKind::RegisterArg(other) => other,
+            _ => return false,
+        };
+        Self::same_reg_and_s_var_data(body, Self::data_in(body, this), other)
     }
 
     pub fn same_reg(cx: &Ctx<'_>, this: ArgId, arg: ArgId) -> bool {
-        if !InsnArg::is_register(cx, arg) {
-            return false;
+        let body = cx.body();
+        match &body.args[arg].kind {
+            InsnArgKind::RegisterArg(other) => Self::data_in(body, this).reg_num == other.reg_num,
+            _ => false,
         }
-        Self::data(cx, this).reg_num == Self::get_reg_num(cx, arg)
     }
 
     pub fn same_type(cx: &Ctx<'_>, this: ArgId, arg: ArgId) -> bool {
@@ -293,12 +302,29 @@ impl RegisterArg {
         if this == obj {
             return true;
         }
-        if !matches!(&cx.body().args[obj].kind, InsnArgKind::RegisterArg(_)) {
-            return false;
+        Self::java_equals_in(cx.body(), this, obj)
+    }
+
+    /// `java_equals` over a body the caller already borrowed.
+    #[inline]
+    pub(crate) fn java_equals_in(body: &MethodBody, this: ArgId, obj: ArgId) -> bool {
+        if this == obj {
+            return true;
         }
-        Self::data(cx, this).reg_num == Self::data(cx, obj).reg_num
-            && match (Self::data(cx, this).s_var, Self::get_s_var(cx, obj)) {
-                (Some(a), Some(b)) => a == b || SSAVar::java_equals(cx, a, b),
+        let other = match &body.args[obj].kind {
+            InsnArgKind::RegisterArg(other) => other,
+            _ => return false,
+        };
+        Self::same_reg_and_s_var_data(body, Self::data_in(body, this), other)
+    }
+
+    /// Shared tail of `equals` / `sameRegAndSVar`: `regNum == other.regNum &&
+    /// Objects.equals(sVar, other.sVar)`.
+    #[inline]
+    fn same_reg_and_s_var_data(body: &MethodBody, a: &RegisterArg, b: &RegisterArg) -> bool {
+        a.reg_num == b.reg_num
+            && match (a.s_var, b.s_var) {
+                (Some(x), Some(y)) => SSAVar::java_equals_in(body, x, y),
                 (None, None) => true,
                 _ => false,
             }
@@ -392,7 +418,12 @@ impl RegisterArg {
 
 impl RegisterArg {
     fn data<'a>(cx: &'a Ctx<'_>, this: ArgId) -> &'a RegisterArg {
-        match &cx.body().args[this].kind {
+        Self::data_in(cx.body(), this)
+    }
+
+    #[inline]
+    fn data_in(body: &MethodBody, this: ArgId) -> &RegisterArg {
+        match &body.args[this].kind {
             InsnArgKind::RegisterArg(register) => register,
             _ => panic!("ClassCastException: InsnArg is not RegisterArg"),
         }

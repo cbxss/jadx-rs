@@ -251,5 +251,5 @@ fn is_to_string(cx: &Ctx<'_>, inst: InsnId) -> bool {
 		&& ClassInfo::get_full_name(&*cx.root, MethodInfo::get_decl_class(&*cx.root, InvokeNode::get_call_mth(cx, inst)))
 			== JStr::from(consts::CLASS_STRING_BUILDER)
 		&& MethodInfo::get_short_id(&*cx.root, InvokeNode::get_call_mth(cx, inst))
-			== JStr::from(consts::MTH_TOSTRING_SIGNATURE)
+			== consts::MTH_TOSTRING_SIGNATURE
 }

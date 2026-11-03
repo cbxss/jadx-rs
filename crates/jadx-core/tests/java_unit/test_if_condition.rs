@@ -9,10 +9,8 @@ use jadx_core::core::dex::instructions::if_op::IfOp;
 use jadx_core::core::dex::nodes::root_node::RootNode;
 use jadx_core::core::dex::regions::conditions::compare::Compare;
 use jadx_core::core::dex::regions::conditions::if_condition::{self, merge, not, simplify, IfCondition, Mode};
-use jadx_core::ir::arena::Arena;
 use jadx_core::ir::context::{Ctx, MethodBody, Unit};
 use jadx_core::ir::{ArgId, ClassId, CondId, Epoch, MethodId, UnitId};
-use jadx_core::java::util::LinkedHashMap;
 
 /// Java objects of these tests live on the heap with no owning method; here they need a method
 /// body arena, so each test runs in a standalone body of a dummy method.
@@ -20,15 +18,8 @@ use jadx_core::java::util::LinkedHashMap;
 fn with_cx(f: impl FnOnce(&mut Ctx<'_>)) {
 	let mut root = RootNode::new_jadx_args(JadxArgs::new());
 	let mth = MethodId(0);
-	let mut bodies = LinkedHashMap::default();
-	bodies.insert(mth, Some(Box::new(MethodBody::new(Epoch(0)))));
-	let mut unit = Unit {
-		id: UnitId(0),
-		top: ClassId(0),
-		bodies,
-		code_vars: Arena::new(),
-		retired: Default::default(),
-	};
+	let mut unit = Unit::new(UnitId(0), ClassId(0));
+	unit.put_body(&mut root.arenas.method_body_slot, mth, Some(Box::new(MethodBody::new(Epoch(0)))));
 	let mut cx = Ctx::new(&mut root, &mut unit, Some(mth));
 	f(&mut cx);
 }

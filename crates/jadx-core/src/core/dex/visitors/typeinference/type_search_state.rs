@@ -10,7 +10,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, MethodId, SsaVarId};
 use crate::java::exceptions::throw;
-use crate::java::util::LinkedHashMap;
+use crate::java::util::FxHashMap;
 use crate::java::{JList, JStrBuilder, JavaThrowable};
 
 /// Java `public class TypeSearchState` (value type, identity equality).
@@ -18,13 +18,15 @@ use crate::java::{JList, JStrBuilder, JavaThrowable};
 /// The Java map is keyed by `SSAVar` with Java `equals` (regNum + version), so the key is the
 /// `SSAVarKey` value struct; the stored `TypeSearchVarInfo` keeps the `SsaVarId` it was created with.
 pub struct TypeSearchState {
-	// JAVA: `Map<SSAVar, TypeSearchVarInfo> varInfoMap = new LinkedHashMap<>()`.
-	// PERF: the infos live in a dense `Vec` (slot order = LinkedHashMap insertion order of the
-	// key; a re-inserted equal key replaces the value in place, as `LinkedHashMap.put` does),
-	// the map holds key -> slot, and `id_slot` caches SsaVarId -> slot for the vars the map was
-	// built from (same result as the key lookup; keys do not change during a type search).
-	var_info_map: LinkedHashMap<SSAVarKey, usize>,
+	// JAVA: `Map<SSAVar, TypeSearchVarInfo> varInfoMap = new LinkedHashMap<>()`, filled once in
+	// the constructor from `mth.getSVars()`.
+	// order: LinkedHashMap insertion order. `infos` holds one info per distinct `SSAVarKey`, in
+	// the position the key was first put; a later var with an equal key replaces the value in
+	// place (`LinkedHashMap.put` of a present key). The Java iteration (`getAllVars` and friends)
+	// walks `infos` in that order.
 	infos: Vec<TypeSearchVarInfo>,
+	// SsaVarId -> slot in `infos` for every var of the build list (NO_SLOT for other ids). A var
+	// whose key was replaced points at the slot of its key, as the Java equals-keyed get does.
 	id_slot: Vec<u32>,
 }
 
@@ -33,13 +35,14 @@ const NO_SLOT: u32 = u32::MAX;
 impl TypeSearchState {
 	pub fn new(cx: &Ctx<'_>, mth: MethodId) -> TypeSearchState {
 		let vars = MethodNode::get_s_vars(cx, mth);
-		let mut var_info_map: LinkedHashMap<SSAVarKey, usize> = LinkedHashMap::with_capacity_and_hasher(vars.len(), Default::default());
+		// Build-time key -> slot index: resolves equal keys as `LinkedHashMap.put` does.
+		let mut key_slot: FxHashMap<SSAVarKey, usize> = FxHashMap::with_capacity_and_hasher(vars.len(), Default::default());
 		let mut infos: Vec<TypeSearchVarInfo> = Vec::with_capacity(vars.len());
 		let max_id = vars.iter().map(|v| v.0 as usize + 1).max().unwrap_or(0);
 		let mut id_slot: Vec<u32> = vec![NO_SLOT; max_id];
 		for &var in vars {
 			let key = SSAVarKey::of(cx, var);
-			let slot = match var_info_map.get(&key) {
+			let slot = match key_slot.get(&key) {
 				Some(&slot) => {
 					infos[slot] = TypeSearchVarInfo::new(var);
 					slot
@@ -47,13 +50,13 @@ impl TypeSearchState {
 				None => {
 					let slot = infos.len();
 					infos.push(TypeSearchVarInfo::new(var));
-					var_info_map.insert(key, slot);
+					key_slot.insert(key, slot);
 					slot
 				}
 			};
 			id_slot[var.0 as usize] = slot as u32;
 		}
-		TypeSearchState { var_info_map, infos, id_slot }
+		TypeSearchState { infos, id_slot }
 	}
 
 	/// Slot of the info `getVarInfo(var)` returns, or None if the map has no such key.
@@ -63,7 +66,11 @@ impl TypeSearchState {
 				return Some(slot as usize);
 			}
 		}
-		self.var_info_map.get(&SSAVarKey::of(cx, var)).copied()
+		// JAVA: equals-keyed `varInfoMap.get(var)` for a var outside the build list: the slots
+		// hold one var per distinct key and keys do not change during a search, so comparing
+		// against each slot's var gives the map's answer.
+		let key = SSAVarKey::of(cx, var);
+		self.infos.iter().position(|info| SSAVarKey::of(cx, info.get_var()) == key)
 	}
 
 	pub(crate) fn slot_of(&self, cx: &Ctx<'_>, var: SsaVarId) -> usize {
@@ -102,7 +109,7 @@ impl TypeSearchState {
 				// JAVA: getVarInfo(null) → map.get(null) misses → JadxRuntimeException
 				None => var_info_not_found(cx, None),
 			};
-			return var_info.get_current_type().clone();
+			return var_info.get_current_type().cloned();
 		}
 		InsnArg::get_type(cx, arg)
 	}

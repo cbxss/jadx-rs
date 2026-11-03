@@ -245,7 +245,7 @@ struct ClassNodeKey {
 impl ClassNodeKey {
 	fn of(root: &RootNode, id: ClassId) -> ClassNodeKey {
 		let cls_info = ClassNode::get_class_info(root, id);
-		ClassNodeKey { id, cls_info_type: ClassInfo::get_type(root, cls_info) }
+		ClassNodeKey { id, cls_info_type: ClassInfo::get_type(root, cls_info).clone() }
 	}
 }
 
@@ -381,7 +381,7 @@ fn fix_field_access(cx: &mut Ctx<'_>, mth: MethodId, field_info: FieldInfoId, fi
 		}
 	}
 	// apply cast
-	let decl_cls_type: ArgType = ClassInfo::get_type(&*cx.root, FieldInfo::get_decl_class(&*cx.root, field_info));
+	let decl_cls_type: ArgType = ClassInfo::get_type(&*cx.root, FieldInfo::get_decl_class(&*cx.root, field_info)).clone();
 	let cast_insn: InsnId = IndexInsnNode::new(cx, InsnType::CAST, InsnIndex::Type(decl_cls_type), 1);
 	let dup: ArgId = InsnArg::duplicate(cx, arg);
 	InsnNode::add_arg(cx, cast_insn, dup);

@@ -139,7 +139,7 @@ impl InvokeNode {
 		if instance_call {
 			let r = if is_range { k } else { insn.get_reg(k) };
 			let decl_class = MethodInfo::get_decl_class(&*cx.root, mth);
-			let decl_type = ClassInfo::get_type(&*cx.root, decl_class);
+			let decl_type = ClassInfo::get_type(&*cx.root, decl_class).clone();
 			InsnNode::add_reg_int_arg_type(cx, this, r, decl_type);
 			k = k.wrapping_add(1);
 		}

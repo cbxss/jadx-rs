@@ -24,10 +24,8 @@ use jadx_core::core::dex::visitors::typeinference::type_bound_field_get_assign::
 use jadx_core::core::dex::visitors::typeinference::type_bound_invoke_assign::TypeBoundInvokeAssign;
 use jadx_core::core::dex::visitors::typeinference::type_bound_invoke_use::TypeBoundInvokeUse;
 use jadx_core::core::dex::visitors::typeinference::type_info::TypeInfo;
-use jadx_core::ir::arena::Arena;
 use jadx_core::ir::context::{Ctx, MethodBody, Unit};
 use jadx_core::ir::{ArgId, ClassId, Epoch, MethodId, Shared, UnitId};
-use jadx_core::java::util::LinkedHashMap;
 use jadx_core::java::JStr;
 
 /// A root with the jadx class set loaded and a standalone body of a dummy method.
@@ -36,15 +34,8 @@ fn with_cx(f: impl FnOnce(&mut Ctx<'_>)) {
 	let mut root = RootNode::new_jadx_args(JadxArgs::new());
 	root.init_class_path();
 	let mth = MethodId(0);
-	let mut bodies = LinkedHashMap::default();
-	bodies.insert(mth, Some(Box::new(MethodBody::new(Epoch(0)))));
-	let mut unit = Unit {
-		id: UnitId(0),
-		top: ClassId(0),
-		bodies,
-		code_vars: Arena::new(),
-		retired: Default::default(),
-	};
+	let mut unit = Unit::new(UnitId(0), ClassId(0));
+	unit.put_body(&mut root.arenas.method_body_slot, mth, Some(Box::new(MethodBody::new(Epoch(0)))));
 	let mut cx = Ctx::new(&mut root, &mut unit, Some(mth));
 	f(&mut cx);
 }

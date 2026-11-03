@@ -253,7 +253,7 @@ struct ClassNodeKey {
 impl ClassNodeKey {
 	fn new(root: &RootNode, cls: ClassId) -> ClassNodeKey {
 		ClassNodeKey {
-			type_: ClassInfo::get_type(root, ClassNode::get_class_info(root, cls)),
+			type_: ClassInfo::get_type(root, ClassNode::get_class_info(root, cls)).clone(),
 			cls,
 		}
 	}

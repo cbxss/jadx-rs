@@ -432,7 +432,7 @@ impl TypeInferenceVisitor {
 					let handler = exc_handler_attr.get_ref().get_handler();
 					let catch_types: Vec<ClassInfoId> = ExceptionHandler::get_catch_types(cx, handler).to_vec();
 					for catch_type in catch_types {
-						let t: ArgType = ClassInfo::get_type(&*cx.root, catch_type);
+						let t: ArgType = ClassInfo::get_type(&*cx.root, catch_type).clone();
 						self.add_bound(cx, var, Some(NewTypeBound::Const(TypeBoundConst::new_bound_enum_arg_type(BoundEnum::ASSIGN, t))));
 					}
 				} else {
@@ -507,7 +507,7 @@ impl TypeInferenceVisitor {
 			}
 		}
 		let class_type: ClassInfoId = ConstructorInsn::get_class_type(cx, ctr);
-		ClassInfo::get_type(&*cx.root, class_type)
+		ClassInfo::get_type(&*cx.root, class_type).clone()
 	}
 
 	/// Java `private ITypeBound makeAssignFieldGetBound(IndexInsnNode insn)`.
@@ -599,7 +599,7 @@ impl TypeInferenceVisitor {
 		// for override methods use origin declared class as a type
 		if let MethodDetails::Mth(call_mth) = method_details {
 			let decl_cls: ClassInfoId = cxr.root.get_method_utils().get_method_origin_decl_class(&*cxr.root, call_mth);
-			let decl_type: ArgType = ClassInfo::get_type(&*cxr.root, decl_cls);
+			let decl_type: ArgType = ClassInfo::get_type(&*cxr.root, decl_cls).clone();
 			return Some(NewTypeBound::Const(TypeBoundConst::new_bound_enum_arg_type_register_arg(
 				BoundEnum::USE,
 				decl_type,

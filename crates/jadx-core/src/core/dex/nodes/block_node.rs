@@ -241,9 +241,10 @@ impl BlockNode {
 				to_remove.add(b);
 			}
 		}
-		if cx.body().blocks[block].attr_node.contains_a_flag(AFlag::LOOP_END) {
+		let attr_node = &cx.body().blocks[block].attr_node;
+		if attr_node.contains_a_flag(AFlag::LOOP_END) {
 			// Java `getAll` returns an empty list when the attribute is absent.
-			let loops: Vec<LoopId> = match cx.body().blocks[block].attr_node.get_all::<LoopId>(&a_type::LOOP) {
+			let loops: Vec<LoopId> = match attr_node.get_all::<LoopId>(&a_type::LOOP) {
 				Some(attr) => attr.get_ref().get_list().to_vec(),
 				None => Vec::new(),
 			};
@@ -257,7 +258,8 @@ impl BlockNode {
 		let mut result: JList<BlockId> = JList::from(Self::get_successors(cx, block).to_vec());
 		// Java `result.removeAll(toRemove)`: removes every element `e` with `toRemove.contains(e)`
 		// (`BlockNode.equals`, by `cid`).
-		result.remove_if(|&e| to_remove.iter().any(|&r| Self::java_equals(cx, e, r)));
+		let blocks = &cx.body().blocks;
+		result.remove_if(|&e| to_remove.iter().any(|&r| e == r || blocks[e].cid == blocks[r].cid));
 		CleanSuccessors::Own(result)
 	}
 
@@ -278,8 +280,9 @@ impl BlockNode {
 
 	/// Check if 'block' dominated on this node
 	pub fn is_dominator(cx: &Ctx<'_>, this: BlockId, block: BlockId) -> bool {
-		let pos = Self::get_pos(cx, block);
-		cx.body().blocks[this].doms.as_ref().expect("NPE: BlockNode.doms").get_int(pos)
+		let blocks = &cx.body().blocks;
+		let pos = blocks[block].pos;
+		blocks[this].doms.as_ref().expect("NPE: BlockNode.doms").get_int(pos)
 	}
 
 	/// Dominators of this node (exclude itself)
@@ -392,12 +395,14 @@ impl BlockNode {
 		}
 		// JAVA: `!(obj instanceof BlockNode)` unreachable — parameter is a BlockId.
 		let other = obj;
-		cx.body().blocks[this].cid == cx.body().blocks[other].cid
+		let blocks = &cx.body().blocks;
+		blocks[this].cid == blocks[other].cid
 	}
 
 	/// Java `@Override public int compareTo(@NotNull BlockNode o)` (`Integer.compare(cid, o.cid)`).
 	pub fn compare_to(cx: &Ctx<'_>, this: BlockId, o: BlockId) -> Ordering {
-		cx.body().blocks[this].cid.cmp(&cx.body().blocks[o].cid)
+		let blocks = &cx.body().blocks;
+		blocks[this].cid.cmp(&blocks[o].cid)
 	}
 
 	/// Java `@Override public String baseString()` (`IContainer`).

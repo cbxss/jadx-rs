@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::core::clsp::clsp_graph::Implementations;
 use crate::core::consts;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
@@ -43,6 +44,15 @@ pub struct TypeSearch {
 
 const VARS_PROCESS_LIMIT: i32 = 5_000;
 const CANDIDATES_COUNT_LIMIT: i32 = 10;
+
+/// `getNarrowTypes` result. Java maps a class's implementations list eagerly through
+/// `ArgType::object`; the mapping is pure, so `Implementations` is mapped one class at a time by
+/// the candidate loop, which stops at `CANDIDATES_COUNT_LIMIT` (a wildcard use type narrows to
+/// every class extending `java.lang.Object`).
+enum NarrowTypes {
+	List(Vec<ArgType>),
+	Implementations(Implementations),
+}
 const SEARCH_ITERATION_LIMIT: i32 = 1_000_000;
 
 impl TypeSearch {
@@ -102,7 +112,7 @@ impl TypeSearch {
 		for var in resolved_vars {
 			let ssa_var = self.state.get_var_info(cx, var).get_var();
 			let resolved_type: ArgType =
-				self.state.get_var_info(cx, var).get_current_type().clone().expect("NPE: TypeSearchVarInfo.currentType");
+				self.state.get_var_info(cx, var).get_current_type().cloned().expect("NPE: TypeSearchVarInfo.currentType");
 			if !resolved_type.is_type_known() {
 				// ignore unknown variables
 				continue;
@@ -119,7 +129,7 @@ impl TypeSearch {
 		for var in updated_vars {
 			let ssa_var = self.state.get_var_info(cx, var).get_var();
 			let current_type: ArgType =
-				self.state.get_var_info(cx, var).get_current_type().clone().expect("NPE: TypeSearchVarInfo.currentType");
+				self.state.get_var_info(cx, var).get_current_type().cloned().expect("NPE: TypeSearchVarInfo.currentType");
 			// JAVA: typeUpdate.applyWithWiderIgnSame(mth, var.getVar(), var.getCurrentType());
 			// TypeUpdate lives in RootNode; its Clone shares the same Java object (type_update.rs).
 			let type_update: TypeUpdate = cx.root.get_type_update().clone();
@@ -230,7 +240,7 @@ impl TypeSearch {
 	#[inline]
 	fn src_type<'a>(&'a self, src: &'a ArgSrc) -> Option<&'a ArgType> {
 		match src {
-			ArgSrc::Slot(slot) => self.state.slot(*slot).get_current_type().as_ref(),
+			ArgSrc::Slot(slot) => self.state.slot(*slot).get_current_type(),
 			ArgSrc::Fixed(t) => t.as_ref(),
 		}
 	}
@@ -389,8 +399,19 @@ impl TypeSearch {
 			self.add_candidate_types(cx, bounds, &mut candidate_types, wider.iter());
 		}
 		for use_type in uses.iter() {
-			let narrow = self.get_narrow_types(cx, use_type);
-			self.add_candidate_types(cx, bounds, &mut candidate_types, narrow.iter());
+			match self.get_narrow_types(cx, use_type) {
+				NarrowTypes::List(narrow) => self.add_candidate_types(cx, bounds, &mut candidate_types, narrow.iter()),
+				NarrowTypes::Implementations(narrow) => {
+					// add_candidate_types over the mapped list, mapping one class at a time.
+					let type_update = cx.root.get_type_update().clone();
+					for node in narrow.nodes() {
+						let candidate_type: ArgType = cx.root.get_clsp().get_node_type(&*cx.root, node);
+						if Self::add_candidate_type_with(cx, &type_update, bounds, &mut candidate_types, &candidate_type) {
+							break;
+						}
+					}
+				}
+			}
 		}
 
 		self.add_usage_type_candidates(cx, ssa_var, bounds, &mut candidate_types);
@@ -509,7 +530,7 @@ impl TypeSearch {
 		if type_.is_type_known() {
 			if type_.is_object() {
 				let clsp = cx.root.get_clsp();
-				let ancestors = clsp.get_super_types(&type_.get_object());
+				let ancestors = clsp.get_super_types(&*cx.root, type_.get_object_ref());
 				return ancestors.iter().map(|s| arg_type::object(s)).collect();
 			}
 		} else {
@@ -519,22 +540,22 @@ impl TypeSearch {
 		Vec::new()
 	}
 
-	fn get_narrow_types(&self, cx: &Ctx<'_>, type_: &ArgType) -> Arc<[ArgType]> {
+	fn get_narrow_types(&self, cx: &Ctx<'_>, type_: &ArgType) -> NarrowTypes {
 		if type_.is_type_known() {
 			if type_.is_object() {
 				if *type_ == *arg_type::OBJECT {
 					// a lot of objects to return
-					return Arc::from([arg_type::OBJECT.clone()]);
+					return NarrowTypes::List(vec![arg_type::OBJECT.clone()]);
 				}
 				// JAVA: clsp.getImplementations(type.getObject()).stream().map(ArgType::object)
-				// PERF: the mapped list is memoized per class name in ClspGraph.
-				return cx.root.get_clsp().get_implementation_types(&type_.get_object());
+				// .collect(Collectors.toList()); mapped lazily by the caller (see NarrowTypes).
+				return NarrowTypes::Implementations(cx.root.get_clsp().get_implementation_nodes(type_.get_object_ref()));
 			}
 		} else {
-			return self.expand_unknown_type(type_).into();
+			return NarrowTypes::List(self.expand_unknown_type(type_));
 		}
 		// JAVA: Collections.emptyList()
-		Arc::from([])
+		NarrowTypes::List(Vec::new())
 	}
 
 	fn expand_unknown_type(&self, type_: &ArgType) -> Vec<ArgType> {

@@ -421,7 +421,7 @@ fn check_for_instance_field_usage(root: &mut RootNode, cls: ClassId, ctr: Method
 	}
 	let inst_fld: Option<FieldId> = {
 		let r: &RootNode = &*root;
-		let cls_type: ArgType = ClassInfo::get_type(r, ClassNode::get_class_info(r, cls));
+		let cls_type: ArgType = ClassInfo::get_type(r, ClassNode::get_class_info(r, cls)).clone();
 		list_utils::filter_only_one(ClassNode::get_fields(r, cls), |&f| {
 			FieldNode::get_access_flags(r, f).contains_flags(&[
 				access_flags::PUBLIC,

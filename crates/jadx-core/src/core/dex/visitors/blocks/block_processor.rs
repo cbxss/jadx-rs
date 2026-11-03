@@ -284,6 +284,7 @@ fn fix_unreachable_split_cross(cx: &mut Ctx<'_>, mth: MethodId, split_cross: Blo
 		Some(b) if BlockNode::get_predecessors(cx, b).len() == 1 => b,
 		_ => return false,
 	};
+	// order: java HashSet bucket order (iterated into `removeFromMethod`'s list), so it stays a HashSet.
 	let mut remove_set: HashSet<BlockId> = HashSet::new();
 	remove_set.add(bottom_splitter);
 	remove_set.add(split_cross);
@@ -462,6 +463,7 @@ fn mark_loops(cx: &mut Ctx<'_>, mth: MethodId) {
 				cx.body_mut().blocks[successor].add_a_flag(AFlag::LOOP_START);
 				cx.body_mut().blocks[block].add_a_flag(AFlag::LOOP_END);
 
+				// order: java HashSet bucket order (`LoopInfo.loopBlocks` is iterated by its users).
 				let loop_blocks: HashSet<BlockId> = block_utils::get_all_paths_blocks(cx, successor, block);
 				let loop_: LoopId = cx.body_mut().loops.alloc(LoopInfo::new(successor, block, loop_blocks));
 				cx.body_mut().blocks[successor].add_attr_i_jadx_attr_type_t(&a_type::LOOP, loop_);
@@ -958,6 +960,7 @@ fn split_throw(cx: &mut Ctx<'_>, mth: MethodId, exit_block: BlockId) -> bool {
 	// split only for several exception handlers
 	// traverse predecessors to exception handler
 	let mut handlers_map: HashMap<BlockId, AttrRef<ExcHandlerAttr>> = HashMap::with_capacity(preds.len());
+	// order: never iterated (add/size only); an `IdBitSet` measured neutral here (W14), so it stays.
 	let mut handlers: HashSet<BlockId> = HashSet::with_capacity(preds.len());
 	// visitPredecessorsUntil doesn't change the predecessor list
 	for &pred in preds.iter() {

@@ -164,7 +164,7 @@ fn get_args_to_fields_mapping(cx: &mut Ctx<'_>, mth: MethodId, used_insns: &mut 
 	let mut start_arg: i32 = 0;
 	if MethodInfo::get_args_count(cx.root, call_mth) != 0 && {
 		let outer_cls_info = ClassNode::get_class_info(cx.root, outer_cls);
-		let outer_type: ArgType = ClassInfo::get_type(cx.root, outer_cls_info);
+		let outer_type: ArgType = ClassInfo::get_type(cx.root, outer_cls_info).clone();
 		MethodInfo::get_arguments_types(cx.root, call_mth)[0] == outer_type
 	} {
 		start_arg = 1;

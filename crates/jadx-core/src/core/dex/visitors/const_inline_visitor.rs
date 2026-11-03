@@ -412,7 +412,7 @@ fn add_explicit_cast(cx: &mut Ctx<'_>, insn: InsnId, arg: ArgId) {
 			if !InsnArg::is_zero_literal(cx, arg) {
 				jthrow!(JADX_RUNTIME_EXCEPTION, "Unexpected instance arg in invoke");
 			}
-			let cast_type: ArgType = ClassInfo::get_type(cx.root, MethodInfo::get_decl_class(cx.root, call_mth));
+			let cast_type: ArgType = ClassInfo::get_type(cx.root, MethodInfo::get_decl_class(cx.root, call_mth)).clone();
 			let cast_insn: InsnId = IndexInsnNode::new(cx, InsnType::CAST, InsnIndex::Type(cast_type.clone()), 1);
 			InsnNode::add_arg(cx, cast_insn, arg);
 			cx.body_mut().insns[cast_insn].add_a_flag(AFlag::EXPLICIT_CAST);

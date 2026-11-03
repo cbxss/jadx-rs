@@ -22,7 +22,6 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashMap as StdHashMap;
 use std::hash::{Hash, Hasher};
 
 use jadx_input_api::api::plugins::input::data::annotations::encoded_value::EncodedValue;
@@ -114,7 +113,7 @@ impl ClassNodeKey {
 		ClassNodeKey {
 			id,
 			cls_info,
-			type_: ClassInfo::get_type(root, cls_info),
+			type_: ClassInfo::get_type(root, cls_info).clone(),
 			hash: ClassInfo::java_hash(root, cls_info),
 		}
 	}
@@ -208,7 +207,6 @@ pub struct ClassNode {
 	/// Lookup-only (only `searchMethod` reads it, never iterated), so Java's iteration order
 	/// doesn't matter and a plain map is used. `MethodInfo` is interned (`InfoStorage`), so
 	/// `MethodInfoId` equality is `MethodInfo.equals`.
-	pub(crate) mth_info_map: StdHashMap<MethodInfoId, MethodId>,
 
 	/// Java `private JavaClass javaNode;`
 	pub(crate) java_node: Option<JavaClass>,
@@ -300,7 +298,6 @@ impl ClassNode {
 			codegen_deps: JList::empty_list(),
 			use_in: JList::empty_list(),
 			use_in_mth: JList::empty_list(),
-			mth_info_map: StdHashMap::new(),
 			java_node: None,
 		});
 		assert_eq!(id, this, "ClassNode slot prediction");
@@ -360,7 +357,7 @@ impl ClassNode {
 			ClassNode::init_static_values(root, this, &fields);
 			process_attributes(root, this);
 			process_special_classes(root, this);
-			ClassNode::build_cache(root, this);
+			// Java `buildCache()` (fills `mthInfoMap`): not kept in this port, see `search_method`.
 
 			// TODO: implement module attribute parsing
 			let is_module_info = root.arenas.classes[this]
@@ -551,7 +548,6 @@ impl ClassNode {
 			codegen_deps: JList::empty_list(),
 			use_in: JList::empty_list(),
 			use_in_mth: JList::empty_list(),
-			mth_info_map: StdHashMap::new(),
 			java_node: None,
 		});
 		assert_eq!(id, this, "ClassNode slot prediction");
@@ -894,16 +890,6 @@ impl ClassNode {
 		}
 	}
 
-	/// Java `private void buildCache()`.
-	fn build_cache(root: &mut RootNode, this: ClassId) {
-		let methods: Vec<MethodId> = ClassNode::get_methods(root, this).to_vec();
-		let mut mth_info_map: StdHashMap<MethodInfoId, MethodId> = StdHashMap::with_capacity(methods.len());
-		for mth in methods {
-			mth_info_map.insert(MethodNode::get_method_info(root, mth), mth);
-		}
-		root.arenas.classes[this].mth_info_map = mth_info_map;
-	}
-
 	/// Java `@Nullable public ArgType getSuperClass()`.
 	pub fn get_super_class(root: &RootNode, this: ClassId) -> Option<ArgType> {
 		root.arenas.classes[this].super_class.clone()
@@ -924,19 +910,14 @@ impl ClassNode {
 		let c = &root.arenas.classes[this];
 		let cls_type = ClassInfo::get_type(root, c.cls_info);
 		if !c.generics.is_empty() {
-			return arg_type::generic_arg_type_list(&cls_type, c.generics.clone());
+			return arg_type::generic_arg_type_list(cls_type, c.generics.clone());
 		}
-		cls_type
+		cls_type.clone()
 	}
 
 	/// Java `public List<MethodNode> getMethods()`.
 	pub fn get_methods(root: &RootNode, this: ClassId) -> &[MethodId] {
 		root.arenas.classes[this].methods.as_deref().expect("NPE: ClassNode.methods is null")
-	}
-
-	/// Mutable twin of `get_methods` (Java callers that mutate the returned list).
-	pub fn get_methods_mut(root: &mut RootNode, this: ClassId) -> &mut JList<MethodId> {
-		root.arenas.classes[this].methods.as_mut().expect("NPE: ClassNode.methods is null")
 	}
 
 	/// Java `public List<FieldNode> getFields()`.
@@ -1023,13 +1004,20 @@ impl ClassNode {
 
 	/// Java `public MethodNode searchMethod(MethodInfo mth)`.
 	pub fn search_method(root: &RootNode, this: ClassId, mth: MethodInfoId) -> Option<MethodId> {
-		root.arenas.classes[this].mth_info_map.get(&mth).copied()
+		// Java looks the method up in `mthInfoMap`, filled by `buildCache()` with `HashMap.put` over
+		// `methods` (last entry wins). `methods` is assigned only in the constructor and `reload`
+		// (ClassNode.java:130/242), immediately before `buildCache()`, and never mutated afterwards,
+		// so scanning this class's own `methods` backwards and returning the first match gives the
+		// same node without a per-class map. Duplicated classes (same type in two dex files) share
+		// every MethodInfoId, so the scan must stay per class.
+		let methods = root.arenas.classes[this].methods.as_deref().unwrap_or(&[]);
+		methods.iter().rev().copied().find(|&m| MethodNode::get_method_info(root, m) == mth)
 	}
 
 	/// Java `public MethodNode searchMethodByShortId(String shortId)`.
 	pub fn search_method_by_short_id(root: &RootNode, this: ClassId, short_id: &JStr) -> Option<MethodId> {
 		for &m in ClassNode::get_methods(root, this) {
-			if MethodInfo::get_short_id(root, MethodNode::get_method_info(root, m)) == *short_id {
+			if *MethodInfo::get_short_id(root, MethodNode::get_method_info(root, m)) == *short_id {
 				return Some(m);
 			}
 		}
@@ -1344,7 +1332,7 @@ impl ClassNode {
 
 	/// Java `public String getRawName()`.
 	pub fn get_raw_name(root: &RootNode, this: ClassId) -> JStr {
-		ClassInfo::get_raw_name(root, root.arenas.classes[this].cls_info)
+		ClassInfo::get_raw_name(root, root.arenas.classes[this].cls_info).clone()
 	}
 
 	/// Internal class info (don't use in code generation and external api).
@@ -1764,5 +1752,64 @@ impl ClassNode {
 
 	pub fn attr_node_mut(&mut self) -> &mut crate::core::dex::attributes::attr_node::AttrNode {
 		&mut self.notification_attr_node.line_attr_node.attr_node
+	}
+}
+
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::attributes::nodes::notification_attr_node::NotificationAttrNode;
+	use crate::core::dex::info::access_info::{AFType, AccessInfo};
+	use crate::core::dex::info::method_info;
+	use crate::ir::Epoch;
+
+	fn add_method(root: &mut RootNode, cls: ClassId, mth_info: MethodInfoId) -> MethodId {
+		let mth = root.arenas.methods.alloc(MethodNode {
+			notification_attr_node: NotificationAttrNode::new(),
+			mth_info,
+			parent_class: cls,
+			acc_flags: AccessInfo::new(0, AFType::METHOD),
+			code_reader: None,
+			insns_count: 0,
+			no_code: true,
+			regs_count: 0,
+			args_start_reg: 0,
+			loaded: false,
+			ret_type: arg_type::VOID.clone(),
+			arg_types: JList::new(),
+			type_parameters: JList::empty_list(),
+			use_in: JList::empty_list(),
+			unresolved_used: JList::empty_list(),
+			methods_used: crate::java::util::HashSet::new(),
+			calls_self: false,
+			java_node: None,
+			body_epoch: Epoch::default(),
+		});
+		root.arenas.classes[cls].methods.as_mut().expect("methods").add(mth);
+		mth
+	}
+
+	/// Duplicated classes (same type in two inputs) share ClassInfo and every MethodInfo; each
+	/// ClassNode's `search_method` must still return its own node, and the last one on duplicates
+	/// within a class (Java `HashMap.put` in `buildCache`).
+	#[test]
+	fn search_method_per_class_with_duplicates() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let cls_info = class_info::from_name(&mut root, &JStr::from("a.b.Dup"));
+		let first = ClassNode::new_root_node_class_info_int(&mut root, cls_info, 0);
+		let second = ClassNode::new_root_node_class_info_int(&mut root, cls_info, 0);
+		let foo = method_info::from_details(&mut root, cls_info, JStr::from("foo"), JList::new(), arg_type::VOID.clone());
+		let bar = method_info::from_details(&mut root, cls_info, JStr::from("bar"), JList::new(), arg_type::VOID.clone());
+		let f1 = add_method(&mut root, first, foo);
+		let b1 = add_method(&mut root, first, bar);
+		let f2 = add_method(&mut root, second, foo);
+		assert_eq!(ClassNode::search_method(&root, first, foo), Some(f1));
+		assert_eq!(ClassNode::search_method(&root, first, bar), Some(b1));
+		assert_eq!(ClassNode::search_method(&root, second, foo), Some(f2));
+		assert_eq!(ClassNode::search_method(&root, second, bar), None);
+		let f1b = add_method(&mut root, first, foo);
+		assert_eq!(ClassNode::search_method(&root, first, foo), Some(f1b));
 	}
 }

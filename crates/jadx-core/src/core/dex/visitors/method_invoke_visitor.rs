@@ -205,14 +205,14 @@ impl MethodInvokeVisitor {
 		}
 		// static call
 		let decl_class = MethodInfo::get_decl_class(&*cx.root, call_mth);
-		Some(ClassInfo::get_type(&*cx.root, decl_class))
+		Some(ClassInfo::get_type(&*cx.root, decl_class).clone())
 	}
 
 	/// Java `private Map<ArgType, ArgType> getTypeVarsMapping(BaseInvokeNode invokeInsn)`.
 	fn get_type_vars_mapping(&self, cx: &mut Ctx<'_>, invoke_insn: InsnId) -> HashMap<ArgType, ArgType> {
 		let call_mth_info: MethodInfoId = BaseInvokeNode::get_call_mth(cx, invoke_insn);
 		let decl_class = MethodInfo::get_decl_class(&*cx.root, call_mth_info);
-		let decl_cls_type: ArgType = ClassInfo::get_type(&*cx.root, decl_class);
+		let decl_cls_type: ArgType = ClassInfo::get_type(&*cx.root, decl_class).clone();
 		let call_cls_type: ArgType = self.get_cls_call_type(cx, invoke_insn, decl_cls_type);
 
 		// Java `root.getTypeUtils()`: the stateless handle is copied out so `root` can be lent mutably.
