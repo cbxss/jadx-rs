@@ -34,28 +34,28 @@ impl FieldInfo {
 }
 
 pub fn from(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgType) -> FieldInfoId {
+    intern(root, decl_class, name, type_)
+}
+
+/// Java `new FieldInfo(declClass, name, type)` + `InfoStorage.getField(field)`. The storage
+/// keys `fields` by FieldInfo's equals/hashCode (name, type, declClass.type), which only read
+/// the constructor arguments, so the lookup runs on them first and the arena slot is
+/// allocated only on a miss. Java's discarded duplicate object has no observable effect; the
+/// returned object and the relative order of kept slots are unchanged (PORTING.md 22f item 1).
+fn intern(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgType) -> FieldInfoId {
+    let key = FieldInfoKey::new(name.clone(), type_.clone(), ClassInfo::get_type(root, decl_class).clone());
+    if let Some(f) = root.get_info_storage().find_field(&key) {
+        return f;
+    }
     let field = FieldInfo::new(root, decl_class, name, type_);
-    // InfoStorage keys `fields` by FieldInfo's equals/hashCode (name, type, declClass.type).
-    let key = FieldInfoKey::new(
-        FieldInfo::get_name(root, field),
-        FieldInfo::get_type(root, field),
-        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)).clone(),
-    );
-    root.get_info_storage_mut().get_field(field, key)
+    root.get_info_storage_mut().put_field(field, key)
 }
 
 pub fn from_ref(root: &mut RootNode, field_ref: &dyn IFieldRef) -> FieldInfoId {
     let decl_class = class_info::from_name(root, &field_ref.get_parent_class_type());
     let name = field_ref.get_name();
     let type_ = arg_type::parse_string(&field_ref.get_type());
-    let field = FieldInfo::new(root, decl_class, name, type_);
-    // InfoStorage keys `fields` by FieldInfo's equals/hashCode (name, type, declClass.type).
-    let key = FieldInfoKey::new(
-        FieldInfo::get_name(root, field),
-        FieldInfo::get_type(root, field),
-        ClassInfo::get_type(root, FieldInfo::get_decl_class(root, field)).clone(),
-    );
-    root.get_info_storage_mut().get_field(field, key)
+    intern(root, decl_class, name, type_)
 }
 
 impl FieldInfo {

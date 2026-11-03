@@ -1101,7 +1101,18 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        thread instead of dropping them inline. Allowed only if `Box<MethodBody>: Send` compiles
        (static assertion). Dropping an `Arc` clone on another thread never touches a guard: the
        value's destructor runs only when no other handle exists. The bound is a count of bodies in
-       flight.
+       flight. **Measured, not done (22f item 3).** The drop site is now `Unit::replace_body`
+       (via `put_body`). Inclusive `drop_in_place::<MethodBody>` under
+       `MethodNode::unload` → `replace_body` (`perf record -e cycles:u --call-graph fp`, release
+       build with frame pointers, single run, default `-j`): AuroraStore 0.94% of user cycles
+       (620 / 65.7k samples, ~0.15 s), antennapod 0.83% (~0.09 s), oreo 0.87% (~0.03 s). That
+       is the ceiling for an offload. The min-of-3 baseline spread is larger (wall: AuroraStore
+       15.87–17.11 s, oreo 3.52–3.73 s, antennapod 10.37–10.44 s). Freeing on a second thread
+       also makes every free a cross-thread mimalloc free, which the owning heap still has to
+       collect, so part of the cost comes back. The gain would be noise, so there is no code
+       change. Every other `MethodBody` drop (1.25–1.58%) is the final `RootNode` teardown in
+       `JadxDecompiler::reset` (units dropped at `close`), not `replace_body`, and is outside
+       this item.
     e. *Determinism.* The stage thread runs exactly the serial program: same batches, same order,
        same root mutations, same exceptions at the same points (every throwing filesystem step —
        `cut_file_name`, mkdirs, `RES_LINK` copy and delete — stays on it, c). Helper threads share
@@ -1593,7 +1604,11 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        `FieldInfo` slots that nothing references); (2) the same in
        `method_info::from_details` (~2.9k throwaway `MethodInfo` slots). Both are
        output-neutral only if the identity hashes (arena indices) of live entries don't
-       shift, so check with `diff -r` on the goldens and revert on any difference; (3) 20d,
+       shift, so check with `diff -r` on the goldens and revert on any difference. **Items 1
+       and 2 done:** `find_field`/`put_field` and `find_method`/`put_method` in `InfoStorage`;
+       output identical on all six goldens at `-j 1` and default; AuroraStore max RSS
+       2.60 → 2.50 GB, antennapod 1.90 → 1.83 GB, wall within noise (`method_info::from_ref`
+       is unchanged, it was not part of item 2); (3) 20d,
        deferred body drop, measured first. Its drop site is now `Unit::replace_body` /
        `put_body` (section 21; `RetiredBodies::retire` no longer exists). Not an item: faster
        serial passes in general (82% of time is inside `ProcessClass`). That needs its own

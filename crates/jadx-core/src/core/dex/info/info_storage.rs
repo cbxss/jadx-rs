@@ -54,6 +54,13 @@ impl InfoStorage {
 		self.methods.insert(id, mth);
 	}
 
+	/// The lookup half of Java `putMethod(newMth)`: `method_info::from_details` looks up by
+	/// content first and allocates the arena slot only on a miss (PORTING.md 22f item 2).
+	pub(crate) fn find_method(&self, key: &MethodInfoKey) -> Option<MethodInfoId> {
+		// JAVA: synchronized(uniqueMethods)
+		self.unique_methods.get(key).copied()
+	}
+
 	pub(crate) fn put_method(&mut self, new_mth: MethodInfoId, key: MethodInfoKey) -> MethodInfoId {
 		// JAVA: synchronized(uniqueMethods)
 		let prev = self.unique_methods.get(&key).copied();
@@ -64,12 +71,17 @@ impl InfoStorage {
 		new_mth
 	}
 
-	pub(crate) fn get_field(&mut self, field: FieldInfoId, key: FieldInfoKey) -> FieldInfoId {
+	/// Java `getField(field)` split in two: the lookup half. `field_info::from`/`from_ref`
+	/// look up by content first and allocate the arena slot only on a miss (PORTING.md 22f
+	/// item 1), so a hit leaves no throwaway `FieldInfo` slot; the result is the same object.
+	pub(crate) fn find_field(&self, key: &FieldInfoKey) -> Option<FieldInfoId> {
 		// JAVA: synchronized(fields)
-		let f = self.fields.get(&key).copied();
-		if let Some(f) = f {
-			return f;
-		}
+		self.fields.get(key).copied()
+	}
+
+	/// The insert half of Java `getField(field)`, called only after `find_field` missed.
+	pub(crate) fn put_field(&mut self, field: FieldInfoId, key: FieldInfoKey) -> FieldInfoId {
+		// JAVA: synchronized(fields)
 		self.fields.insert(key, field);
 		field
 	}
