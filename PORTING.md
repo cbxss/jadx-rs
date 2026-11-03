@@ -1464,6 +1464,145 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          before the item ends.
        - **Output change.** If an item changes output, it is wrong: fix it or revert it. Never
          "accept" new goldens.
+22. **Deterministic parallel decompilation (evaluated, rejected).** The question: can class
+    processing itself run on `threads_count` workers, as Java's `DecompilerScheduler` batches do,
+    with output byte-identical to `-j 1` for every thread count and every schedule? **Decision:
+    no. Decision 1 and 20a/20b stand; 20c–g (output writer) stays the only `-j` parallelism.**
+    The design below is the smallest one that could guarantee byte-identity. It is recorded so
+    nobody re-derives it, together with the measurements (worktree `wf/par` at aaf32d6, unmodified
+    release build, temporary instrumentation since removed) that show it can't pay off.
+    a. *Output depends on batch order.* The serial program with the batch list reordered
+       (instrumented run, diffed against the `-j 1` golden): oreo reversed 75/1690 source files
+       differ; AuroraStore reversed 920/9206, shuffled 415/9206; antennapod reversed 151. These
+       are real code changes, not formatting: other classes' methods renamed at different times
+       (`override_method_visitor`/`enum_visitor` `set_alias`, e.g. `getCurrentState` vs
+       `getState`), `throws` clauses inferred from callees and spread to callers
+       (`MethodThrowsVisitor`, ~430 diff lines on AuroraStore), different type inference,
+       variable names and inlining. Never unloading classes (each class processed once) changes
+       23 oreo files, so re-processing after unload is output-relevant too. Consequence: no
+       "deterministic but different order" scheme (dependency-sorted batches, per-class
+       isolation, fixed sharding) can match the golden. A parallel run must reproduce exactly
+       the cross-class effects of the serial batch order, i.e. be serializable *in batch order*.
+    b. *What the batches share.* Writes during the decompile phase (after pre-decompile),
+       AuroraStore / oreo:
+       - unit checkout (`with_class_unit` take/put, including dependency classes re-processed in
+         later batches): 1.04M / 208k;
+       - other-class `MethodNode` 52.4k / 3.8k (`add_used`/`set_use_in` from InlineMethods,
+         `MethodInlineAttr::inline_not_needed`, `MethodThrowsVisitor` attrs,
+         `add_debug_comment`), other-class `ClassNode` 14.7k / 1.1k (usage lists, lazily built
+         `ClassTypeVarsAttr` in `type_utils.rs`), other-class `FieldNode` 14.6k / 1.5k;
+       - `MethodInfo`/`FieldInfo`/`ClassInfo` aliases 586/–/8 and 1150/1902/120 (the rename
+         diffs of a);
+       - new interned root IDs: 1834 `MethodInfo` + 2 `ClassInfo` on AuroraStore
+         (`ConstructorVisitor::process_invoke` → `method_info::from_details`, depends on the
+         inferred instance type; codegen `ClassInfo`). Decode-time interning finishes in
+         pre-decompile only in the dedup sense: every decode-time `InfoStorage` lookup during
+         decompilation hits an existing entry, so the "pre-intern pass" idea adds no new IDs
+         up front. The remaining new IDs are data-dependent and can't be moved earlier;
+       - root arena appends on every class (re)load, even when nothing new is interned:
+         `field_info::from`/`from_ref` and `method_info::from_details` allocate the arena slot
+         *before* `InfoStorage` dedups it, so a reload appends a throwaway slot each time
+         (AuroraStore: 381,976 `FieldInfo` slots in 4453 batches, 4697 `MethodInfo` slots in
+         1417 batches, of which 1834 are kept). Arena indices are identity hashes
+         (`identity_hash_stand_in`), so the append order is shared, ordered state;
+       - the root column `arenas.method_body_slot`: `Unit::put_body` writes it on the first
+         body entry of a method in a unit (`MethodNode::load`, `body_mut_or_create`), so even
+         unit-private body storage writes root;
+       - `ErrorsCounter` 564 / 90, ObjectIdentity counter ~40: easy (per-batch buffer, merged
+         in batch order);
+       - `Shared::get` interior mutation, invisible to arena tracking: `SectionReader` cursor
+         (1.6M), `AccessInfoData` (1.2M), `TypeCompare`, `PackageInfoData`,
+         `MethodThrowsAttr`, `MethodOverrideAttr`, `ICodeCache`, and `JadxDecompiler` itself
+         (the batch closure reaches root through `this.get()`).
+       `ConstStorage`, code cache, packages and gradle had no conflicts.
+    c. *The design that would be required.* Phase 1 serial: load, pre-decompile, scheduler
+       (unchanged). Phase 2: worker k runs batch k speculatively against a versioned view of
+       all root state (arenas, `Shared` interiors, unit slots incl. method bodies), recording
+       every read and buffering every write; batches commit strictly in batch order; a batch
+       whose read set intersects a write of an earlier batch committed after its start is
+       discarded and re-run. Per-batch error/warning/counter buffers merge at commit. That is
+       serializable in batch order, hence equal to `-j 1` — but only if *every* shared access is
+       tracked. The scope is every function reachable with `&mut Ctx` or `&mut RootNode`, not a
+       countable list of sites: grepping `&mut RootNode` finds 622 lines in 161 files outside
+       tests, but `Ctx` carries `cx.root: &mut RootNode`, so each of the ~1600 `&mut Ctx`
+       functions (every pass, codegen, class load) can write root without the type appearing in
+       its signature (`cx.root.arenas.methods[..]` writes, `MethodInfo::set_alias`,
+       `InfoStorage` interning, arena appends, `method_body_slot`, `Shared` interiors). Add every
+       `Arena` read, every `Shared` interior mutation, and rollback of `MethodBody` state
+       (including pins and retired bodies) held in units. One missed site is a
+       silent schedule-dependent output change, which a shuffled-schedule test finds only
+       probabilistically. "Frozen shared view + per-class mutable state" does not exist here:
+       ~50% of batches touch a class that another in-flight batch also processes (deps are
+       re-processed in later batches), and other-class node writes are read by later batches and
+       visible in output (b). `Shared<T>` would have to become a real lock *and* a versioned
+       cell; deadlock freedom would need a global lock order over arbitrary pass code.
+    d. *Why it can't pay off.* Scheduler output: 5836 batches on AuroraStore (median size 1,
+       p99 16), 1192 on oreo, 2893 on antennapod; the largest batch is 1–7% of the time.
+       Re-processing after unload is ~36% of per-class time (AuroraStore 7583 of 21922 runs;
+       most classes are processed 2–3 times). A batch "touches a unit last written by" an
+       earlier batch when its first check-out of that unit comes after the earlier batch's
+       check-out. That covers two cases, measured separately (second instrumented run):
+       - *true unit read-after-write*: the class is still loaded when touched (a dependency
+         processed with `codegen = false` in batch j stays at `PROCESS_COMPLETE`, and batch k
+         generates code from that loaded state, or reads its bodies). Batch k depends on batch
+         j's passes, so this is a real dependency;
+       - *reload*: the class is `NOT_LOADED`/`GENERATED_AND_UNLOADED` or flagged
+         `CLASS_UNLOADED`/`CLASS_DEEP_RELOAD` (`process_class.rs` unloads after codegen), so
+         batch k rebuilds the bodies from dex. It depends only on node and root state, and a
+         per-batch private unit would remove the overlap. Even then it is not fully private:
+         pinned/retired bodies, `code_vars` and the `method_body_slot` column survive unload.
+       Batches with a conflict at distance d (AuroraStore / antennapod / oreo):
+       | conflict | d < 4 | d < 8 | any |
+       |---|---|---|---|
+       | unit, true read-after-write | 41 / 34 / 41% | 49 / 41 / 48% | 83 / 81 / 66% |
+       | unit, reload only | 0.7 / 1.4 / 1.1% | 1.0 / 1.8 / 1.8% | 46 / 54 / 36% |
+       | nodes | 12 / 17 / 18% | 18 / 24 / 28% | 99 / 98 / 99% |
+       | info/intern/alloc (excluded from every model below) | 75 / 81 / 75% | 76 / 82 / 76% | 79 / 82 / 80% |
+       Reload overlap happens at long distance (a class reloaded long after it was generated),
+       where the earlier batch has committed anyway. Nearly every near-distance unit conflict is a
+       true read-after-write. Simulated in-order-commit execution with the measured per-batch
+       times and conflict distances, decompile phase only:
+       | model | Aurora N=4 | Aurora N=8 | antennapod N=8 | oreo N=8 |
+       |---|---|---|---|---|
+       | no conflicts (ideal) | 3.95x | 7.75x | 7.77x | 6.54x |
+       | speculate, abort on conflict | 0.91x | 1.00x | 1.15x | 0.77x |
+       | unit deps known up front, abort on the rest | 1.18x | 1.22x | 1.39x | 1.15x |
+       | perfect prediction | 1.23x | 1.28x | 1.48x | 1.17x |
+       | same three, reload overlap removed (private unit per batch) | ±0.01x of the rows above | | | |
+       | node+root only (*all* unit conflicts ignored), speculate | 1.39x | 1.39x | 1.40x | 0.97x |
+       | node+root only, perfect prediction | 1.77x | 1.96x | 1.81x | 1.39x |
+       The node+root-only rows are not reachable: they drop the true unit dependencies, which a
+       byte-identical run must honor. They are an upper bound for the decompile phase. With the
+       phase split (pre-batch 10–18%, batches 79–87%, after 3%) the best reachable
+       byte-identical whole-run gain is 1.13–1.34x, and even the unreachable bound is about
+       1.3–1.7x. Both are measured *before* the cost of read/write tracking on every root
+       access, which a realistic implementation pays on the hot path of every pass, and they
+       optimistically leave out the info/intern/alloc conflicts. Real speculation lands at
+       ~1.0x or slower. The decision rests mainly on (c): the tracking cost and the risk of
+       missing a site. A missed site is a silent schedule-dependent output change, and the
+       scope is everything reachable from `&mut Ctx`. Even if tracking cost nothing, the
+       reachable bound is small. Memory was not the limit: per in-flight batch
+       median ~100–220 KiB, max 26–57 MiB, so 8 in flight adds < 0.5 GB.
+    e. *Golden timings* (`-j 1`, min of 3, wall / user / max RSS; every APK but mini exits 3,
+       "finished with errors", as in the unmodified build): oreo 3.78 s / 3.49 s / 0.60 GB,
+       AuroraStore 17.00 / 14.64 / 2.50 GB, antennapod 11.90 / 9.92 / 1.83 GB, newpipe 18.33 /
+       16.21 / 2.35 GB, vlc 43.04 / 37.41 / 5.40 GB. Repeat runs matched the golden byte for byte.
+    f. *Do instead* (each keeps `-j 1` output identical, each a normal section-21-style item;
+       items 1–3 are handed off as the item list of this evaluation): (1) look up before
+       allocating in `field_info::from`/`from_ref` (AuroraStore allocates ~382k throwaway
+       `FieldInfo` slots that nothing references); (2) the same in
+       `method_info::from_details` (~2.9k throwaway `MethodInfo` slots). Both are
+       output-neutral only if the identity hashes (arena indices) of live entries don't
+       shift, so check with `diff -r` on the goldens and revert on any difference; (3) 20d,
+       deferred body drop, measured first. Its drop site is now `Unit::replace_body` /
+       `put_body` (section 21; `RetiredBodies::retire` no longer exists). Not an item: faster
+       serial passes in general (82% of time is inside `ProcessClass`). That needs its own
+       profile-driven speed round. Re-processing is Java behavior and output-relevant, so it
+       stays.
+    g. *Re-opening this.* Only if the batch-order dependence of a goes away (it won't while the
+       port is faithful: Java's own `-j` output varies with scheduling for the same reasons).
+       Re-check with the reordered-batch experiment first: if reversing the batch list still
+       changes output, this section stands.
 
 ## External libraries
 
@@ -1529,6 +1668,7 @@ Rust behavior. The test phase decides how comparisons treat them; implementers d
 1. Single-threaded first (jadx's tests force 1 thread); unit slots allow `Sync` later; `Shared<T>` is `Sync`
    only for `T: Send + Sync`, and contention panics instead of blocking (real locking can be
    swapped in behind the same API). Kept for `-j N` too: decompilation stays serial and only
-   root-free output work goes to helper threads (resolved question 20).
+   root-free output work goes to helper threads (resolved question 20). Byte-identical parallel
+   class processing was evaluated and rejected with measurements (resolved question 22).
 2. Scopes: root / unit / MethodBody / detached, as above; attributes are shared handles.
 3. Test inputs: `tests/inputs/` (808 cases, 757 DEX) + `tests/java-baseline.tsv`.
