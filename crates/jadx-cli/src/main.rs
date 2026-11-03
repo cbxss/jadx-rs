@@ -2,6 +2,11 @@
 
 use jadx_java::java::JStr;
 
+/// The port allocates many short-lived objects (Java has a bump allocator + young-gen GC);
+/// mimalloc handles that pattern much faster than the system allocator. Output is unaffected.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// Native stack for the thread running the JVM `main` body (reserved lazily by the OS).
 /// The Java code relies on catching `StackOverflowError` at many sites (DepthTraversal,
 /// ProcessClass, MethodGen.addRegionInsns, ...); a Rust stack overflow aborts the process

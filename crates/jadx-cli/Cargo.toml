@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+mimalloc = { version = "0.1", default-features = false }
 jadx-java = { path = "../jadx-java" }
 jadx-input-api = { path = "../jadx-input-api" }
 jadx-core = { path = "../jadx-core" }
