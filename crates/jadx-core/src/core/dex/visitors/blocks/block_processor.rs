@@ -465,7 +465,7 @@ fn mark_loops(cx: &mut Ctx<'_>, mth: MethodId) {
 
 				// order: java HashSet bucket order (`LoopInfo.loopBlocks` is iterated by its users).
 				let loop_blocks: HashSet<BlockId> = block_utils::get_all_paths_blocks(cx, successor, block);
-				let loop_: LoopId = cx.body_mut().loops.alloc(LoopInfo::new(successor, block, loop_blocks));
+				let loop_: LoopId = cx.body_mut().rare_mut().loops.alloc(LoopInfo::new(successor, block, loop_blocks));
 				cx.body_mut().blocks[successor].add_attr_i_jadx_attr_type_t(&a_type::LOOP, loop_);
 				cx.body_mut().blocks[block].add_attr_i_jadx_attr_type_t(&a_type::LOOP, loop_);
 			}

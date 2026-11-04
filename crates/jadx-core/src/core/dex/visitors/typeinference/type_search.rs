@@ -23,6 +23,7 @@ use crate::core::dex::visitors::typeinference::type_update::TypeUpdate;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, InsnId, MethodId, Shared, SsaVarId};
+use crate::core::dex::visitors::typeinference::type_info::TypeBounds;
 use crate::java::util::LinkedHashSet;
 use crate::java::{JList, JStr, JStrBuilder};
 
@@ -378,8 +379,8 @@ impl TypeSearch {
 		let mut assigns: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		let mut uses: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		// Snapshot of the live set (same bound objects); getType() below needs `&mut Ctx`.
-		let bounds_snapshot: LinkedHashSet<TypeBoundKey> = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
-		let bounds: &LinkedHashSet<TypeBoundKey> = &bounds_snapshot;
+		let bounds_snapshot: TypeBounds = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
+		let bounds: &TypeBounds = &bounds_snapshot;
 		for key in bounds.iter() {
 			let bound_handle: Shared<dyn ITypeBound> = type_bound_of(key);
 			let bound = bound_handle.get();
@@ -451,7 +452,7 @@ impl TypeSearch {
 		&self,
 		cx: &mut Ctx<'_>,
 		ssa_var: SsaVarId,
-		bounds: &LinkedHashSet<TypeBoundKey>,
+		bounds: &TypeBounds,
 		candidate_types: &mut LinkedHashSet<ArgType>,
 	) {
 		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).iter().copied().collect();
@@ -473,7 +474,7 @@ impl TypeSearch {
 	fn add_candidate_types<'a>(
 		&self,
 		cx: &mut Ctx<'_>,
-		bounds: &LinkedHashSet<TypeBoundKey>,
+		bounds: &TypeBounds,
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_types: impl IntoIterator<Item = &'a ArgType>,
 	) {
@@ -491,7 +492,7 @@ impl TypeSearch {
 	fn add_candidate_type_with(
 		cx: &mut Ctx<'_>,
 		type_update: &TypeUpdate,
-		bounds: &LinkedHashSet<TypeBoundKey>,
+		bounds: &TypeBounds,
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_type: &ArgType,
 	) -> bool {
@@ -507,7 +508,7 @@ impl TypeSearch {
 	fn add_candidate_type(
 		&self,
 		cx: &mut Ctx<'_>,
-		bounds: &LinkedHashSet<TypeBoundKey>,
+		bounds: &TypeBounds,
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_type: ArgType,
 	) -> bool {
@@ -639,7 +640,7 @@ fn no_as_any<'a>(_: &'a (dyn ITypeConstraint + 'static)) -> &'a (dyn std::any::A
 	unreachable!()
 }
 
-/// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`) as the Java `ITypeBound` object.
+/// Element of `TypeInfo.bounds` (`TypeBounds`) as the Java `ITypeBound` object.
 fn type_bound_of(key: &TypeBoundKey) -> Shared<dyn ITypeBound> {
 	key.bound().clone()
 }

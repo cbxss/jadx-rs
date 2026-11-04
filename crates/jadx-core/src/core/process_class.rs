@@ -150,9 +150,14 @@ impl ProcessClass {
 					if !cx.root.arenas.classes[cls].contains_a_flag(AFlag::DONT_UNLOAD_CLASS) {
 						ClassNode::unload(cx, cls);
 						ClassNode::set_state(cx.root, cls, GENERATED_AND_UNLOADED);
+					} else {
+						// Not Java (PORTING.md 23 M1): the class stays loaded; trim its arenas.
+						cx.unit.compact_bodies();
 					}
 					return Ok(Some(code));
 				}
+				// Not Java (PORTING.md 23 M1): the class stays loaded; trim its arenas.
+				cx.unit.compact_bodies();
 				Ok(None)
 			}) {
 				Ok(v) => v,

@@ -38,7 +38,7 @@ impl InsnContainer {
 
 	/// Java implicit `super()` (AttrNode field initializers) followed by the field assignment.
 	fn new(cx: &mut Ctx<'_>, insns: Vec<InsnId>) -> InsnContainerId {
-		cx.body_mut().insn_containers.alloc(InsnContainer {
+		cx.body_mut().rare_mut().insn_containers.alloc(InsnContainer {
 			attr_node: AttrNode::new(),
 			insns: JList::from(insns),
 		})
@@ -46,13 +46,13 @@ impl InsnContainer {
 
 	/// Java `@Override public List<InsnNode> getInstructions()`: returns the live list.
 	pub fn get_instructions<'a>(cx: &'a Ctx<'_>, this: InsnContainerId) -> &'a [InsnId] {
-		&cx.body().insn_containers[this].insns
+		&cx.body().rare().insn_containers[this].insns
 	}
 
 	/// `_mut` twin of `getInstructions()`: `IBlock` callers mutate the returned list in Java
 	/// (`getInstructions().add(..)`, `.clear()`, `.addAll(..)`).
 	pub fn get_instructions_mut<'a>(cx: &'a mut Ctx<'_>, this: InsnContainerId) -> &'a mut JList<InsnId> {
-		&mut cx.body_mut().insn_containers[this].insns
+		&mut cx.body_mut().rare_mut().insn_containers[this].insns
 	}
 
 	/// Java `@Override public String baseString()` (`IContainer.baseString`).

@@ -511,7 +511,7 @@ impl DotGraphUtils {
 	) {
 		let attrs = match block {
 			BlockRef::BlockNode(b) => self.attributes_string(cx, &cx.body().blocks[b]),
-			BlockRef::InsnContainer(c) => self.attributes_string(cx, &cx.body().insn_containers[c]),
+			BlockRef::InsnContainer(c) => self.attributes_string(cx, &cx.body().rare().insn_containers[c]),
 		};
 		let name = self.make_name(cx, block_ref_to_container(block.clone()));
 		self.dot.start_line_string(&name);

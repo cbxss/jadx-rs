@@ -28,7 +28,7 @@ use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
 use crate::java::JList;
 use crate::ir::{
 	ArgId, BlockId, CompareId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, RegionId, SsaVarId, TryBlockId,
-	Arena, IdVec, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
+	Arena, GenArena, IdVec, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
 	PackageId, UnitId,
 };
 
@@ -252,7 +252,18 @@ pub struct Unit {
 	/// `Some` after `load` (or a write to an unloaded node, `body_mut_or_create`).
 	/// order: never iterated in order (`body_keys` has no order-sensitive caller).
 	bodies: Vec<BodyEntry>,
-	pub code_vars: Arena<CodeVarId, CodeVar>,
+	/// A `CodeVarId` is held by a body of this unit (an `SSAVar`, a `DeclareVariablesAttr` of a
+	/// region), transiently during a pass, or by a `ForeignSsaVar` of an `InsnTree` copied out of
+	/// one of this unit's bodies (`MethodInlineAttr` / `FieldInitInsnAttr`, pinned attributes that
+	/// outlive the body). When no body is left and no tree holds one (`code_vars_escaped`), the
+	/// CodeVars are unreachable (Java: collected) and `reset_code_vars_if_no_body` drops them; IDs
+	/// are not reused (`GenArena`, PORTING.md 23 M3).
+	pub code_vars: GenArena<CodeVarId, CodeVar>,
+	/// Not Java (PORTING.md 23 M3): set once an `InsnTree` records a `CodeVarId` of this unit
+	/// (`InsnTree::copy_from`). Java keeps such a CodeVar alive through the pinned attribute's
+	/// `InsnNode -> RegisterArg -> SSAVar -> CodeVar` chain, and `RegisterArg.toString()` of the
+	/// copy reads its name, so this unit's CodeVars are then never dropped.
+	code_vars_escaped: bool,
 }
 
 /// One `Unit.bodies` slot: the method, its current body, and the pins/retired bodies of that
@@ -284,7 +295,43 @@ struct BodyPins {
 impl Unit {
 	/// A unit with no body entries (`RootNode.get_class_unit`; the `with_unit` placeholder).
 	pub fn new(id: UnitId, top: ClassId) -> Unit {
-		Unit { id, top, bodies: Vec::new(), code_vars: Arena::new() }
+		Unit { id, top, bodies: Vec::new(), code_vars: GenArena::new(), code_vars_escaped: false }
+	}
+
+	/// Not Java (PORTING.md 23 M3): a `CodeVarId` of this unit was stored outside its bodies (see
+	/// `code_vars_escaped`); the CodeVars stay for the rest of the run.
+	pub fn mark_code_vars_escaped(&mut self) {
+		self.code_vars_escaped = true;
+	}
+
+	/// Not Java (PORTING.md 23 M3): `MethodNode.unload` calls this after dropping a body. When no
+	/// slot of this unit has a loaded body or a retired (pinned) one, and no `InsnTree` holds one
+	/// of its CodeVars (`code_vars_escaped`), nothing references this unit's CodeVars any more, so
+	/// they are dropped (Java: garbage collected). IDs continue after
+	/// the dropped ones, so identity-hash order is unchanged and a stale ID panics.
+	pub fn reset_code_vars_if_no_body(&mut self) {
+		if self.code_vars.is_empty() || self.code_vars_escaped {
+			return;
+		}
+		// Reverse: unload runs in slot order, so a still-loaded body is usually near the end.
+		let any_body = self.bodies.iter().rev().any(|e| {
+			e.body.is_some() || e.pins.as_deref().is_some_and(|p| !p.retired.is_empty())
+		});
+		if !any_body {
+			self.code_vars.reset_keep_ids();
+		}
+	}
+
+	/// Not Java (PORTING.md 23 M1): trim every arena of every loaded body of this unit, and the
+	/// unit's `code_vars`, to exact capacity. Called where a class is left loaded after
+	/// processing (`ProcessClass.process`); layout only, IDs and contents are unchanged.
+	pub fn compact_bodies(&mut self) {
+		for entry in self.bodies.iter_mut() {
+			if let Some(body) = entry.body.as_deref_mut() {
+				body.shrink_arenas();
+			}
+		}
+		self.code_vars.shrink_exact();
 	}
 
 	/// The slot of `mth`'s entry in this unit, if it has one (PORTING.md 21a "Method bodies").
@@ -427,12 +474,11 @@ pub struct MethodBody {
 	pub args: Arena<ArgId, InsnArg>,
 	pub ssa_vars: Arena<SsaVarId, SSAVar>,
 	pub regions: Arena<RegionId, AbstractRegion>,
-	pub insn_containers: Arena<InsnContainerId, InsnContainer>,
-	pub loops: Arena<LoopId, LoopInfo>,
-	pub handlers: Arena<HandlerId, ExceptionHandler>,
-	pub try_blocks: Arena<TryBlockId, TryCatchBlockAttr>,
 	pub conds: Arena<CondId, IfCondition>,
 	pub compares: Arena<CompareId, Compare>,
+	/// The arenas most bodies never allocate in (`rare()` / `rare_mut()`); `None` until the first
+	/// allocation in one of them. Layout only (PORTING.md 23 M2).
+	rare: Option<Box<RareArenas>>,
 
 	// ---- `MethodNode` fields with scope `body(MethodBody)` (OWNERSHIP.tsv) ----
 	// `blocks` and `loops` name the arenas, so the Java lists `blocks` / `loops` are
@@ -461,7 +507,49 @@ pub struct MethodBody {
 	pub region: Option<RegionId>,
 }
 
+const _: () = assert!(std::mem::size_of::<MethodBody>() == 392);
+
+/// The body arenas that most methods leave empty (no loops, no try/catch, no `InsnContainer`s),
+/// boxed out of `MethodBody` so an empty set costs one null pointer (PORTING.md 23 M2).
+#[derive(Default)]
+pub struct RareArenas {
+	pub insn_containers: Arena<InsnContainerId, InsnContainer>,
+	pub loops: Arena<LoopId, LoopInfo>,
+	pub handlers: Arena<HandlerId, ExceptionHandler>,
+	pub try_blocks: Arena<TryBlockId, TryCatchBlockAttr>,
+}
+
 impl MethodBody {
+	/// The rare arenas for reading. Every reader holds an ID of one of them, so they exist; a
+	/// body without them has no valid ID to look up (as an index into an empty arena would).
+	#[inline]
+	pub fn rare(&self) -> &RareArenas {
+		self.rare.as_deref().expect("MethodBody: ID into an empty rare arena")
+	}
+
+	/// The rare arenas for writing, created empty on first use.
+	#[inline]
+	pub fn rare_mut(&mut self) -> &mut RareArenas {
+		self.rare.get_or_insert_with(Box::default)
+	}
+
+	/// Not Java (PORTING.md 23 M1): `Arena::shrink_exact` on every arena of this body.
+	pub fn shrink_arenas(&mut self) {
+		self.blocks.shrink_exact();
+		self.insns.shrink_exact();
+		self.args.shrink_exact();
+		self.ssa_vars.shrink_exact();
+		self.regions.shrink_exact();
+		self.conds.shrink_exact();
+		self.compares.shrink_exact();
+		if let Some(rare) = self.rare.as_deref_mut() {
+			rare.insn_containers.shrink_exact();
+			rare.loops.shrink_exact();
+			rare.handlers.shrink_exact();
+			rare.try_blocks.shrink_exact();
+		}
+	}
+
 	/// A fresh body holding Java's `MethodNode.unload()` values for the body fields
 	/// (`thisArg`/`argsList`/`instructions`/`blocks`/`enterBlock`/`exitBlock`/`region` null,
 	/// `sVars`/`exceptionHandlers`/`loops` `Collections.emptyList()`, `blocksMaxCId` 0) and
@@ -474,12 +562,9 @@ impl MethodBody {
 			args: Arena::new(),
 			ssa_vars: Arena::new(),
 			regions: Arena::new(),
-			insn_containers: Arena::new(),
-			loops: Arena::new(),
-			handlers: Arena::new(),
-			try_blocks: Arena::new(),
 			conds: Arena::new(),
 			compares: Arena::new(),
+			rare: None,
 			this_arg: None,
 			args_list: None,
 			instructions: None,

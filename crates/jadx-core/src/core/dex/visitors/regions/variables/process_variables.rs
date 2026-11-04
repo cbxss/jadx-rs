@@ -579,7 +579,7 @@ fn container_get_declare_variables(cx: &Ctx<'_>, container: &Container) -> Optio
 		Container::AbstractRegion(r) => cx.body().regions[*r].get::<DeclareVariablesAttr>(&a_type::DECLARE_VARIABLES),
 		Container::BlockNode(b) => cx.body().blocks[*b].get::<DeclareVariablesAttr>(&a_type::DECLARE_VARIABLES),
 		Container::InsnContainer(c) => {
-			cx.body().insn_containers[*c].get::<DeclareVariablesAttr>(&a_type::DECLARE_VARIABLES)
+			cx.body().rare().insn_containers[*c].get::<DeclareVariablesAttr>(&a_type::DECLARE_VARIABLES)
 		}
 	}
 }
@@ -590,6 +590,6 @@ fn container_add_attr(cx: &mut Ctx<'_>, container: &Container, dv: AttrRef<Decla
 	match container {
 		Container::AbstractRegion(r) => cx.body_mut().regions[*r].add_attr_i_jadx_attribute(attr),
 		Container::BlockNode(b) => cx.body_mut().blocks[*b].add_attr_i_jadx_attribute(attr),
-		Container::InsnContainer(c) => cx.body_mut().insn_containers[*c].add_attr_i_jadx_attribute(attr),
+		Container::InsnContainer(c) => cx.body_mut().rare_mut().insn_containers[*c].add_attr_i_jadx_attribute(attr),
 	}
 }

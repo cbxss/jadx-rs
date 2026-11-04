@@ -193,7 +193,7 @@ impl ReturnRemoverVisitor {
 			}
 			Container::InsnContainer(c) => {
 				BlockRef::get_instructions(cx, BlockRef::InsnContainer(c)).is_empty()
-					|| cx.body().insn_containers[c].attr_node.contains_a_flag(AFlag::RETURN)
+					|| cx.body().rare().insn_containers[c].attr_node.contains_a_flag(AFlag::RETURN)
 			}
 			// Java: container instanceof IRegion
 			Container::AbstractRegion(region) => {

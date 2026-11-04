@@ -381,7 +381,7 @@ fn is_simple_exit_block(cx: &Ctx<'_>, mth: MethodId, container: Option<Container
 fn container_contains_a_flag(cx: &Ctx<'_>, container: &Container, flag: AFlag) -> bool {
 	match container {
 		Container::BlockNode(b) => cx.body().blocks[*b].contains_a_flag(flag),
-		Container::InsnContainer(c) => cx.body().insn_containers[*c].contains_a_flag(flag),
+		Container::InsnContainer(c) => cx.body().rare().insn_containers[*c].contains_a_flag(flag),
 		Container::AbstractRegion(r) => cx.body().regions[*r].contains_a_flag(flag),
 	}
 }

@@ -1618,6 +1618,276 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        port is faithful: Java's own `-j` output varies with scheduling for the same reasons).
        Re-check with the reordered-batch experiment first: if reversing the batch list still
        changes output, this section stands.
+23. **Memory layout (peak RSS).** The owner's goal: lower peak memory (max RSS) with output
+    byte-identical to the goldens of the unmodified build ("no drop in accuracy") and no CPU/wall
+    regression beyond noise. The rules of 21 apply unchanged: no caches or memo tables; layout
+    only (dense IDs, exact capacities, smaller structs, boxing rare fields, freeing what Java
+    would no longer reach); ported logic stays as it is. This section records the measurements
+    (worktree `wf/mem` at c74fb6d, temporary instrumentation since removed) and the plan.
+    a. *Goldens and baseline* (unmodified release build, `target/tmp/jadx-rs-baseline`, goldens
+       `target/tmp/golden/<N>` at `-j 1`; min of 3, wall / user / max RSS; every APK but mini
+       exits 3, as before; every repeat run and every default-`-j` run matched the golden):
+       | APK | `-j 1` | default `-j` |
+       |---|---|---|
+       | oreo-a11y | 3.60 s / 3.48 s / 638,472 KB | 3.54 / 3.48 / 648,860 |
+       | AuroraStore-4.8.1 | 16.43 / 14.61 / 2,448,084 | 15.94 / 14.52 / 2,488,244 |
+       | antennapod-3.12.3 | 10.72 / 9.79 / 1,789,912 | 10.36 / 9.85 / 1,829,152 |
+       | newpipe-0.29.1 | 17.81 / 16.17 / 2,282,244 | 17.22 / 16.22 / 2,330,736 |
+       | vlc-3.7.2 | 41.63 / 37.22 / 5,200,764 | 40.93 / 37.33 / 5,225,784 |
+       | mini | 0.10 / 0.08 / 102,820 | 0.10 / 0.08 / 108,792 |
+       The default `-j` costs 10–40 MB more RSS (the 16 MiB writer queue, 20c, and its thread).
+    b. *How to profile (heaptrack 1.5 pitfalls).* Build without the mimalloc `#[global_allocator]`
+       (temporary edit), `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+       RUSTFLAGS=-Cforce-frame-pointers=yes --target-dir target/prof`. glibc malloc gives about the
+       same RSS (AuroraStore 2.52 GB vs 2.49 GB with mimalloc). Plain `heaptrack <cmd>` does not
+       work here: `heaptrack_interpret` is OOM-killed at the 8 GB cap even on oreo (the AuroraStore
+       run too, both before the app finished), and with line tables it needs ~60 s even for
+       mini.apk (DWARF symbolization). On a recorded raw stream it also blows up past 8 GB at
+       a fixed point (~437 MB of decompressed AuroraStore stream, ordinary `+`/`-` lines), so
+       `heaptrack_print` is unusable for these inputs. What works: `heaptrack -r` (record only)
+       of a copy with `objcopy --strip-debug` (client RSS 2.79 GB for AuroraStore, raw file
+       1.36 GB zstd; antennapod 0.94 GB), then a small stand-alone analyzer of the raw text
+       stream (`t <ip> <parent>` builds the trace tree, indices from 1; `+ <size> <trace>
+       <ptr>`, `- <ptr>`, all hex; `m` lines give the module base): pass 1 tracks the live
+       total and the event index of the peak, pass 2 stops at that event and aggregates the
+       live allocations per trace; stacks are symbolized with `llvm-symbolizer --inlining`
+       against the line-table binary (`ip - base - 1`). Count `alloc<..Id, T>@ir/arena.rs` frames
+       as "arena buffer of T". Use the same min-of-3 timing protocol as 21e.
+    c. *What is live at the peak.* The peak is at the end of the source stage, just before
+       teardown: AuroraStore 2,378.7 MB heap in 15.37M live allocations at event 584M of 601M
+       (300M allocations, 18.6 GB in total over the run); antennapod 1,744.9 MB, 11.0M
+       allocations, at event 390M of 402M. Memory only grows during the source stage. Per owner,
+       AuroraStore (antennapod in parentheses):
+       - **Per-body arenas: 1,440 MB (1,015 MB), 60% of the peak.** Arena buffers of `InsnArg`
+         335 MB, `InsnNode` 322, `BlockNode` 273, `SSAVar` 164, `CodeVar` (unit arena) 150,
+         `AbstractRegion` 136, `IfCondition` 48, `LoopInfo` 11. Element sizes: `BlockNode` 352 B,
+         `InsnNode` 160, `SSAVar` 152, `AbstractRegion` 136, `InsnArg` 80, `CodeVar` 72,
+         `MethodBody` 480 (+42 MB of `Box<MethodBody>` on AuroraStore), `JList` 32, `BitSet` 40,
+         `AttrNode` 40, `TypeInfo` 64.
+       - **Why so many bodies.** At the end 87,042 of 98,533 methods are loaded (antennapod
+         61,115 / 70,399; vlc 181,208 / 224,504), all in classes in state `PROCESS_COMPLETE`.
+         A dependency class that already had its own codegen (`GENERATED_AND_UNLOADED`) is
+         processed again by a later class (`process(dep, false)`), and nothing unloads it after
+         that. Java does exactly the same, so this retention is faithful and stays (output
+         depends on it, 22a).
+       - **Capacity slack (held longer than Java: Java's objects are exact-size).** Body arenas
+         grow by doubling and are never trimmed: capacity 1,275 MB vs 909 MB used on AuroraStore,
+         886 vs ~631 MB on antennapod, 2,791 vs ~1,991 MB on vlc. Unit `code_vars`: 2.09M slots
+         for 1.46M used (vlc 4.88M / 3.38M).
+       - **Dead objects (Java would have collected them).** Arenas are append-only, so a removed
+         object keeps its slot and its heap until the body is dropped. `SSAVar`: 743k in the
+         arenas, 293k in `sVars` (vlc 1.64M / 627k). `CodeVar`: 1.46M in unit arenas, 241k
+         referenced by a live `sVars` entry (antennapod 1.01M / 173k, vlc 3.38M / 526k). Of
+         AuroraStore's dead CodeVars, 653k belong to earlier loads of a unit whose bodies were
+         all unloaded at some point (no loaded or retired body left: a generation boundary;
+         vlc 1.31M), 62k come from `InitCodeVariables.rerun` (vlc 103k), and the rest from SSA
+         vars removed or replaced while the body was loaded. `InsnNode`: 1.37M in the arenas,
+         380k directly in block lists (the rest is wrapped insns, region-held insns and dead
+         copies; not separated). Blocks are nearly all live (614k of 630k).
+       - **Type-inference bounds 160 MB (~100 MB):** `Shared<dyn ITypeBound>` 76 MB (1.2M
+         objects), the `TypeInfo.bounds` `LinkedHashSet`s 74 MB (1.17M allocations: heads,
+         links and entries per non-empty set), `merge_phi_bounds` 8 MB. Java keeps these too
+         (bounds are cleared only by `resetTypeAndCodeVar`), so the gain is representation only.
+       - **Attributes:** `JadxCommentsAttr` 55 MB on AuroraStore (76k `EnumMap`s of 720 B: the
+         port's `EnumMap` allocates `Vec<Option<HashSet<JStr>>>` with one 120 B slot per
+         `CommentsLevel` up front; Java's `EnumMap` array is ~40 B), 6 MB on antennapod;
+         `MethodDetails` attrs 15 MB (262k), `MethodThrowsAttr` 16.5 MB, attribute storage
+         vectors 36 MB.
+       - **Root / load phase ~370 MB (~330 MB):** `MethodNode` arena 52 MB (400 B × 98.5k, cap
+         131k), `MethodInfo` arena 29 MB + its strings (name, short id, ...) ~50 MB, `FieldNode` 9
+         MB (antennapod 38 MB), `InfoStorage` method/field maps 17 MB, clsp (android class set)
+         82 MB, `DexCodeReader` per method 20 MB, `AccessInfo` 8 MB, dex and zip buffers 22 MB
+         (antennapod 31 MB), debug-info names 12 MB. vlc root arenas: methods cap 105 MB for 90
+         MB used, method_infos 59 / 37 MB.
+       - **Not significant at the peak:** code output buffers (~20 MB transient,
+         `SimpleCodeWriter`), resources/XML (resource stage runs and frees before the peak), the
+         output writer queue (`-j 1`: none; default: ≤ 16 MiB), retired bodies (77 on
+         AuroraStore, 1,567 on vlc).
+    d. *Churn* (allocation count over the AuroraStore run; speed, not peak): `java::util`
+       `HashMap::with_capacity` 24M (11.5M `BitSet`s in `live_var_analysis.process_live_info`),
+       `JStr::from` 20M (6.2M + 3.1M `replace` in `Utils.cleanObjectName`), `JList::with_capacity`
+       19.5M (5.2M in `BlockNode::new`), `Shared::new` 16.7M (5.3M `ArgsInfo` in
+       `CodeShrinkVisitor.shrinkBlock`, 3.2M type bounds, 2.5M `TypeUpdate` lambda callbacks,
+       2.25M `ArgsListUpdateCallback`), `IRegion.getSubBlocks` fresh lists 11.7M (+3.4M
+       `IfRegion`), dominator tree 9.4M, `MethodUtils.processMethodArgsOverloaded` 3.7M,
+       `TypeUpdateInfo.requestUpdate` 2.5M. These are candidates for a later speed round
+       (borrowed/iterator getters per 21), not for this one.
+    e. *Rejected.* (1) Compacting a body (renumbering arena IDs to drop dead slots): body IDs are
+       identities (`BodyRef` epochs, pins, `identity_hash_stand_in` order, IDs held in
+       attributes), every ID-holding field of every body struct would need a remap, and one
+       missed holder is silent corruption. (2) Freeing a removed object's heap at the Java
+       "remove" call (`removeSVar`, insn removal): removal from a list is not unreachability;
+       Java code can still hold the object. (3) Unloading `PROCESS_COMPLETE` dependency classes
+       early: output-relevant (22a). (4) `Vec::shrink_to_fit` for 1: mimalloc's `realloc`
+       returns the same block when the new size is at least half the old one, which a doubled
+       `Vec` always satisfies, so it frees nothing; copy into an exact-capacity `Vec` instead.
+    f. *Plan* (biggest expected saving first; each item is a 21e-style item: one agent, module
+       tests, `diff -r` on all six goldens at `-j 1` and default, min-of-3 AuroraStore and vlc
+       wall / user / RSS, revert on any output change):
+       - **M1. Exact-capacity body arenas for retained bodies.** `ir/arena.rs`:
+         `Arena::shrink_exact()` (when `capacity > len`: move the items into
+         `Vec::with_capacity(len)`); `ir/context.rs`: `Unit::compact_bodies()` runs it on every
+         arena of every loaded body in the unit and on `code_vars`; `core/process_class.rs`:
+         call it where a class is left loaded: after the passes when `codegen == false` (the
+         `Ok(None)` exit) and after codegen when `DONT_UNLOAD_CLASS` keeps the class. Bodies
+         that codegen unloads right away are not touched (no copy cost for them). Prototype
+         (since reverted): output identical; AuroraStore `-j 1` RSS 2.43 → 2.13 GB (−300 MB),
+         vlc 5.20 → 4.54 GB (−670 MB), wall/user unchanged within noise. Optional: the same
+         once for the root arenas after `JadxDecompiler.load` (vlc ~40 MB, AuroraStore ~25 MB).
+       - **M2. Smaller body structs.** `jadx-java` `BitSet` (40 B) → boxed words + `u32`
+         words-in-use + flags (24 B); `BlockNode` (`block_node.rs`): three bitsets (−48 B),
+         `CleanSuccessors::Own(JList)` → boxed (−24 B); `SSAVar` (`ssa_var.rs`):
+         `used_in_phi: Option<JList>` → `Option<Box<JList>>` (−24 B); `MethodBody`
+         (`ir/context.rs`): rarely used arenas (`insn_containers`, `handlers`, `try_blocks`,
+         `loops`) in one `Option<Box<..>>` (−~90 B). Check each size with a
+         `const _: () = assert!(size_of::<T>() == N)` next to the struct. Expected: vlc ~150 MB
+         (1.28M blocks × 72 B, 1.64M SSA vars × 24 B, 181k bodies), AuroraStore ~70 MB.
+       - **M3. CodeVar generations.** `ir/arena.rs`: an `Arena` variant with an ID base
+         (`items[id - base]`; `reset_keep_ids()` drops the items and sets `base = next id`,
+         so a `CodeVarId` is never reused and the identity-hash order is unchanged, and a stale
+         ID panics instead of aliasing); `ir/context.rs`: after `MethodNode.unload`'s
+         `replace_body`, when no slot of the unit has a loaded body or a retired body, reset
+         `code_vars`. First, check with a temporary assertion that no `CodeVarId` outside a body
+         survives that point (`InsnTree` copies in `MethodInlineAttr`, `DeclareVariablesAttr`,
+         `VarNode`). Expected: AuroraStore 653k CodeVars (~70 MB with their `ssa_vars` lists),
+         vlc 1.31M (~145 MB). The rerun and removed-SSA-var garbage stays (needs reachability).
+       - **M4. `TypeInfo.bounds` as a small inline vector.** `type_info.rs` (+ readers in
+         `type_inference_visitor.rs`, `fix_types_visitor.rs`, `type_search.rs`): Java's
+         `LinkedHashSet` has insertion order and `equals` de-duplication, which a vector with a
+         linear `equals` check gives exactly. First measure the bounds count per var (peak and
+         distribution; 21a linear-scan rule). `TypeInfo` shrinks from 64 B. Expected:
+         AuroraStore ~60 MB, vlc ~130 MB (most of the 74 MB of set storage; the
+         `Shared<dyn ITypeBound>` objects stay, they are shared across vars).
+       - **M5. Sparse `EnumMap`.** `jadx-java/src/java/enum_map.rs`: `(ordinal, value)` pairs
+         sorted by ordinal (iteration order = Java's ordinal order) instead of one `Option<V>`
+         slot per constant allocated up front. Expected: AuroraStore ~45 MB (`JadxCommentsAttr`),
+         antennapod ~5 MB; scales with the number of methods that get debug comments.
+       - **M6. Root strings.** `MethodInfo` name / short id / raw full id are separate `JStr`
+         allocations per info (AuroraStore ~50 MB with `make_short_id`): build the short id and
+         full id strings once per info without intermediate copies and keep exact capacities;
+         interning to small IDs only where the arena owner already de-duplicates (`InfoStorage`).
+         Expected: AuroraStore ~20–30 MB, vlc ~40–60 MB. Lowest priority.
+       Together M1–M5 are about −30% of peak heap: AuroraStore ~2.45 → ~1.9 GB, vlc ~5.2 → ~4.1
+       GB. M1 alone is more than half of that.
+    g. *Outcomes* (min of 3 at `-j 1`, wall / user / max RSS; output `diff -r`-identical to all
+       six goldens at `-j 1` and default `-j`; `cargo test -p jadx-core` passes):
+       - **M1 done.** `Arena::shrink_exact` (`ir/arena.rs`), `MethodBody::shrink_arenas` and
+         `Unit::compact_bodies` (`ir/context.rs`), called in `ProcessClass.process`
+         (`core/process_class.rs`) at the `Ok(None)` exit and after codegen when
+         `DONT_UNLOAD_CLASS` keeps the class. AuroraStore 16.12 / 14.49 / 2,447,676 KB →
+         15.99 / 14.60 / 2,131,852 (−316 MB, −12.9%); antennapod 10.76 / 9.83 / 1,790,796 →
+         10.64 / 9.87 / 1,537,592 (−253 MB, −14.1%). Single runs: vlc 5,200,764 → 4,540,552
+         (−660 MB), newpipe 2,282,244 → 1,967,064, oreo 638,472 → 564,536, mini unchanged. User
+         time +0.4–0.8% (noise), wall slightly lower. The optional root-arena trim was not done:
+         root arenas (`method_infos`, `methods`, ...) keep growing after `load` (methods and infos
+         resolved during decompilation), so an exact buffer would double again on the next push
+         and could end above the baseline capacity; it needs a measurement of post-load growth
+         first.
+       - **M2 done.** `jadx-java` `BitSet`: `words: Box<[u64]>` (exact length, Java's `long[]`:
+         growth and `trimToSize` copy like `Arrays.copyOf`, `clone` copies the trimmed slice
+         directly) and `words_in_use: u32`, 40 → 24 B. `BlockNode` 352 → 288 B (three bitsets,
+         `CleanSuccessors::Own(Box<JList>)`: the unboxed enum was 24 B, not 32, so −16 B there).
+         `SSAVar` 152 → 128 B (`used_in_phi: Option<Box<JList>>`). `MethodBody` 480 → 392 B:
+         `insn_containers`, `loops`, `handlers`, `try_blocks` moved into
+         `rare: Option<Box<RareArenas>>`, reached through `MethodBody::rare()` (readers: they
+         hold an ID, so the box exists) and `rare_mut()` (creates it on first use); call sites
+         rewritten mechanically (`cx.body().handlers[h]` → `cx.body().rare().handlers[h]`).
+         `const` size assertions next to each struct. AuroraStore (base / M1 / M2, measured
+         interleaved): 16.82 / 14.55 / 2,447,100 → 16.55 / 14.65 / 2,135,092 → 16.36 / 14.60 /
+         2,069,132 (−66 MB vs M1, −3.1%; −378 MB vs base); antennapod 11.07 / 9.87 / 1,784,940
+         → 10.94 / 9.95 / 1,536,444 → 10.83 / 9.88 / 1,486,424 (−50 MB vs M1, −3.3%; −299 MB
+         vs base). Single runs vs M1: vlc 4,540,552 → 4,388,896 (−152 MB), newpipe 1,967,064 →
+         1,907,340, oreo 564,536 → 551,660. Wall and user time unchanged within noise (wall
+         slightly lower). `cargo test -p jadx-java` passes too.
+       - **M3 done.** `ir/arena.rs`: `GenArena<I, T>` (`items[id - base]`; `reset_keep_ids()`
+         drops the items and the buffer and moves `base` to the next ID; an ID below `base`
+         panics with "GenArena: stale ID"). `ir/context.rs`: `Unit.code_vars` is a `GenArena`;
+         `Unit::reset_code_vars_if_no_body()` resets it when `code_vars` is non-empty and no slot
+         has a loaded body or a retired one (scanned from the end: unload runs in slot order).
+         `core/dex/nodes/method_node.rs`: called in `MethodNode.unload` right after
+         `replace_body`. Holder check: every `CodeVarId` lives in a body of the same unit
+         (`SSAVar.code_var`, `DeclareVariablesAttr` on regions; an anonymous class in another unit
+         gets a stand-in CodeVar there, `insn_gen.rs` `CodeVarState`); `VarNode` holds none.
+         The one holder outside the unit's bodies is `ForeignSsaVar.code_var` of an `InsnTree`
+         (`MarkMethodsForInline` / `ExtractFieldInit` / `InlineMethods` write-back, all after
+         `InitCodeVariables`), stored in `MethodInlineAttr` / `FieldInitInsnAttr`: pinned
+         attributes, which outlive the body as in Java, where the stored insn's
+         `RegisterArg -> SSAVar -> CodeVar` chain keeps the CodeVar alive. Its name reaches the
+         output (`InlineMethods` warn comments print `RegisterArg.toString()` of the inlined copy,
+         `RegisterArg::foreign_name`). So `InsnTree::copy_from` sets `Unit.code_vars_escaped`
+         when a copied SSAVar has a CodeVar, and `reset_code_vars_if_no_body` never resets such a
+         unit (Java keeps only the referenced CodeVars; this keeps all of that unit's, a
+         superset). The stale-ID panic stays a panic, never `None`. All six APKs at `-j 1` and
+         default `-j` logged no "GenArena: stale" and matched the goldens (before and after the
+         `code_vars_escaped` fix; the goldens never take the warn-comment path for a CodeVar of
+         an unloaded unit). Cost of the fix, interleaved min of 3: AuroraStore 1,968,308 →
+         1,972,884 KB (+4.5 MB), antennapod 1,437,528 → 1,440,612 (+3 MB); single runs vlc
+         4,232,936, newpipe 1,835,972, oreo 544,316; wall and user unchanged. AuroraStore (base / M2 / M3, interleaved, min of 3):
+         16.74 / 14.60 / 2,409,476 → 16.58 / 14.67 / 2,056,260 → 16.55 / 14.65 / 1,971,420
+         (−85 MB vs M2, −4.1%; −438 MB vs base); antennapod 11.23 / 9.84 / 1,755,768 → 11.24 /
+         9.91 / 1,480,016 → 11.02 / 9.91 / 1,433,492 (−47 MB vs M2, −3.1%; −322 MB vs base).
+         Single runs vs M2: vlc 4,388,896 → 4,222,020 (−167 MB), newpipe 1,907,340 → 1,820,088,
+         oreo 551,660 → 518,688. Slightly more than the 23f estimate (the unit `code_vars` buffer
+         at the generation boundary goes too, not only its CodeVars). Wall and user unchanged
+         within noise. The rerun and removed-SSA-var garbage stays (needs reachability).
+       - **M4 done.** `type_info.rs`: `TypeBounds(Vec<TypeBoundKey>)` replaces the
+         `LinkedHashSet<TypeBoundKey>` (`insert` = Java `add`: linear `equals` scan, push if
+         absent; `clear`, `len`, `iter` in insertion order). Same de-duplication as the hash set:
+         `TypeBoundKey`'s `Hash` agrees with its `Eq` and the bound classes' `equals`/`hashCode`
+         read only final fields. Readers (`type_inference_visitor.rs`, `fix_types_visitor.rs`,
+         `type_search.rs`, `type_update.rs`) take `&TypeBounds`; snapshots are a `Vec` clone.
+         Growth is one slot at a time up to 4, then doubling (`Vec`'s first growth is straight to
+         4 slots of 16 B). `TypeInfo` 64 → 32 B, `SSAVar` 128 → 96 B (size assertions).
+         Measured first (temporary counters, AuroraStore, bounds per var at the end of each
+         `initTypeBounds`, 1.41M samples): 0: 662, 1: 85,752, 2: 1,092,891, 3: 161,176,
+         4: 45,645, 5-8: 24,487, 9+: 657, max 29; 5.08M inserts, 8.37M `equals` calls
+         (1.65 per insert), so the 21a linear-scan rule holds. Plain `Vec` (growth 0 → 4) gave
+         1,903,520 KB on AuroraStore, the exact small growth 1,884,220. AuroraStore (base / M3 /
+         M4, interleaved, min of 3, default `-j`): 17.01 / 14.93 / 2,407,252 → 17.13 / 15.31 /
+         1,979,420 → 16.44 / 14.79 / 1,884,220 (−95 MB vs M3, −4.8%; −523 MB vs base);
+         antennapod 11.52 / 10.21 / 1,744,232 → 11.40 / 10.23 / 1,433,252 → 11.22 / 10.12 /
+         1,366,528 (−67 MB vs M3, −4.7%; −378 MB vs base). Single `-j 1` runs vs M3: vlc
+         4,222,020 → 4,007,656 (−214 MB), newpipe 1,820,088 → 1,730,540, oreo 518,688 →
+         506,976. More than the 23f estimate (the smaller `SSAVar` slot counts too, for dead
+         vars as well). Wall and user slightly lower (no hashing on insert, cheaper snapshots).
+       - **M5 done.** `enum_map.rs`: `EnumMap { entries: Vec<(E, V)> }`, kept sorted by
+         ordinal (`binary_search_by` on `ordinal()`; `put` / `compute_if_absent` insert at the
+         search position, `remove` / `retain` keep the order), so `iter` / `keys` / `values` are
+         still Java's ordinal order. `new()` allocates nothing; growth is one slot at a time
+         (`reserve_exact(1)` when full: a map holds at most `E::VALUES.len()` entries, usually
+         one, and `Vec`'s first growth to 4 slots would be mostly waste). Public API unchanged;
+         users are `JadxCommentsAttr`, `TypeUpdateRegistry` (one per run), `ProcessClass`
+         `modes_map`. All six APKs at `-j 1` and default `-j` matched the goldens;
+         `cargo test -p jadx-core` and the `jadx-java` `enum_map` tests pass. AuroraStore
+         (base / M4 / M5, interleaved, min of 3, default `-j`): 17.47 / 15.18 / 2,410,064 →
+         17.03 / 14.95 / 1,880,092 → 16.84 / 14.79 / 1,838,412 (−42 MB vs M4, −2.2%; −572 MB
+         vs base); antennapod 11.79 / 10.32 / 1,744,716 → 11.34 / 10.16 / 1,369,228 → 11.37 /
+         10.08 / 1,362,612 (−6.6 MB vs M4, −0.5%, all three M5 runs below all three M4 runs;
+         −382 MB vs base). Single `-j 1` runs vs M4: vlc 4,007,656 → 3,997,928 (−10 MB),
+         newpipe 1,730,540 → 1,692,288 (−38 MB), oreo 506,976 → 490,316 (−17 MB). As the 23f
+         estimate. Wall and user unchanged within noise.
+       - **M6 done (smaller than estimated).** `method_info.rs`: `from_ref` now looks up
+         `InfoStorage` before allocating, like `from_details` (22f item 2): it builds the short id
+         and the `MethodInfoKey` from the constructor arguments, returns the existing info on a
+         hit, and allocates the arena slot only on a miss, so no rejected duplicate `MethodInfo`
+         (with its name, short id, raw full id and argument list) stays in the arena.
+         `MethodInfo::new` takes the short id from its caller, so the info and its
+         `unique_methods` key share one string (`from_details` used to build it twice, one copy in
+         the key, one in the info). The raw full id is concatenated into one exact-size buffer.
+         Not done: storing the short id as a slice of the raw full id (`get_short_id` returns
+         `&JStr` to ~45 callers outside these files), computing the raw full id on demand
+         (Java snapshots `declClass.makeRawFullName()` in the constructor, and
+         `ClassInfo.convertToInner`/`notInner` can change the class's names later), interning
+         method names (no existing de-duplicating owner; names are short). All six APKs at
+         `-j 1` and default `-j` matched the goldens; `cargo test -p jadx-core` passes.
+         AuroraStore (base / M5 / M6, interleaved, min of 3, default `-j`): 17.49 / 15.00 /
+         2,412,536 → 16.68 / 14.80 / 1,833,424 → 16.97 / 15.00 / 1,818,392 (−15 MB vs M5,
+         −0.8%, every M6 run below every M5 run; −594 MB vs base); antennapod 11.99 / 10.17 /
+         1,737,252 → 11.46 / 10.05 / 1,356,808 → 11.68 / 10.26 / 1,345,680 (−11 MB vs M5,
+         −0.8%; −392 MB vs base). Wall/user differences vs M5 are run-order noise: a second
+         interleaved set (M6 first) gave antennapod M6 11.39 / 10.14 / 1,347,392 vs M5 11.35 /
+         10.11 / 1,360,684. Single runs vs M5: vlc `-j 1` 3,997,928 → 3,982,260 (−16 MB), newpipe
+         1,692,288 → 1,685,340, oreo 490,316 → 477,300, mini 76,116.
 
 ## External libraries
 

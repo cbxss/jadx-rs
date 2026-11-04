@@ -85,7 +85,7 @@ fn insert_edge_insn(cx: &mut Ctx<'_>, region: RegionId) {
 	let edge_insn_attrs = match last {
 		Container::BlockNode(block) => cx.body().blocks[block].get_all::<EdgeInsnAttr>(&a_type::EDGE_INSN),
 		Container::InsnContainer(insn_container) => {
-			cx.body().insn_containers[insn_container].get_all::<EdgeInsnAttr>(&a_type::EDGE_INSN)
+			cx.body().rare().insn_containers[insn_container].get_all::<EdgeInsnAttr>(&a_type::EDGE_INSN)
 		}
 		Container::AbstractRegion(sub_region) => {
 			cx.body().regions[sub_region].get_all::<EdgeInsnAttr>(&a_type::EDGE_INSN)

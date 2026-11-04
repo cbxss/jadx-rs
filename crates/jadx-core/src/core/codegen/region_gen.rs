@@ -672,7 +672,7 @@ fn block_as_container(block: BlockRef) -> Container {
 fn container_contains_a_flag(cx: &Ctx<'_>, container: Container, flag: AFlag) -> bool {
 	match container {
 		Container::BlockNode(block) => cx.body().blocks[block].contains_a_flag(flag),
-		Container::InsnContainer(insn_container) => cx.body().insn_containers[insn_container].contains_a_flag(flag),
+		Container::InsnContainer(insn_container) => cx.body().rare().insn_containers[insn_container].contains_a_flag(flag),
 		Container::AbstractRegion(region) => cx.body().regions[region].contains_a_flag(flag),
 	}
 }
@@ -681,7 +681,7 @@ fn container_contains_a_flag(cx: &Ctx<'_>, container: Container, flag: AFlag) ->
 fn container_get<T: Attr>(cx: &Ctx<'_>, container: Container, type_: &AttrTypeKey) -> Option<AttrRef<T>> {
 	match container {
 		Container::BlockNode(block) => cx.body().blocks[block].get::<T>(type_),
-		Container::InsnContainer(insn_container) => cx.body().insn_containers[insn_container].get::<T>(type_),
+		Container::InsnContainer(insn_container) => cx.body().rare().insn_containers[insn_container].get::<T>(type_),
 		Container::AbstractRegion(region) => cx.body().regions[region].get::<T>(type_),
 	}
 }

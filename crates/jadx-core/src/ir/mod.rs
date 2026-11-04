@@ -9,7 +9,7 @@ pub mod insn_tree;
 /// `Shared`/`AttrRef` live in the `jadx-java` crate (used by every crate); re-exported here.
 pub use jadx_java::shared;
 
-pub use arena::{Arena, IdBitSet, IdVec};
+pub use arena::{Arena, GenArena, IdBitSet, IdVec};
 pub use ids::*;
 pub use shared::{AttrRef, Shared, WeakShared};
 pub use context::*;

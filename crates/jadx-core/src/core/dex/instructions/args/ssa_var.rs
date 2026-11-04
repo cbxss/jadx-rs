@@ -35,13 +35,17 @@ pub struct SSAVar {
 
     assign: ArgId,
     use_list: JList<ArgId>,
-    used_in_phi: Option<JList<InsnId>>,
+    /// Boxed: most vars are not used in a PHI (PORTING.md 23 M2).
+    used_in_phi: Option<Box<JList<InsnId>>>,
 
     type_info: TypeInfo,
 
     // Set in InitCodeVariables pass.
     code_var: Option<CodeVarId>,
 }
+
+// Layout check (PORTING.md 23 M2, M4): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`.
+const _: () = assert!(std::mem::size_of::<SSAVar>() == 96);
 
 impl SSAVar {
     pub fn new(cx: &mut Ctx<'_>, reg_num: i32, v: i32, assign: ArgId) -> SsaVarId {
@@ -188,7 +192,7 @@ impl SSAVar {
 
     pub fn add_used_in_phi(cx: &mut Ctx<'_>, this: SsaVarId, phi_insn: InsnId) {
         if cx.body().ssa_vars[this].used_in_phi.is_none() {
-            cx.body_mut().ssa_vars[this].used_in_phi = Some(JList::with_capacity(1));
+            cx.body_mut().ssa_vars[this].used_in_phi = Some(Box::new(JList::with_capacity(1)));
         }
         cx.body_mut().ssa_vars[this]
             .used_in_phi
@@ -245,7 +249,7 @@ impl SSAVar {
     pub fn get_used_in_phi<'a>(cx: &'a Ctx<'_>, this: SsaVarId) -> &'a [InsnId] {
         match &cx.body().ssa_vars[this].used_in_phi {
             None => &[],
-            Some(used_in_phi) => used_in_phi,
+            Some(used_in_phi) => &used_in_phi[..],
         }
     }
 
@@ -277,7 +281,7 @@ impl SSAVar {
         match &cx.body().ssa_vars[this].used_in_phi {
             None => JList::empty_list(),
             // JAVA: returns the live usedInPhi list; no caller mutates or aliases it.
-            Some(used_in_phi) => used_in_phi.clone(),
+            Some(used_in_phi) => JList::clone(used_in_phi),
         }
     }
 

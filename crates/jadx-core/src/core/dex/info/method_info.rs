@@ -36,16 +36,19 @@ impl MethodInfo {
 		name: JStr,
 		args: JList<ArgType>,
 		ret_type: ArgType,
+		// Java `this.shortId = makeShortId(name, argTypes, retType)`: computed once by the caller,
+		// which also uses it for the InfoStorage key (one shared string, not two copies).
+		short_id: JStr,
 	) -> MethodInfoId {
-		let short_id = make_short_id(&name, &args, Some(&ret_type));
-		let mut sb = JStrBuilder::new();
-		sb.append(&ClassInfo::make_raw_full_name(root, decl_class));
-		sb.append_char('.' as u16);
-		sb.append(&short_id);
-		let raw_full_id = sb.build();
-		// from_ref allocates before InfoStorage.putMethod dedupes (from_details looks up first): a
-		// rejected duplicate stays unreferenced in the arena (never freed; Java's GC would collect
-		// it). Don't iterate method_infos for output.
+		let raw_cls_name = ClassInfo::make_raw_full_name(root, decl_class);
+		// `declClass.makeRawFullName() + '.' + shortId`, concatenated in one exact-size buffer.
+		let mut units = Vec::with_capacity(raw_cls_name.len_utf16() + 1 + short_id.len_utf16());
+		units.extend_from_slice(raw_cls_name.as_utf16());
+		units.push('.' as u16);
+		units.extend_from_slice(short_id.as_utf16());
+		let raw_full_id = JStr::from_utf16(&units);
+		// from_ref and from_details look up in InfoStorage before calling this, so every slot is
+		// a kept, unique MethodInfo (PORTING.md 22f item 2, 23g M6).
 		let this = root.arenas.method_infos.alloc(MethodInfo {
 			name: name.clone(),
 			alias: name,
@@ -78,13 +81,20 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	let parent_class = class_info::from_type(root, &parent_cls_type);
 	let return_type = arg_type::parse_string(&method_ref.get_return_type());
 	let args = utils::collection_map(method_ref.get_arg_types(), |t| arg_type::parse_string(t));
-	let new_mth = MethodInfo::new(root, parent_class, method_ref.get_name(), args, return_type);
-	// InfoStorage keys uniqueMethods by MethodInfo.equals/hashCode (shortId + declClass).
-	let new_mth_key = MethodInfoKey::new(
-		MethodInfo::get_short_id(root, new_mth).clone(),
-		ClassInfo::get_type(root, parent_class).clone(),
-	);
-	let uniq_mth = root.get_info_storage_mut().put_method(new_mth, new_mth_key);
+	let name = method_ref.get_name();
+	// Java `new MethodInfo(...)` + `InfoStorage.putMethod(newMth)`. As in from_details: uniqueMethods
+	// is keyed by MethodInfo.equals/hashCode (shortId + declClass), which only read the
+	// constructor arguments, so look up first and allocate the arena slot only on a miss. Java's
+	// discarded duplicate has no observable effect (PORTING.md 23g M6).
+	let short_id = make_short_id(&name, &args, Some(&return_type));
+	let new_mth_key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, parent_class).clone());
+	let uniq_mth = match root.get_info_storage().find_method(&new_mth_key) {
+		Some(prev) => prev,
+		None => {
+			let new_mth = MethodInfo::new(root, parent_class, name, args, return_type, short_id);
+			root.get_info_storage_mut().put_method(new_mth, new_mth_key)
+		}
+	};
 	if uniq_id != 0 {
 		root.get_info_storage_mut().put_by_uniq_id(uniq_id, uniq_mth);
 	}
@@ -103,14 +113,12 @@ pub fn from_details(
 	// arguments, so the lookup runs on them first and the arena slot is allocated only on a
 	// miss. Java's discarded duplicate object has no observable effect; the returned object and
 	// the relative order of kept slots are unchanged (PORTING.md 22f item 2).
-	let new_mth_key = MethodInfoKey::new(
-		make_short_id(&name, &args, Some(&ret_type)),
-		ClassInfo::get_type(root, decl_class).clone(),
-	);
+	let short_id = make_short_id(&name, &args, Some(&ret_type));
+	let new_mth_key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
 	if let Some(prev) = root.get_info_storage().find_method(&new_mth_key) {
 		return prev;
 	}
-	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type);
+	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type, short_id);
 	root.get_info_storage_mut().put_method(new_mth, new_mth_key)
 }
 

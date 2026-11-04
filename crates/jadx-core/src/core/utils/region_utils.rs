@@ -140,7 +140,7 @@ fn container_is_block(container: Container, block: BlockRef) -> bool {
 fn container_get<T: Attr>(cx: &Ctx<'_>, container: Container, type_: &AttrTypeKey) -> Option<AttrRef<T>> {
 	match container {
 		Container::BlockNode(b) => cx.body().blocks[b].get::<T>(type_),
-		Container::InsnContainer(c) => cx.body().insn_containers[c].get::<T>(type_),
+		Container::InsnContainer(c) => cx.body().rare().insn_containers[c].get::<T>(type_),
 		Container::AbstractRegion(r) => cx.body().regions[r].get::<T>(type_),
 	}
 }
@@ -149,7 +149,7 @@ fn container_get<T: Attr>(cx: &Ctx<'_>, container: Container, type_: &AttrTypeKe
 fn block_contains_flag(cx: &Ctx<'_>, block: BlockRef, flag: AFlag) -> bool {
 	match block {
 		BlockRef::BlockNode(b) => cx.body().blocks[b].contains_a_flag(flag),
-		BlockRef::InsnContainer(c) => cx.body().insn_containers[c].contains_a_flag(flag),
+		BlockRef::InsnContainer(c) => cx.body().rare().insn_containers[c].contains_a_flag(flag),
 	}
 }
 
@@ -158,7 +158,7 @@ fn block_contains_flag(cx: &Ctx<'_>, block: BlockRef, flag: AFlag) -> bool {
 fn block_get_all<T: Copy + 'static>(cx: &Ctx<'_>, block: BlockRef, type_: &AttrTypeKey) -> Vec<T> {
 	let list: Option<AttrRef<AttrList<T>>> = match block {
 		BlockRef::BlockNode(b) => cx.body().blocks[b].get_all::<T>(type_),
-		BlockRef::InsnContainer(c) => cx.body().insn_containers[c].get_all::<T>(type_),
+		BlockRef::InsnContainer(c) => cx.body().rare().insn_containers[c].get_all::<T>(type_),
 	};
 	match list {
 		Some(l) => l.get().get_list().iter().copied().collect(),
@@ -170,7 +170,7 @@ fn block_get_all<T: Copy + 'static>(cx: &Ctx<'_>, block: BlockRef, type_: &AttrT
 fn block_add_flag(cx: &mut Ctx<'_>, block: BlockRef, flag: AFlag) {
 	match block {
 		BlockRef::BlockNode(b) => cx.body_mut().blocks[b].add_a_flag(flag),
-		BlockRef::InsnContainer(c) => cx.body_mut().insn_containers[c].add_a_flag(flag),
+		BlockRef::InsnContainer(c) => cx.body_mut().rare_mut().insn_containers[c].add_a_flag(flag),
 	}
 }
 

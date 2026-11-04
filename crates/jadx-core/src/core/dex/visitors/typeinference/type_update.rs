@@ -41,6 +41,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, InsnId, MethodId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
+use crate::core::dex::visitors::typeinference::type_info::TypeBounds;
 use crate::java::util::{HashMap, HashSet, JavaEnum, LinkedHashSet};
 use crate::java::{JStr, JStrBuilder};
 
@@ -536,7 +537,7 @@ impl TypeUpdate {
 	pub(crate) fn in_bounds_set_arg_type(
 		&self,
 		cx: &mut Ctx<'_>,
-		bounds: &LinkedHashSet<TypeBoundKey>,
+		bounds: &TypeBounds,
 		candidate_type: &ArgType,
 	) -> bool {
 		for key in bounds.iter() {
@@ -1137,7 +1138,7 @@ fn is_assign(cx: &Ctx<'_>, insn: InsnId, arg: ArgId) -> bool {
 	InsnNode::get_result(cx, insn) == Some(arg)
 }
 
-/// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`) as the Java `ITypeBound` object.
+/// Element of `TypeInfo.bounds` (`TypeBounds`) as the Java `ITypeBound` object.
 /// `TypeBoundKey` (i_type_bound.rs) wraps the `Shared<dyn ITypeBound>` handle; `bound()` returns it.
 fn type_bound_of(key: &TypeBoundKey) -> Shared<dyn ITypeBound> {
 	key.bound().clone()

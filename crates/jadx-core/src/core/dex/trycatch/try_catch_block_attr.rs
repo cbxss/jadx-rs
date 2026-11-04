@@ -3,7 +3,7 @@
 //! Java `public class TryCatchBlockAttr implements IJadxAttribute`.
 //!
 //! TYPES.tsv: scope `body`, Rust type `TryBlockId`, equality `java`. The object lives in the
-//! method body arena (`cx.body().try_blocks`); instance methods are associated functions taking
+//! method body arena (`cx.body().rare().try_blocks`); instance methods are associated functions taking
 //! `(cx, this: TryBlockId)`. Fields per OWNERSHIP.tsv.
 //!
 //! As an attribute (`AType.TRY_BLOCK`) it is stored on blocks as the `TryBlockId` handle, read by
@@ -102,7 +102,7 @@ impl TryCatchBlockAttr {
 	/// observed and the lists are taken by value.
 	pub fn new(cx: &mut Ctx<'_>, id: i32, handlers: JList<HandlerId>, blocks: JList<BlockId>) -> TryBlockId {
 		let handlers_copy: Vec<HandlerId> = handlers.to_vec();
-		let this = cx.body_mut().try_blocks.alloc(TryCatchBlockAttr {
+		let this = cx.body_mut().rare_mut().try_blocks.alloc(TryCatchBlockAttr {
 			id,
 			handlers,
 			blocks,
@@ -120,14 +120,14 @@ impl TryCatchBlockAttr {
 
 	/// Java `public boolean isAllHandler()`.
 	pub fn is_all_handler(cx: &Ctx<'_>, this: TryBlockId) -> bool {
-		let handlers = &cx.body().try_blocks[this].handlers;
+		let handlers = &cx.body().rare().try_blocks[this].handlers;
 		handlers.len() == 1 && ExceptionHandler::is_catch_all(cx, handlers[0])
 	}
 
 	/// Java `public boolean isThrowOnly()`.
 	pub fn is_throw_only(cx: &Ctx<'_>, this: TryBlockId) -> bool {
 		let mut throw_found = false;
-		for &block in cx.body().try_blocks[this].blocks.iter() {
+		for &block in cx.body().rare().try_blocks[this].blocks.iter() {
 			let insns: &[InsnId] = BlockNode::get_instructions(cx, block);
 			if insns.len() != 1 {
 				return false;
@@ -152,57 +152,57 @@ impl TryCatchBlockAttr {
 
 	/// Java `public int getId()`.
 	pub fn get_id(cx: &Ctx<'_>, this: TryBlockId) -> i32 {
-		cx.body().try_blocks[this].id
+		cx.body().rare().try_blocks[this].id
 	}
 
 	/// Java `public List<ExceptionHandler> getHandlers()`.
 	pub fn get_handlers<'a>(cx: &'a Ctx<'_>, this: TryBlockId) -> &'a [HandlerId] {
-		&cx.body().try_blocks[this].handlers
+		&cx.body().rare().try_blocks[this].handlers
 	}
 
 	/// Mutable twin of `getHandlers()` (callers mutate the returned live list).
 	pub fn get_handlers_mut<'a>(cx: &'a mut Ctx<'_>, this: TryBlockId) -> &'a mut JList<HandlerId> {
-		&mut cx.body_mut().try_blocks[this].handlers
+		&mut cx.body_mut().rare_mut().try_blocks[this].handlers
 	}
 
 	/// Java `public int getHandlersCount()`.
 	pub fn get_handlers_count(cx: &Ctx<'_>, this: TryBlockId) -> i32 {
-		cx.body().try_blocks[this].handlers.len() as i32
+		cx.body().rare().try_blocks[this].handlers.len() as i32
 	}
 
 	/// Java `public List<BlockNode> getBlocks()`.
 	pub fn get_blocks<'a>(cx: &'a Ctx<'_>, this: TryBlockId) -> &'a [BlockId] {
-		&cx.body().try_blocks[this].blocks
+		&cx.body().rare().try_blocks[this].blocks
 	}
 
 	/// Mutable twin of `getBlocks()` (callers mutate the returned live list).
 	pub fn get_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: TryBlockId) -> &'a mut JList<BlockId> {
-		&mut cx.body_mut().try_blocks[this].blocks
+		&mut cx.body_mut().rare_mut().try_blocks[this].blocks
 	}
 
 	/// Java `public void setBlocks(List<BlockNode> blocks)`.
 	pub fn set_blocks(cx: &mut Ctx<'_>, this: TryBlockId, blocks: JList<BlockId>) {
-		cx.body_mut().try_blocks[this].blocks = blocks;
+		cx.body_mut().rare_mut().try_blocks[this].blocks = blocks;
 	}
 
 	/// Java `public void clear()`.
 	pub fn clear(cx: &mut Ctx<'_>, this: TryBlockId) {
-		cx.body_mut().try_blocks[this].blocks.clear();
-		let handlers: Vec<HandlerId> = cx.body().try_blocks[this].handlers.to_vec();
+		cx.body_mut().rare_mut().try_blocks[this].blocks.clear();
+		let handlers: Vec<HandlerId> = cx.body().rare().try_blocks[this].handlers.to_vec();
 		for h in handlers {
 			ExceptionHandler::mark_for_remove(cx, h);
 		}
-		cx.body_mut().try_blocks[this].handlers.clear();
+		cx.body_mut().rare_mut().try_blocks[this].handlers.clear();
 	}
 
 	/// Java `public void removeBlock(BlockNode block)`: `blocks.remove(block)` (first `equals` match).
 	pub fn remove_block(cx: &mut Ctx<'_>, this: TryBlockId, block: BlockId) {
 		let pos = {
 			let rcx: &Ctx<'_> = cx;
-			rcx.body().try_blocks[this].blocks.iter().position(|&b| BlockNode::java_equals(rcx, block, b))
+			rcx.body().rare().try_blocks[this].blocks.iter().position(|&b| BlockNode::java_equals(rcx, block, b))
 		};
 		if let Some(i) = pos {
-			cx.body_mut().try_blocks[this].blocks.remove_at(i);
+			cx.body_mut().rare_mut().try_blocks[this].blocks.remove_at(i);
 		}
 	}
 
@@ -211,28 +211,28 @@ impl TryCatchBlockAttr {
 		// `handlers.remove(handler)`: first element with `handler.equals(e)`
 		let pos = {
 			let rcx: &Ctx<'_> = cx;
-			rcx.body().try_blocks[this].handlers.iter().position(|&h| ExceptionHandler::java_equals(rcx, handler, h))
+			rcx.body().rare().try_blocks[this].handlers.iter().position(|&h| ExceptionHandler::java_equals(rcx, handler, h))
 		};
 		if let Some(i) = pos {
-			cx.body_mut().try_blocks[this].handlers.remove_at(i);
+			cx.body_mut().rare_mut().try_blocks[this].handlers.remove_at(i);
 		}
 		ExceptionHandler::mark_for_remove(cx, handler);
 	}
 
 	/// Java `public List<TryCatchBlockAttr> getInnerTryBlocks()`.
 	pub fn get_inner_try_blocks<'a>(cx: &'a Ctx<'_>, this: TryBlockId) -> &'a [TryBlockId] {
-		&cx.body().try_blocks[this].inner_try_blocks
+		&cx.body().rare().try_blocks[this].inner_try_blocks
 	}
 
 	/// Mutable twin of `getInnerTryBlocks()`: MarkFinallyVisitor.java:347 calls `innerTryBlocks.clear()`
 	/// on the live list (a no-op while it is still `Collections.emptyList()`, as in the JDK).
 	pub fn get_inner_try_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: TryBlockId) -> &'a mut JList<TryBlockId> {
-		&mut cx.body_mut().try_blocks[this].inner_try_blocks
+		&mut cx.body_mut().rare_mut().try_blocks[this].inner_try_blocks
 	}
 
 	/// Java `public void addInnerTryBlock(TryCatchBlockAttr inner)`.
 	pub fn add_inner_try_block(cx: &mut Ctx<'_>, this: TryBlockId, inner: TryBlockId) {
-		let attr = &mut cx.body_mut().try_blocks[this];
+		let attr = &mut cx.body_mut().rare_mut().try_blocks[this];
 		if attr.inner_try_blocks.is_empty() {
 			attr.inner_try_blocks = JList::new();
 		}
@@ -241,38 +241,38 @@ impl TryCatchBlockAttr {
 
 	/// Java `public TryCatchBlockAttr getOuterTryBlock()`.
 	pub fn get_outer_try_block(cx: &Ctx<'_>, this: TryBlockId) -> Option<TryBlockId> {
-		cx.body().try_blocks[this].outer_try_block
+		cx.body().rare().try_blocks[this].outer_try_block
 	}
 
 	/// Java `public void setOuterTryBlock(TryCatchBlockAttr outerTryBlock)`.
 	/// The only caller (BlockExceptionHandler.java:298) passes a non-null value.
 	pub fn set_outer_try_block(cx: &mut Ctx<'_>, this: TryBlockId, outer_try_block: TryBlockId) {
-		cx.body_mut().try_blocks[this].outer_try_block = Some(outer_try_block);
+		cx.body_mut().rare_mut().try_blocks[this].outer_try_block = Some(outer_try_block);
 	}
 
 	/// Java `public BlockNode getTopSplitter()`.
 	pub fn get_top_splitter(cx: &Ctx<'_>, this: TryBlockId) -> Option<BlockId> {
-		cx.body().try_blocks[this].top_splitter
+		cx.body().rare().try_blocks[this].top_splitter
 	}
 
 	/// Java `public void setTopSplitter(BlockNode topSplitter)`.
 	pub fn set_top_splitter(cx: &mut Ctx<'_>, this: TryBlockId, top_splitter: Option<BlockId>) {
-		cx.body_mut().try_blocks[this].top_splitter = top_splitter;
+		cx.body_mut().rare_mut().try_blocks[this].top_splitter = top_splitter;
 	}
 
 	/// Java `public boolean isMerged()`.
 	pub fn is_merged(cx: &Ctx<'_>, this: TryBlockId) -> bool {
-		cx.body().try_blocks[this].merged
+		cx.body().rare().try_blocks[this].merged
 	}
 
 	/// Java `public void setMerged(boolean merged)`.
 	pub fn set_merged(cx: &mut Ctx<'_>, this: TryBlockId, merged: bool) {
-		cx.body_mut().try_blocks[this].merged = merged;
+		cx.body_mut().rare_mut().try_blocks[this].merged = merged;
 	}
 
 	/// Java `public int id()`.
 	pub fn id(cx: &Ctx<'_>, this: TryBlockId) -> i32 {
-		cx.body().try_blocks[this].id
+		cx.body().rare().try_blocks[this].id
 	}
 
 	/// Java `public List<TryEdge> getHandlerTryEdges()`.
@@ -619,7 +619,7 @@ impl TryCatchBlockAttr {
 
 	/// Java `@Override public int hashCode()`: `handlers.hashCode() + 31 * blocks.hashCode()`.
 	pub fn hash_code(cx: &Ctx<'_>, this: TryBlockId) -> i32 {
-		let attr = &cx.body().try_blocks[this];
+		let attr = &cx.body().rare().try_blocks[this];
 		let handlers_hash = attr
 			.handlers
 			.iter()
@@ -637,8 +637,8 @@ impl TryCatchBlockAttr {
 			return true;
 		}
 		// JAVA: `obj == null || getClass() != obj.getClass()` unreachable — parameter is a TryBlockId
-		let a = &cx.body().try_blocks[this];
-		let other = &cx.body().try_blocks[obj];
+		let a = &cx.body().rare().try_blocks[this];
+		let other = &cx.body().rare().try_blocks[obj];
 		a.id == other.id
 			&& a.handlers.len() == other.handlers.len()
 			&& a.handlers.iter().zip(other.handlers.iter()).all(|(&x, &y)| ExceptionHandler::java_equals(cx, x, y))
@@ -648,7 +648,7 @@ impl TryCatchBlockAttr {
 
 	/// Java `@Override public String toString()`.
 	pub fn to_jstring(cx: &Ctx<'_>, this: TryBlockId) -> JStr {
-		let attr = &cx.body().try_blocks[this];
+		let attr = &cx.body().rare().try_blocks[this];
 		if attr.merged {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("Merged into ");
@@ -676,14 +676,14 @@ impl TryCatchBlockAttr {
 		}
 		if let Some(outer) = attr.outer_try_block {
 			sb.append_str(", outer: #");
-			sb.append_str(&cx.body().try_blocks[outer].id.to_string());
+			sb.append_str(&cx.body().rare().try_blocks[outer].id.to_string());
 		}
 		if !attr.inner_try_blocks.is_empty() {
 			sb.append_str(", inners: ");
 			sb.append(&utils::list_to_string_iterable_function(attr.inner_try_blocks.iter(), |inner| {
 				let mut s = JStrBuilder::new();
 				s.append_char(u16::from(b'#'));
-				s.append_str(&cx.body().try_blocks[*inner].id.to_string());
+				s.append_str(&cx.body().rare().try_blocks[*inner].id.to_string());
 				s.build()
 			}));
 		}
