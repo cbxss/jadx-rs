@@ -38,6 +38,7 @@ use crate::core::utils::exceptions::jadx_overflow_exception::{self, JADX_OVERFLO
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, ClassId, ClassInfoId, InsnId, MethodId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, BOOTSTRAP_METHOD_ERROR, EXCEPTION, STACK_OVERFLOW_ERROR};
+use crate::core::dex::visitors::typeinference::type_info::TypeBounds;
 use crate::java::util::LinkedHashSet;
 use crate::java::{JResult, JStr, JStrBuilder};
 
@@ -95,7 +96,7 @@ impl NewTypeBound {
 	}
 }
 
-/// Element of `TypeInfo.bounds` (`LinkedHashSet<TypeBoundKey>`, OWNERSHIP.tsv) for a new bound.
+/// Element of `TypeInfo.bounds` (`TypeBounds`, OWNERSHIP.tsv) for a new bound.
 fn bound_key(bound: Shared<dyn ITypeBound>) -> TypeBoundKey {
 	TypeBoundKey::new(bound)
 }
@@ -282,7 +283,7 @@ impl TypeInferenceVisitor {
 		}
 	}
 
-	fn select_best_type_from_bounds(&self, cx: &mut Ctx<'_>, bounds: &LinkedHashSet<TypeBoundKey>) -> Option<ArgType> {
+	fn select_best_type_from_bounds(&self, cx: &mut Ctx<'_>, bounds: &TypeBounds) -> Option<ArgType> {
 		// JAVA: bounds.stream().map(ITypeBound::getType).filter(Objects::nonNull)
 		//           .max(typeUpdate.getTypeCompare().getComparator());
 		// `Stream.max` reduces with `BinaryOperator.maxBy`: `compare(a, b) >= 0 ? a : b`.

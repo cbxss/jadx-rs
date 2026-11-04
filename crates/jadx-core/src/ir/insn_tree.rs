@@ -89,8 +89,9 @@ pub trait DetachedCopy {
 /// method's `SSAVar` object, which `RegisterArg.toString()` reads (`v<version>`, `getName()` =
 /// `codeVar.getName()`, the type). That SSAVar has no ID in the target body, so the copy carries
 /// what it had at `copy_from`, used only for that text: the version (final in Java), the type, and
-/// the `CodeVar` (unit-scoped, never freed), whose name is read when the text is built (the source
-/// method usually gets its variable names later, e.g. NameGen at its codegen).
+/// the `CodeVar` (unit-scoped; a tree holding one keeps its unit's CodeVars,
+/// `Unit.code_vars_escaped`), whose name is read when the text is built (the source method
+/// usually gets its variable names later, e.g. NameGen at its codegen).
 /// Divergence: a type change or `setCodeVar` on the source SSAVar after `copy_from` is not seen.
 pub struct ForeignSsaVar {
 	pub version: i32,
@@ -334,7 +335,17 @@ impl IdMap for Attach<'_> {
 impl InsnTree {
 	/// Java storing `insn` in a detached attribute: deep copy of `insn` (in `cx.mth`'s body) with
 	/// every arg and wrapped insn reachable from it.
-	pub fn copy_from(cx: &Ctx<'_>, insn: InsnId) -> InsnTree {
+	pub fn copy_from(cx: &mut Ctx<'_>, insn: InsnId) -> InsnTree {
+		let tree: InsnTree = Self::copy_out(cx, insn);
+		// Not Java (PORTING.md 23 M3): the tree now holds CodeVarIds of this unit, which Java keeps
+		// alive through the stored insn's SSAVars; keep this unit's CodeVars.
+		if tree.ssa_var_views.values().any(|v| v.code_var.is_some()) {
+			cx.unit.mark_code_vars_escaped();
+		}
+		tree
+	}
+
+	fn copy_out(cx: &Ctx<'_>, insn: InsnId) -> InsnTree {
 		let src_mth = cx.mth.expect("NPE: no current method");
 		let body = cx.body();
 		let mut collect = Collect {

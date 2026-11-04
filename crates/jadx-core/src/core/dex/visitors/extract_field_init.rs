@@ -602,7 +602,7 @@ fn add_field_init_attr(cx: &mut Ctx<'_>, mth: MethodId, field: FieldId, put_insn
 	}
 	// OWNERSHIP.tsv: FieldInitInsnAttr.insn is detached -> owned InsnTree copied out of this body
 	// (PORTING.md resolved question 11f: storing site -> InsnTree::copy_from).
-	let insn_tree: InsnTree = InsnTree::copy_from(&*cx, assign_insn);
+	let insn_tree: InsnTree = InsnTree::copy_from(cx, assign_insn);
 	let attr: AttrRef<dyn Attr> = Shared::new(FieldInitInsnAttr::new(mth, insn_tree)).upcast(|a| a as _);
 	cx.root.arenas.fields[field].add_attr_i_jadx_attribute(attr);
 }

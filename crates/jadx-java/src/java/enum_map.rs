@@ -5,11 +5,12 @@
 
 use super::util::JavaEnum;
 
+/// Sparse layout (PORTING.md 23, M5): only present entries are stored, as `(key, value)` pairs kept
+/// sorted by ordinal, so iteration is still Java's ordinal order. An empty map allocates nothing;
+/// most maps hold one or two of their enum's constants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnumMap<E: JavaEnum, V> {
-	vals: Vec<Option<V>>,
-	len: usize,
-	_e: std::marker::PhantomData<E>,
+	entries: Vec<(E, V)>,
 }
 
 impl<E: JavaEnum, V> Default for EnumMap<E, V> {
@@ -21,102 +22,110 @@ impl<E: JavaEnum, V> Default for EnumMap<E, V> {
 impl<E: JavaEnum, V> EnumMap<E, V> {
 	/// `new EnumMap<>(E.class)`.
 	pub fn new() -> Self {
-		EnumMap { vals: (0..E::VALUES.len()).map(|_| None).collect(), len: 0, _e: std::marker::PhantomData }
+		EnumMap { entries: Vec::new() }
+	}
+
+	/// Position of `k` (`Ok`) or its ordinal-order insertion point (`Err`).
+	#[inline]
+	fn find(&self, k: E) -> Result<usize, usize> {
+		let o = k.ordinal();
+		self.entries.binary_search_by(|(e, _)| e.ordinal().cmp(&o))
+	}
+
+	/// Ordered insert at `i` with exact capacity growth: a map holds at most `E::VALUES.len()`
+	/// entries (usually one or two), so `Vec`'s default minimum capacity of 4 would mostly be waste.
+	#[inline]
+	fn insert_at(&mut self, i: usize, k: E, v: V) {
+		if self.entries.len() == self.entries.capacity() {
+			self.entries.reserve_exact(1);
+		}
+		self.entries.insert(i, (k, v));
 	}
 
 	/// `size()`.
 	pub fn len(&self) -> usize {
-		self.len
+		self.entries.len()
 	}
 
 	/// `isEmpty()`.
 	pub fn is_empty(&self) -> bool {
-		self.len == 0
+		self.entries.is_empty()
 	}
 
 	/// `get(key)`.
 	pub fn get(&self, k: E) -> Option<&V> {
-		self.vals[k.ordinal()].as_ref()
+		self.find(k).ok().map(|i| &self.entries[i].1)
 	}
 
 	pub fn get_mut(&mut self, k: E) -> Option<&mut V> {
-		self.vals[k.ordinal()].as_mut()
+		self.find(k).ok().map(|i| &mut self.entries[i].1)
 	}
 
 	/// `containsKey(key)`.
 	pub fn contains_key(&self, k: E) -> bool {
-		self.vals[k.ordinal()].is_some()
+		self.find(k).is_ok()
 	}
 
 	/// `put(key, value)`: returns the previous value.
 	pub fn put(&mut self, k: E, v: V) -> Option<V> {
-		let old = self.vals[k.ordinal()].replace(v);
-		if old.is_none() {
-			self.len += 1;
+		match self.find(k) {
+			Ok(i) => Some(std::mem::replace(&mut self.entries[i].1, v)),
+			Err(i) => {
+				self.insert_at(i, k, v);
+				None
+			}
 		}
-		old
 	}
 
 	/// `remove(key)`: returns the removed value.
 	pub fn remove(&mut self, k: E) -> Option<V> {
-		let old = self.vals[k.ordinal()].take();
-		if old.is_some() {
-			self.len -= 1;
-		}
-		old
+		self.find(k).ok().map(|i| self.entries.remove(i).1)
 	}
 
 	/// `computeIfAbsent(key, f)` (the mapping function never returns null in ported code).
 	pub fn compute_if_absent(&mut self, k: E, f: impl FnOnce(&E) -> V) -> &mut V {
-		let slot = &mut self.vals[k.ordinal()];
-		if slot.is_none() {
-			*slot = Some(f(&k));
-			self.len += 1;
-		}
-		slot.as_mut().unwrap()
+		let i = match self.find(k) {
+			Ok(i) => i,
+			Err(i) => {
+				let v = f(&k);
+				self.insert_at(i, k, v);
+				i
+			}
+		};
+		&mut self.entries[i].1
 	}
 
 	/// `clear()`.
 	pub fn clear(&mut self) {
-		for v in self.vals.iter_mut() {
-			*v = None;
-		}
-		self.len = 0;
+		self.entries.clear();
 	}
 
 	/// `entrySet()` iteration, ordinal order.
 	pub fn iter(&self) -> impl Iterator<Item = (E, &V)> {
-		self.vals.iter().enumerate().filter_map(|(i, v)| v.as_ref().map(|v| (E::VALUES[i], v)))
+		self.entries.iter().map(|(k, v)| (*k, v))
 	}
 
 	pub fn iter_mut(&mut self) -> impl Iterator<Item = (E, &mut V)> {
-		self.vals.iter_mut().enumerate().filter_map(|(i, v)| v.as_mut().map(|v| (E::VALUES[i], v)))
+		self.entries.iter_mut().map(|(k, v)| (*k, v))
 	}
 
 	/// `keySet()` iteration, ordinal order.
 	pub fn keys(&self) -> impl Iterator<Item = E> + '_ {
-		self.iter().map(|(k, _)| k)
+		self.entries.iter().map(|(k, _)| *k)
 	}
 
 	/// `values()` iteration, ordinal order.
 	pub fn values(&self) -> impl Iterator<Item = &V> {
-		self.vals.iter().flatten()
+		self.entries.iter().map(|(_, v)| v)
 	}
 
 	pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
-		self.vals.iter_mut().flatten()
+		self.entries.iter_mut().map(|(_, v)| v)
 	}
 
 	/// `entrySet().removeIf` / `values().removeIf` (inverted: keep when `f` is true).
 	pub fn retain(&mut self, mut f: impl FnMut(E, &mut V) -> bool) {
-		for (i, slot) in self.vals.iter_mut().enumerate() {
-			if let Some(v) = slot {
-				if !f(E::VALUES[i], v) {
-					*slot = None;
-					self.len -= 1;
-				}
-			}
-		}
+		self.entries.retain_mut(|(k, v)| f(*k, v));
 	}
 }
 

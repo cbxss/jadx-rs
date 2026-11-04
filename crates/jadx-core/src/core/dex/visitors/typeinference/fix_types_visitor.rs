@@ -47,6 +47,7 @@ use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, ClassId, InsnId, MethodId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::list::ArrayListItr;
+use crate::core::dex::visitors::typeinference::type_info::TypeBounds;
 use crate::java::util::LinkedHashSet;
 use crate::java::{JResult, JStr, JStrBuilder};
 
@@ -251,7 +252,7 @@ impl FixTypesVisitor {
 	/// The stream is lazy: each bound's `getType` runs between comparisons. No `TypeCompare` guard
 	/// is held while `getType` runs (dynamic bounds such as `TypeBoundCheckCastAssign` read the
 	/// same `TypeCompare`); the shared guard is taken only for each comparison.
-	fn select_best_type_from_bounds(&self, cx: &mut Ctx<'_>, bounds: &LinkedHashSet<TypeBoundKey>) -> Option<ArgType> {
+	fn select_best_type_from_bounds(&self, cx: &mut Ctx<'_>, bounds: &TypeBounds) -> Option<ArgType> {
 		let type_compare = self.type_update().get_type_compare();
 		let mut best: Option<ArgType> = None;
 		for bound in bounds.iter() {

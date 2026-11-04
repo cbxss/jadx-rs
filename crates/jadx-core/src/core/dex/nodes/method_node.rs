@@ -309,6 +309,8 @@ impl MethodNode {
 		// exceptionHandlers = emptyList(); loops = emptyList(); — the MethodBody is dropped (kept
 		// only if pinned: objects of it are still referenced from outside, see `BodyPins`).
 		cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, this, None);
+		// Not Java (PORTING.md 23 M3): the unit's CodeVars go with its last body.
+		cx.unit.reset_code_vars_if_no_body();
 		let m = &mut cx.root.arenas.methods[this];
 		m.body_epoch = Epoch(m.body_epoch.0.wrapping_add(1));
 		m.notification_attr_node.line_attr_node.attr_node.unload_attributes();

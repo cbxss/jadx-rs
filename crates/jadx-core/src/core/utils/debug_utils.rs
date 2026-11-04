@@ -446,7 +446,7 @@ fn print_container_with_attributes(
 ) {
 	match container {
 		Container::BlockNode(b) => print_with_attributes(cx, cw, indent, code_str, &cx.body().blocks[b]),
-		Container::InsnContainer(c) => print_with_attributes(cx, cw, indent, code_str, &cx.body().insn_containers[c]),
+		Container::InsnContainer(c) => print_with_attributes(cx, cw, indent, code_str, &cx.body().rare().insn_containers[c]),
 		Container::AbstractRegion(r) => print_with_attributes(cx, cw, indent, code_str, &cx.body().regions[r]),
 	}
 }

@@ -71,6 +71,102 @@ impl<I: ArenaId, T> Arena<I, T> {
 	pub fn ids(&self) -> impl Iterator<Item = I> {
 		(0..self.items.len()).map(I::from_index)
 	}
+
+	/// Not Java (PORTING.md 23 M1): give back the doubling slack of an arena that stays alive.
+	/// Moves the items into a buffer of exactly `len` (IDs unchanged). `Vec::shrink_to_fit` is not
+	/// enough: mimalloc keeps a block in place when the new size is at least half the old one.
+	pub fn shrink_exact(&mut self) {
+		if self.items.capacity() > self.items.len() {
+			let mut exact: Vec<T> = Vec::with_capacity(self.items.len());
+			exact.append(&mut self.items);
+			self.items = exact;
+		}
+	}
+}
+
+/// Not Java (PORTING.md 23 M3): an append-only arena whose items can be dropped in one step
+/// without reusing their IDs. `items[i]` holds the object with ID `base + i`;
+/// `reset_keep_ids` drops every item and moves `base` to the next ID. IDs stay globally unique,
+/// so identity-hash order (`identity_hash_stand_in(id)`) is unchanged, and a stale ID panics
+/// instead of naming a later object. Used for `Unit.code_vars` (dropped when no body of the
+/// unit is left: every holder of a `CodeVarId` is in a body of that unit).
+#[derive(Clone, Debug)]
+pub struct GenArena<I: ArenaId, T> {
+	items: Vec<T>,
+	base: usize,
+	_id: PhantomData<I>,
+}
+
+impl<I: ArenaId, T> Default for GenArena<I, T> {
+	fn default() -> Self {
+		GenArena { items: Vec::new(), base: 0, _id: PhantomData }
+	}
+}
+
+impl<I: ArenaId, T> GenArena<I, T> {
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// `new X(...)`: allocate and return the new object's identity.
+	pub fn alloc(&mut self, v: T) -> I {
+		self.items.push(v);
+		I::from_index(self.base + self.items.len() - 1)
+	}
+
+	#[inline]
+	fn slot(&self, id: I) -> usize {
+		match id.index().checked_sub(self.base) {
+			Some(i) => i,
+			None => panic!("GenArena: stale ID {} from a dropped generation (base {})", id.index(), self.base),
+		}
+	}
+
+	pub fn get(&self, id: I) -> &T {
+		&self.items[self.slot(id)]
+	}
+
+	pub fn get_mut(&mut self, id: I) -> &mut T {
+		let i = self.slot(id);
+		&mut self.items[i]
+	}
+
+	/// Items of the current generation.
+	pub fn len(&self) -> usize {
+		self.items.len()
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.items.is_empty()
+	}
+
+	/// Drop every item and the buffer; the next `alloc` continues after the last ID handed out.
+	pub fn reset_keep_ids(&mut self) {
+		self.base += self.items.len();
+		self.items = Vec::new();
+	}
+
+	/// See `Arena::shrink_exact`.
+	pub fn shrink_exact(&mut self) {
+		if self.items.capacity() > self.items.len() {
+			let mut exact: Vec<T> = Vec::with_capacity(self.items.len());
+			exact.append(&mut self.items);
+			self.items = exact;
+		}
+	}
+}
+
+impl<I: ArenaId, T> Index<I> for GenArena<I, T> {
+	type Output = T;
+	fn index(&self, id: I) -> &T {
+		self.get(id)
+	}
+}
+
+impl<I: ArenaId, T> IndexMut<I> for GenArena<I, T> {
+	fn index_mut(&mut self, id: I) -> &mut T {
+		self.get_mut(id)
+	}
 }
 
 impl<I: ArenaId, T> Index<I> for Arena<I, T> {

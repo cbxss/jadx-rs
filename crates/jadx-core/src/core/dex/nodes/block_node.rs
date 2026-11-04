@@ -50,8 +50,8 @@ enum CleanSuccessors {
 	Unset,
 	/// Java `cleanSuccessors == successors` (same list object).
 	SameAsSuccessors,
-	/// A distinct list object.
-	Own(JList<BlockId>),
+	/// A distinct list object (boxed: rare, keeps the enum at 8 B; PORTING.md 23 M2).
+	Own(Box<JList<BlockId>>),
 }
 
 /// Java `public final class BlockNode extends AttrNode implements IBlock, Comparable<BlockNode>`.
@@ -96,6 +96,9 @@ pub struct BlockNode {
 	/// Blocks on which dominates this block
 	dominates_on: JList<BlockId>,
 }
+
+// Layout check (PORTING.md 23 M2): 24 B `BitSet`s, boxed `CleanSuccessors::Own`.
+const _: () = assert!(std::mem::size_of::<BlockNode>() == 288);
 
 impl BlockNode {
 	/// Java `public BlockNode(int cid, int pos, int offset)` (field initializers first, as Java's
@@ -174,7 +177,7 @@ impl BlockNode {
 		match &node.clean_successors {
 			CleanSuccessors::Unset => panic!("NPE: BlockNode.java:108: cleanSuccessors"),
 			CleanSuccessors::SameAsSuccessors => &node.successors,
-			CleanSuccessors::Own(list) => list,
+			CleanSuccessors::Own(list) => &list[..],
 		}
 	}
 
@@ -205,7 +208,7 @@ impl BlockNode {
 			//         : lockList(cleanSuccessors);
 			node.clean_successors = match std::mem::replace(&mut node.clean_successors, CleanSuccessors::Unset) {
 				CleanSuccessors::SameAsSuccessors => CleanSuccessors::SameAsSuccessors,
-				CleanSuccessors::Own(list) => CleanSuccessors::Own(lock_list(list)),
+				CleanSuccessors::Own(list) => CleanSuccessors::Own(Box::new(lock_list(*list))),
 				// Java `lockList(null)`: NPE on `list.isEmpty()`; `cleanSuccessors` stays null.
 				CleanSuccessors::Unset => panic!("NPE: Utils.lockList(null)"),
 			};
@@ -260,7 +263,7 @@ impl BlockNode {
 		// (`BlockNode.equals`, by `cid`).
 		let blocks = &cx.body().blocks;
 		result.remove_if(|&e| to_remove.iter().any(|&r| e == r || blocks[e].cid == blocks[r].cid));
-		CleanSuccessors::Own(result)
+		CleanSuccessors::Own(Box::new(result))
 	}
 
 	/// Java `@Override public List<InsnNode> getInstructions()` (`IBlock`; live list).

@@ -506,7 +506,7 @@ fn sub_blocks_remove_if_flag(cx: &mut Ctx<'_>, region: RegionId, flag: AFlag) {
 fn container_contains_a_flag(cx: &Ctx<'_>, container: Container, flag: AFlag) -> bool {
 	match container {
 		Container::BlockNode(block) => cx.body().blocks[block].contains_a_flag(flag),
-		Container::InsnContainer(insn_container) => cx.body().insn_containers[insn_container].contains_a_flag(flag),
+		Container::InsnContainer(insn_container) => cx.body().rare().insn_containers[insn_container].contains_a_flag(flag),
 		Container::AbstractRegion(region) => cx.body().regions[region].contains_a_flag(flag),
 	}
 }
@@ -515,7 +515,7 @@ fn container_contains_a_flag(cx: &Ctx<'_>, container: Container, flag: AFlag) ->
 fn add_a_flag_block(cx: &mut Ctx<'_>, block: BlockRef, flag: AFlag) {
 	match block {
 		BlockRef::BlockNode(b) => cx.body_mut().blocks[b].add_a_flag(flag),
-		BlockRef::InsnContainer(c) => cx.body_mut().insn_containers[c].add_a_flag(flag),
+		BlockRef::InsnContainer(c) => cx.body_mut().rare_mut().insn_containers[c].add_a_flag(flag),
 	}
 }
 

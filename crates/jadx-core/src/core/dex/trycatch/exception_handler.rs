@@ -4,7 +4,7 @@
 //!
 //! Body-scope arena object (TYPES.tsv: scope `body`, Rust type `HandlerId`, equality `java`).
 //! Instance methods are associated functions taking `cx` and the handler's ID; the object lives in
-//! `cx.body().handlers`. `equals`/`hashCode` read IR, so they are `java_equals(cx, ..)` /
+//! `cx.body().rare().handlers`. `equals`/`hashCode` read IR, so they are `java_equals(cx, ..)` /
 //! `hash_code(cx, ..)`.
 //!
 //! `build` / `addCatchType` / `addCatchTypes` take Java's explicit `mth` and resolve the handler
@@ -60,7 +60,7 @@ pub struct ExceptionHandler {
 /// The handler is allocated in `mth`'s body (allocation is storage only; registration in try
 /// blocks / catch attributes stays with the callers, as in Java).
 pub fn build(cx: &mut Ctx<'_>, mth: MethodId, addr: i32, type_: Option<ClassInfoId>) -> HandlerId {
-	let eh: HandlerId = cx.body_of_mut(mth).handlers.alloc(ExceptionHandler::new(addr));
+	let eh: HandlerId = cx.body_of_mut(mth).rare_mut().handlers.alloc(ExceptionHandler::new(addr));
 	ExceptionHandler::add_catch_type(cx, eh, mth, type_);
 	eh
 }
@@ -91,24 +91,24 @@ impl ExceptionHandler {
 	pub fn add_catch_type(cx: &mut Ctx<'_>, this: HandlerId, mth: MethodId, type_: Option<ClassInfoId>) -> bool {
 		if let Some(type_) = type_ {
 			// `catchTypes.contains(type)` -> `type.equals(e)` for each element
-			let contains = cx.body_of(mth).handlers[this]
+			let contains = cx.body_of(mth).rare().handlers[this]
 				.catch_types
 				.iter()
 				.any(|&e| ClassInfo::java_equals(&*cx.root, type_, Some(e)));
 			if contains {
 				return false;
 			}
-			cx.body_of_mut(mth).handlers[this].catch_types.push(type_);
+			cx.body_of_mut(mth).rare_mut().handlers[this].catch_types.push(type_);
 			return true;
 		}
-		if !cx.body_of(mth).handlers[this].catch_types.is_empty() {
+		if !cx.body_of(mth).rare().handlers[this].catch_types.is_empty() {
 			let catch_type_str = Self::catch_type_str_in(cx, mth, this);
 			let mut msg = JStrBuilder::new();
 			msg.append_str("Throwable added to exception handler: '");
 			msg.append(&catch_type_str);
 			msg.append_str("', keep only Throwable");
 			cx.root.arenas.methods[mth].notification_attr_node.add_debug_comment(msg.build());
-			cx.body_of_mut(mth).handlers[this].catch_types.clear();
+			cx.body_of_mut(mth).rare_mut().handlers[this].catch_types.clear();
 			return true;
 		}
 		false
@@ -123,13 +123,13 @@ impl ExceptionHandler {
 
 	/// Java `public List<ClassInfo> getCatchTypes()` (live list).
 	pub fn get_catch_types<'a>(cx: &'a Ctx<'_>, this: HandlerId) -> &'a [ClassInfoId] {
-		&cx.body().handlers[this].catch_types
+		&cx.body().rare().handlers[this].catch_types
 	}
 
 	/// Java `public List<ClassInfo> getCatchTypes()` (live list, mutable view; e.g.
 	/// `BlockExceptionHandler.sortHandlers` calls `handler.getCatchTypes().sort(...)`).
 	pub fn get_catch_types_mut<'a>(cx: &'a mut Ctx<'_>, this: HandlerId) -> &'a mut Vec<ClassInfoId> {
-		&mut cx.body_mut().handlers[this].catch_types
+		&mut cx.body_mut().rare_mut().handlers[this].catch_types
 	}
 
 	/// Java `public ArgType getArgType()`.
@@ -151,7 +151,7 @@ impl ExceptionHandler {
 
 	/// Java `public boolean isCatchAll()`.
 	pub fn is_catch_all(cx: &Ctx<'_>, this: HandlerId) -> bool {
-		Self::is_catch_all_of(cx, &cx.body().handlers[this].catch_types)
+		Self::is_catch_all_of(cx, &cx.body().rare().handlers[this].catch_types)
 	}
 
 	/// Body of `isCatchAll()` over a `catchTypes` list.
@@ -170,72 +170,72 @@ impl ExceptionHandler {
 
 	/// Java `public int getHandlerOffset()`.
 	pub fn get_handler_offset(cx: &Ctx<'_>, this: HandlerId) -> i32 {
-		cx.body().handlers[this].handler_offset
+		cx.body().rare().handlers[this].handler_offset
 	}
 
 	/// Java `public BlockNode getHandlerBlock()` (null until set).
 	pub fn get_handler_block(cx: &Ctx<'_>, this: HandlerId) -> Option<BlockId> {
-		cx.body().handlers[this].handler_block
+		cx.body().rare().handlers[this].handler_block
 	}
 
 	/// Java `public void setHandlerBlock(BlockNode handlerBlock)`.
 	pub fn set_handler_block(cx: &mut Ctx<'_>, this: HandlerId, handler_block: BlockId) {
-		cx.body_mut().handlers[this].handler_block = Some(handler_block);
+		cx.body_mut().rare_mut().handlers[this].handler_block = Some(handler_block);
 	}
 
 	/// Java `public List<BlockNode> getBlocks()` (live list).
 	pub fn get_blocks<'a>(cx: &'a Ctx<'_>, this: HandlerId) -> &'a [BlockId] {
-		&cx.body().handlers[this].blocks
+		&cx.body().rare().handlers[this].blocks
 	}
 
 	/// Java `public void addBlock(BlockNode node)`.
 	pub fn add_block(cx: &mut Ctx<'_>, this: HandlerId, node: BlockId) {
-		cx.body_mut().handlers[this].blocks.push(node);
+		cx.body_mut().rare_mut().handlers[this].blocks.push(node);
 	}
 
 	/// Java `public IRegion getHandlerRegion()` (null until set).
 	pub fn get_handler_region(cx: &Ctx<'_>, this: HandlerId) -> Option<RegionId> {
-		cx.body().handlers[this].handler_region
+		cx.body().rare().handlers[this].handler_region
 	}
 
 	/// Java `public void setHandlerRegion(IRegion handlerRegion)`.
 	pub fn set_handler_region(cx: &mut Ctx<'_>, this: HandlerId, handler_region: RegionId) {
-		cx.body_mut().handlers[this].handler_region = Some(handler_region);
+		cx.body_mut().rare_mut().handlers[this].handler_region = Some(handler_region);
 	}
 
 	/// Java `public InsnArg getArg()` (null until set).
 	pub fn get_arg(cx: &Ctx<'_>, this: HandlerId) -> Option<ArgId> {
-		cx.body().handlers[this].arg
+		cx.body().rare().handlers[this].arg
 	}
 
 	/// Java `public void setArg(InsnArg arg)`.
 	pub fn set_arg(cx: &mut Ctx<'_>, this: HandlerId, arg: ArgId) {
-		cx.body_mut().handlers[this].arg = Some(arg);
+		cx.body_mut().rare_mut().handlers[this].arg = Some(arg);
 	}
 
 	/// Java `public void setTryBlock(TryCatchBlockAttr tryBlock)`.
 	pub fn set_try_block(cx: &mut Ctx<'_>, this: HandlerId, try_block: TryBlockId) {
-		cx.body_mut().handlers[this].try_block = Some(try_block);
+		cx.body_mut().rare_mut().handlers[this].try_block = Some(try_block);
 	}
 
 	/// Java `public TryCatchBlockAttr getTryBlock()` (null until set).
 	pub fn get_try_block(cx: &Ctx<'_>, this: HandlerId) -> Option<TryBlockId> {
-		cx.body().handlers[this].try_block
+		cx.body().rare().handlers[this].try_block
 	}
 
 	/// Java `public boolean isFinally()`.
 	pub fn is_finally(cx: &Ctx<'_>, this: HandlerId) -> bool {
-		cx.body().handlers[this].is_finally
+		cx.body().rare().handlers[this].is_finally
 	}
 
 	/// Java `public void setFinally(boolean isFinally)`.
 	pub fn set_finally(cx: &mut Ctx<'_>, this: HandlerId, is_finally: bool) {
-		cx.body_mut().handlers[this].is_finally = is_finally;
+		cx.body_mut().rare_mut().handlers[this].is_finally = is_finally;
 	}
 
 	/// Java `public boolean isRemoved()`.
 	pub fn is_removed(cx: &Ctx<'_>, this: HandlerId) -> bool {
-		cx.body().handlers[this].removed
+		cx.body().rare().handlers[this].removed
 	}
 
 	/// Java `@Nullable public BlockNode getBottomSplitter()`.
@@ -282,9 +282,9 @@ impl ExceptionHandler {
 
 	/// Java `public void markForRemove()`.
 	pub fn mark_for_remove(cx: &mut Ctx<'_>, this: HandlerId) {
-		cx.body_mut().handlers[this].removed = true;
+		cx.body_mut().rare_mut().handlers[this].removed = true;
 		// `this.blocks.forEach(b -> b.add(AFlag.REMOVE))`: adding a flag doesn't touch the list.
-		let blocks: Vec<BlockId> = cx.body().handlers[this].blocks.clone();
+		let blocks: Vec<BlockId> = cx.body().rare().handlers[this].blocks.clone();
 		for b in blocks {
 			cx.body_mut().blocks[b].attr_node.add_a_flag(AFlag::REMOVE);
 		}
@@ -299,8 +299,8 @@ impl ExceptionHandler {
 			return true;
 		}
 		// JAVA: `o == null || getClass() != o.getClass()` unreachable — o is always an ExceptionHandler
-		let a = &cx.body().handlers[this];
-		let that = &cx.body().handlers[o];
+		let a = &cx.body().rare().handlers[this];
+		let that = &cx.body().rare().handlers[o];
 		a.handler_offset == that.handler_offset
 			&& Self::catch_types_equals(cx, &a.catch_types, &that.catch_types)
 			&& Self::objects_equals_try_block(cx, a.try_block, that.try_block)
@@ -325,7 +325,7 @@ impl ExceptionHandler {
 
 	/// Java `@Override public int hashCode()`: `Objects.hash(catchTypes, handlerOffset /* , tryBlock */)`.
 	pub fn hash_code(cx: &Ctx<'_>, this: HandlerId) -> i32 {
-		let h = &cx.body().handlers[this];
+		let h = &cx.body().rare().handlers[this];
 		let catch_types_hash: i32 = h
 			.catch_types
 			.iter()
@@ -336,13 +336,13 @@ impl ExceptionHandler {
 
 	/// Java `public String catchTypeStr()`.
 	pub fn catch_type_str(cx: &Ctx<'_>, this: HandlerId) -> JStr {
-		let catch_types = &cx.body().handlers[this].catch_types;
+		let catch_types = &cx.body().rare().handlers[this].catch_types;
 		Self::catch_types_to_str(cx, catch_types)
 	}
 
 	/// `catchTypeStr()` for a handler in `mth`'s body (used by `addCatchType(mth, ..)`).
 	fn catch_type_str_in(cx: &Ctx<'_>, mth: MethodId, this: HandlerId) -> JStr {
-		let catch_types = &cx.body_of(mth).handlers[this].catch_types;
+		let catch_types = &cx.body_of(mth).rare().handlers[this].catch_types;
 		Self::catch_types_to_str(cx, catch_types)
 	}
 
@@ -364,7 +364,7 @@ impl ExceptionHandler {
 		let mut sb = JStrBuilder::new();
 		sb.append(&Self::catch_type_str(cx, this));
 		sb.append_str(" -> ");
-		sb.append(&insn_utils::format_offset(cx.body().handlers[this].handler_offset));
+		sb.append(&insn_utils::format_offset(cx.body().rare().handlers[this].handler_offset));
 		sb.build()
 	}
 }
