@@ -22,6 +22,7 @@ use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::core::dex::visitors::ssa::live_var_analysis::LiveVarAnalysis;
 use crate::core::dex::visitors::ssa::rename_state::RenameState;
 use crate::core::utils::block_utils;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::insn_list;
 use crate::core::utils::insn_remover;
@@ -110,9 +111,10 @@ impl IDexTreeVisitor for SSATransform {
 	}
 }
 
-/// Java `getBasicBlocks()` snapshot (the block list itself is not modified by this pass).
-fn basic_blocks(cx: &Ctx<'_>, mth: MethodId) -> Vec<BlockId> {
-	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec()
+/// Java `getBasicBlocks()`, live: the block list itself is not modified by this pass, so loops
+/// walk it by index (`LiveWalk`) instead of copying it (24f C1).
+fn live_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")
 }
 
 /// Java `block.get(AType.PHI_LIST)`.
@@ -145,9 +147,12 @@ fn process(cx: &mut Ctx<'_>, mth: MethodId) {
 	let mut la = LiveVarAnalysis::new(mth);
 	la.run_analysis(cx);
 	let regs_count = MethodNode::get_regs_count(cx.root, mth);
+	// placePhi's `hasPhi`/`processed`/`workList`, allocated once per method and cleared at the
+	// start of each placePhi (24f C5); the block list does not change in between.
+	let mut scratch = PlacePhiScratch::new(live_blocks(cx, mth).len() as i32);
 	let mut i = 0;
 	while i < regs_count {
-		place_phi(cx, mth, i, &la);
+		place_phi(cx, mth, i, &la, &mut scratch);
 		i += 1;
 	}
 	rename_variables(cx, mth);
@@ -160,29 +165,48 @@ fn process(cx: &mut Ctx<'_>, mth: MethodId) {
 	remove_unused_invoke_results(cx, mth);
 }
 
-/// Java `private static void placePhi(MethodNode mth, int regNum, LiveVarAnalysis la)`.
-fn place_phi(cx: &mut Ctx<'_>, mth: MethodId, reg_num: i32, la: &LiveVarAnalysis) {
-	let blocks = basic_blocks(cx, mth);
-	let blocks_count = blocks.len() as i32;
-	let mut has_phi = BitSet::new_int(blocks_count);
-	let mut processed = BitSet::new_int(blocks_count);
+/// placePhi's per-call locals, reused across registers (24f C5): each call starts with all three
+/// empty, as Java's fresh `new BitSet(blocksCount)` / `new ArrayDeque<>()` are.
+struct PlacePhiScratch {
+	has_phi: BitSet,
+	processed: BitSet,
 	// Java `ArrayDeque`: `add` = addLast, `pop` = removeFirst.
-	let mut work_list: VecDeque<BlockId> = VecDeque::new();
+	work_list: VecDeque<BlockId>,
+}
+
+impl PlacePhiScratch {
+	fn new(blocks_count: i32) -> PlacePhiScratch {
+		PlacePhiScratch {
+			has_phi: BitSet::new_int(blocks_count),
+			processed: BitSet::new_int(blocks_count),
+			work_list: VecDeque::new(),
+		}
+	}
+}
+
+/// Java `private static void placePhi(MethodNode mth, int regNum, LiveVarAnalysis la)`.
+fn place_phi(cx: &mut Ctx<'_>, mth: MethodId, reg_num: i32, la: &LiveVarAnalysis, scratch: &mut PlacePhiScratch) {
+	let PlacePhiScratch { has_phi, processed, work_list } = scratch;
+	has_phi.clear();
+	processed.clear();
+	work_list.clear();
 
 	let assign_blocks: &BitSet = la.get_assign_blocks(reg_num);
+	let blocks = live_blocks(cx, mth);
 	let mut id = assign_blocks.next_set_bit(0);
 	while id >= 0 {
 		processed.set_int(id);
 		work_list.push_back(blocks[id as usize]);
 		id = assign_blocks.next_set_bit(id.wrapping_add(1));
 	}
-	while !work_list.is_empty() {
-		let block = work_list.pop_front().expect("NoSuchElementException");
-		let dom_frontier: BitSet = BlockNode::get_dom_frontier(cx, block).expect("NPE: block.getDomFrontier()").clone();
-		let mut id = dom_frontier.next_set_bit(0);
+	while let Some(block) = work_list.pop_front() {
+		// Java iterates `block.getDomFrontier()` itself; addPhi never changes a dom frontier, so
+		// each step re-reads the live set instead of cloning it (24f C5).
+		let mut id = BlockNode::get_dom_frontier(cx, block).expect("NPE: block.getDomFrontier()").next_set_bit(0);
 		while id >= 0 {
 			if !has_phi.get_int(id) && la.is_live_int_int(id, reg_num) {
-				let df = blocks[id as usize];
+				// addPhi changes instruction lists only, never the block list
+				let df = live_blocks(cx, mth)[id as usize];
 				let phi_insn = add_phi(cx, mth, df, reg_num);
 				BlockNode::get_instructions_mut(cx, df).insert(0, phi_insn);
 				has_phi.set_int(id);
@@ -191,7 +215,9 @@ fn place_phi(cx: &mut Ctx<'_>, mth: MethodId, reg_num: i32, la: &LiveVarAnalysis
 					work_list.push_back(df);
 				}
 			}
-			id = dom_frontier.next_set_bit(id.wrapping_add(1));
+			id = BlockNode::get_dom_frontier(cx, block)
+				.expect("NPE: block.getDomFrontier()")
+				.next_set_bit(id.wrapping_add(1));
 		}
 	}
 }
@@ -237,8 +263,8 @@ fn rename_variables(cx: &mut Ctx<'_>, mth: MethodId) {
 	while !stack.is_empty() {
 		let mut state = stack.pop_front().expect("NoSuchElementException");
 		rename_vars_in_block(cx, mth, &mut state);
-		let dominates_on: Vec<BlockId> = BlockNode::get_dominates_on(cx, state.get_block()).to_vec();
-		for dominated in dominates_on {
+		// the loop body only pushes onto the local stack: borrow the live list (24f C1)
+		for &dominated in BlockNode::get_dominates_on(cx, state.get_block()) {
 			stack.push_front(RenameState::copy_from(&state, dominated));
 		}
 	}
@@ -259,12 +285,13 @@ fn init_phi_in_enter_block(cx: &mut Ctx<'_>, init_state: &mut RenameState) {
 /// Java `private static void renameVarsInBlock(MethodNode mth, RenameState state)`.
 fn rename_vars_in_block(cx: &mut Ctx<'_>, mth: MethodId, state: &mut RenameState) {
 	let block = state.get_block();
-	// The loop body never modifies the block's instruction list or the args lists.
-	let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-	for insn in insns {
+	// The loop body never modifies the block's instruction list or the args lists: walk the live
+	// lists by index (24f C1).
+	let mut iw = LiveWalk::new();
+	while let Some(insn) = iw.next(BlockNode::get_instructions(cx, block)) {
 		if InsnNode::get_type(cx, insn) != InsnType::PHI {
-			let args: Vec<ArgId> = InsnNode::get_arguments(cx, insn).to_vec();
-			for arg in args {
+			let mut aw = LiveWalk::new();
+			while let Some(arg) = aw.next(InsnNode::get_arguments(cx, insn)) {
 				if !InsnArg::is_register(cx, arg) {
 					continue;
 				}
@@ -292,14 +319,21 @@ fn rename_vars_in_block(cx: &mut Ctx<'_>, mth: MethodId, state: &mut RenameState
 			state.start_var(cx, result);
 		}
 	}
-	let successors: Vec<BlockId> = BlockNode::get_successors(cx, block).to_vec();
-	for s in successors {
+	// bindPhiArg changes phi args and SSA vars only, never the successors or phi lists: walk the
+	// live lists by index (24f C1).
+	let mut sw = LiveWalk::new();
+	while let Some(s) = sw.next(BlockNode::get_successors(cx, block)) {
 		let phi_list = get_phi_list(cx, s);
 		let Some(phi_list) = phi_list else {
 			continue;
 		};
-		let list: Vec<InsnId> = phi_list.get().get_list().to_vec();
-		for phi_insn in list {
+		let mut pw = LiveWalk::new();
+		loop {
+			// the guard is released before bindPhiArg runs
+			let next = pw.next(phi_list.get().get_list());
+			let Some(phi_insn) = next else {
+				break;
+			};
 			bind_phi_arg(cx, state, phi_insn);
 		}
 	}
@@ -320,7 +354,8 @@ fn bind_phi_arg(cx: &mut Ctx<'_>, state: &RenameState, phi_insn: InsnId) {
 
 /// Fix last try/catch assign instruction
 fn fix_last_assign_in_try(cx: &mut Ctx<'_>, mth: MethodId) {
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		let phi_list = get_phi_list(cx, block);
 		if let Some(phi_list) = phi_list {
 			let handler_attr = cx.body().blocks[block].get::<ExcHandlerAttr>(&a_type::EXC_HANDLER);
@@ -381,7 +416,8 @@ fn should_skip_insn_result(
 /// Java `private static boolean removeBlockerInsns(MethodNode mth)`.
 fn remove_blocker_insns(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	let mut removed = false;
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		let phi_list = get_phi_list(cx, block);
 		let Some(phi_list) = phi_list else {
 			continue;
@@ -426,9 +462,8 @@ fn try_to_fix_useless_phi(cx: &mut Ctx<'_>, mth: MethodId) {
 fn fix_useless_phi(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	let mut changed = false;
 	let mut insn_to_remove: Vec<InsnId> = Vec::new();
-	// The loop body only reads: iterating a snapshot is equivalent.
-	let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
-	for var in s_vars {
+	// The loop body only reads: the live list is borrowed (24f C1).
+	for &var in MethodNode::get_s_vars(cx, mth) {
 		// phi result not used
 		if SSAVar::get_use_count(cx, var) == 0 {
 			let assign = SSAVar::get_assign(cx, var);
@@ -441,7 +476,8 @@ fn fix_useless_phi(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 			}
 		}
 	}
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		let phi_list = get_phi_list(cx, block);
 		let Some(phi_list) = phi_list else {
 			continue;
@@ -568,7 +604,8 @@ fn is_same_move(cx: &Ctx<'_>, phi: InsnId) -> Option<SsaVarId> {
 
 /// Java `private static boolean removePhiList(MethodNode mth, List<PhiInsn> insnToRemove)`.
 fn remove_phi_list(cx: &mut Ctx<'_>, mth: MethodId, insn_to_remove: &mut Vec<InsnId>) -> bool {
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		let phi_list = get_phi_list(cx, block);
 		let Some(phi_list) = phi_list else {
 			continue;
@@ -588,10 +625,9 @@ fn remove_phi_list(cx: &mut Ctx<'_>, mth: MethodId, insn_to_remove: &mut Vec<Ins
 				}
 			};
 			if removed {
-				// The body never modifies the phi's argument list: iterating a snapshot is
-				// equivalent.
-				let args: Vec<ArgId> = InsnNode::get_arguments(cx, phi_insn).to_vec();
-				for arg in args {
+				// The body never modifies the phi's argument list: walk the live list (24f C1).
+				let mut aw = LiveWalk::new();
+				while let Some(arg) = aw.next(InsnNode::get_arguments(cx, phi_insn)) {
 					// JAVA: arg == null unreachable — InsnNode.arguments never holds null.
 					let s_var = RegisterArg::get_s_var(cx, cast_register_arg(cx, arg));
 					if let Some(s_var) = s_var {
@@ -691,9 +727,10 @@ fn mark_this_args(cx: &mut Ctx<'_>, this_arg: Option<ArgId>) {
 	if let Some(this_arg) = this_arg {
 		mark_one_arg_as_this(cx, this_arg);
 		// Java `useList.forEach(..)`: the action never modifies this use list.
+		// (it only adds flags, and recurses on other vars), so the live list is walked (24f C1).
 		let s_var = RegisterArg::get_s_var(cx, this_arg).expect("NPE: thisArg.getSVar()");
-		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, s_var).to_vec();
-		for arg in use_list {
+		let mut uw = LiveWalk::new();
+		while let Some(arg) = uw.next(SSAVar::get_use_list(cx, s_var)) {
 			mark_one_arg_as_this(cx, arg);
 		}
 	}
@@ -722,7 +759,8 @@ fn mark_one_arg_as_this(cx: &mut Ctx<'_>, arg: ArgId) {
 
 /// Java `private static void hidePhiInsns(MethodNode mth)`.
 fn hide_phi_insns(cx: &mut Ctx<'_>, mth: MethodId) {
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		// Java `removeIf(insn -> insn.getType() == InsnType.PHI)`: evaluate the predicate per
 		// element in order, then remove.
 		let is_phi: Vec<bool> = BlockNode::get_instructions(cx, block)

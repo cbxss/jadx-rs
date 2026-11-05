@@ -11,8 +11,10 @@
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::block_utils;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::core::utils::empty_bit_set;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+use crate::ir::arena::Arena;
 use crate::ir::context::Ctx;
 use crate::ir::{BlockId, MethodId};
 // JAVA: java.util.BitSet — needs crate::java::util::BitSet (not yet in the shared core; same gap
@@ -23,7 +25,7 @@ use crate::java::JList;
 /// Java `public static void compute(MethodNode mth)`.
 pub fn compute(cx: &mut Ctx<'_>, mth: MethodId) {
 	let sorted = sort_blocks(cx, mth);
-	let doms = build(cx, &sorted, |cx: &Ctx<'_>, b: BlockId| BlockNode::get_predecessors(cx, b).to_vec());
+	let doms = build(cx, &sorted, |cx, b| BlockNode::get_predecessors(cx, b));
 	apply(cx, &sorted, &doms);
 }
 
@@ -42,14 +44,19 @@ fn sort_blocks(cx: &mut Ctx<'_>, mth: MethodId) -> JList<BlockId> {
 }
 
 /// Java `static BlockNode[] build(List<BlockNode> sorted, Function<BlockNode, List<BlockNode>> predFunc)`.
+///
+/// `predFunc` returns the live list borrowed from `cx` (PORTING.md 24f C1): Java's function
+/// returns the block's own list, not a copy, and `build` only reads it.
 pub fn build(
 	cx: &Ctx<'_>,
 	sorted: &[BlockId],
-	pred_func: impl Fn(&Ctx<'_>, BlockId) -> Vec<BlockId>,
+	pred_func: impl for<'c> Fn(&'c Ctx<'_>, BlockId) -> &'c [BlockId],
 ) -> Vec<Option<BlockId>> {
 	let blocks_count = sorted.len();
 	let mut doms: Vec<Option<BlockId>> = vec![None; blocks_count];
 	doms[0] = Some(sorted[0]);
+	// the block arena is borrowed once (`build` only reads; 24g C7)
+	let blocks = &cx.body().blocks;
 	let mut changed = true;
 	while changed {
 		changed = false;
@@ -58,8 +65,8 @@ pub fn build(
 			let preds = pred_func(cx, b);
 			let mut picked_pred: i32 = -1;
 			let mut new_i_dom: Option<BlockId> = None;
-			for &pred in &preds {
-				let id = BlockNode::get_id(cx, pred);
+			for &pred in preds {
+				let id = blocks[pred].pos_of();
 				if doms[id as usize].is_some() {
 					new_i_dom = Some(pred);
 					picked_pred = id;
@@ -73,13 +80,13 @@ pub fn build(
 					BlockNode::to_jstring(cx, b)
 				);
 			};
-			for &pred_block in &preds {
-				let pred_id = BlockNode::get_id(cx, pred_block);
+			for &pred_block in preds {
+				let pred_id = blocks[pred_block].pos_of();
 				if pred_id == picked_pred {
 					continue;
 				}
 				if doms[pred_id as usize].is_some() {
-					new_i_dom = intersect(cx, sorted, &doms, pred_block, new_i_dom);
+					new_i_dom = intersect(blocks, sorted, &doms, pred_block, new_i_dom);
 				}
 			}
 			if doms[block_id] != Some(new_i_dom) {
@@ -92,15 +99,22 @@ pub fn build(
 }
 
 /// Java `private static BlockNode intersect(List<BlockNode> sorted, BlockNode[] doms, BlockNode b1, BlockNode b2)`.
-fn intersect(cx: &Ctx<'_>, sorted: &[BlockId], doms: &[Option<BlockId>], b1: BlockId, b2: BlockId) -> BlockId {
-	let mut f1 = BlockNode::get_id(cx, b1);
-	let mut f2 = BlockNode::get_id(cx, b2);
+/// `blocks` is the method's block arena (`b.getId()` is `blocks[b].pos`).
+fn intersect(
+	blocks: &Arena<BlockId, BlockNode>,
+	sorted: &[BlockId],
+	doms: &[Option<BlockId>],
+	b1: BlockId,
+	b2: BlockId,
+) -> BlockId {
+	let mut f1 = blocks[b1].pos_of();
+	let mut f2 = blocks[b2].pos_of();
 	while f1 != f2 {
 		while f1 > f2 {
-			f1 = BlockNode::get_id(cx, doms[f1 as usize].expect("NPE: doms[f1]"));
+			f1 = blocks[doms[f1 as usize].expect("NPE: doms[f1]")].pos_of();
 		}
 		while f2 > f1 {
-			f2 = BlockNode::get_id(cx, doms[f2 as usize].expect("NPE: doms[f2]"));
+			f2 = blocks[doms[f2 as usize].expect("NPE: doms[f2]")].pos_of();
 		}
 	}
 	sorted[f1 as usize]
@@ -149,16 +163,19 @@ pub fn collect_doms(cx: &Ctx<'_>, doms: &[Option<BlockId>], idom: BlockId) -> Bi
 
 /// Java `public static void computeDominanceFrontier(MethodNode mth)`.
 pub fn compute_dominance_frontier(cx: &mut Ctx<'_>, mth: MethodId) {
-	let blocks: Vec<BlockId> = MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-	for &block in &blocks {
+	// Nothing below changes the block list or any predecessors list (only dom frontiers), so the
+	// live lists are walked by index instead of copied (24f C1).
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		BlockNode::set_dom_frontier(cx, block, None);
 	}
-	let blocks_count = blocks.len() as i32;
-	for &block in &blocks {
-		let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, block).to_vec();
-		if preds.len() >= 2 {
+	let blocks_count = live_blocks(cx, mth).len() as i32;
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
+		if BlockNode::get_predecessors(cx, block).len() >= 2 {
 			let idom: Option<BlockId> = BlockNode::get_i_dom(cx, block);
-			for &pred in &preds {
+			let mut pw = LiveWalk::new();
+			while let Some(pred) = pw.next(BlockNode::get_predecessors(cx, block)) {
 				let mut runner: Option<BlockId> = Some(pred);
 				while runner != idom {
 					let r = runner.expect("NPE: runner");
@@ -168,7 +185,8 @@ pub fn compute_dominance_frontier(cx: &mut Ctx<'_>, mth: MethodId) {
 			}
 		}
 	}
-	for &block in &blocks {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		let empty = match BlockNode::get_dom_frontier(cx, block) {
 			None => true,
 			Some(df) => df.is_empty(),
@@ -177,6 +195,11 @@ pub fn compute_dominance_frontier(cx: &mut Ctx<'_>, mth: MethodId) {
 			BlockNode::set_dom_frontier(cx, block, Some(empty_bit_set::empty()));
 		}
 	}
+}
+
+/// `mth.getBasicBlocks()`, live (NPE if null).
+fn live_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")
 }
 
 /// Java `private static void addToDF(BlockNode block, BlockNode dfBlock, int blocksCount)`.

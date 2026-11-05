@@ -62,6 +62,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::core::utils::insn_remover::{self, InsnRemover};
 use crate::core::utils::insn_utils;
 use crate::core::utils::list_utils::all_match;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, ArgId, BlockId, ClassId, FieldId, InsnId, MethodId, Shared};
 use crate::java::exceptions::{throw, JavaThrowable};
@@ -153,8 +154,9 @@ fn cast_to_literal(cx: &Ctx<'_>, arg: ArgId) -> ArgId {
 fn replace_step(cx: &mut Ctx<'_>, mth: MethodId, remover: &mut InsnRemover) {
 	let parent_class: ClassId = MethodNode::get_parent_class(&*cx.root, mth);
 	// Java for-each over mth.getBasicBlocks(): the block list is not modified by the body.
-	let blocks: Vec<BlockId> = MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-	for block in blocks {
+	// live list walked by index, not copied (24f C1): the body doesn't change it
+	let mut w_block = LiveWalk::new();
+	while let Some(block) = w_block.next(MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")) {
 		remover.set_block(block);
 		// Java: List<InsnNode> insnsList = block.getInstructions(); (live list, re-read each step)
 		let size = BlockNode::get_instructions(cx, block).len() as i32;
@@ -722,12 +724,14 @@ fn is_cast_duplicate(cx: &Ctx<'_>, cast_insn: InsnId) -> Option<InsnId> {
 ///
 /// Java `private static void removeStep(MethodNode mth, InsnRemover remover)`.
 fn remove_step(cx: &mut Ctx<'_>, mth: MethodId, remover: &mut InsnRemover) {
-	let blocks: Vec<BlockId> = MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-	for block in blocks {
+	// live list walked by index, not copied (24f C1): the body doesn't change it
+	let mut w_block = LiveWalk::new();
+	while let Some(block) = w_block.next(MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")) {
 		remover.set_block(block);
 		// Java for-each over block.getInstructions(): removal is deferred to remover.perform()
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		for insn in insns {
+		// live list walked by index, not copied (24f C1): the body doesn't change it
+		let mut w_insn = LiveWalk::new();
+		while let Some(insn) = w_insn.next(BlockNode::get_instructions(cx, block)) {
 			match InsnNode::get_type(cx, insn) {
 				InsnType::NOP | InsnType::GOTO | InsnType::NEW_INSTANCE => {
 					remover.add_and_unbind(cx, insn);
@@ -749,11 +753,13 @@ fn iterative_remove_step(cx: &mut Ctx<'_>, mth: MethodId) {
 	let mut changed: bool;
 	loop {
 		changed = false;
-		let blocks: Vec<BlockId> = MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-		for block in blocks {
+		// live list walked by index, not copied (24f C1): the body doesn't change it
+		let mut w_block = LiveWalk::new();
+		while let Some(block) = w_block.next(MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")) {
 			// Java for-each over block.getInstructions(); the loop breaks right after the removal
-			let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-			for insn in insns {
+			// live list walked by index, not copied (24f C1): the body doesn't change it
+			let mut w_insn = LiveWalk::new();
+			while let Some(insn) = w_insn.next(BlockNode::get_instructions(cx, block)) {
 				if InsnNode::get_type(cx, insn) == InsnType::MOVE
 					&& cx.body().insns[insn].is_attr_storage_empty()
 					&& is_result_arg_not_used(cx, insn)
@@ -815,8 +821,9 @@ fn process_anonymous_constructor(cx: &mut Ctx<'_>, _mth: MethodId, co: InsnId) {
 	} else {
 		// additional info not available apply mods to all args (the safest solution)
 		// Java: co.getArguments().forEach(ModVisitor::anonymousCallArgMod); — list not modified
-		let args: Vec<ArgId> = InsnNode::get_arguments(cx, co).to_vec();
-		for arg in args {
+		// live list walked by index, not copied (24f C1): the body doesn't change it
+		let mut w_arg = LiveWalk::new();
+		while let Some(arg) = w_arg.next(InsnNode::get_arguments(cx, co)) {
 			anonymous_call_arg_mod(cx, arg);
 		}
 	}

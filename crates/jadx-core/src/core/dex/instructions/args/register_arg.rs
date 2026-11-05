@@ -417,6 +417,7 @@ impl RegisterArg {
 }
 
 impl RegisterArg {
+    #[inline]
     fn data<'a>(cx: &'a Ctx<'_>, this: ArgId) -> &'a RegisterArg {
         Self::data_in(cx.body(), this)
     }
@@ -429,6 +430,7 @@ impl RegisterArg {
         }
     }
 
+    #[inline]
     fn data_mut<'a>(cx: &'a mut Ctx<'_>, this: ArgId) -> &'a mut RegisterArg {
         match &mut cx.body_mut().args[this].kind {
             InsnArgKind::RegisterArg(register) => register,

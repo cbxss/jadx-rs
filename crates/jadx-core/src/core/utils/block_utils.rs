@@ -62,10 +62,48 @@ use crate::java::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION};
 use crate::java::util::{BitSet, HashSet, LinkedHashSet};
 use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
 
-/// `Function<BlockNode, List<BlockNode>>` as `DFSIteration` takes it.
-type NextFunc = Box<dyn Fn(&Ctx<'_>, BlockId) -> Vec<BlockId>>;
+/// `Function<BlockNode, List<BlockNode>>` as `DFSIteration` takes it (borrowed live list).
+use crate::core::utils::blocks::dfs_iteration::NextFunc;
 
 // ---- private helpers (no Java counterpart; shared spellings of JDK behavior) ----
+
+/// Index walk over a live arena list for a loop whose body takes `&mut Ctx` but never changes
+/// the list (PORTING.md 24f C1, replacing a `to_vec()` snapshot taken only to release the
+/// borrow). The caller passes the live slice on every step (`while let Some(x) =
+/// w.next(list(cx))`), so the element is re-read each time; because the list is not modified,
+/// this visits exactly what the snapshot (and Java's for-each) visits. Debug builds assert the
+/// length never changes during the walk (a change would be a Java
+/// `ConcurrentModificationException` path, which must keep its snapshot instead). A loop that
+/// changes the list only right before `break`/`return` may use it too: it never reads again.
+pub struct LiveWalk {
+	i: usize,
+	len: usize,
+}
+
+impl LiveWalk {
+	#[inline]
+	pub fn new() -> LiveWalk {
+		LiveWalk { i: 0, len: 0 }
+	}
+
+	#[inline]
+	pub fn next<T: Copy>(&mut self, live: &[T]) -> Option<T> {
+		if self.i == 0 {
+			self.len = live.len();
+		} else {
+			debug_assert_eq!(live.len(), self.len, "list changed during a read-only walk");
+		}
+		let r = live.get(self.i).copied();
+		self.i += 1;
+		r
+	}
+}
+
+impl Default for LiveWalk {
+	fn default() -> LiveWalk {
+		LiveWalk::new()
+	}
+}
 
 /// `mth.getBasicBlocks()` (null → NPE, as Java would on unloaded methods).
 fn basic_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
@@ -124,15 +162,15 @@ fn set_to_list(set: &HashSet<BlockKey>) -> JList<BlockId> {
 }
 
 fn successors_func() -> NextFunc {
-	Box::new(|cx: &Ctx<'_>, b: BlockId| BlockNode::get_successors(cx, b).to_vec())
+	BlockNode::get_successors
 }
 
 fn clean_successors_func() -> NextFunc {
-	Box::new(|cx: &Ctx<'_>, b: BlockId| BlockNode::get_clean_successors(cx, b).to_vec())
+	BlockNode::get_clean_successors
 }
 
 fn predecessors_func() -> NextFunc {
-	Box::new(|cx: &Ctx<'_>, b: BlockId| BlockNode::get_predecessors(cx, b).to_vec())
+	BlockNode::get_predecessors
 }
 
 // ---- ported members, in Java order ----
@@ -865,9 +903,9 @@ fn traverse_predecessors(
 		if visitor(cx, current) {
 			return;
 		}
-		// re-read after the visitor (it may change the graph)
-		let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, current).to_vec();
-		for next in preds {
+		// re-read after the visitor (it may change the graph); the loop below only reads, so the
+		// live list is borrowed (24f C1)
+		for &next in BlockNode::get_predecessors(cx, current) {
 			let id = BlockNode::get_id(cx, next);
 			if !visited.get_int(id) {
 				visited.set_int(id);
@@ -942,7 +980,10 @@ fn traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(
 	clean: bool,
 	pred: &mut dyn FnMut(&Ctx<'_>, BlockId) -> bool,
 ) -> bool {
-	let nodes = if clean { BlockNode::get_clean_successors(cx, from) } else { BlockNode::get_successors(cx, from) };
+	// the block arena is borrowed once per call (`pred` only reads `cx`; 24g C7)
+	let blocks = &cx.body().blocks;
+	let from_node = &blocks[from];
+	let nodes = if clean { from_node.clean_successors_of() } else { from_node.successors_of() };
 	for &s in nodes {
 		if !pred(cx, s) {
 			// Only explore blocks such that the predicate holds
@@ -955,10 +996,10 @@ fn traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(
 			// ignore possible block self loop
 			continue;
 		}
-		let id = BlockNode::get_pos(cx, s);
+		let id = blocks[s].pos_of();
 		if !visited.get_int(id) {
 			visited.set_int(id);
-			if BlockNode::is_dominator(cx, until, s) {
+			if blocks[until].is_dominator_pos(id) {
 				return true;
 			}
 			if traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(cx, s, until, visited, clean, pred) {
@@ -1788,9 +1829,10 @@ pub fn get_insn_index_in_block(cx: &Ctx<'_>, block: BlockId, insn: InsnId) -> i3
 }
 
 pub fn replace_insn_method_node_insn_node_insn_node(cx: &mut Ctx<'_>, mth: MethodId, old_insn: InsnId, new_insn: InsnId) -> bool {
-	// Java for-each over `mth.getBasicBlocks()`; replaceInsn never changes the block list.
-	let blocks: Vec<BlockId> = basic_blocks(cx, mth).to_vec();
-	for block in blocks {
+	// Java for-each over `mth.getBasicBlocks()`; replaceInsn never changes the block list, so
+	// the live list is walked by index (24f C1).
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(basic_blocks(cx, mth)) {
 		if replace_insn_method_node_block_node_insn_node_insn_node(cx, mth, block, old_insn, new_insn) {
 			return true;
 		}

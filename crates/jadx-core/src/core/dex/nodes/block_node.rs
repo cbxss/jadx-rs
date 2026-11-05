@@ -127,6 +127,34 @@ impl BlockNode {
 		id
 	}
 
+	/// Node-level reads for loops that borrow the block arena once (`&cx.body().blocks`) instead
+	/// of looking the body up per access (PORTING.md 24g C7). Same values as `get_pos`,
+	/// `get_successors`, `get_clean_successors` and `is_dominator`.
+	#[inline]
+	pub(crate) fn pos_of(&self) -> i32 {
+		self.pos
+	}
+
+	#[inline]
+	pub(crate) fn successors_of(&self) -> &[BlockId] {
+		&self.successors
+	}
+
+	#[inline]
+	pub(crate) fn clean_successors_of(&self) -> &[BlockId] {
+		match &self.clean_successors {
+			CleanSuccessors::Unset => panic!("NPE: BlockNode.java:108: cleanSuccessors"),
+			CleanSuccessors::SameAsSuccessors => &self.successors,
+			CleanSuccessors::Own(list) => &list[..],
+		}
+	}
+
+	/// `this.isDominator(block)` where `block.getPos() == block_pos`.
+	#[inline]
+	pub(crate) fn is_dominator_pos(&self, block_pos: i32) -> bool {
+		self.doms.as_ref().expect("NPE: BlockNode.doms").get_int(block_pos)
+	}
+
 	/// Java `public int getCId()`.
 	pub fn get_c_id(cx: &Ctx<'_>, this: BlockId) -> i32 {
 		cx.body().blocks[this].cid
@@ -139,16 +167,19 @@ impl BlockNode {
 
 	/// Deprecated. Use `get_pos`.
 	// JAVA: @Deprecated
+	#[inline]
 	pub fn get_id(cx: &Ctx<'_>, this: BlockId) -> i32 {
 		cx.body().blocks[this].pos
 	}
 
 	/// Java `public int getPos()`.
+	#[inline]
 	pub fn get_pos(cx: &Ctx<'_>, this: BlockId) -> i32 {
 		cx.body().blocks[this].pos
 	}
 
 	/// Java `public List<BlockNode> getPredecessors()` (live list).
+	#[inline]
 	pub fn get_predecessors<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a [BlockId] {
 		&cx.body().blocks[this].predecessors
 	}
@@ -159,6 +190,7 @@ impl BlockNode {
 	}
 
 	/// Java `public List<BlockNode> getSuccessors()` (live list).
+	#[inline]
 	pub fn get_successors<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a [BlockId] {
 		&cx.body().blocks[this].successors
 	}
@@ -172,6 +204,7 @@ impl BlockNode {
 	/// Java `public List<BlockNode> getCleanSuccessors()`. Java returns `null` before
 	/// `updateCleanSuccessors()`; every Java caller dereferences the result, so the unset state
 	/// is a NullPointerException here.
+	#[inline]
 	pub fn get_clean_successors<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a [BlockId] {
 		let node = &cx.body().blocks[this];
 		match &node.clean_successors {
@@ -267,6 +300,7 @@ impl BlockNode {
 	}
 
 	/// Java `@Override public List<InsnNode> getInstructions()` (`IBlock`; live list).
+	#[inline]
 	pub fn get_instructions<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a [InsnId] {
 		&cx.body().blocks[this].instructions
 	}
@@ -282,6 +316,7 @@ impl BlockNode {
 	}
 
 	/// Check if 'block' dominated on this node
+	#[inline]
 	pub fn is_dominator(cx: &Ctx<'_>, this: BlockId, block: BlockId) -> bool {
 		let blocks = &cx.body().blocks;
 		let pos = blocks[block].pos;

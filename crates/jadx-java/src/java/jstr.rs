@@ -20,6 +20,11 @@ impl JStr {
 		JStr(Arc::from(units))
 	}
 
+	/// Wraps an already built buffer without copying it (not Java; PORTING.md 24g C7).
+	pub fn from_arc(units: Arc<[u16]>) -> JStr {
+		JStr(units)
+	}
+
 	pub fn as_utf16(&self) -> &[u16] {
 		&self.0
 	}
@@ -83,6 +88,19 @@ impl JStr {
 		JStr::from_utf16(&self.0[begin as usize..end as usize])
 	}
 
+	/// `substring(begin, end).replace(old, new)` for one-unit `old`/`new` in one allocation (not a
+	/// Java method; PORTING.md 24g C7). Same bounds check and result as the two calls.
+	pub fn substring_replace_char(&self, begin: i32, end: i32, old: u16, new: u16) -> JStr {
+		let len = self.0.len() as i32;
+		if begin < 0 || end > len || begin > end {
+			throw(JavaThrowable::new(
+				&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION,
+				format!("begin {}, end {}, length {}", begin, end, len),
+			));
+		}
+		JStr(self.0[begin as usize..end as usize].iter().map(|&c| if c == old { new } else { c }).collect())
+	}
+
 	pub fn substring_from(&self, begin: i32) -> JStr {
 		self.substring(begin, self.0.len() as i32)
 	}
@@ -143,13 +161,33 @@ impl JStr {
 	/// `String.replace(CharSequence, CharSequence)`: all non-overlapping occurrences, left to right.
 	pub fn replace(&self, target: &JStr, repl: &JStr) -> JStr {
 		let (h, t) = (&self.0, &target.0);
-		let mut out = Vec::with_capacity(h.len());
+		let mut out = Vec::new();
+		if t.len() != 1 {
+			out.reserve_exact(h.len());
+		}
 		if t.is_empty() {
 			for &c in h.iter() {
 				out.extend_from_slice(&repl.0);
 				out.push(c);
 			}
 			out.extend_from_slice(&repl.0);
+			return JStr(Arc::from(out));
+		}
+		if t.len() == 1 {
+			// One-unit target (`replace('/', '.')` and the like): no slice compare per unit, one
+			// allocation (PORTING.md 24g C7). Same result as the general loop below.
+			let (tc, r) = (t[0], &repl.0);
+			if r.len() == 1 {
+				let rc = r[0];
+				return JStr(h.iter().map(|&c| if c == tc { rc } else { c }).collect());
+			}
+			for &c in h.iter() {
+				if c == tc {
+					out.extend_from_slice(r);
+				} else {
+					out.push(c);
+				}
+			}
 			return JStr(Arc::from(out));
 		}
 		let mut i = 0;

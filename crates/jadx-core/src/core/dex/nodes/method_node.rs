@@ -1023,8 +1023,9 @@ impl MethodNode {
 			// JAVA: Collections.emptyList().remove(var) -> no match, no-op (unloaded node)
 			return;
 		}
-		let target: Option<usize> =
-			MethodNode::get_s_vars(cx, this).iter().position(|&e| SSAVar::java_equals(cx, var, e));
+		// one body lookup for the whole scan (24g C7); same `equals` per element
+		let body = cx.body_of(this);
+		let target: Option<usize> = body.s_vars.iter().position(|&e| SSAVar::java_equals_in(body, var, e));
 		let mut i: usize = 0;
 		cx.body_of_mut(this).s_vars.remove_first(|_| {
 			let r = Some(i) == target;

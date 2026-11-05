@@ -34,6 +34,7 @@ use crate::core::dex::visitors::typeinference::type_bound_invoke_assign::TypeBou
 use crate::core::dex::visitors::typeinference::type_bound_invoke_use::TypeBoundInvokeUse;
 use crate::core::dex::visitors::typeinference::type_update::TypeUpdate;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::core::utils::exceptions::jadx_overflow_exception::{self, JADX_OVERFLOW_EXCEPTION};
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, ClassId, ClassInfoId, InsnId, MethodId, Shared, SsaVarId};
@@ -183,12 +184,13 @@ impl TypeInferenceVisitor {
 		// Also called directly by FixTypesVisitor: `mth` is the current method of the context.
 		let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
 		// JAVA: ssaVars.forEach(..) — attachBounds/mergePhiBounds only change TypeInfo bounds, never
-		// the sVars list, so iterating a snapshot is equivalent.
-		let ssa_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
-		for &var in &ssa_vars {
+		// the sVars list, so the live list is walked by index (24f C1).
+		let mut w = LiveWalk::new();
+		while let Some(var) = w.next(MethodNode::get_s_vars(cx, mth)) {
 			self.attach_bounds(cx, var);
 		}
-		for &var in &ssa_vars {
+		let mut w = LiveWalk::new();
+		while let Some(var) = w.next(MethodNode::get_s_vars(cx, mth)) {
 			self.merge_phi_bounds(cx, var);
 		}
 		if consts::DEBUG_TYPE_INFERENCE {
@@ -203,12 +205,14 @@ impl TypeInferenceVisitor {
 	pub(crate) fn run_type_propagation(&self, cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 		// Also called directly by FixTypesVisitor: `mth` is the current method of the context.
 		let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
-		// JAVA: ssaVars.forEach(..) — type updates do not change the sVars list (snapshot).
-		let ssa_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
-		for &var in &ssa_vars {
+		// JAVA: ssaVars.forEach(..) — type updates do not change the sVars list: the live list is
+		// walked by index (24f C1).
+		let mut w = LiveWalk::new();
+		while let Some(var) = w.next(MethodNode::get_s_vars(cx, mth)) {
 			self.set_immutable_type(cx, mth, var);
 		}
-		for &var in &ssa_vars {
+		let mut w = LiveWalk::new();
+		while let Some(var) = w.next(MethodNode::get_s_vars(cx, mth)) {
 			self.set_best_type(cx, mth, var);
 		}
 		true
@@ -315,17 +319,19 @@ impl TypeInferenceVisitor {
 		let assign: ArgId = SSAVar::get_assign(cx, var);
 		self.add_assign_bound(cx, var, assign);
 
-		// makeUseBound/addBound do not change the use list (snapshot).
-		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, var).to_vec();
-		for reg_arg in use_list {
+		// makeUseBound/addBound do not change the use list: walk the live list (24f C1).
+		let mut w = LiveWalk::new();
+		while let Some(reg_arg) = w.next(SSAVar::get_use_list(cx, var)) {
 			let bound = self.make_use_bound(cx, reg_arg);
 			self.add_bound(cx, var, bound);
 		}
 	}
 
 	fn merge_phi_bounds(&self, cx: &mut Ctx<'_>, ssa_var: SsaVarId) {
-		let used_in_phi: Vec<InsnId> = SSAVar::get_used_in_phi(cx, ssa_var).to_vec();
-		for used_in_phi in used_in_phi {
+		// only bounds sets change below, never the usedInPhi or argument lists: walk them live
+		// (24f C1)
+		let mut pw = LiveWalk::new();
+		while let Some(used_in_phi) = pw.next(SSAVar::get_used_in_phi(cx, ssa_var)) {
 			// JAVA: bounds.addAll(usedInPhi.getResult().getSVar().getTypeInfo().getBounds());
 			let result: ArgId = InsnNode::get_result(cx, used_in_phi).expect("NPE: TypeInferenceVisitor.java:178: usedInPhi.getResult()");
 			let result_var: SsaVarId =
@@ -335,8 +341,8 @@ impl TypeInferenceVisitor {
 			for b in to_add {
 				bounds.insert(b);
 			}
-			let arguments: Vec<ArgId> = InsnNode::get_arguments(cx, used_in_phi).to_vec();
-			for arg in arguments {
+			let mut aw = LiveWalk::new();
+			while let Some(arg) = aw.next(InsnNode::get_arguments(cx, used_in_phi)) {
 				let reg = check_register_arg(cx, arg);
 				let arg_var: SsaVarId =
 					RegisterArg::get_s_var(cx, reg).expect("NPE: TypeInferenceVisitor.java:180: ((RegisterArg) arg).getSVar()");
@@ -611,9 +617,9 @@ impl TypeInferenceVisitor {
 	}
 
 	fn assign_immutable_types(&self, cx: &mut Ctx<'_>, mth: MethodId) {
-		// markAsImmutable does not change the sVars list (snapshot).
-		let ssa_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, mth).to_vec();
-		for ssa_var in ssa_vars {
+		// markAsImmutable does not change the sVars list: walk the live list (24f C1).
+		let mut w = LiveWalk::new();
+		while let Some(ssa_var) = w.next(MethodNode::get_s_vars(cx, mth)) {
 			let immutable_type: Option<ArgType> = get_ssa_immutable_type(cx, ssa_var);
 			if let Some(immutable_type) = immutable_type {
 				SSAVar::mark_as_immutable(cx, ssa_var, immutable_type);

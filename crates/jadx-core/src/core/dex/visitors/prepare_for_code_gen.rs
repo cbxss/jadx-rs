@@ -41,6 +41,7 @@ use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::core::utils::block_utils;
 use crate::core::utils::insn_list;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, CondId, InsnId, MethodId};
 use crate::java::util::HashSet;
@@ -115,9 +116,9 @@ impl IDexTreeVisitor for PrepareForCodeGen {
 		}
 		// JAVA: for (BlockNode block : mth.getBasicBlocks()) — the block list is not modified by the
 		// loop body (only block instruction lists and insn args are), so a snapshot is equivalent.
-		let blocks: Vec<BlockId> =
-			MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-		for block in blocks {
+		// live list walked by index, not copied (24f C1): the body doesn't change it
+		let mut w_block = LiveWalk::new();
+		while let Some(block) = w_block.next(MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")) {
 			if cx.body().blocks[block].contains_a_flag(AFlag::DONT_GENERATE) {
 				continue;
 			}
@@ -205,15 +206,17 @@ fn check_inline(cx: &mut Ctx<'_>, block: BlockId) {
 /// Java `private static void checkConstUsage(BlockNode block)`.
 fn check_const_usage(cx: &mut Ctx<'_>, block: BlockId) {
 	// JAVA: for-each over block.getInstructions(); the body never modifies the list.
-	let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-	for block_insn in insns {
+	// live list walked by index, not copied (24f C1): the body doesn't change it
+	let mut w_block_insn = LiveWalk::new();
+	while let Some(block_insn) = w_block_insn.next(BlockNode::get_instructions(cx, block)) {
 		InsnNode::visit_insns_consumer(cx, block_insn, &mut |cx: &mut Ctx<'_>, insn: InsnId| {
 			if forbid_explicit_type(InsnNode::get_type(cx, insn)) {
 				return;
 			}
 			// JAVA: for-each over insn.getArguments(); the body only adds flags to the args.
-			let args: Vec<_> = InsnNode::get_arguments(cx, insn).to_vec();
-			for arg in args {
+			// live list walked by index, not copied (24f C1): the body doesn't change it
+			let mut w_arg = LiveWalk::new();
+			while let Some(arg) = w_arg.next(InsnNode::get_arguments(cx, insn)) {
 				// JAVA: arg.getType() != ArgType.INT — reference comparison (null != INT).
 				if InsnArg::is_literal(cx, arg)
 					&& !InsnArg::get_type(cx, arg).is_some_and(|t| ArgType::same(&t, &arg_type::INT))
@@ -241,8 +244,9 @@ fn forbid_explicit_type(type_: InsnType) -> bool {
 /// Java `private static void removeParenthesis(BlockNode block)`.
 fn remove_parenthesis_block_node(cx: &mut Ctx<'_>, block: BlockId) {
 	// JAVA: for-each over block.getInstructions(); the body never modifies the list.
-	let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-	for insn in insns {
+	// live list walked by index, not copied (24f C1): the body doesn't change it
+	let mut w_insn = LiveWalk::new();
+	while let Some(insn) = w_insn.next(BlockNode::get_instructions(cx, block)) {
 		remove_parenthesis_insn_node(cx, insn);
 	}
 }
@@ -276,8 +280,9 @@ fn remove_parenthesis_insn_node(cx: &mut Ctx<'_>, insn: InsnId) {
 			remove_parenthesis_if_condition(cx, condition);
 		}
 		// JAVA: for-each over insn.getArguments(); the body does not modify this insn's args.
-		let args: Vec<_> = InsnNode::get_arguments(cx, insn).to_vec();
-		for arg in args {
+		// live list walked by index, not copied (24f C1): the body doesn't change it
+		let mut w_arg = LiveWalk::new();
+		while let Some(arg) = w_arg.next(InsnNode::get_arguments(cx, insn)) {
 			if InsnArg::is_insn_wrap(cx, arg) {
 				let wrap_insn: InsnId = InsnWrapArg::get_wrap_insn(cx, arg);
 				remove_parenthesis_insn_node(cx, wrap_insn);
@@ -290,8 +295,9 @@ fn remove_parenthesis_insn_node(cx: &mut Ctx<'_>, insn: InsnId) {
 fn remove_parenthesis_if_condition(cx: &mut Ctx<'_>, cond: CondId) {
 	let mode = IfCondition::get_mode(cx, cond);
 	// JAVA: for-each over cond.getArgs(); the body only adds flags to the children.
-	let args: Vec<CondId> = IfCondition::get_args(cx, cond).to_vec();
-	for c in args {
+	// live list walked by index, not copied (24f C1): the body doesn't change it
+	let mut w_c = LiveWalk::new();
+	while let Some(c) = w_c.next(IfCondition::get_args(cx, cond)) {
 		if IfCondition::get_mode(cx, c) == mode {
 			cx.body_mut().conds[c].add_a_flag(AFlag::DONT_WRAP);
 		}
@@ -304,8 +310,9 @@ fn remove_parenthesis_if_condition(cx: &mut Ctx<'_>, cond: CondId) {
 /// Java `private static void modifyArith(BlockNode block)`.
 fn modify_arith(cx: &mut Ctx<'_>, block: BlockId) {
 	// JAVA: for-each over block.getInstructions(); the body never modifies the list.
-	let list: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-	for insn in list {
+	// live list walked by index, not copied (24f C1): the body doesn't change it
+	let mut w_insn = LiveWalk::new();
+	while let Some(insn) = w_insn.next(BlockNode::get_instructions(cx, block)) {
 		if InsnNode::get_type(cx, insn) == InsnType::ARITH
 			&& !cx.body().insns[insn].contains_a_flag(AFlag::ARITH_ONEARG)
 			&& !cx.body().insns[insn].contains_a_flag(AFlag::DECLARE_VAR)
@@ -579,8 +586,9 @@ impl PrepareForCodeGen {
 	/// Java `private void addNullCasts(MethodNode mth, BlockNode block)`.
 	fn add_null_casts(&self, cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) {
 		// JAVA: for-each over block.getInstructions(); verifyNullCast only rewrites insn args.
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		for insn in insns {
+		// live list walked by index, not copied (24f C1): the body doesn't change it
+		let mut w_insn = LiveWalk::new();
+		while let Some(insn) = w_insn.next(BlockNode::get_instructions(cx, block)) {
 			match InsnNode::get_type(cx, insn) {
 				InsnType::INVOKE => {
 					// JAVA: ((InvokeNode) insn).getInstanceArg()

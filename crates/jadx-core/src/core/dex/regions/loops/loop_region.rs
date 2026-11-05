@@ -219,6 +219,17 @@ impl LoopRegion {
 		LoopRegion::data_mut(cx, this).type_ = Some(type_);
 	}
 
+	/// The parts `getSubBlocks()` concatenates, borrowed: `preCondition`, condition blocks, then
+	/// `body` (each only if non-null). PORTING.md 24f C1, `i_region::sub_blocks`.
+	pub fn sub_blocks_parts<'a>(cx: &'a Ctx<'_>, this: RegionId) -> (Option<Container>, &'a [BlockId], Option<Container>) {
+		let data = LoopRegion::data(cx, this);
+		(
+			data.pre_condition.map(Container::BlockNode),
+			ConditionRegion::get_condition_blocks(cx, this),
+			data.body.map(Container::AbstractRegion),
+		)
+	}
+
 	/// Java `@Override public List<IContainer> getSubBlocks()`: a fresh `ArrayList`.
 	pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 		let condition_blocks: &[BlockId] = ConditionRegion::get_condition_blocks(cx, this);

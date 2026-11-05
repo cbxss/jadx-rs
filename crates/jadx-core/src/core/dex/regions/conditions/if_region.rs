@@ -96,6 +96,13 @@ impl IfRegion {
 		ConditionRegion::get_condition_source_line(cx, this)
 	}
 
+	/// The parts `getSubBlocks()` concatenates, borrowed: condition blocks, then `thenRegion`,
+	/// then `elseRegion` (each only if non-null). PORTING.md 24f C1, `i_region::sub_blocks`.
+	pub fn sub_blocks_parts<'a>(cx: &'a Ctx<'_>, this: RegionId) -> (&'a [BlockId], Option<Container>, Option<Container>) {
+		let data = IfRegion::data(cx, this);
+		(ConditionRegion::get_condition_blocks(cx, this), data.then_region, data.else_region)
+	}
+
 	/// Java `@Override public List<IContainer> getSubBlocks()`: unmodifiable fresh list.
 	pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 		let condition_blocks: &[BlockId] = ConditionRegion::get_condition_blocks(cx, this);

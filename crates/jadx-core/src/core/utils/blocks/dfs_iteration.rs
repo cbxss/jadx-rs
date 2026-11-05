@@ -7,10 +7,13 @@ use crate::ir::context::Ctx;
 use crate::ir::ids::BlockId;
 use crate::ir::MethodId;
 
+/// `Function<BlockNode, List<BlockNode>>`: the successor function reads body data
+/// (`getCleanSuccessors`), so it receives `cx`, and returns the block's live list borrowed from
+/// it (Java returns the list itself, not a copy; `next` only reads it). PORTING.md 24f C1.
+pub type NextFunc = for<'c, 'r> fn(&'c Ctx<'r>, BlockId) -> &'c [BlockId];
+
 pub struct DFSIteration {
-    // Function<BlockNode, List<BlockNode>> nextFunc: the successor function reads body data
-    // (`getCleanSuccessors`), so it receives `cx`.
-    next_func: Box<dyn Fn(&Ctx<'_>, BlockId) -> Vec<BlockId>>,
+    next_func: NextFunc,
     queue: VecDeque<BlockId>,
     visited: BlockSet,
 }
@@ -20,7 +23,7 @@ impl DFSIteration {
         cx: &Ctx<'_>,
         mth: MethodId,
         start_block: BlockId,
-        next: Box<dyn Fn(&Ctx<'_>, BlockId) -> Vec<BlockId>>,
+        next: NextFunc,
     ) -> DFSIteration {
         let next_func = next;
         let mut queue = VecDeque::new();

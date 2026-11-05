@@ -9,7 +9,9 @@ use crate::core::dex::visitors::typeinference::type_update_info::TypeUpdateInfo;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult;
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult::{CHANGED, REJECT, SAME};
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, Shared, WeakShared};
+use crate::core::dex::instructions::args::ssa_var::SSAVar;
+use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::ir::{ArgId, InsnId, Shared, SsaVarId, WeakShared};
 use crate::java::JStr;
 
 /// Java `Predicate<T>` with `T extends InsnArg` (every `T` is an `ArgId`).
@@ -29,8 +31,10 @@ pub struct ArgsListUpdateCallback {
 	// JAVA: private final TypeUpdateInfo updateInfo; — passed to every call instead
 	// (`&mut TypeUpdateInfo`, see ITypeUpdateCallback).
 	/// Java `private final Iterator<T> argsIterator;` — index cursor over the list given to the
-	/// constructor (OWNERSHIP.tsv `/*index cursor*/`).
-	args: Vec<ArgId>,
+	/// constructor (OWNERSHIP.tsv `/*index cursor*/`). The list is the live owner's list, read
+	/// through `cx` at each step like Java's iterator (type update never modifies it), not a copy
+	/// (PORTING.md 24f C1).
+	args: ArgsSource,
 	args_cursor: Cell<usize>,
 	/// Java `private final ArgType candidateType;`
 	candidate_type: ArgType,
@@ -53,12 +57,30 @@ pub struct ArgsListUpdateCallback {
 	this_ref: WeakShared<ArgsListUpdateCallback>,
 }
 
+/// The live list an `ArgsListUpdateCallback` iterates (Java passes the list object itself).
+#[derive(Clone, Copy)]
+pub enum ArgsSource {
+	/// `ssaVar.getUseList()`
+	UseList(SsaVarId),
+	/// `insn.getArgList()`
+	ArgList(InsnId),
+}
+
+impl ArgsSource {
+	fn list<'a>(self, cx: &'a Ctx<'_>) -> &'a [ArgId] {
+		match self {
+			ArgsSource::UseList(var) => SSAVar::get_use_list(cx, var),
+			ArgsSource::ArgList(insn) => InsnNode::get_arg_list(cx, insn),
+		}
+	}
+}
+
 impl ArgsListUpdateCallback {
 	/// Java `public ArgsListUpdateCallback(TypeUpdate typeUpdate, TypeUpdateInfo updateInfo,
 	/// List<T> args, ArgType candidateType, boolean direct)`; `updateInfo` is passed to each call.
 	pub fn new(
 		type_update: TypeUpdate,
-		args: Vec<ArgId>,
+		args: ArgsSource,
 		candidate_type: ArgType,
 		direct: bool,
 	) -> Shared<ArgsListUpdateCallback> {
@@ -95,7 +117,7 @@ impl ArgsListUpdateCallback {
 			if result != SAME {
 				self.all_same.set(false);
 			}
-			let next = self.get_next_arg();
+			let next = self.get_next_arg(cx);
 			let next = match next {
 				None => {
 					return self.final_result(cx, update_info, if self.all_same.get() { SAME } else { CHANGED });
@@ -163,16 +185,17 @@ impl ArgsListUpdateCallback {
 	}
 
 	/// Java `private @Nullable T getNextArg()`.
-	fn get_next_arg(&self) -> Option<ArgId> {
+	fn get_next_arg(&self, cx: &Ctx<'_>) -> Option<ArgId> {
 		let filter = self.args_filter.borrow();
+		let args: &[ArgId] = self.args.list(cx);
 		loop {
 			// JAVA: if (!it.hasNext()) return null;
 			let pos = self.args_cursor.get();
-			if pos >= self.args.len() {
+			if pos >= args.len() {
 				return None;
 			}
 			// JAVA: T next = it.next();
-			let next = self.args[pos];
+			let next = args[pos];
 			self.args_cursor.set(pos + 1);
 			match filter.as_ref() {
 				None => return Some(next),

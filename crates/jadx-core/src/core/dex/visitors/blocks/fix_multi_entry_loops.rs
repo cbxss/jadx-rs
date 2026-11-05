@@ -6,6 +6,7 @@ use crate::core::dex::attributes::nodes::special_edge_attr::{SpecialEdgeAttr, Sp
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::visitors::blocks::block_splitter;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::core::utils::list_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, BlockId, MethodId};
@@ -226,9 +227,10 @@ fn color_dfs(cx: &mut Ctx<'_>, mth: MethodId, colors: &mut [BlockColor], block: 
 	colors[BlockNode::get_id(cx, block) as usize] = BlockColor::GRAY;
 	// for (BlockNode v : block.getSuccessors()): the body never modifies `block`'s successors
 	// (it only adds SPECIAL_EDGE attributes to the method and recurses), so iterating a snapshot
-	// is equivalent and avoids holding a body borrow across the calls.
-	let successors: Vec<BlockId> = BlockNode::get_successors(cx, block).to_vec();
-	for v in successors {
+	// is equivalent; the live list is walked by index to avoid holding a body borrow across the
+	// calls (24f C1).
+	let mut w = LiveWalk::new();
+	while let Some(v) = w.next(BlockNode::get_successors(cx, block)) {
 		match colors[BlockNode::get_id(cx, v) as usize] {
 			BlockColor::WHITE => {
 				color_dfs(cx, mth, colors, v);

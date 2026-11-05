@@ -468,8 +468,9 @@ fn is_all_use_after(cx: &Ctx<'_>, check_place: &UsePlace, use_places: &[UsePlace
 	// one kept). The set key is the `UsePlace.equals` key: region identity plus `IBlock.equals`
 	// (`BlockNode`: `cid`; `InsnContainer`: identity).
 	let mut to_check: Vec<&UsePlace> = Vec::with_capacity(use_places.len());
-	let mut seen: std::collections::HashSet<(RegionId, Result<i32, InsnContainerId>)> =
-		std::collections::HashSet::with_capacity(use_places.len());
+	// Membership only, never iterated: hashed with `FxHasher` (24g C7).
+	let mut seen: std::collections::HashSet<(RegionId, Result<i32, InsnContainerId>), crate::java::util::FxBuildHasher> =
+		std::collections::HashSet::with_capacity_and_hasher(use_places.len(), Default::default());
 	for p in use_places {
 		let block_key = match p.get_block() {
 			BlockRef::BlockNode(b) => Ok(BlockNode::get_c_id(cx, b)),
@@ -480,11 +481,12 @@ fn is_all_use_after(cx: &Ctx<'_>, check_place: &UsePlace, use_places: &[UsePlace
 		}
 	}
 	let mut block_found = false;
-	let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
+	// Borrowed `getSubBlocks()` (24g C7): the loop only reads.
 	// Resolved once: `isRegionContainsRegion` walks `getParent()` (field reads in Java) for every
 	// subBlock x usePlace pair.
 	let regions = &cx.body().regions;
-	for sub_block in sub_blocks.iter() {
+	for sub_block in i_region::sub_blocks(cx, region) {
+		let sub_block = &sub_block;
 		if !block_found && container_is_block(sub_block, &block) {
 			block_found = true;
 		}

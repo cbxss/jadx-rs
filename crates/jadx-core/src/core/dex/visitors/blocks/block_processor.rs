@@ -43,6 +43,7 @@ use crate::core::dex::visitors::blocks::fix_multi_entry_loops;
 use crate::core::dex::visitors::blocks::post_dominator_tree;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::utils::block_utils;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
 use crate::ir::context::{Attr, Ctx};
@@ -128,9 +129,13 @@ impl IDexTreeVisitor for BlockProcessor {
 
 /// Snapshot of `mth.getBasicBlocks()` (NPE if null, like Java's dereference).
 fn basic_blocks(cx: &Ctx<'_>, mth: MethodId) -> Vec<BlockId> {
-	MethodNode::get_basic_blocks(cx, mth)
-		.expect("NPE: MethodNode.getBasicBlocks() is null")
-		.to_vec()
+	live_blocks(cx, mth).to_vec()
+}
+
+/// The live `mth.getBasicBlocks()` list (NPE if null), for `LiveWalk` index loops whose body
+/// doesn't change the list (24f C1; each site says why).
+fn live_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: MethodNode.getBasicBlocks() is null")
 }
 
 /// Java `a.copyAttributesFrom(b)` for two blocks of the current body (`AttrNode.copyAttributesFrom`
@@ -227,7 +232,8 @@ pub fn update_blocks_data(cx: &mut Ctx<'_>, mth: MethodId) {
 pub(crate) fn update_clean_successors(cx: &mut Ctx<'_>, mth: MethodId) {
 	let cx: &mut Ctx<'_> = &mut cx.for_mth(mth);
 	// forEach over the block list: updateCleanSuccessors doesn't change the list
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		BlockNode::update_clean_successors(cx, block);
 	}
 }
@@ -237,7 +243,8 @@ fn check_for_unreachable_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
 	loop {
 		let mut fixed = false;
 		// the list changes only right before `break`
-		for block in basic_blocks(cx, mth) {
+		let mut w = LiveWalk::new();
+		while let Some(block) = w.next(live_blocks(cx, mth)) {
 			if BlockNode::get_predecessors(cx, block).is_empty() && Some(block) != MethodNode::get_enter_block(cx, mth) {
 				// Sometimes a split cross block will have all it's predecessors moved elsewhere after it's been
 				// created. This is usually detected at the time of it's creation, but in certain edge cases it
@@ -454,11 +461,12 @@ fn compute_dominators(cx: &mut Ctx<'_>, mth: MethodId) {
 /// Java `private static void markLoops(MethodNode mth)`.
 fn mark_loops(cx: &mut Ctx<'_>, mth: MethodId) {
 	// forEach over blocks and successors: adding flags/attributes doesn't change either list
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		// Every successor that dominates its predecessor is a header of a loop,
 		// block -> successor is a back edge.
-		let successors: Vec<BlockId> = BlockNode::get_successors(cx, block).to_vec();
-		for successor in successors {
+		let mut sw = LiveWalk::new();
+		while let Some(successor) = sw.next(BlockNode::get_successors(cx, block)) {
 			if BlockNode::get_doms(cx, block).get_int(BlockNode::get_id(cx, successor)) || block == successor {
 				cx.body_mut().blocks[successor].add_a_flag(AFlag::LOOP_START);
 				cx.body_mut().blocks[block].add_a_flag(AFlag::LOOP_END);
@@ -485,7 +493,8 @@ fn block_loops(cx: &Ctx<'_>, block: BlockId) -> Vec<LoopId> {
 fn register_loops(cx: &mut Ctx<'_>, mth: MethodId) {
 	MethodNode::reset_loops(cx, mth);
 	// registerLoop doesn't change the block list or the LOOP attribute lists
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		if cx.body().blocks[block].contains_a_flag(AFlag::LOOP_START) {
 			for loop_ in block_loops(cx, block) {
 				MethodNode::register_loop(cx, mth, loop_);
@@ -531,7 +540,8 @@ fn process_nested_loops(cx: &mut Ctx<'_>, mth: MethodId) {
 /// Java `private static boolean modifyBlocksTree(MethodNode mth)`.
 fn modify_blocks_tree(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	// checkLoops changes the block list only when it returns true
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		if check_loops(cx, mth, block) {
 			return true;
 		}
@@ -541,7 +551,8 @@ fn modify_blocks_tree(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	}
 	if code_features_attr::contains(cx.root, mth, CodeFeature::SWITCH) {
 		// duplicateSimpleMoveBlock changes the block list only when it returns true
-		for basic_block in basic_blocks(cx, mth) {
+		let mut w = LiveWalk::new();
+		while let Some(basic_block) = w.next(live_blocks(cx, mth)) {
 			if duplicate_simple_move_block(cx, mth, basic_block) {
 				return true;
 			}
@@ -609,7 +620,8 @@ fn merge_const_and_return_blocks(cx: &mut Ctx<'_>, mth: MethodId, ret_block: Blo
 fn independent_block_tree_mod(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	let mut changed = false;
 	// deduplicateBlockInsns doesn't change the block list
-	for basic_block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(basic_block) = w.next(live_blocks(cx, mth)) {
 		if deduplicate_block_insns(cx, mth, basic_block) {
 			changed = true;
 		}
@@ -619,7 +631,8 @@ fn independent_block_tree_mod(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	}
 	// Java iterates the same (live) list object again, after BlockExceptionHandler.process;
 	// removeEmptyBlock doesn't change the block list.
-	for basic_block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(basic_block) = w.next(live_blocks(cx, mth)) {
 		if block_splitter::remove_empty_block(cx, basic_block) {
 			changed = true;
 		}
@@ -885,7 +898,8 @@ fn update_exit_block_connections(cx: &mut Ctx<'_>, mth: MethodId) {
 	let exit_block: BlockId = MethodNode::get_exit_block(cx, mth).expect("NPE: MethodNode.getExitBlock() is null");
 	block_splitter::remove_predecessors(cx, exit_block);
 	// connect doesn't change the block list
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		if block != exit_block
 			&& BlockNode::get_successors(cx, block).is_empty()
 			&& !cx.body().blocks[block].contains_a_flag(AFlag::REMOVE)
@@ -1073,7 +1087,8 @@ pub fn remove_marked_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
 fn remove_unreachable_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
 	let mut to_remove: LinkedHashSet<BlockId> = LinkedHashSet::default();
 	// computeUnreachableFromBlock doesn't change the block list
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		compute_unreachable_from_block(cx, &mut to_remove, block, mth);
 	}
 	let to_remove: Vec<BlockId> = to_remove.iter().copied().collect();
@@ -1136,7 +1151,8 @@ fn remove_from_method(cx: &mut Ctx<'_>, to_remove: &[BlockId], mth: MethodId) {
 /// Java `private static void clearBlocksState(MethodNode mth)`.
 fn clear_blocks_state(cx: &mut Ctx<'_>, mth: MethodId) {
 	// forEach: nothing here changes the block list
-	for block in basic_blocks(cx, mth) {
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		cx.body_mut().blocks[block].remove_i_jadx_attr_type(&a_type::LOOP);
 		cx.body_mut().blocks[block].remove_a_flag(AFlag::LOOP_START);
 		cx.body_mut().blocks[block].remove_a_flag(AFlag::LOOP_END);

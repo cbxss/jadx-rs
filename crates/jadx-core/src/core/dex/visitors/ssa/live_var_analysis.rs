@@ -24,9 +24,9 @@ pub struct LiveVarAnalysis {
 	assign_blocks: Option<Box<[BitSet]>>,
 }
 
-/// Java `mth.getBasicBlocks()` (snapshot of IDs; the analysis never changes the block list).
-fn basic_blocks(cx: &Ctx<'_>, mth: MethodId) -> Vec<BlockId> {
-	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec()
+/// Java `mth.getBasicBlocks()`, borrowed: the analysis only reads the method (24f C1).
+fn basic_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")
 }
 
 impl LiveVarAnalysis {
@@ -74,14 +74,14 @@ impl LiveVarAnalysis {
 
 	/// Java `private void fillBasicBlockInfo()`.
 	fn fill_basic_block_info(&mut self, cx: &mut Ctx<'_>) {
-		for block in basic_blocks(cx, self.mth) {
+		// read-only over the method: the lists are borrowed, not copied (24f C1)
+		let cx: &Ctx<'_> = cx;
+		for &block in basic_blocks(cx, self.mth) {
 			let block_id = BlockNode::get_id(cx, block);
 			// Java `BitSet gen = uses[blockId]; BitSet kill = defs[blockId];` — aliases into the
 			// arrays; indexed in place below.
-			let insns = BlockNode::get_instructions(cx, block).to_vec();
-			for insn in insns {
-				let args = InsnNode::get_arguments(cx, insn).to_vec();
-				for arg in args {
+			for &insn in BlockNode::get_instructions(cx, block) {
+				for &arg in InsnNode::get_arguments(cx, insn) {
 					if InsnArg::is_register(cx, arg) {
 						let reg_num = RegisterArg::get_reg_num(cx, arg);
 						let kill = &self.defs.as_ref().expect("NPE: defs")[block_id as usize];
@@ -104,28 +104,37 @@ impl LiveVarAnalysis {
 
 	/// Java `private void processLiveInfo()`.
 	fn process_live_info(&mut self, cx: &mut Ctx<'_>) {
+		// read-only over the method: the block list is borrowed, not copied (24f C1)
+		let cx: &Ctx<'_> = cx;
 		let bb_count = MethodNode::get_basic_blocks(cx, self.mth).expect("NPE: mth.getBasicBlocks()").len() as i32;
 		let regs_count = MethodNode::get_regs_count(cx.root, self.mth);
 		let mut live_in_blocks = init_bit_set_array(bb_count, regs_count);
 		let blocks = basic_blocks(cx, self.mth);
 		let blocks_count = blocks.len() as i32;
 		let iterations_limit = blocks_count.wrapping_mul(10);
+		let defs = self.defs.as_ref().expect("NPE: defs");
+		let uses = self.uses.as_ref().expect("NPE: uses");
+		// Java `new BitSet(regsCount)` per block per iteration → one scratch set, cleared before
+		// each use and swapped into `liveInBlocks[blockId]` when it differs; the displaced old set
+		// becomes the next scratch (24f C5). `liveIn` is read only through `get`, so which
+		// buffer (and capacity) a slot ends up with is not observable.
+		let mut new_in = BitSet::new_int(regs_count);
 		let mut changed: bool;
 		let mut k: i32 = 0;
 		loop {
 			changed = false;
-			for &block in &blocks {
+			for &block in blocks {
 				let block_id = BlockNode::get_id(cx, block);
-				let mut new_in = BitSet::new_int(regs_count);
+				new_in.clear();
 				for &successor in BlockNode::get_successors(cx, block) {
 					new_in.or(&live_in_blocks[BlockNode::get_id(cx, successor) as usize]);
 				}
-				new_in.and_not(&self.defs.as_ref().expect("NPE: defs")[block_id as usize]);
-				new_in.or(&self.uses.as_ref().expect("NPE: uses")[block_id as usize]);
-				let prev_in = &live_in_blocks[block_id as usize];
+				new_in.and_not(&defs[block_id as usize]);
+				new_in.or(&uses[block_id as usize]);
+				let prev_in = &mut live_in_blocks[block_id as usize];
 				if !(*prev_in == new_in) {
 					changed = true;
-					live_in_blocks[block_id as usize] = new_in;
+					std::mem::swap(prev_in, &mut new_in);
 				}
 			}
 			let k_prev = k;
