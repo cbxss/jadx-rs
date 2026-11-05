@@ -209,8 +209,7 @@ pub fn has_exit_edge(cx: &Ctx<'_>, container: Container) -> bool {
 		return true;
 	}
 	if let Some(region) = as_i_region(container) {
-		let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		let last: Option<Container> = utils::last_list(&sub_blocks).copied();
+		let last: Option<Container> = i_region::sub_blocks(cx, region).next_back();
 		return match last {
 			Some(last) => has_exit_edge(cx, last),
 			None => false,
@@ -230,11 +229,10 @@ pub fn get_first_insn(cx: &Ctx<'_>, container: Container) -> Option<InsnId> {
 	} else if as_i_branch_region(cx, container).is_some() {
 		None
 	} else if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		if blocks.is_empty() {
-			return None;
+		match i_region::sub_blocks(cx, region).next() {
+			None => None,
+			Some(first) => get_first_insn(cx, first),
 		}
-		get_first_insn(cx, blocks[0])
 	} else {
 		throw_unknown_container_type(cx, Some(container))
 	}
@@ -250,11 +248,10 @@ pub fn get_first_block(cx: &Ctx<'_>, container: Option<Container>) -> Option<Blo
 	} else if as_i_branch_region(cx, container).is_some() {
 		None
 	} else if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		if blocks.is_empty() {
-			return None;
+		match i_region::sub_blocks(cx, region).next() {
+			None => None,
+			Some(first) => get_first_block(cx, Some(first)),
 		}
-		get_first_block(cx, Some(blocks[0]))
 	} else {
 		throw_unknown_container_type(cx, Some(container))
 	}
@@ -278,14 +275,15 @@ pub fn get_first_block_node_i_container(cx: &Ctx<'_>, container: Container) -> O
 		return Some(SwitchRegion::get_header(cx, switch_region));
 	}
 	if let Some(region) = as_i_region(container) {
-		return get_first_block_node_list(cx, &i_region::get_sub_blocks(cx, region));
+		return get_first_block_node_list(cx, i_region::sub_blocks(cx, region));
 	}
 	throw_unknown_container_type(cx, Some(container))
 }
 
 /// Java `private static @Nullable BlockNode getFirstBlockNode(List<IContainer> containers)`.
-fn get_first_block_node_list(cx: &Ctx<'_>, containers: &[Container]) -> Option<BlockId> {
-	for &cont in containers.iter() {
+/// Takes the borrowed `getSubBlocks()` sequence (24f C1).
+fn get_first_block_node_list(cx: &Ctx<'_>, containers: impl IntoIterator<Item = Container>) -> Option<BlockId> {
+	for cont in containers {
 		let first_block_node: Option<BlockId> = get_first_block_node_i_container(cx, cont);
 		if first_block_node.is_some() {
 			return first_block_node;
@@ -309,22 +307,20 @@ pub fn get_first_source_line_i_container(cx: &Ctx<'_>, container: Option<Contain
 		return i_condition_region::get_condition_source_line(cx, cond_region);
 	}
 	if let Some(branch_region) = as_i_branch_region(cx, container) {
-		return get_first_source_line_list(cx, &i_branch_region::get_branches(cx, branch_region));
+		return get_first_source_line_list(cx, i_branch_region::get_branches(cx, branch_region).iter().copied());
 	}
 	if let Some(region) = as_i_region(container) {
-		let sub_blocks: Vec<Option<Container>> = i_region::get_sub_blocks(cx, region).iter().map(|c| Some(*c)).collect();
-		return get_first_source_line_list(cx, &sub_blocks);
+		return get_first_source_line_list(cx, i_region::sub_blocks(cx, region).map(Some));
 	}
 	0
 }
 
 /// Java `private static int getFirstSourceLine(List<IContainer> containers)`.
 /// Elements are `Option` because `IBranchRegion.getBranches()` holds nulls.
-fn get_first_source_line_list(cx: &Ctx<'_>, containers: &[Option<Container>]) -> i32 {
-	if containers.is_empty() {
-		return 0;
-	}
-	for &container in containers.iter() {
+/// Takes a sequence (the borrowed `getSubBlocks()` or the branch list; 24f C1); the Java
+/// `isEmpty()` early return is the empty loop.
+fn get_first_source_line_list(cx: &Ctx<'_>, containers: impl IntoIterator<Item = Option<Container>>) -> i32 {
+	for container in containers {
 		let line: i32 = get_first_source_line_i_container(cx, container);
 		if line != 0 {
 			return line;
@@ -344,11 +340,10 @@ pub fn get_last_insn(cx: &Ctx<'_>, container: Container) -> Option<InsnId> {
 	} else if as_i_branch_region(cx, container).is_some() {
 		None
 	} else if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		if blocks.is_empty() {
-			return None;
+		match i_region::sub_blocks(cx, region).next_back() {
+			None => None,
+			Some(last) => get_last_insn(cx, last),
 		}
-		get_last_insn(cx, blocks[blocks.len() - 1])
 	} else {
 		throw_unknown_container_type(cx, Some(container))
 	}
@@ -379,11 +374,10 @@ pub fn get_last_insn_with_block(cx: &Ctx<'_>, container: Container) -> Option<Bl
 		return None;
 	}
 	if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		if blocks.is_empty() {
-			return None;
-		}
-		return get_last_insn_with_block(cx, list_utils::last(&blocks).expect("NPE: ListUtils.last(blocks)"));
+		return match i_region::sub_blocks(cx, region).next_back() {
+			None => None,
+			Some(last) => get_last_insn_with_block(cx, last),
+		};
 	}
 	throw_unknown_container_type(cx, Some(container))
 }
@@ -395,11 +389,10 @@ pub fn get_last_block(cx: &Ctx<'_>, container: Container) -> Option<BlockRef> {
 	} else if as_i_branch_region(cx, container).is_some() {
 		None
 	} else if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		if blocks.is_empty() {
-			return None;
+		match i_region::sub_blocks(cx, region).next_back() {
+			None => None,
+			Some(last) => get_last_block(cx, last),
 		}
-		get_last_block(cx, blocks[blocks.len() - 1])
 	} else {
 		throw_unknown_container_type(cx, Some(container))
 	}
@@ -440,8 +433,10 @@ fn has_exit_block_i_container_i_container(cx: &Ctx<'_>, root_container: Containe
 		return is_insn_exit_container(cx, root_container, block);
 	}
 	if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		return !blocks.is_empty() && has_exit_block_i_container_i_container(cx, root_container, blocks[blocks.len() - 1]);
+		return match i_region::sub_blocks(cx, region).next_back() {
+			None => false,
+			Some(last) => has_exit_block_i_container_i_container(cx, root_container, last),
+		};
 	}
 	throw_unknown_container_type(cx, Some(container))
 }
@@ -503,8 +498,10 @@ pub fn has_break_insn(cx: &Ctx<'_>, container: Container) -> bool {
 	if let Some(block) = as_i_block(container) {
 		block_utils::check_last_insn_type(cx, block, InsnType::BREAK)
 	} else if let Some(region) = as_i_region(container) {
-		let blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
-		!blocks.is_empty() && has_break_insn(cx, blocks[blocks.len() - 1])
+		match i_region::sub_blocks(cx, region).next_back() {
+			None => false,
+			Some(last) => has_break_insn(cx, last),
+		}
 	} else {
 		// JAVA: unreachable — every Container is an IBlock or an IRegion.
 		let container_string: JStr = container.java_to_string(cx);
@@ -530,7 +527,7 @@ pub fn insns_count(cx: &Ctx<'_>, container: Container) -> i32 {
 	}
 	if let Some(region) = as_i_region(container) {
 		let mut count: i32 = 0;
-		for &block in i_region::get_sub_blocks(cx, region).iter() {
+		for block in i_region::sub_blocks(cx, region) {
 			count = count.wrapping_add(insns_count(cx, block));
 		}
 		return count;
@@ -572,7 +569,7 @@ pub fn not_empty(cx: &Ctx<'_>, container: Option<Container>) -> bool {
 		return true;
 	}
 	if let Some(region) = as_i_region(container) {
-		for &block in i_region::get_sub_blocks(cx, region).iter() {
+		for block in i_region::sub_blocks(cx, region) {
 			if not_empty(cx, Some(block)) {
 				return true;
 			}
@@ -593,7 +590,7 @@ pub fn get_all_region_blocks(cx: &Ctx<'_>, container: Container, blocks: &mut st
 	if let Some(block) = as_i_block(container) {
 		blocks.insert(block);
 	} else if let Some(region) = as_i_region(container) {
-		for &block in i_region::get_sub_blocks(cx, region).iter() {
+		for block in i_region::sub_blocks(cx, region) {
 			get_all_region_blocks(cx, block, blocks);
 		}
 	} else {
@@ -606,7 +603,7 @@ pub fn is_region_contains_block(cx: &Ctx<'_>, container: Container, block: Block
 	if as_i_block(container).is_some() {
 		container == Container::BlockNode(block)
 	} else if let Some(region) = as_i_region(container) {
-		for &b in i_region::get_sub_blocks(cx, region).iter() {
+		for b in i_region::sub_blocks(cx, region) {
 			if is_region_contains_block(cx, b, block) {
 				return true;
 			}
@@ -620,7 +617,7 @@ pub fn is_region_contains_block(cx: &Ctx<'_>, container: Container, block: Block
 /// Java `public static IContainer getSingleSubBlock(IContainer container)` (returns null).
 pub fn get_single_sub_block(cx: &Ctx<'_>, container: Container) -> Option<Container> {
 	if let Some(region) = as_region(cx, container) {
-		let sub_blocks: JList<Container> = Region::get_sub_blocks(cx, region);
+		let sub_blocks: &[Container] = Region::sub_blocks_slice(cx, region);
 		if sub_blocks.len() == 1 {
 			return Some(ignore_simple_region_wrapper(cx, sub_blocks[0]));
 		}
@@ -632,7 +629,7 @@ pub fn get_single_sub_block(cx: &Ctx<'_>, container: Container) -> Option<Contai
 fn ignore_simple_region_wrapper(cx: &Ctx<'_>, mut container: Container) -> Container {
 	loop {
 		if let Some(region) = as_region(cx, container) {
-			let sub_blocks: JList<Container> = Region::get_sub_blocks(cx, region);
+			let sub_blocks: &[Container] = Region::sub_blocks_slice(cx, region);
 			if sub_blocks.len() != 1 {
 				return container;
 			}
@@ -680,7 +677,7 @@ fn is_region_contains_exc_handler_region(cx: &Ctx<'_>, container: Option<Contain
 	}
 	if let Some(r) = container.and_then(as_i_region) {
 		// process sub blocks
-		for &b in i_region::get_sub_blocks(cx, r).iter() {
+		for b in i_region::sub_blocks(cx, r) {
 			// process try block
 			let tb: Option<TryBlockId> = container_get_try_block(cx, b);
 			if let Some(tb) = tb {
@@ -750,7 +747,7 @@ pub fn get_block_container(cx: &Ctx<'_>, container: Container, block: BlockRef) 
 		return if container_is_block(container, block) { Some(container) } else { None };
 	}
 	if let Some(region) = as_i_region(container) {
-		for &c in i_region::get_sub_blocks(cx, region).iter() {
+		for c in i_region::sub_blocks(cx, region) {
 			let res: Option<Container> = get_block_container(cx, c, block.clone());
 			if let Some(res) = res {
 				return if as_i_block(res).is_some() { Some(Container::AbstractRegion(region)) } else { Some(res) };
@@ -776,10 +773,9 @@ pub fn is_blocks_in_same_region(cx: &Ctx<'_>, mth: MethodId, first_block: BlockI
 		if as_i_branch_region(cx, Container::AbstractRegion(first_region)).is_some() {
 			return false;
 		}
-		let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, first_region);
 		// Java `subBlocks.contains(secondBlock)`: `secondBlock.equals(e)` (BlockNode.equals: false
 		// for anything that is not a BlockNode).
-		return sub_blocks.iter().any(|&e| match e {
+		return i_region::sub_blocks(cx, first_region).any(|e| match e {
 			Container::BlockNode(b) => BlockRef::java_equals(cx, BlockRef::BlockNode(second_block), BlockRef::BlockNode(b)),
 			_ => false,
 		});
@@ -797,7 +793,7 @@ pub fn is_dominated_by(cx: &Ctx<'_>, dom: BlockId, cont: Container) -> bool {
 	} else if as_i_block(cont).is_some() {
 		false
 	} else if let Some(region) = as_i_region(cont) {
-		for &c in i_region::get_sub_blocks(cx, region).iter() {
+		for c in i_region::sub_blocks(cx, region) {
 			if !is_dominated_by(cx, dom, c) {
 				return false;
 			}
@@ -820,7 +816,7 @@ pub fn has_path_through_block(cx: &Ctx<'_>, block: BlockId, cont: Container) -> 
 		return false;
 	}
 	if let Some(region) = as_i_region(cont) {
-		for &c in i_region::get_sub_blocks(cx, region).iter() {
+		for c in i_region::sub_blocks(cx, region) {
 			if has_path_through_block(cx, block, c) {
 				return true;
 			}
@@ -950,16 +946,16 @@ pub fn visit_regions(cx: &mut Ctx<'_>, mth: MethodId, container: Container, visi
 /// Java `public static @Nullable IContainer getNextContainer(MethodNode mth, IRegion region)`.
 pub fn get_next_container(cx: &Ctx<'_>, _mth: MethodId, region: RegionId) -> Option<Container> {
 	let parent: RegionId = i_region::get_parent(cx, region).expect("NPE: region.getParent()");
-	let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, parent);
-	// Java `subBlocks.indexOf(region)`: `region.equals(e)`, identity for regions.
-	let index: i32 = match sub_blocks.iter().position(|&c| c == Container::AbstractRegion(region)) {
-		Some(i) => i as i32,
-		None => -1,
-	};
-	if index == -1 || index.wrapping_add(1) >= sub_blocks.len() as i32 {
-		return None;
+	// Java `subBlocks.indexOf(region)` (`region.equals(e)`, identity for regions; first match),
+	// then `subBlocks.get(index + 1)` if in range: the element after the first match on the
+	// borrowed sequence (24f C1).
+	let mut sub_blocks = i_region::sub_blocks(cx, parent);
+	while let Some(c) = sub_blocks.next() {
+		if c == Container::AbstractRegion(region) {
+			return sub_blocks.next();
+		}
 	}
-	Some(sub_blocks[(index + 1) as usize])
+	None
 }
 
 /// Add a flag to all blocks in a region

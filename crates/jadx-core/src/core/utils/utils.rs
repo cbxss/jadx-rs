@@ -25,7 +25,8 @@ pub fn clean_object_name(obj: &JStr) -> JStr {
 	if obj.char_at(0) == 'L' as u16 {
 		let last = (obj.len_utf16() as i32).wrapping_sub(1);
 		if obj.char_at(last) == ';' as u16 {
-			return obj.substring(1, last).replace(&JStr::from("/"), &JStr::from("."));
+			// `substring(1, last).replace('/', '.')` in one allocation (PORTING.md 24g C7)
+			return obj.substring_replace_char(1, last, '/' as u16, '.' as u16);
 		}
 	}
 	obj.clone()

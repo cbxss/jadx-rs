@@ -71,6 +71,7 @@ impl SSAVar {
         cx.body().ssa_vars[this].version
     }
 
+    #[inline]
     pub fn get_assign(cx: &Ctx<'_>, this: SsaVarId) -> ArgId {
         cx.body().ssa_vars[this].assign
     }

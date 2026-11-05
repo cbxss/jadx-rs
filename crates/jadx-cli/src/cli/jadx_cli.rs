@@ -42,7 +42,8 @@ pub fn main(args: &[JStr]) -> ! {
 	// JAVA: try { result = execute(args); } finally { System.exit(result); }
 	// The exit in `finally` swallows any throwable from `execute`.
 	let _ = java_try(|| {
-		result = execute_string_arr(args);
+		// The process exits right after, so the decompiled tree is not torn down (PORTING.md 24 C3).
+		result = execute_impl(args, None, true);
 		Ok(())
 	});
 	std::process::exit(result);
@@ -55,6 +56,13 @@ pub fn execute_string_arr(args: &[JStr]) -> i32 {
 
 /// Java `public static int execute(String[] args, @Nullable Consumer<JadxArgs> argsMod)`.
 pub fn execute_string_arr_consumer(args: &[JStr], args_mod: Option<&mut dyn FnMut(&mut JadxArgs)>) -> i32 {
+	execute_impl(args, args_mod, false)
+}
+
+/// Body of Java `execute(String[], Consumer<JadxArgs>)`. `exiting` is true only when called from
+/// `main`, which exits the process next: `run_save` then skips the `RootNode` teardown
+/// (PORTING.md 24 C3). Library callers and in-process tests get the full `close()`.
+fn execute_impl(args: &[JStr], args_mod: Option<&mut dyn FnMut(&mut JadxArgs)>, exiting: bool) -> i32 {
 	let r: Result<i32, JavaThrowable> = java_try(|| {
 		let mut config_adapter = JadxConfigAdapter::new_class_string(PhantomData::<JadxCLIArgs>, JStr::from("cli"));
 		let cli_args: Option<Shared<JadxCLIArgs>> = jadx_cli_args::process_args_string_arr_t_jadx_config_adapter(
@@ -69,7 +77,7 @@ pub fn execute_string_arr_consumer(args: &[JStr], args_mod: Option<&mut dyn FnMu
 		if let Some(args_mod) = args_mod {
 			args_mod(&mut jadx_args);
 		}
-		Ok(run_save(jadx_args, &cli_args.get_ref()))
+		Ok(run_save(jadx_args, &cli_args.get_ref(), exiting))
 	});
 	match r {
 		Ok(v) => v,
@@ -104,7 +112,7 @@ fn build_args(cli_args: &JadxCLIArgs) -> JadxArgs {
 }
 
 /// Java `private static int runSave(JadxArgs jadxArgs, JadxCLIArgs cliArgs)`.
-fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs) -> i32 {
+fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs, exiting: bool) -> i32 {
 	// JAVA: try (JadxDecompiler jadx = new JadxDecompiler(jadxArgs)) { ... }
 	let jadx = JadxDecompiler::new_jadx_args(jadx_args);
 	let r: Result<i32, JavaThrowable> = java_try(|| {
@@ -125,8 +133,13 @@ fn run_save(jadx_args: JadxArgs, cli_args: &JadxCLIArgs) -> i32 {
 		tracing::info!("done");
 		Ok(0)
 	});
-	// try-with-resources: close runs on both normal and exceptional exit.
-	jadx.get().close();
+	// try-with-resources: close runs on both normal and exceptional exit. When `main` exits the
+	// process next, the decompiled tree is leaked instead of dropped (PORTING.md 24 C3).
+	if exiting {
+		jadx.get().close_for_exit();
+	} else {
+		jadx.get().close();
+	}
 	match r {
 		Ok(v) => v,
 		// runSave declares no checked exceptions: anything caught here is unchecked.

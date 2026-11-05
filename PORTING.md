@@ -1888,6 +1888,463 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          interleaved set (M6 first) gave antennapod M6 11.39 / 10.14 / 1,347,392 vs M5 11.35 /
          10.11 / 1,360,684. Single runs vs M5: vlc `-j 1` 3,997,928 → 3,982,260 (−16 MB), newpipe
          1,692,288 → 1,685,340, oreo 490,316 → 477,300, mini 76,116.
+24. **CPU (allocation churn and hot paths).** The owner's goal: lower user and wall time with
+    output byte-identical to the goldens of the unmodified build ("no drop in accuracy"), and
+    peak RSS no higher than noise (23 cut it by about 23%; that must stay). The rules of 21 and
+    23 apply unchanged: no caches or memo tables, ported logic as it is, and only representation,
+    ownership and algorithmic constants change. This section records the measurements (worktree
+    `wf/cpu` at dcd88ef, temporary instrumentation since removed) and the plan.
+    a. *Goldens and baseline* (unmodified release build, `target/tmp/jadx-rs-baseline`, goldens
+       `target/tmp/golden/<N>` at `-j 1`; single runs, wall / user / max RSS; every APK but mini
+       exits 3, as before; every default-`-j` run matched the golden):
+       | APK | `-j 1` | default `-j` |
+       |---|---|---|
+       | oreo-a11y | 4.05 s / 3.54 s / 503,604 KB | 4.17 / 3.68 / 517,032 |
+       | AuroraStore-4.8.1 | 16.71 / 14.50 / 1,817,672 | 16.82 / 14.64 / 1,834,228 |
+       | antennapod-3.12.3 | 11.24 / 9.83 / 1,352,292 | 11.81 / 10.44 / 1,357,864 |
+       | newpipe-0.29.1 | 17.72 / 16.12 / 1,696,700 | 18.28 / 16.73 / 1,717,396 |
+       | vlc-3.7.2 | 43.73 / 39.33 / 3,968,752 | 40.97 / 37.50 / 4,017,840 |
+       | mini | 0.10 / 0.07 / 100,752 | 0.08 / 0.07 / 100,772 |
+       The machine had about 6.7 GB available during these runs (vlc started after the 20-minute
+       wait for 7.5 GB ran out), so wall times are about 0.3–0.5 s above 23a; user times match.
+    b. *How to profile.* `perf record -e cycles:u --call-graph fp --user-callchains` on the
+       `target/prof` build (line tables, frame pointers), `-j 1`, outside `systemd-run`. `perf
+       report -g caller` with line tables takes over 5 minutes on 66k samples (addr2line per
+       frame); `perf script -F ip,sym --no-inline` takes under a second, and a small script
+       aggregates self, inclusive, per-pass (first `<X as IDexTreeVisitor>::visit_*` frame) and
+       per-category cost with the first non-category caller. Pitfall: libc `memmove`/`memcmp` and
+       mimalloc have no frame pointer, so the frame listed under them is the caller's *caller*
+       (the real caller is a function, often inlined, called from that frame). `perf annotate
+       --stdio -l` on one symbol (a few seconds) gives the inlined source lines. Allocation
+       counts: heaptrack `-r` as in 23b (mimalloc off temporarily, `objcopy --strip-debug` copy;
+       AuroraStore 95 s, 1.38 GB raw); the analyzer reads the `t`/`+` lines, sums count and bytes
+       per trace, walks each trace up 25 frames and symbolizes the 9.1k distinct executable IPs
+       with one `llvm-symbolizer --inlining` call (4 minutes, ~3 GB in Python). Grouping key:
+       first frame in `jadx-java` (the helper) and first frame outside it (the caller), by
+       source path `/crates/<crate>/`.
+    c. *Where user time goes* (AuroraStore `-j 1`, 66.0k samples; antennapod 47.0k samples in
+       parentheses where it differs).
+       - **By category of the leaf function:** allocator (mimalloc) 10.9% (10.5%), drop glue and
+         `Arc::drop_slow` 5.9% (6.1%), `Ctx::body_of`/`body_of_mut` 6.6% (6.0%), memmove 4.1%
+         (4.7%), memcmp 2.1% (2.6%), Vec growth 1.3% (2.0%), hashing 0.8% (0.1%), everything
+         else 68%.
+       - **By pass** (inclusive, first visitor frame): TypeInferenceVisitor 9.2% (8.7%), load
+         (`ClassNode.load`, insn decode) 7.4% (9.8%), BlockProcessor 6.7%, SSATransform 5.9%,
+         codegen 5.8% (7.9%), CodeShrinkVisitor 5.1%, FixTypesVisitor 4.7% (1.1%),
+         RegionMakerVisitor 4.2%, ProcessVariables 3.9% (1.9%), MethodInvokeVisitor 3.3% (4.3%),
+         BlockSplitter 2.9%, IfRegionVisitor 2.7%, everything else under 2.2% each; not under a
+         visitor 18% (UsageInfoVisitor.init 5.5%, resources, save, teardown).
+       - **Allocator callers** (attributed one frame up, b): spread thin; the largest are
+         BlockProcessor 0.6%, DepthTraversal method visit (inlined passes) 0.5%,
+         `JStr::from(&str)` 0.5%, `JadxDecompiler::reset` 0.4%, `ssa_transform::process` 0.35%,
+         `shrink_method` 0.3%, `Unit::replace_body` 0.3%. No single site dominates: the cost is
+         the number of allocations (d), not one hot loop.
+       - **Drop callers:** `JadxDecompiler::reset` 2.0% (2.1%) — the final `RootNode` teardown at
+         `close()`, 2.4% inclusive with its frees (~0.35 s); `Unit::replace_body` 0.7% (body drop
+         on unload, Java's GC work, stays); TypeUpdate 0.37%; `shrink_block` 0.37%.
+       - **memcmp:** 1.0% (0.7%) under SSATransform = `LiveVarAnalysis.processLiveInfo`'s
+         `prevIn.equals(newIn)` on fresh `BitSet`s; `ArgType::object` → `clean_object_name`
+         string compares 0.26% (0.71%).
+       - **`Ctx::body_of`:** a lean function (column load, unit check, slot load, `mth` check,
+         box check) called from every arena accessor (`BlockNode::get_instructions` 0.46%,
+         `get_id` 0.38%, `get_successors`, `get_clean_successors`, `is_dominator`,
+         `InsnNode::get_type`, ...), none of them inlined into their callers. The cost is the
+         call count, not the lookup: the stall is on the slot entry load.
+       - **Refcount/borrow atomics:** `TypeUpdate::apply` self 2.4% is 70% `Arc` clone/drop
+         (`sync.rs`) and `Shared` borrow-flag CAS (`shared.rs`, `atomic.rs`) of the inlined
+         `run_update`/listeners (comparator `get_ref`, `Shared<dyn ITypeBound>` reads, ArgType
+         clones); `shrink_block` self 2.3% is mostly `Shared<ArgsInfo>` `get()` CAS, `Arc`
+         refcounts and `Box`/`Arc` frees.
+       - Flat profile otherwise: the largest self entries outside these categories are
+         `traverse_successors_until` 1.05%, `ssa_transform::process` 1.0%, `is_region_contains`
+         0.9%, `TypeSearch::run` 0.8%.
+    d. *Allocation churn* (heaptrack, AuroraStore `-j 1`, glibc malloc): 298.3M allocations,
+       19.1 GB in total. By kind:
+       - **Slice snapshots (`to_vec`/`clone` of an arena list) 90.7M (30.4%)**, spread over
+         hundreds of sites; the top ones: `DominatorTree.compute`'s `predFunc` (`get_predecessors
+         (..).to_vec()` per block per iteration) 9.37M, `ArgsInfo.addArgs` arguments 4.54M,
+         `BlockUtils.successors_func` (DFS) 3.25M, `BlockProcessor.markLoops` 3.10M,
+         `shrinkBlock` (three snapshots) 6.8M, `checkInline` use list 1.94M, `TypeInfo` clone
+         1.90M, `basic_blocks()` helpers of BlockProcessor / BlockSplitter / SSATransform
+         1.88M / 1.54M / 1.46M, `updateTypeForSsaVar` 1.74M, `fillBasicBlockInfo` /
+         `renameVarsInBlock` 1.70M each, `DepthTraversal` method list 1.39M,
+         `attachBounds` 1.38M, `MoveInlineVisitor` 1.28M, `computeDominanceFrontier` 1.26M,
+         `RenameState.copyFrom` 1.14M. Most carry a `// the loop body doesn't modify the list`
+         comment: they exist only to release the `&Ctx` borrow before a call that takes `&mut
+         Ctx`, or because a function type returns an owned `Vec`.
+       - **`IRegion.getSubBlocks` fresh lists 16.1M (5.4%)**: `i_region::get_sub_blocks`
+         12.4M (`Region` copies its live `blocks` list; read-only callers:
+         `DepthRegionTraversal.addSubBlocksToStack` 4.90M, `traverseIterativeStepInternal`
+         2.42M, ...) plus `IfRegion.getSubBlocks` 3.66M.
+       - **`BitSet` allocations ~27M (9%)**: `LiveVarAnalysis.processLiveInfo` `newIn` per block
+         per iteration 11.56M, `initBitSetArray` 4.54M, `DominatorTree.collectDoms` 3.25M,
+         `BlockUtils.newBlocksBitSet` 2.51M, `isPathExists` 1.95M, `isAnyPathExists` 1.09M,
+         `BlockSet.new` 1.02M, `traverseSuccessorsUntil` growth 1.02M.
+       - **`Shared::new` 17.6M (5.9%)**: `ArgsInfo` (+ its list) 5.40M, type bounds
+         (`into_shared`) 3.25M, `TypeUpdate` lambda callbacks 1.77M + 0.43M + 0.24M,
+         `ArgsListUpdateCallback` (`new_cyclic`) 2.33M, dex insn data 0.86M.
+       - **Strings:** `JStr::from(&str)` of literals 9.58M (3.2%; `clean_object_name` 3.22M,
+         `make_qualified_object_name` 0.76M, `merge_exceptions` 0.52M, `convert_invoke` 0.45M,
+         `make_short_id` 0.33M); `clean_object_name` does 5 allocations per call (two literal
+         `JStr`s, `substring`, `replace`'s `Vec` and its `Arc` copy) where 1 is needed, 1.61M
+         calls from `ArgType::object`; `m_utf8::decode` 2 allocations per string (6.0M).
+       - **TypeUpdate:** `TypeUpdateInfo.requestUpdate` 2.62M (431 MB: the update entry map
+         grows per request), `save_callback`/`queue_type_update` list growth 1.95M (286 MB).
+       - `MethodUtils.processMethodArgsOverloaded` collects `ClspClass.getMethodsMap().values()`
+         into a `Vec` per call: 3.35M allocations, 287 MB.
+       - `BlockNode::new` 4 lists per block (5.37M): `instructions`, `predecessors`,
+         `successors`, `dominatesOn`.
+       The allocator's 10.9% over 298M allocations is about 5 ns per allocation/free pair, so
+       each 10M allocations removed is about 0.35% of user time, plus the memmove of the copied
+       data and the drop glue.
+    e. *Rejected.* (1) `Arc` → `Rc` for `JStr`/`ArgType`/`Shared`: `JStr` crosses to the output
+       writer thread (`Text { code: JStr }`, 20c), `ArgType` constants are `LazyLock` statics
+       (need `Sync`), and `Shared` is `Sync`-capable by Decision 1 (pass cells, 18c). A
+       non-atomic variant would need a second `Shared` type and a proof per use; the refcount
+       cost is removed instead by not cloning (items below). (2) Faster hashers: hashing is
+       0.8% (0.1% on antennapod) and almost all of it is one std `HashMap` in
+       `ProcessVariables.isAllUseAfter`; the `java::util` maps already use `JavaHash`. Not
+       worth a plan item; can ride along with 24f item 1 if that map is touched. (3) A scratch
+       pool on `Ctx` handing out `Vec`s by type: a buffer kept between unrelated calls is a
+       second home for data; scratch buffers stay local to one algorithm run (21c) or are
+       avoided by borrowing. (4) Deferring `MethodBody` drops to a thread: measured in 20d/22f,
+       noise.
+    f. *Plan* (biggest expected saving first; each item is a 21e-style item: one agent, module
+       tests, `diff -r` on all six goldens at `-j 1` and default, min-of-3 interleaved
+       AuroraStore and antennapod wall / user / RSS, RSS within noise, revert on any output
+       change; expected savings are % of AuroraStore user time, 14.5 s):
+       - **C1. No snapshot copies of arena lists (≈4%).** Turn the read-only snapshots of d
+         into borrows: (a) function-typed parameters return borrowed slices
+         (`DominatorTree.build`'s `pred_func: impl for<'c> Fn(&'c Ctx<'_>, BlockId) -> &'c
+         [BlockId]`, `block_utils` `NextFunc`/`successors_func`/`clean_successors_func`, the
+         `predecessors`/`successors` closures in `fix_multi_entry_loops`, `block_processor`
+         `mark_loops`); (b) loops whose body takes `&mut Ctx` but never changes the list (the
+         existing comments say so) iterate by index over the live list, re-reading `len()`
+         and the element each step — equivalent because the list is not modified, and a
+         `debug_assert_eq!` on the length at the end documents it; (c) `IRegion` gets
+         `for_each_sub_block(cx, r, f)` / a borrowed `sub_blocks(cx, r) -> SubBlocks<'_>`
+         (iterator over the live `Region.blocks`, or the fixed 2–4 containers of
+         `IfRegion`/`LoopRegion`/`TryCatchRegion`/`SwitchRegion` in Java's `getSubBlocks`
+         order) for the read-only callers (`depth_region_traversal`, `region_utils`); callers
+         that keep the list across a mutation keep `get_sub_blocks`; (d)
+         `process_method_args_overloaded` iterates `get_methods_map(root, cls).values()`
+         directly (the loop body only reads root); (e) `MethodNode::get_basic_blocks`
+         snapshots in `block_processor`/`block_splitter`/`ssa_transform`/`live_var_analysis`
+         become index loops where the list is not changed during the loop. Files:
+         `dominator_tree.rs`,
+         `block_utils.rs`, `block_processor.rs`, `block_splitter.rs`, `fix_multi_entry_loops.rs`,
+         `i_region.rs` (+ region kinds), `depth_region_traversal.rs`, `region_utils.rs`,
+         `method_utils.rs`, `ssa_transform.rs`, `live_var_analysis.rs`, `type_update.rs`,
+         `type_inference_visitor.rs`, `move_inline_visitor.rs`, `prepare_for_code_gen.rs`,
+         `mod_visitor.rs`, `depth_traversal.rs`. Target: ≥ 80M fewer allocations (−27%).
+         Rule per site: a snapshot stays where Java iterates a copy *or* the loop body can
+         change the list (Java `ConcurrentModificationException` paths included); write which
+         one on the site.
+       - **C2. Inlined one-line arena accessors (≈1–1.5%); current-body slot rejected.**
+         `#[inline]` on `Ctx::body`/`body_mut`/`body_of` and on the one-line arena accessors
+         (`BlockNode::get_instructions`/`get_id`/`get_successors`/`get_predecessors`/
+         `get_clean_successors`/`is_dominator`, `InsnNode::get_type`/`get_result`/
+         `get_arguments`, `InsnArg::is_register`, `RegisterArg::data`, `SSAVar::get_assign`),
+         which removes the call overhead. Files: `ir/context.rs`, `block_node.rs`,
+         `insn_node.rs`, `insn_arg.rs`, `register_arg.rs`, `ssa_var.rs`.
+         The first draft also had `Ctx` hold `cur_slot: u32`. That field was a copy of the
+         `method_body_slot` column entry, read through `Unit::slot_of` when the `Ctx` is built
+         and checked (`e.mth == mth`, with a fallback) on each use. It is not a 21c location,
+         because it is not written in the step that places the body. It can be absent or out of
+         date: it is `NO_SLOT` if `body_mut_or_create` appends the slot after the `Ctx` is
+         built, and it does not match on the `with_unit` placeholder. It is a second copy of
+         state that is still reachable, kept to save one load, so it is a cache under 21c and
+         is rejected (see the C2 result below).
+       - **C3. Skip the `RootNode` teardown at CLI exit (≈2.4%).** `JadxDecompiler::reset`
+         drops the whole `RootNode` (every retained body, arena, attribute) right before the
+         process exits: 2.4% inclusive (0.35 s on AuroraStore, more on vlc). Java's `close()`
+         sets `root = null` and the JVM exits without collecting it. `jadx_decompiler.rs`:
+         `reset` keeps its behavior; a new `close_for_exit()` (used only by the CLI's
+         `run_save`, `jadx-cli/src/cli/jadx_cli.rs`) runs exactly `close()` but moves `root`,
+         `classes` and `resources` into `std::mem::forget` instead of dropping them. No `Drop`
+         impl reachable from `RootNode` has a side effect (checked: the only I/O `Drop` is
+         `OutputWriterGuard`, which lives in `TaskExecutor::run_stages` and has already run),
+         plugins are still unloaded and temp dirs still deleted in `close()`'s order. Library
+         users and tests keep `close()`/`reset()`. RSS unchanged (the peak is before teardown).
+       - **C4. `ArgsInfo` as plain values (≈2–2.5%).** `CodeShrinkVisitor.shrinkBlock` owns a
+         local `Vec<ArgsInfo>` indexed by `pos` (Java's `argsList`, `ArgsInfo.pos` == index);
+         `inlinedInsn: Option<u32>` and `wrappedInsns: Option<Vec<u32>>` are indices into it;
+         Java `==` on two `ArgsInfo` is index equality; `getInlinedInsn` path compression
+         writes the index; `ArgsInfo` methods take `(&mut [ArgsInfo], idx)`. Also: one
+         `args` buffer per `shrinkBlock` call (`addArgs` appends each insn's registers to one
+         `Vec<ArgId>`, `ArgsInfo.args` is a `start..end` range into it), and `checkInline`'s
+         `getUseList()` snapshot becomes an index loop. Removes 5.4M `Shared::new`, the
+         per-block list `Shared` and its snapshot, the weak upgrades and every `get()` CAS.
+         Files: `args_info.rs`, `code_shrink_visitor.rs` (`WrapInfo` holds only IDs).
+         Target: −12M allocations, `shrink_block` self from 2.3% to under 1%.
+       - **C5. LiveVarAnalysis / placePhi scratch bitsets (≈1.5%).** `process_live_info`
+         computes `newIn` into one scratch `BitSet` per run (`clear()` then the same
+         `or`/`andNot`/`or` sequence) and `std::mem::swap`s it into `liveIn[blockId]` when it
+         differs, so the comparison stays Java's `equals` and no `BitSet` is allocated per
+         block per iteration (11.6M); `init_bit_set_array` allocates one exact `words` block per
+         array. `place_phi` takes the block list once per method (not once per register),
+         reuses `hasPhi`/`processed`/`workList` across registers (`clear()`), and walks the
+         dominance frontier by `next_set_bit` on the live set instead of cloning it (`addPhi`
+         never changes a frontier). Java-observable state is unchanged: `liveIn` is read only
+         through `get`, and a `BitSet`'s capacity is not observable there. Files:
+         `live_var_analysis.rs`, `ssa_transform.rs`, `dominator_tree.rs` (`collect_doms`:
+         same scratch pattern, 3.25M). Target: −20M allocations, memcmp under SSATransform
+         from 1.0% to ~0.
+       - **C6. TypeUpdate churn (≈1.5%).** `type_update.rs` / `type_update_info.rs`: borrow
+         the comparator and the `TypeUpdate` handle instead of `clone()` per call (they are
+         `RootNode`-lifetime objects read through `&self`), pass `&ArgType` down
+         `queue_type_update`/`request_update` and clone only when an entry is stored,
+         reserve the update-entry map and the request/callback queues once per `apply` from
+         the method's SSA var count (an algorithmic constant, not observable: these are local
+         collections drained in order), and move `change_type` into the stored entry in
+         `requestUpdate` (today it is cloned, the original is kept only for the error message).
+         Keep Java's queue and callback order exactly. Target: `apply` self from 2.4% to ~1%,
+         −4M allocations, and the 431 MB of `requestUpdate` regrowth.
+       Not in the top six (each under ~1%, for a later round): `clean_object_name` in one
+       pass with a char-level `replace` (`JStr::replace_char`) and no literal `JStr`s
+       (−4.8M allocations; `ArgType::object` compares against `&str` without a temporary);
+       `JStr` literals at the ~1,050 `JStr::from("...")` sites in hot paths as `LazyLock`
+       statics (Java string constants are interned too); `BlockNode::new` lists created empty
+       (first push allocates) where Java's initial capacity is not observable — check RSS;
+       `m_utf8::decode` decoding straight into the `Arc<[u16]>`.
+       Together C1–C6 are about −14% of AuroraStore user time (≈ 14.5 → 12.5 s) and about
+       −45% of allocations.
+    g. *Outcomes.*
+       - **C1 (kept).** What changed:
+         - `block_utils::LiveWalk` walks a live list by index for loops whose body takes `&mut
+           Ctx` but never changes the list. The caller passes the live slice at every step, and
+           debug builds assert that the length never changes.
+         - `DFSIteration`'s `NextFunc` is a `fn` that returns the borrowed list.
+           `DominatorTree.build`'s `pred_func` returns `&'c [BlockId]`; this also changes the
+           caller in `post_dominator_tree.rs`.
+         - `i_region::sub_blocks` is a borrowed, double-ended, exact-size iterator in
+           `getSubBlocks` order. `Region` and `SynchronizedRegion` walk `blocks`; `IfRegion` and
+           `LoopRegion` walk their fields through the new `sub_blocks_parts` accessors;
+           `SwitchRegion` and `TryCatchRegion` still build their list. It is used by
+           `depth_region_traversal` and by every read-only caller in `region_utils`.
+         - `ArgsListUpdateCallback` holds an `ArgsSource` (`UseList(var)` or `ArgList(insn)`)
+           and reads the live list through `cx` at each step, as Java's iterator does, instead
+           of holding a copy.
+         - `processMethodArgsOverloaded` iterates `getMethods()` and the methods map directly.
+         - `LiveVarAnalysis` reborrows `cx` as shared and iterates borrowed slices.
+         - The index walks cover the block, instruction, argument, successor, use and sVars
+           loops in `block_processor`, `block_splitter`, `dominator_tree`
+           (`computeDominanceFrontier`), `fix_multi_entry_loops`, `ssa_transform`,
+           `type_inference_visitor`, `move_inline_visitor`, `prepare_for_code_gen` and
+           `mod_visitor`.
+
+         Snapshots that stay, each with its reason written at the site:
+         - Java itself copies the list: `blockSplitTop`, `inlinePhiInsn`, ModVisitor's
+           `new ArrayList<>(useList)` and MoveInline's copy.
+         - The loop body changes the list, or might: the `removeIf` flag passes, the phi lists
+           around `InsnRemover`, and the handler lists in `traverseIncludingExcHandlers`.
+         - `DepthTraversal`'s method list stays a snapshot because a class reload replaces
+           `ClassNode.methods` (`reuse_method_slots`).
+         - Rarely run sites are left as they were, and the `TypeInfo` bounds snapshots are
+           left to C6.
+
+         Checks:
+         - A debug build ran oreo and AuroraStore with no `LiveWalk` assertion and output
+           identical to the goldens.
+         - All six goldens match at `-j 1` and at the default `-j`.
+
+         Timing, min of 3 interleaved runs at `-j 1`, baseline → C1:
+
+         | APK | wall | user | max RSS |
+         |---|---|---|---|
+         | AuroraStore | 16.35 → 16.03 s (−2.0%) | 14.45 → 14.17 s (−1.9%) | 1,816,300 → 1,816,952 KB (noise) |
+         | antennapod | 11.01 → 10.76 s (−2.3%) | 9.79 → 9.64 s (−1.5%) | 1,351,996 → 1,352,936 KB (noise) |
+
+         Every C1 run was faster than every baseline run. The saving is half the ≈4% estimate:
+         the walks re-read the list through `body_of` at each step, so part of the cost moves
+         into C2's lookup path. Allocation counts were not re-measured.
+       - **C2 (inline half kept; slot half rejected under 21c).** What changed:
+         - Inline half: `#[inline]` on `Ctx::body`/`body_mut`/`body_of`/`body_of_mut` and on
+           `BlockNode::get_id`/`get_pos`/`get_predecessors`/`get_successors`/
+           `get_clean_successors`/`get_instructions`/`is_dominator`, `InsnNode::get_type`/
+           `get_result`/`get_arguments`, `InsnArg::is_register`, `RegisterArg::data`/`data_mut`,
+           `SSAVar::get_assign`. To keep the inlined copy small, `body()` checks the common case
+           (no view, `mth` set) inline and sends the `with_body_view`/`body_at`/NPE paths to a
+           `#[cold]` out-of-line `body_view_or_npe` (same `match` as before), and the
+           "method body not loaded" NPE moved to a `#[cold]` `body_not_loaded()`.
+         - Slot half (measured, then removed): `Ctx.cur_slot: u32` was set from
+           `Unit::slot_of(root, mth)` in `Ctx::new`/`reborrow_with_mth` and checked in
+           `body()`/`body_mut()` with `e.mth == mth` and a fallback to `slot_of`. Review ruled it
+           a cache under 21c. It is a copy of the `method_body_slot` column entry, computed on
+           read when the `Ctx` is made rather than written when the slot is placed. The column
+           stays the source of truth, and the copy only saves one load. The `mth` check plus the
+           fallback is the hit/miss/validate shape of a cache. It never changed output: a unit
+           has at most one entry per method, slots are append-only, and `replace_body` swaps
+           inside the slot. The field, `CUR_NO_SLOT`, `cur_slot_of` and both fast paths are
+           gone. `body()` keeps the inline `no view && mth set -> body_of(mth)` path and the
+           cold `body_view_or_npe`.
+         - To recover the ≈4.5% the slot half measured, redesign the lookup itself instead of
+           copying an index. What is left after inlining is one random load from the
+           `method_body_slot` `IdVec` (183k × 8 B ≈ 1.4 MB on AuroraStore). Options: shrink
+           `BodySlot`, or move it into a per-method SoA column that is already hot on this path.
+         - Checks on the two-half build: `cargo check --workspace --tests`; `cargo test -p
+           jadx-core` passes; all six goldens match at `-j 1` and at the default `-j`.
+         - Halves measured separately (min of 3, interleaved, `-j 1`, user time):
+           C1 → inline half: AuroraStore 14.26 → 14.06 s (−1.4%), antennapod 9.67 → 9.48 s
+           (−2.0%). Inline half → both halves: AuroraStore 14.04 → 13.40 s (−4.6%), antennapod
+           9.57 → 9.15 s (−4.4%). Every run of the faster build beat every run of the slower one.
+           The slot half saves more than the estimate. The likely reason, not profiled: once
+           `body()` is inlined, what is left is mostly the random load from the
+           `method_body_slot` column (183k entries, about 1.4 MB on AuroraStore), and
+           `cur_slot` skips it.
+         - Timing of the kept C2 (inline half only), min of 3 runs interleaved baseline / C1 /
+           C2 at `-j 1`. Wall time was noisier this session, so user time is the measure to
+           trust:
+
+         | APK | wall | user | max RSS |
+         |---|---|---|---|
+         | AuroraStore | 16.11 / 16.33 / 16.24 s (noise) | 14.56 / 14.21 / 13.94 s (−4.3% vs baseline, −1.9% vs C1) | 1,808,040 / 1,808,136 / 1,808,328 KB (noise) |
+         | antennapod | 11.42 / 11.28 / 10.85 s (−5.0%, −3.8%) | 9.86 / 9.69 / 9.55 s (−3.1%, −1.4%) | 1,344,552 / 1,343,972 / 1,344,244 KB (noise) |
+
+           For the record, the rejected two-half build measured AuroraStore user 13.26 s and
+           antennapod 9.08 s in the earlier session.
+         - Re-checked after the revert: `cargo test -p jadx-core` passes. mini, oreo-a11y,
+           AuroraStore and antennapod match their goldens at `-j 1` and at the default `-j`.
+       - **C3 (kept).** What changed: `JadxDecompiler::close_for_exit()` runs `close()`'s
+         steps in `close()`'s order (`unload_plugins`, events reset, `close_all` on the loaded
+         inputs / custom code loaders / custom resources loaders / closeables, temp dir delete,
+         `args.close()`, `clear_temp_root_dir`). The difference is that `root`, `classes` and
+         `resources` are `take()`n into `std::mem::forget` where `reset()` assigns `None`. The
+         part after `reset()` is shared through a private `close_rest()`. `close()`/`reset()`
+         are unchanged. Only `jadx_cli::run_save` calls `close_for_exit()`, in the place of
+         try-with-resources' `close()`, and only when reached from `jadx_cli::main` (which
+         calls `std::process::exit` next): a private `execute_impl(args, args_mod, exiting)`
+         carries the flag. The public `execute_string_arr` / `execute_string_arr_consumer`
+         (Java `JadxCLI.execute`, called in-process by `tests/java_unit/test_input.rs` and
+         `test_export.rs`) pass `exiting = false` and keep the full `close()`, so repeated
+         in-process runs do not leak a `RootNode` each (review fix).
+           Re-checked after the fix: `cargo test -p jadx-core` and `cargo test -p jadx-cli
+           --test java_unit` pass; mini, oreo-a11y, AuroraStore and antennapod match their
+           goldens at `-j 1` and at the default `-j` (same exit codes). AuroraStore `-j 1`, min
+           of 3: 15.62 s wall, 13.70 s user, 1,805,872 KB max RSS. That is within noise of the
+           C3 row below, as expected: the `main` path is unchanged.
+         - Checks: `cargo check --workspace --tests`; `cargo test -p jadx-core` passes; mini,
+           oreo-a11y, AuroraStore and antennapod match their goldens at `-j 1` and at the
+           default `-j`, with the same exit codes (0 for mini, 3 for the others). No
+           `jadx-temp-*` dir is left behind.
+         - Timing, min of 3 runs interleaved baseline / C2 / C3 at `-j 1`:
+
+         | APK | wall | user | max RSS |
+         |---|---|---|---|
+         | AuroraStore | 16.51 / 16.11 / 15.70 s (−4.9% vs baseline, −2.5% vs C2) | 14.52 / 13.91 / 13.58 s (−6.5%, −2.4%) | 1,809,324 / 1,809,552 / 1,808,584 KB (noise) |
+         | antennapod | 11.38 / 10.94 / 10.67 s (−6.2%, −2.5%) | 9.82 / 9.48 / 9.25 s (−5.8%, −2.4%) | 1,347,768 / 1,351,068 / 1,350,980 KB (noise) |
+
+           The saving matches the 2.4% estimate. On antennapod every C3 run beat every C2 run.
+           On AuroraStore one C3 run was an outlier (18.41 / 15.51 s, with the other two at
+           13.70 and 13.58 s user); the min is the measure. Max RSS is the per-binary max of
+           the 3 runs and does not change, because the peak comes before the teardown.
+       - **C4 (kept).** What changed:
+         - `args_info.rs`: Java's `argsList` is an `ArgsList { infos: Vec<ArgsInfo>, args:
+           JList<ArgId> }` owned by `shrinkBlock`; an `ArgsInfo` is its index (== `pos`).
+           `inlinedInsn: Option<u32>`, `wrappedInsns: Option<Vec<u32>>`, and `args` is an
+           `args_start..args_end` range into the one per-block `args` buffer that the
+           constructor's `getArgs` appends to (Java's `args` is final, so the range never
+           changes). Java `argsInfo.getInlinedInsn() == this` is index equality, and the
+           path compression in `getInlinedInsn` writes the index. Every method that reads or
+           writes another `ArgsInfo` (`getArgsSet`, `fillArgsSet`, `checkInline`, `canMove`,
+           `canReorder`, `inline`, `getInlinedInsn`, `toString`) is an `ArgsList` method
+           taking `this: u32`. `canMove` keeps `argsList.get(from)`'s bounds check as an
+           `assert!`. The static `getArgs`/`usedArgAssign` stay on `ArgsInfo`. `addArgs`
+           iterates the borrowed `getArguments()` slice (it takes `&Ctx`).
+         - `code_shrink_visitor.rs`: `shrinkBlock` builds the `ArgsList` and walks it by index,
+           re-reading each `args` element from the range (no per-insn `to_vec`, no list
+           snapshot). In `checkInline` the use-list loop iterates the live slice through a
+           shared reborrow of `cx`, because its body only reads. Gone: the `Shared` list, the
+           `Shared::new` for each `ArgsInfo`, the weak handles and their upgrades, and every
+           `get()` lock.
+         - Checks: `cargo check --workspace --tests`; `cargo test -p jadx-core` passes; mini,
+           oreo-a11y, AuroraStore and antennapod match their goldens at `-j 1` and at the
+           default `-j`, with the same exit codes.
+         - Timing, min of 3 runs interleaved baseline / C3 (`jadx-rs-c3f`, the release binary
+           after the C3 review fix) / C4 at `-j 1`:
+
+         | APK | wall | user | max RSS |
+         |---|---|---|---|
+         | AuroraStore | 16.55 / 15.72 / 15.43 s (−6.8% vs baseline, −1.8% vs C3) | 14.47 / 13.56 / 13.30 s (−8.1%, −1.9%) | 1,816,536 / 1,815,948 / 1,816,236 KB (noise) |
+         | antennapod | 11.33 / 10.65 / 10.50 s (−7.3%, −1.4%) | 9.84 / 9.28 / 9.08 s (−7.7%, −2.2%) | 1,352,332 / 1,350,968 / 1,351,112 KB (noise) |
+
+           Every C4 run beat every C3 run on user time, on both APKs. The saving is near the
+           low end of the 2–2.5% estimate. Allocation counts and `shrink_block` self time were
+           not re-measured.
+       - **C5 (kept; `collect_doms` left as it is).** What changed:
+         - `live_var_analysis.rs` `processLiveInfo`: one scratch `newIn` per run. Each block
+           does `clear()` and then the same `or`(successors) / `andNot(defs)` / `or(uses)`
+           sequence. When Java's `equals` says the result differs, the scratch is
+           `std::mem::swap`ped into `liveInBlocks[blockId]`, and the displaced set becomes the
+           next scratch. Nothing is allocated per block per iteration. `init_bit_set_array` is
+           unchanged (each array was already one exact-size set per entry).
+         - `ssa_transform.rs`: `process` allocates a `PlacePhiScratch { hasPhi, processed,
+           workList }` once per method, and `placePhi` clears all three at the start of each
+           call, matching Java's fresh locals. The dom-frontier walk re-reads
+           `block.getDomFrontier()` at each `nextSetBit` step instead of cloning it, which is
+           Java's own live iteration, because `addPhi` and the `insert(0, …)` never touch a
+           frontier. The block list was already borrowed per access since C1, so there was no
+           per-register copy left to remove.
+         - `dominator_tree.rs` `collect_doms`: not changed. Its result is stored as the block's
+           `doms` (in `apply`) or `postDoms` (in `PostDominatorTree`), so every call needs its
+           own set and a scratch would not save anything. The `PostDominatorTree` intermediate is
+           replaced in the next loop, but fusing the two loops would change the partial state
+           left behind when an exception is caught by its `java_try`, so it stays as Java has it.
+         - Checks: `cargo check --workspace --tests`; `cargo test -p jadx-core` passes; mini,
+           oreo-a11y, AuroraStore and antennapod match their goldens at `-j 1` and at the
+           default `-j`, with the same exit codes (0 for mini, 3 for the rest).
+         - Timing, min of 3 runs interleaved baseline / C4 / C5 at `-j 1`:
+
+         | APK | wall | user | max RSS |
+         |---|---|---|---|
+         | AuroraStore | 16.69 / 15.59 / 15.38 s (−7.8% vs baseline, −1.3% vs C4) | 14.52 / 13.36 / 13.18 s (−9.2%, −1.3%) | 1,816,608 / 1,816,328 / 1,816,812 KB (noise) |
+         | antennapod | 11.20 / 10.47 / 10.41 s (−7.1%, −0.6%) | 9.82 / 9.09 / 8.96 s (−8.8%, −1.4%) | 1,352,940 / 1,353,140 / 1,351,968 KB (noise) |
+
+           Every C5 run beat every C4 run on user time, on both APKs. The saving is near the
+           1.5% estimate. The `BitSet::eq` comparison itself is unchanged (Java's `equals` runs
+           as often as before), so the memcmp share is probably not near 0 as estimated.
+           Allocation counts and memcmp were not re-measured.
+       - **C6 (reverted: saving is noise).** What was tried, in the three planned files:
+         - `requestUpdate` moved `changeType` into the stored `TypeUpdateEntry`; the override
+           message read it back from the map.
+         - `runUpdate` dropped a second `clone()` of the request's candidate type.
+         - The listener registry became one compile-time `static` table of function pointers,
+           so a `TypeUpdate` clone (one per `ArgsListUpdateCallback`/`InvokeUpdateCallback`) is a
+           single refcount instead of two.
+         - `inBounds(Set)` borrowed each bound handle from the set. The `inBounds(updateInfo, …)`
+           snapshot `Vec` became an index walk over the live bounds set, with a debug assert
+           that the length does not change.
+         - `ArgsListUpdateCallback.finalResult` borrowed the final callback instead of cloning it.
+         - The reservation was not done. Instrumented counts on AuroraStore (1M `apply` calls)
+           show the plan's premise was wrong. Half of the calls make 0 updates; most of the rest
+           make 2–3, and fewer than 6% make 8 or more. The request queue never holds more than
+           1 entry (it is drained right after each push), and the callback queue rarely holds
+           more than 3. Method SSA var counts run from 4 to over 1,000. Reserving by SSA var
+           count would allocate far more bytes and save no allocations: the first insert
+           allocates anyway, and regrowth happens only in the 4–7 update bucket (about 10% of
+           calls). The `requestUpdate` allocations are the map's first-insert allocations, one
+           pair per `apply` that makes an update, not regrowth.
+         - Checks: `cargo check --workspace --tests`; `cargo test -p jadx-core` passes; mini,
+           oreo-a11y, AuroraStore and antennapod matched their goldens at `-j 1` and at the
+           default `-j`.
+         - Timing, min of 3 runs interleaved baseline / C5 / C6 at `-j 1`:
+
+         | APK | wall | user | max RSS |
+         |---|---|---|---|
+         | AuroraStore | 16.64 / 15.23 / 15.33 s | 14.57 / 13.22 / 13.24 s (noise) | 1,808,288 / 1,809,468 / 1,809,536 KB |
+         | antennapod | 11.48 / 10.60 / 10.58 s | 9.86 / 9.05 / 9.04 s (noise) | 1,348,672 / 1,354,472 / 1,354,072 KB |
+
+           The C6 and C5 runs overlap on both APKs, so the changes were reverted by restoring the
+           three files. The rebuilt release binary is byte-identical to `jadx-rs-c5`.
+         - Why the 1.5% estimate missed: a flat `perf` profile of the C6 build on antennapod
+           puts `apply` self time at 2.1%. Its annotated hot instructions are spread over loads,
+           bounds checks and loop back-edges (the inlined `verifyType`, the update map and
+           rollback paths). There are no `lock`-prefixed refcount instructions among them, so
+           there was little Arc or borrow-flag traffic left to remove. Removing these
+           allocations would need one `TypeUpdateInfo` reused across `apply` calls. That
+           buffer would need interior mutability on the shared `TypeUpdate` (`&self`) and a check
+           that `apply` is never re-entered. That is not justified for at most about 1%, so it
+           is left out.
 
 ## External libraries
 

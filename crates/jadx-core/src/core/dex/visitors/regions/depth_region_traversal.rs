@@ -214,12 +214,10 @@ fn traverse_partial_internal<R, V: IRegionPartialVisitor<R> + ?Sized>(
 
 /// Java `private static void addSubBlocksToStack(List<IContainer> stack, IRegion region)`.
 fn add_sub_blocks_to_stack(cx: &Ctx<'_>, stack: &mut JList<StackItem>, region: RegionId) {
-	let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
+	// borrowed getSubBlocks(): read right away, nothing changes the region meanwhile (24f C1)
 	// add in reverse order to keep original order during visit
-	let mut i = sub_blocks.len() as i32 - 1;
-	while i >= 0 {
-		stack.add(StackItem::Container(sub_blocks[i as usize].clone()));
-		i -= 1;
+	for sub_block in i_region::sub_blocks(cx, region).rev() {
+		stack.add(StackItem::Container(sub_block));
 	}
 }
 
@@ -246,15 +244,12 @@ fn traverse_iterative_step_internal<V: IRegionIterativeVisitor + ?Sized>(
 		if visitor.visit_region(cx, mth, region) {
 			return true;
 		}
-		let sub_blocks: JList<Container> = i_region::get_sub_blocks(cx, region);
+		// borrowed getSubBlocks(): read right away, after the visitor returned (24f C1)
 		// add in reverse order to keep original order during visit
-		let mut i = sub_blocks.len() as i32 - 1;
-		while i >= 0 {
-			let sub_block = &sub_blocks[i as usize];
+		for sub_block in i_region::sub_blocks(cx, region).rev() {
 			if let Container::AbstractRegion(r) = sub_block {
-				stack.add(*r);
+				stack.add(r);
 			}
-			i -= 1;
 		}
 	}
 }

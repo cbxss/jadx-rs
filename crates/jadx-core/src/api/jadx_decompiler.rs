@@ -330,6 +330,26 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 	/// Java `public void close()` (`Closeable`).
 	pub fn close(&mut self) {
 		self.reset();
+		self.close_rest();
+	}
+
+	/// `close()` for a process that exits right after it (the CLI's `runSave`): identical, except
+	/// the loaded `RootNode`, class wrappers and resources are leaked (`mem::forget`) instead of
+	/// dropped. Java's `close()` only nulls `root` and the JVM exits without collecting it; the
+	/// Rust drop walks every retained body, arena and attribute (≈2.4% of a decompile). Nothing
+	/// reachable from them has a side-effecting `Drop` (PORTING.md 24 C3). Library users keep
+	/// `close()`.
+	pub fn close_for_exit(&mut self) {
+		self.unload_plugins();
+		std::mem::forget(self.root.take());
+		std::mem::forget(self.classes.take());
+		std::mem::forget(self.resources.take());
+		self.events().get().reset();
+		self.close_rest();
+	}
+
+	/// The part of `close()` after `reset()`.
+	fn close_rest(&mut self) {
 		close_all(&mut self.loaded_inputs, |c| c.get().close(), |c| c.get_ref().to_jstring());
 		close_all(&mut self.custom_code_loaders, |c| c.get().close(), |c| c.get_ref().to_jstring());
 		close_all(&mut *self.custom_resources_loaders.get(), |c| c.get().close(), |c| c.get_ref().to_jstring());

@@ -15,6 +15,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::core::utils::insn_remover::{self, InsnRemover};
+use crate::core::utils::block_utils::LiveWalk;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, InsnId, MethodId};
 use crate::java::{JList, JResult, JStr, JStrBuilder};
@@ -89,14 +90,15 @@ impl IDexTreeVisitor for MoveInlineVisitor {
 
 pub fn move_inline(cx: &mut Ctx<'_>, mth: MethodId) {
 	let mut remover = InsnRemover::new_method_node(mth);
-	// JAVA: for-each over mth.getBasicBlocks(); the body does not modify the block list.
-	let blocks: Vec<BlockId> = MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec();
-	for block in blocks {
+	// JAVA: for-each over mth.getBasicBlocks(); the body does not modify the block list, so the
+	// live list is walked by index (24f C1).
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")) {
 		remover.set_block(block);
 		// JAVA: for-each over block.getInstructions(); removal is deferred to remover.perform(),
-		// so the body does not modify the instruction list.
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		for insn in insns {
+		// so the body does not modify the instruction list (walked live, 24f C1).
+		let mut iw = LiveWalk::new();
+		while let Some(insn) = iw.next(BlockNode::get_instructions(cx, block)) {
 			if InsnNode::get_type(cx, insn) != InsnType::MOVE {
 				continue;
 			}
@@ -138,9 +140,8 @@ fn process_move(cx: &mut Ctx<'_>, mth: MethodId, move_: InsnId) -> bool {
 	}
 	let mut debug_info: Option<AttrRef<RegDebugInfoAttr>> =
 		cx.body().args[move_arg].typed.attr_node.get::<RegDebugInfoAttr>(&a_type::REG_DEBUG_INFO);
-	// JAVA: for-each over ssaVar.getUseList(); the body does not modify the list.
-	let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();
-	for use_arg in use_list {
+	// JAVA: for-each over ssaVar.getUseList(); the body only reads: borrow the live list (24f C1).
+	for &use_arg in SSAVar::get_use_list(cx, ssa_var) {
 		let use_insn: Option<InsnId> = InsnArg::get_parent_insn(cx, use_arg);
 		if use_insn.is_none() {
 			return false;

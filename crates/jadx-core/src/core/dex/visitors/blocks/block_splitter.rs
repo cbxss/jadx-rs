@@ -23,6 +23,7 @@ use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::visitors::abstract_visitor;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::utils::block_utils;
+use crate::core::utils::block_utils::LiveWalk;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::{Attr, Ctx};
 use crate::ir::{AttrRef, BlockId, ClassId, HandlerId, InsnId, MethodId, Shared};
@@ -103,9 +104,9 @@ impl BlockSplitter {
 		// mth.getBasicBlocks().removeIf(BlockSplitter::removeEmptyBlock):
 		// ArrayList.removeIf evaluates the predicate for every element in order before removing;
 		// removeEmptyBlock never changes the method block list, so the results are computed first.
-		let blocks: Vec<BlockId> = basic_blocks(cx, mth);
-		let mut to_remove: Vec<bool> = Vec::with_capacity(blocks.len());
-		for &block in &blocks {
+		let mut to_remove: Vec<bool> = Vec::with_capacity(live_blocks(cx, mth).len());
+		let mut w = LiveWalk::new();
+		while let Some(block) = w.next(live_blocks(cx, mth)) {
 			to_remove.push(remove_empty_block(cx, block));
 		}
 		remove_by_flags(MethodNode::get_basic_blocks_mut(cx, mth).expect("NPE: mth.getBasicBlocks()"), &to_remove);
@@ -160,7 +161,13 @@ impl IDexTreeVisitor for BlockSplitter {
 
 /// Snapshot of `mth.getBasicBlocks()` for for-each loops whose body never changes that list.
 fn basic_blocks(cx: &Ctx<'_>, mth: MethodId) -> Vec<BlockId> {
-	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()").to_vec()
+	live_blocks(cx, mth).to_vec()
+}
+
+/// The live `mth.getBasicBlocks()` list, for `LiveWalk` index loops whose body doesn't change
+/// it (24f C1; each site says why).
+fn live_blocks<'a>(cx: &'a Ctx<'_>, mth: MethodId) -> &'a [BlockId] {
+	MethodNode::get_basic_blocks(cx, mth).expect("NPE: mth.getBasicBlocks()")
 }
 
 /// `ArrayList.removeIf` with predicate results computed beforehand (one flag per element, in order).
@@ -276,7 +283,9 @@ fn split_basic_blocks(cx: &mut Ctx<'_>, mth: MethodId) -> HashMap<i32, BlockId> 
 /// Init 'then' and 'else' blocks for 'if' instruction.
 fn init_blocks_in_target_nodes(cx: &mut Ctx<'_>, mth: MethodId) {
 	// JAVA: mth.getBasicBlocks().forEach(..) — initBlocks does not change the block list.
-	for block in basic_blocks(cx, mth) {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		let last_insn: Option<InsnId> = block_utils::get_last_insn(cx, Some(BlockRef::BlockNode(block)));
 		if let Some(last_insn) = last_insn {
 			if is_target_insn_node(cx, last_insn) {
@@ -320,9 +329,10 @@ pub fn remove_connection(cx: &mut Ctx<'_>, from: BlockId, to: BlockId) {
 
 /// Java `public static void removePredecessors(BlockNode block)`.
 pub fn remove_predecessors(cx: &mut Ctx<'_>, block: BlockId) {
-	// JAVA: for-each over block.getPredecessors(); the body only changes successors lists.
-	let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, block).to_vec();
-	for pred in preds {
+	// JAVA: for-each over block.getPredecessors(); the body only changes successors lists
+	// (also for a self-loop pred), so the live list is walked.
+	let mut w = LiveWalk::new();
+	while let Some(pred) = w.next(BlockNode::get_predecessors(cx, block)) {
 		successors_remove(cx, pred, block);
 	}
 	BlockNode::get_predecessors_mut(cx, block).clear();
@@ -368,8 +378,8 @@ pub(crate) fn block_split_top(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) -
 pub(crate) fn copy_block_data(cx: &mut Ctx<'_>, from: BlockId, to: BlockId) {
 	// JAVA: for-each over from.getInstructions() while adding to to.getInstructions(); every caller
 	// passes a freshly created `to`, so the iterated list is not modified.
-	let from_insns: Vec<InsnId> = BlockNode::get_instructions(cx, from).to_vec();
-	for insn in from_insns {
+	let mut w = LiveWalk::new();
+	while let Some(insn) = w.next(BlockNode::get_instructions(cx, from)) {
 		let copy: InsnId = InsnNode::copy_without_ssa(cx, insn);
 		BlockNode::get_instructions_mut(cx, to).add(copy);
 	}
@@ -427,9 +437,12 @@ pub(crate) fn replace_target(cx: &mut Ctx<'_>, source: BlockId, old_target: Bloc
 
 /// Java `private static void setupConnectionsFromJumps(MethodNode mth, Map<Integer, BlockNode> blocksMap)`.
 fn setup_connections_from_jumps(cx: &mut Ctx<'_>, mth: MethodId, blocks_map: &HashMap<i32, BlockId>) {
-	for block in basic_blocks(cx, mth) {
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		for insn in insns {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
+		// the loop body doesn't change this block's instruction list
+		let mut iw = LiveWalk::new();
+		while let Some(insn) = iw.next(BlockNode::get_instructions(cx, block)) {
 			let jumps: Vec<JumpInfo> = get_jumps(cx, insn);
 			for jump in jumps {
 				let src_block: BlockId = get_block(jump.get_src(), blocks_map);
@@ -448,9 +461,12 @@ fn add_temp_connections_for_exc_handlers(cx: &mut Ctx<'_>, mth: MethodId, blocks
 	if MethodNode::is_no_exception_handlers(cx, mth) {
 		return;
 	}
-	for block in basic_blocks(cx, mth) {
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		for insn in insns {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
+		// the loop body doesn't change this block's instruction list
+		let mut iw = LiveWalk::new();
+		while let Some(insn) = iw.next(BlockNode::get_instructions(cx, block)) {
 			let catch_attr: Option<AttrRef<CatchAttr>> = cx.body().insns[insn].get::<CatchAttr>(&a_type::EXC_CATCH);
 			let Some(catch_attr) = catch_attr else {
 				continue;
@@ -459,7 +475,8 @@ fn add_temp_connections_for_exc_handlers(cx: &mut Ctx<'_>, mth: MethodId, blocks
 			for handler in handlers {
 				let handler_block: BlockId = get_block(ExceptionHandler::get_handler_offset(cx, handler), blocks_map);
 				if !cx.body().blocks[handler_block].contains_i_jadx_attr_type(&a_type::TMP_EDGE) {
-					let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, block).to_vec();
+					// only the size and first element are read (no copy needed)
+					let preds: &[BlockId] = BlockNode::get_predecessors(cx, block);
 					if preds.is_empty() {
 						jthrow!(
 							JADX_RUNTIME_EXCEPTION,
@@ -482,7 +499,9 @@ fn add_temp_connections_for_exc_handlers(cx: &mut Ctx<'_>, mth: MethodId, blocks
 /// Java `private static void setupExitConnections(MethodNode mth)`.
 fn setup_exit_connections(cx: &mut Ctx<'_>, mth: MethodId) {
 	let exit_block: Option<BlockId> = MethodNode::get_exit_block(cx, mth);
-	for block in basic_blocks(cx, mth) {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		if BlockNode::get_successors(cx, block).is_empty() && Some(block) != exit_block {
 			connect(cx, block, exit_block.expect("NPE: exitBlock"));
 			if block_utils::check_last_insn_type(cx, BlockRef::BlockNode(block), InsnType::RETURN) {
@@ -534,7 +553,9 @@ fn get_block(offset: i32, blocks_map: &HashMap<i32, BlockId>) -> BlockId {
 
 /// Java `private static void expandMoveMulti(MethodNode mth)`.
 fn expand_move_multi(cx: &mut Ctx<'_>, mth: MethodId) {
-	for block in basic_blocks(cx, mth) {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		// insnsList is the live block.getInstructions(); re-read from the owner each step.
 		let mut len: i32 = BlockNode::get_instructions(cx, block).len() as i32;
 		let mut i: i32 = 0;
@@ -574,9 +595,12 @@ fn expand_move_multi(cx: &mut Ctx<'_>, mth: MethodId) {
 
 /// Java `private static void removeJumpAttr(MethodNode mth)`.
 fn remove_jump_attr(cx: &mut Ctx<'_>, mth: MethodId) {
-	for block in basic_blocks(cx, mth) {
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		for insn in insns {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
+		// the loop body doesn't change this block's instruction list
+		let mut iw = LiveWalk::new();
+		while let Some(insn) = iw.next(BlockNode::get_instructions(cx, block)) {
 			cx.body_mut().insns[insn].remove_i_jadx_attr_type(&a_type::JUMP);
 		}
 	}
@@ -584,10 +608,11 @@ fn remove_jump_attr(cx: &mut Ctx<'_>, mth: MethodId) {
 
 /// Java `private static void removeInsns(MethodNode mth)`.
 fn remove_insns(cx: &mut Ctx<'_>, mth: MethodId) {
-	for block in basic_blocks(cx, mth) {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		// block.getInstructions().removeIf(insn -> ..): predicate is read-only; evaluated first.
-		let insns: Vec<InsnId> = BlockNode::get_instructions(cx, block).to_vec();
-		let flags: Vec<bool> = insns
+		let flags: Vec<bool> = BlockNode::get_instructions(cx, block)
 			.iter()
 			.map(|&insn| {
 				if !cx.body().insns[insn].is_attr_storage_empty() {
@@ -603,7 +628,9 @@ fn remove_insns(cx: &mut Ctx<'_>, mth: MethodId) {
 
 /// Java `public static void detachMarkedBlocks(MethodNode mth)`.
 pub fn detach_marked_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
-	for block in basic_blocks(cx, mth) {
+	// the loop body doesn't change the block list (no blocks added or removed)
+	let mut w = LiveWalk::new();
+	while let Some(block) = w.next(live_blocks(cx, mth)) {
 		if cx.body().blocks[block].contains_a_flag(AFlag::REMOVE) {
 			detach_block(cx, block);
 		}
@@ -613,8 +640,7 @@ pub fn detach_marked_blocks(cx: &mut Ctx<'_>, mth: MethodId) {
 /// Java `static boolean removeEmptyDetachedBlocks(MethodNode mth)`.
 pub(crate) fn remove_empty_detached_blocks(cx: &mut Ctx<'_>, mth: MethodId) -> bool {
 	// mth.getBasicBlocks().removeIf(block -> ..): predicate is read-only; evaluated first.
-	let blocks: Vec<BlockId> = basic_blocks(cx, mth);
-	let flags: Vec<bool> = blocks
+	let flags: Vec<bool> = live_blocks(cx, mth)
 		.iter()
 		.map(|&block| {
 			BlockNode::get_instructions(cx, block).is_empty()
@@ -683,8 +709,7 @@ pub(crate) fn collect_successors(
 		let block: BlockId = stack.pop_front().expect("NoSuchElementException");
 		if !to_remove.contains(&block) {
 			to_remove.insert(block);
-			let successors: Vec<BlockId> = BlockNode::get_successors(cx, block).to_vec();
-			for successor in successors {
+			for &successor in BlockNode::get_successors(cx, block) {
 				if Some(successor) != method_enter_block
 					&& BlockNode::get_predecessors(cx, successor).iter().all(|p| to_remove.contains(p))
 				{
@@ -697,14 +722,17 @@ pub(crate) fn collect_successors(
 
 /// Java `static void detachBlock(BlockNode block)`.
 pub(crate) fn detach_block(cx: &mut Ctx<'_>, block: BlockId) {
-	let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, block).to_vec();
-	for pred in preds {
+	// the loop changes successors lists only (a self-loop pred: `block`'s own successors), never
+	// `block`'s predecessors, so the live list is walked
+	let mut w = LiveWalk::new();
+	while let Some(pred) = w.next(BlockNode::get_predecessors(cx, block)) {
 		successors_remove(cx, pred, block);
 		BlockNode::update_clean_successors(cx, pred);
 	}
 	// Read after the loop above: a self-loop pred removed `block` from its own successors.
-	let successors: Vec<BlockId> = BlockNode::get_successors(cx, block).to_vec();
-	for successor in successors {
+	// The loop changes predecessors lists only (a self loop is already gone), so walk live.
+	let mut w = LiveWalk::new();
+	while let Some(successor) = w.next(BlockNode::get_successors(cx, block)) {
 		predecessors_remove(cx, successor, block);
 	}
 	cx.body_mut().blocks[block].add_a_flag(AFlag::REMOVE);

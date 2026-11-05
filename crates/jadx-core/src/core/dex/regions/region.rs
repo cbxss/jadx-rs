@@ -64,6 +64,12 @@ impl Region {
 		JList::from(Region::data(cx, this).blocks.clone())
 	}
 
+	/// The live `blocks` list, borrowed (read-only `getSubBlocks()` callers that don't keep the
+	/// list across a mutation; PORTING.md 24f C1, `i_region::sub_blocks`).
+	pub fn sub_blocks_slice<'a>(cx: &'a Ctx<'_>, this: RegionId) -> &'a [Container] {
+		&Region::data(cx, this).blocks
+	}
+
 	/// Mutating twin of `getSubBlocks()`: the Java caller modifies the live `blocks` list
 	/// (`set`, `add`, `remove`, ...).
 	pub fn get_sub_blocks_mut<'a>(cx: &'a mut Ctx<'_>, this: RegionId) -> &'a mut Vec<Container> {

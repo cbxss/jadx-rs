@@ -17,7 +17,7 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::abstract_visitor;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
-use crate::core::dex::visitors::shrink::args_info::ArgsInfo;
+use crate::core::dex::visitors::shrink::args_info::{ArgsInfo, ArgsList};
 use crate::core::dex::visitors::shrink::wrap_info::WrapInfo;
 use crate::core::utils::block_utils;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
@@ -25,7 +25,7 @@ use crate::core::utils::insn_list::InsnList;
 use crate::core::utils::insn_remover;
 use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, BlockId, ClassId, InsnId, MethodId, Shared, SsaVarId};
+use crate::ir::{ArgId, BlockId, ClassId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::throw;
 use crate::java::util::BitSet;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaThrowable};
@@ -106,20 +106,20 @@ fn shrink_block(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId) {
 	// `assignBlock != block` and only other blocks change; the snapshot is equivalent.
 	let insn_list = InsnList::new(BlockNode::get_instructions(cx, block).to_vec());
 	let insn_count = insn_list.size();
-	let args_list: Shared<JList<Shared<ArgsInfo>>> = Shared::new(JList::with_capacity(insn_count as usize));
+	// PORTING.md 24f C4: Java's `argsList` is a local `ArgsList` owned here; an `ArgsInfo` is its
+	// index (== `pos`).
+	let mut args_list = ArgsList::with_capacity(insn_count as usize);
 	for i in 0..insn_count {
-		let args_info = ArgsInfo::new(cx, insn_list.get(i), args_list.clone(), i);
-		args_list.get().add(Shared::new(args_info));
+		args_list.add_new(cx, insn_list.get(i), i);
 	}
 	let mut wrap_list: JList<WrapInfo> = JList::new();
-	// JAVA: for-each over argsList; checkInline doesn't add to or remove from the list.
-	let args_infos: Vec<Shared<ArgsInfo>> = args_list.get().to_vec();
-	for args_info in &args_infos {
-		let args: Vec<ArgId> = args_info.get().get_args().to_vec();
-		let mut i = args.len() as i32 - 1;
+	// JAVA: for-each over argsList; checkInline doesn't add to or remove from the list, and an
+	// ArgsInfo's `args` is final (never changed after the constructor).
+	for args_info in 0..args_list.size() as u32 {
+		let mut i = args_list.get_args(args_info).len() as i32 - 1;
 		while i >= 0 {
-			let arg = args[i as usize];
-			check_inline(cx, mth, block, &insn_list, &mut wrap_list, args_info, arg);
+			let arg = args_list.get_args(args_info)[i as usize];
+			check_inline(cx, mth, block, &insn_list, &mut wrap_list, &mut args_list, args_info, arg);
 			i -= 1;
 		}
 	}
@@ -138,7 +138,8 @@ fn check_inline(
 	block: BlockId,
 	insn_list: &InsnList,
 	wrap_list: &mut JList<WrapInfo>,
-	args_info: &Shared<ArgsInfo>,
+	args_list: &mut ArgsList,
+	args_info: u32,
 	arg: ArgId,
 ) {
 	if cx.body().args[arg].contains_a_flag(AFlag::DONT_INLINE)
@@ -172,16 +173,17 @@ fn check_inline(
 	}
 	// allow inline only one use arg
 	let mut use_count: i32 = 0;
-	// JAVA: for-each over sVar.getUseList(); the body doesn't modify the list.
-	let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, s_var).to_vec();
-	for use_arg in use_list {
-		let parent_insn = InsnArg::get_parent_insn(cx, use_arg);
+	// JAVA: for-each over sVar.getUseList(); the body only reads (shared `Ctx` borrow), so the live
+	// list is iterated in place.
+	let cxr: &Ctx<'_> = cx;
+	for &use_arg in SSAVar::get_use_list(cxr, s_var) {
+		let parent_insn = InsnArg::get_parent_insn(cxr, use_arg);
 		if let Some(parent_insn) = parent_insn {
-			if cx.body().insns[parent_insn].contains_a_flag(AFlag::DONT_GENERATE) {
+			if cxr.body().insns[parent_insn].contains_a_flag(AFlag::DONT_GENERATE) {
 				continue;
 			}
 		}
-		if !assign_inline && cx.body().args[use_arg].contains_a_flag(AFlag::DONT_INLINE_CONST) {
+		if !assign_inline && cxr.body().args[use_arg].contains_a_flag(AFlag::DONT_INLINE_CONST) {
 			return;
 		}
 		use_count = use_count.wrapping_add(1);
@@ -206,7 +208,7 @@ fn check_inline(
 
 	let assign_pos = insn_list.get_index_insn_node(assign_insn);
 	if assign_pos != -1 {
-		let wrap_info = ArgsInfo::check_inline(args_info, cx, assign_pos, arg);
+		let wrap_info = args_list.check_inline(cx, args_info, assign_pos, arg);
 		if let Some(wrap_info) = wrap_info {
 			wrap_list.add(wrap_info);
 		}
@@ -214,7 +216,7 @@ fn check_inline(
 		// another block
 		let assign_block = block_utils::get_block_by_insn_method_node_insn_node(cx, mth, Some(assign_insn));
 		if let Some(assign_block) = assign_block {
-			let use_insn = args_info.get().get_insn();
+			let use_insn = args_list.get_insn(args_info);
 			if Some(assign_insn) != InsnArg::get_parent_insn(cx, arg)
 				&& can_move_between_blocks(cx, mth, assign_insn, assign_block, block, use_insn)
 			{

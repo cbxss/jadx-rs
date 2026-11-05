@@ -19,7 +19,7 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::nodes::utils::type_utils::TypeUtils;
 use crate::core::clsp::clsp_class::ClspClass;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
-use crate::core::dex::visitors::typeinference::args_list_update_callback::ArgsListUpdateCallback;
+use crate::core::dex::visitors::typeinference::args_list_update_callback::{ArgsListUpdateCallback, ArgsSource};
 use crate::core::dex::visitors::typeinference::bound_enum::BoundEnum;
 use crate::core::dex::visitors::typeinference::i_type_bound::{ITypeBound, TypeBoundKey};
 use crate::core::dex::visitors::typeinference::i_type_bound_dynamic::ITypeBoundDynamic;
@@ -474,11 +474,11 @@ impl TypeUpdate {
 		if !in_bounds {
 			return Some(REJECT);
 		}
-		// JAVA: the callback's iterator walks ssaVar.getUseList(), which type update never modifies.
-		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();
+		// JAVA: the callback's iterator walks ssaVar.getUseList(), which type update never modifies:
+		// it reads the live list (24f C1).
 		let update_callback = ArgsListUpdateCallback::new(
 			self.clone(),
-			use_list,
+			ArgsSource::UseList(ssa_var),
 			candidate_type.clone(),
 			true,
 		);
@@ -487,8 +487,8 @@ impl TypeUpdate {
 				// rollback update for all registers in current SSA var
 				let assign = SSAVar::get_assign(cx, ssa_var);
 				final_update_info.rollback_update(assign);
-				let uses: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).to_vec();
-				for use_arg in uses {
+				// rollbackUpdate changes only the update info: borrow the live list (24f C1)
+				for &use_arg in SSAVar::get_use_list(cx, ssa_var) {
 					final_update_info.rollback_update(use_arg);
 				}
 			}
@@ -829,9 +829,8 @@ impl TypeUpdate {
 			return self.queue_type_update(cx, update_info, result_arg, candidate_type, None);
 		}
 		// update args with same type
-		let arg_list: Vec<ArgId> = InsnNode::get_arg_list(cx, insn).to_vec();
 		let update_callback =
-			ArgsListUpdateCallback::new(self.clone(), arg_list, candidate_type.clone(), false);
+			ArgsListUpdateCallback::new(self.clone(), ArgsSource::ArgList(insn), candidate_type.clone(), false);
 		update_callback.get_ref().set_args_filter(Some(Box::new(move |a: ArgId| a != arg)));
 		update_callback.get_ref().run_first_queue(cx, update_info)
 	}
@@ -861,9 +860,8 @@ impl TypeUpdate {
 		arg: ArgId,
 		candidate_type: &ArgType,
 	) -> Option<TypeUpdateResult> {
-		let arg_list: Vec<ArgId> = InsnNode::get_arg_list(cx, insn).to_vec();
 		let update_callback =
-			ArgsListUpdateCallback::new(self.clone(), arg_list, candidate_type.clone(), false);
+			ArgsListUpdateCallback::new(self.clone(), ArgsSource::ArgList(insn), candidate_type.clone(), false);
 		update_callback.get_ref().set_args_filter(Some(Box::new(move |a: ArgId| a != arg)));
 		update_callback.get_ref().set_ignore_reject(true);
 		if !is_assign(cx, insn, arg) {

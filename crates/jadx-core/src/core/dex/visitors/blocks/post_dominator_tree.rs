@@ -39,9 +39,7 @@ pub fn compute(cx: &mut Ctx<'_>, mth: MethodId) {
 		}
 		block_node::update_block_positions(cx, &sorted);
 
-		let post_doms: Vec<Option<BlockId>> = dominator_tree::build(cx, &sorted, |cx: &Ctx<'_>, b: BlockId| {
-			BlockNode::get_successors(cx, b).to_vec()
-		});
+		let post_doms: Vec<Option<BlockId>> = dominator_tree::build(cx, &sorted, |cx, b| BlockNode::get_successors(cx, b));
 		let first_block: BlockId = sorted[0];
 		BlockNode::set_post_doms(cx, first_block, empty_bit_set::empty());
 		BlockNode::set_i_post_dom(cx, first_block, None);

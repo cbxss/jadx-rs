@@ -1816,7 +1816,21 @@ impl Clone for BitSet {
 /// `equals(Object)`: compares set bits only (kind and capacity ignored, as in Java).
 impl PartialEq for BitSet {
 	fn eq(&self, other: &Self) -> bool {
-		self.wiu() == other.wiu() && self.words[..self.wiu()] == other.words[..other.wiu()]
+		let n = self.wiu();
+		if n != other.wiu() {
+			return false;
+		}
+		// Word loop instead of the slice `==` (a `memcmp` call): most sets are 1-2 words, where
+		// the call costs more than the compare (PORTING.md 24g C7). Same result.
+		let (a, b) = (&self.words[..n], &other.words[..n]);
+		let mut i = 0;
+		while i < n {
+			if a[i] != b[i] {
+				return false;
+			}
+			i += 1;
+		}
+		true
 	}
 }
 

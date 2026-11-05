@@ -9,7 +9,7 @@ use crate::core::dex::regions::switch_region::SwitchRegion;
 use crate::core::dex::regions::synchronized_region::SynchronizedRegion;
 use crate::core::dex::regions::try_catch_region::TryCatchRegion;
 use crate::ir::context::Ctx;
-use crate::ir::RegionId;
+use crate::ir::{BlockId, RegionId};
 use crate::java::list::ListMut;
 use crate::java::{JList, JStr};
 
@@ -56,6 +56,136 @@ pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
 		AbstractRegionKind::LoopRegion(..) => LoopRegion::get_sub_blocks(cx, this),
 	}
 }
+
+/// Java `List<IContainer> getSubBlocks()` (line 11), borrowed read use (PORTING.md 24f C1).
+///
+/// Yields the same containers in the same order as `get_sub_blocks` without building a list:
+/// `Region`/`SynchronizedRegion` walk the live `blocks` list, `IfRegion` (condition blocks, then,
+/// else) and `LoopRegion` (preCondition, condition blocks, body) walk their fields. `SwitchRegion`
+/// and `TryCatchRegion` (rare) still build their list. The iterator borrows `cx`, so it is only for
+/// callers that don't mutate the method while iterating (callers that keep the list across a
+/// mutation keep `get_sub_blocks`).
+pub fn sub_blocks<'a>(cx: &'a Ctx<'_>, this: RegionId) -> SubBlocks<'a> {
+	let src = match &cx.body().regions[this].kind {
+		AbstractRegionKind::Region(..) => SubBlocksSrc::List(Region::sub_blocks_slice(cx, this)),
+		AbstractRegionKind::SynchronizedRegion(..) => {
+			SubBlocksSrc::List(Region::sub_blocks_slice(cx, SynchronizedRegion::get_region(cx, this)))
+		}
+		AbstractRegionKind::IfRegion(..) => {
+			let (conds, then_region, else_region) = IfRegion::sub_blocks_parts(cx, this);
+			SubBlocksSrc::cond(None, conds, then_region, else_region)
+		}
+		AbstractRegionKind::LoopRegion(..) => {
+			let (pre_condition, conds, body) = LoopRegion::sub_blocks_parts(cx, this);
+			SubBlocksSrc::cond(pre_condition, conds, body, None)
+		}
+		AbstractRegionKind::SwitchRegion(..) => SubBlocksSrc::Owned(SwitchRegion::get_sub_blocks(cx, this).into_items()),
+		AbstractRegionKind::TryCatchRegion(..) => {
+			SubBlocksSrc::Owned(TryCatchRegion::get_sub_blocks(cx, this).into_items())
+		}
+	};
+	let back = src.len();
+	SubBlocks { src, front: 0, back }
+}
+
+/// Borrowed `getSubBlocks()` sequence (see `sub_blocks`): double-ended and exact-size, so
+/// callers take `next()` for the first element, `next_back()` for the last and `rev()` for the
+/// reverse walk Java does by index.
+pub struct SubBlocks<'a> {
+	src: SubBlocksSrc<'a>,
+	front: usize,
+	back: usize,
+}
+
+enum SubBlocksSrc<'a> {
+	List(&'a [Container]),
+	/// `head?`, `blocks` as `BlockNode`s, then `tail[..tail_len]`.
+	Cond { head: Option<Container>, blocks: &'a [BlockId], tail: [Option<Container>; 2], tail_len: usize },
+	Owned(Vec<Container>),
+}
+
+impl<'a> SubBlocksSrc<'a> {
+	fn cond(head: Option<Container>, blocks: &'a [BlockId], t1: Option<Container>, t2: Option<Container>) -> Self {
+		let tail = match (t1, t2) {
+			(Some(a), b) => [Some(a), b],
+			(None, b) => [b, None],
+		};
+		let tail_len = tail.iter().filter(|c| c.is_some()).count();
+		SubBlocksSrc::Cond { head, blocks, tail, tail_len }
+	}
+
+	fn len(&self) -> usize {
+		match self {
+			SubBlocksSrc::List(l) => l.len(),
+			SubBlocksSrc::Cond { head, blocks, tail_len, .. } => head.is_some() as usize + blocks.len() + tail_len,
+			SubBlocksSrc::Owned(v) => v.len(),
+		}
+	}
+
+	#[inline]
+	fn get(&self, i: usize) -> Container {
+		match self {
+			SubBlocksSrc::List(l) => l[i],
+			SubBlocksSrc::Cond { head, blocks, tail, .. } => {
+				let mut i = i;
+				if let Some(h) = head {
+					if i == 0 {
+						return *h;
+					}
+					i -= 1;
+				}
+				if i < blocks.len() {
+					return Container::BlockNode(blocks[i]);
+				}
+				tail[i - blocks.len()].expect("SubBlocks: index in range")
+			}
+			SubBlocksSrc::Owned(v) => v[i],
+		}
+	}
+}
+
+impl SubBlocks<'_> {
+	/// Java `subBlocks.get(i)` on the full sequence (independent of iteration state).
+	pub fn get(&self, i: usize) -> Container {
+		self.src.get(i)
+	}
+}
+
+impl Iterator for SubBlocks<'_> {
+	type Item = Container;
+
+	#[inline]
+	fn next(&mut self) -> Option<Container> {
+		if self.front == self.back {
+			return None;
+		}
+		let c = self.src.get(self.front);
+		self.front += 1;
+		Some(c)
+	}
+
+	fn size_hint(&self) -> (usize, Option<usize>) {
+		let n = self.back - self.front;
+		(n, Some(n))
+	}
+
+	fn last(mut self) -> Option<Container> {
+		self.next_back()
+	}
+}
+
+impl DoubleEndedIterator for SubBlocks<'_> {
+	#[inline]
+	fn next_back(&mut self) -> Option<Container> {
+		if self.front == self.back {
+			return None;
+		}
+		self.back -= 1;
+		Some(self.src.get(self.back))
+	}
+}
+
+impl ExactSizeIterator for SubBlocks<'_> {}
 
 /// Mutating twin of `getSubBlocks()` (line 11): the Java caller calls `add`, `set`, `remove`,
 /// `removeIf` or `removeAll` on the returned list, which is the live `blocks` list of a `Region`.

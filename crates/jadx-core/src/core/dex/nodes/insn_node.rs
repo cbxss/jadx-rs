@@ -288,16 +288,19 @@ impl InsnNode {
 	}
 
 	/// Java `public InsnType getType()`.
+	#[inline]
 	pub fn get_type(cx: &Ctx<'_>, this: InsnId) -> InsnType {
 		cx.body().insns[this].insn_type
 	}
 
 	/// Java `public RegisterArg getResult()`.
+	#[inline]
 	pub fn get_result(cx: &Ctx<'_>, this: InsnId) -> Option<ArgId> {
 		cx.body().insns[this].result
 	}
 
 	/// Java `public Iterable<InsnArg> getArguments()` (live view).
+	#[inline]
 	pub fn get_arguments<'a>(cx: &'a Ctx<'_>, this: InsnId) -> &'a [ArgId] {
 		&cx.body().insns[this].arguments
 	}

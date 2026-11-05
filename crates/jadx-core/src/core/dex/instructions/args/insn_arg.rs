@@ -127,6 +127,7 @@ fn wrap(cx: &mut Ctx, insn: InsnId) -> ArgId {
 
 impl InsnArg {
 	/// Java base implementation returns false; RegisterArg overrides it with true.
+	#[inline]
 	pub fn is_register(cx: &Ctx, this: ArgId) -> bool {
 		match &cx.body().args[this].kind {
 			InsnArgKind::RegisterArg(_) => RegisterArg::is_register(cx, this),

@@ -580,6 +580,13 @@ impl MethodBody {
 	}
 }
 
+/// Missing body: NullPointerException (kept out of line so `body_of` inlines small).
+#[cold]
+#[inline(never)]
+fn body_not_loaded() -> ! {
+	jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded")
+}
+
 /// `cx`: first parameter of every ported method that touches a unit or a method body.
 /// Methods of root-scope classes that touch only root data take `root: &RootNode` / `&mut RootNode`.
 pub struct Ctx<'a> {
@@ -604,7 +611,20 @@ impl<'a> Ctx<'a> {
 
 	/// Body of `self.mth` (or of the method of an active `with_body_view`). Missing body →
 	/// NullPointerException (Java would NPE on unloaded data).
+	#[inline]
 	pub fn body(&self) -> &MethodBody {
+		// Hot path inlined into the arena accessors (PORTING.md 24g C2); views and the NPE are cold.
+		if self.view_mth.get().is_none() {
+			if let Some(mth) = self.mth {
+				return self.body_of(mth);
+			}
+		}
+		self.body_view_or_npe()
+	}
+
+	#[cold]
+	#[inline(never)]
+	fn body_view_or_npe(&self) -> &MethodBody {
 		match self.view_mth.get() {
 			Some((mth, Some(epoch))) => self.body_at(mth, epoch),
 			Some((mth, None)) => self.body_of(mth),
@@ -693,22 +713,25 @@ impl<'a> Ctx<'a> {
 		f(self)
 	}
 
+	#[inline]
 	pub fn body_mut(&mut self) -> &mut MethodBody {
 		let m = self.mth.expect("NPE: no current method");
 		self.body_of_mut(m)
 	}
 
+	#[inline]
 	pub fn body_of(&self, mth: MethodId) -> &MethodBody {
 		match self.unit.body(self.root, mth) {
 			Some(b) => b,
-			None => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
+			None => body_not_loaded(),
 		}
 	}
 
+	#[inline]
 	pub fn body_of_mut(&mut self, mth: MethodId) -> &mut MethodBody {
 		match self.unit.body_mut(&*self.root, mth) {
 			Some(b) => b,
-			None => jthrow!(NULL_POINTER_EXCEPTION, "method body not loaded"),
+			None => body_not_loaded(),
 		}
 	}
 

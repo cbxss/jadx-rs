@@ -140,9 +140,10 @@ impl MethodUtils {
 		let is_mth_constructor: bool = MethodInfo::is_constructor(root, mth_info) || MethodInfo::is_class_init(root, mth_info);
 		let class_node: Option<ClassId> = root.resolve_class_arg_type(start_cls);
 		if let Some(class_node) = class_node {
-			let methods: Vec<MethodId> = ClassNode::get_methods(root, class_node).to_vec();
-			for mth in methods {
-				if MethodInfo::is_overloaded_by(root, mth_info, MethodNode::get_method_info(root, mth)) {
+			// the loop body only reads `root`: iterate the live list (24f C1)
+			let root_ref: &RootNode = root;
+			for &mth in ClassNode::get_methods(root_ref, class_node) {
+				if MethodInfo::is_overloaded_by(root_ref, mth_info, MethodNode::get_method_info(root_ref, mth)) {
 					match collected_mths.as_deref_mut() {
 						None => return true,
 						Some(collected) => collected.add(MethodDetails::Mth(mth)),
@@ -172,9 +173,11 @@ impl MethodUtils {
 				None => return false,
 				Some(cls_details) => cls_details,
 			};
-			let clsp_mths: Vec<ClspMethodId> = ClspClass::get_methods_map(root, cls_details).values().copied().collect();
-			for clsp_mth in clsp_mths {
-				if MethodInfo::is_overloaded_by(root, mth_info, ClspMethod::get_method_info(root, clsp_mth)) {
+			// the loop body only reads `root`: iterate the map's values directly, in the same order
+			// (24f C1)
+			let root_ref: &RootNode = root;
+			for &clsp_mth in ClspClass::get_methods_map(root_ref, cls_details).values() {
+				if MethodInfo::is_overloaded_by(root_ref, mth_info, ClspMethod::get_method_info(root_ref, clsp_mth)) {
 					match collected_mths.as_deref_mut() {
 						None => return true,
 						Some(collected) => collected.add(MethodDetails::Clsp(clsp_mth)),
