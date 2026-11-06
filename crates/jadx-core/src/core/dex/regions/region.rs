@@ -149,3 +149,11 @@ impl Region {
 		sb.build()
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for Region {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.blocks.trace(m);
+	}
+}

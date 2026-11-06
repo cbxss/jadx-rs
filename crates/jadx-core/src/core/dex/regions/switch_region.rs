@@ -93,7 +93,7 @@ impl SwitchRegion {
 	/// Java `public SwitchRegion(IRegion parent, BlockNode header)`.
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId, header: BlockId) -> RegionId {
 		let region = AbstractRegion::new_kind(
-			AbstractRegionKind::SwitchRegion(SwitchRegion { header, cases: JList::new() }),
+			AbstractRegionKind::SwitchRegion(Box::new(SwitchRegion { header, cases: JList::new() })),
 			Some(parent),
 		);
 		cx.body_mut().regions.alloc(region)
@@ -205,5 +205,16 @@ impl SwitchRegion {
 				.append(&case_info.get_container().java_to_string(cx));
 		}
 		sb.build()
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for SwitchRegion {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.header.trace(m);
+		for c in self.cases.iter() {
+			c.container.trace(m);
+		}
 	}
 }

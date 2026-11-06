@@ -703,6 +703,16 @@ impl IJadxAttribute for TryBlockId {
 crate::java_object!(TryBlockId, "jadx.core.dex.trycatch.TryCatchBlockAttr");
 
 impl Attr for TryBlockId {
+
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+
+		#[allow(unused_imports)]
+
+		use crate::ir::sweep::Trace;
+
+		Trace::trace(self, m);
+
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		TryCatchBlockAttr::to_jstring(cx, *self)
 	}
@@ -712,5 +722,17 @@ impl Attr for TryBlockId {
 impl JavaToString for TryBlockId {
 	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
 		TryCatchBlockAttr::to_jstring(cx, *self)
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TryCatchBlockAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.handlers.trace(m);
+		self.blocks.trace(m);
+		self.outer_try_block.trace(m);
+		self.inner_try_blocks.trace(m);
+		self.top_splitter.trace(m);
 	}
 }

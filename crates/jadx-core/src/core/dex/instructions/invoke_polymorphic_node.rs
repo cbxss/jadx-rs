@@ -65,11 +65,11 @@ impl InvokePolymorphicNode {
 		base_ref: MethodInfoId,
 		is_range: bool,
 	) -> InsnId {
-		let kind = InsnNodeKind::InvokePolymorphicNode(InvokePolymorphicNode {
+		let kind = InsnNodeKind::InvokePolymorphicNode(Box::new(InvokePolymorphicNode {
 			invoke: InvokeNode::new_data(call_mth, InvokeType::POLYMORPHIC),
 			proto,
 			base_call_ref: base_ref,
-		});
+		}));
 		InvokeNode::new_kind_method_info_insn_data_boolean_boolean(cx, kind, call_mth, insn, true, is_range)
 	}
 
@@ -82,11 +82,11 @@ impl InvokePolymorphicNode {
 		proto: Box<dyn IMethodProto>,
 		base_ref: MethodInfoId,
 	) -> InsnId {
-		let kind = InsnNodeKind::InvokePolymorphicNode(InvokePolymorphicNode {
+		let kind = InsnNodeKind::InvokePolymorphicNode(Box::new(InvokePolymorphicNode {
 			invoke: InvokeNode::new_data(call_mth, InvokeType::POLYMORPHIC),
 			proto,
 			base_call_ref: base_ref,
-		});
+		}));
 		let node = InvokeNode::new_kind_int(kind, args_count);
 		cx.body_mut().insns.alloc(node)
 	}

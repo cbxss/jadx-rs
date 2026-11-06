@@ -98,6 +98,7 @@ impl IJadxAttribute for RegDebugInfoAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` has no IR to render, so it
 /// delegates to the overridden `toString()` (`to_jstring`).
 impl Attr for RegDebugInfoAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		self.to_jstring()
 	}

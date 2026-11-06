@@ -78,6 +78,7 @@ impl crate::java::JavaObject for MethodReplaceAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
 /// with cx, i.e. `to_jstring(cx)`.
 impl Attr for MethodReplaceAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

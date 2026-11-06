@@ -116,7 +116,7 @@ impl FillArrayData {
 		// `super(..)` has no observable side effect, so computing elemType first is equivalent.
 		let elem_type = get_element_type_int(elem_size);
 		let node = InsnNode::new_kind(
-			InsnNodeKind::FillArrayData(FillArrayData { data, size, elem_size, elem_type }),
+			InsnNodeKind::FillArrayData(Box::new(FillArrayData { data, size, elem_size, elem_type })),
 			InsnType::FILL_ARRAY_DATA,
 			0,
 		);

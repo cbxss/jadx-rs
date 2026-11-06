@@ -124,6 +124,10 @@ impl TypeBoundInvokeAssign {
 }
 
 impl ITypeBound for TypeBoundInvokeAssign {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		crate::ir::sweep::Trace::trace(self, m);
+	}
+
 	/// Java `public BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum {
 		BoundEnum::ASSIGN
@@ -187,5 +191,13 @@ impl JavaHash for TypeBoundInvokeAssign {
 	/// hash. Same stand-in as `InsnNode::hash_code` (the arena index, DIVERGENCES.md "identity hash").
 	fn java_hash(&self) -> i32 {
 		identity_hash_stand_in(self.invoke_node.index())
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TypeBoundInvokeAssign {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.invoke_node.trace(m);
 	}
 }

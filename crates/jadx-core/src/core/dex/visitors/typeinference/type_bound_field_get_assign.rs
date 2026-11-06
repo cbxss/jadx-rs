@@ -110,6 +110,10 @@ impl TypeBoundFieldGetAssign {
 }
 
 impl ITypeBound for TypeBoundFieldGetAssign {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		crate::ir::sweep::Trace::trace(self, m);
+	}
+
 	/// Java `public BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum {
 		BoundEnum::ASSIGN
@@ -159,5 +163,13 @@ impl JavaHash for TypeBoundFieldGetAssign {
 	/// hash. Same stand-in as `InsnNode::hash_code` (the arena index, DIVERGENCES.md "identity hash").
 	fn java_hash(&self) -> i32 {
 		identity_hash_stand_in(self.get_node.index())
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TypeBoundFieldGetAssign {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.get_node.trace(m);
 	}
 }

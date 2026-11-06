@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::core::dex::instructions::args::insn_arg::InsnArg;
+use crate::core::dex::instructions::args::insn_arg::{InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::root_node::RootNode;
@@ -65,11 +65,6 @@ pub trait IdMap {
 	/// `RegisterArg.sVar`: kept as-is (valid only in the source body at the source epoch), or
 	/// `None` when the copy is materialized in another body.
 	fn ssa_var(&mut self, id: SsaVarId) -> Option<SsaVarId>;
-	/// Display data of the source `SSAVar` for a `RegisterArg.sVar` that `ssa_var` mapped to `None`
-	/// (see `ForeignSsaVar`).
-	fn ssa_var_view(&mut self, _id: SsaVarId) -> Option<Arc<ForeignSsaVar>> {
-		None
-	}
 	/// Any other body ID (`BlockId`, switch/array data, ...) a payload keeps as-is: call this once per such
 	/// field with a short description (`"IfNode.thenBlock"`), then copy the ID unchanged.
 	fn body_ref(&mut self, what: &'static str);
@@ -115,6 +110,10 @@ pub struct InsnTree {
 	pub compares: Arena<CompareId, Compare>,
 	/// Snapshot of every source `SSAVar` the tree's registers reference (see `ForeignSsaVar`).
 	pub ssa_var_views: HashMap<SsaVarId, Arc<ForeignSsaVar>>,
+	/// `ForeignSsaVar` of each tree-local register without an `sVar` that had one in the source
+	/// body (`MethodBody::s_var_view`: a register copied from a third body), by tree-local arg,
+	/// sorted. PORTING.md 25 L3.
+	pub arg_s_var_views: Vec<(ArgId, Arc<ForeignSsaVar>)>,
 	/// `EXC_CATCH` of a tree-local insn as seen from another body: a foreign `CatchAttr`
 	/// (`CatchAttr::foreign`) snapshotted at `copy_from`, one shared handle per insn as Java shares
 	/// the one `CatchAttr` object between all copies.
@@ -263,19 +262,17 @@ impl IdMap for Detach<'_> {
 }
 
 /// `copy_into`: tree-local IDs → fresh IDs appended to the target body's arenas.
-struct Attach<'t> {
+struct Attach {
 	insn_base: usize,
 	arg_base: usize,
 	cond_base: usize,
 	compare_base: usize,
 	same_body: bool,
-	/// `InsnTree.ssa_var_views` of the tree being copied.
-	ssa_var_views: &'t HashMap<SsaVarId, Arc<ForeignSsaVar>>,
 	/// Set while copying the `IfNode` of a copied `Compare` (see `body_ref`).
 	in_compare_insn: bool,
 }
 
-impl IdMap for Attach<'_> {
+impl IdMap for Attach {
 	fn insn(&mut self, id: InsnId) -> InsnId {
 		InsnId::from_index(self.insn_base + id.index())
 	}
@@ -308,13 +305,6 @@ impl IdMap for Attach<'_> {
 			return None;
 		}
 		Some(id)
-	}
-
-	fn ssa_var_view(&mut self, id: SsaVarId) -> Option<Arc<ForeignSsaVar>> {
-		if self.same_body {
-			return None;
-		}
-		self.ssa_var_views.get(&id).cloned()
 	}
 
 	fn body_ref(&mut self, what: &'static str) {
@@ -411,10 +401,20 @@ impl InsnTree {
 			}
 		}
 		let mut args = Arena::new();
+		let mut arg_s_var_views: Vec<(ArgId, Arc<ForeignSsaVar>)> = Vec::new();
 		for id in arg_order {
 			detach.current_arg = Some(id);
 			let copy = body.args[id].detached_copy(&mut detach);
-			args.alloc(copy);
+			let local = args.alloc(copy);
+			// A register without an `sVar` keeps the source's `ForeignSsaVar` (one with an `sVar`
+			// gets its view from `ssa_var_views` at `copy_into`).
+			if let InsnArgKind::RegisterArg(r) = &args[local].kind {
+				if r.s_var_raw().is_none() {
+					if let Some(view) = body.s_var_view(id) {
+						arg_s_var_views.push((local, view.clone()));
+					}
+				}
+			}
 		}
 		detach.current_arg = None;
 		let mut conds = Arena::new();
@@ -427,7 +427,18 @@ impl InsnTree {
 			let copy = body.compares[id].detached_copy(&mut detach);
 			compares.alloc(copy);
 		}
-		InsnTree { src_mth, src_epoch: body.epoch, insns, args, conds, compares, ssa_var_views, catch_views, root }
+		InsnTree {
+			src_mth,
+			src_epoch: body.epoch,
+			insns,
+			args,
+			conds,
+			compares,
+			ssa_var_views,
+			arg_s_var_views,
+			catch_views,
+			root,
+		}
 	}
 
 	/// Materializes the stored insn in `cx.mth`'s body (fresh IDs, appended) and returns the root's
@@ -443,7 +454,6 @@ impl InsnTree {
 			cond_base: body.conds.len(),
 			compare_base: body.compares.len(),
 			same_body,
-			ssa_var_views: &self.ssa_var_views,
 			in_compare_insn: false,
 		};
 		let compare_insns = self.compare_insns();
@@ -463,6 +473,21 @@ impl InsnTree {
 			})
 			.collect();
 		let args: Vec<InsnArg> = self.args.ids().map(|id| self.args[id].detached_copy(&mut attach)).collect();
+		// JAVA: a register of the stored insn keeps the source `SSAVar`; a copy in another body
+		// has no ID for it and reads its `ForeignSsaVar` (PORTING.md 25 L3: kept in the body).
+		let mut views: Vec<(ArgId, Arc<ForeignSsaVar>)> = Vec::new();
+		for id in self.args.ids() {
+			if let InsnArgKind::RegisterArg(r) = &self.args[id].kind {
+				let view = match r.s_var_raw() {
+					Some(_) if same_body => None,
+					Some(s_var) => self.ssa_var_views.get(&s_var).cloned(),
+					None => self.arg_s_var_view(id).cloned(),
+				};
+				if let Some(view) = view {
+					views.push((attach.arg(id), view));
+				}
+			}
+		}
 		let conds: Vec<IfCondition> = self.conds.ids().map(|id| self.conds[id].detached_copy(&mut attach)).collect();
 		let compares: Vec<Compare> =
 			self.compares.ids().map(|id| self.compares[id].detached_copy(&mut attach)).collect();
@@ -474,6 +499,9 @@ impl InsnTree {
 		for arg in args {
 			body.args.alloc(arg);
 		}
+		if !views.is_empty() {
+			body.rare_mut().s_var_views.extend(views);
+		}
 		for cond in conds {
 			body.conds.alloc(cond);
 		}
@@ -481,6 +509,12 @@ impl InsnTree {
 			body.compares.alloc(compare);
 		}
 		root
+	}
+
+	/// `ForeignSsaVar` of tree-local `arg` (see `arg_s_var_views`).
+	fn arg_s_var_view(&self, arg: ArgId) -> Option<&Arc<ForeignSsaVar>> {
+		let views = &self.arg_s_var_views;
+		views.binary_search_by_key(&arg, |(a, _)| *a).ok().map(|i| &views[i].1)
 	}
 
 	/// Tree-local `IfNode`s held by the tree's compares (`Compare.insn` is private to
@@ -555,5 +589,29 @@ impl InsnTree {
 impl JavaToStringRoot for InsnTree {
 	fn java_to_string_root(&self, root: &RootNode) -> JStr {
 		self.to_jstring(root)
+	}
+}
+
+/// PORTING.md 25 L1: a stored insn keeps the source method's `SSAVar`s of its registers alive
+/// (Java: `RegisterArg.sVar` of the stored `InsnNode`), and its shared attribute objects. Its own
+/// insns / args / conditions / compares are tree-local and not in any body arena.
+impl crate::ir::sweep::Trace for InsnTree {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		m.with_body_of(self.src_mth, self.src_epoch, |m| {
+			for id in self.args.ids() {
+				let arg = &self.args[id];
+				arg.typed.attr_node.trace(m);
+				if let InsnArgKind::RegisterArg(r) = &arg.kind {
+					r.s_var_raw().trace(m);
+				}
+			}
+			for id in self.insns.ids() {
+				self.insns[id].line_attr_node.attr_node.trace(m);
+			}
+			for id in self.conds.ids() {
+				self.conds[id].attr_node.trace(m);
+			}
+		});
 	}
 }

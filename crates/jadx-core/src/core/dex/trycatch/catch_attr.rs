@@ -207,6 +207,11 @@ impl IJadxAttribute for CatchAttr {
 
 /// Core attribute view (context.rs `Attr`): `toAttrString()` -> `this.toString()` with cx.
 impl Attr for CatchAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		self.handlers.trace(m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

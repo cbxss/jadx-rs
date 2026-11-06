@@ -19,6 +19,7 @@ use crate::core::dex::regions::conditions::if_info::IfInfo;
 use crate::core::utils::block_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{BlockId, CondId, InsnId, RegionId};
+use crate::java::thin_vec::ThinVec;
 
 /// State of Java `ConditionRegion` (OWNERSHIP.tsv rows), embedded in the `IfRegion` / `LoopRegion`
 /// payloads.
@@ -26,8 +27,9 @@ pub struct ConditionRegion {
 	/// Java `@Nullable private IfCondition condition`.
 	condition: Option<CondId>,
 	/// Java `private List<BlockNode> conditionBlocks = Collections.emptyList()`.
-	/// OWNERSHIP.tsv: `Vec<BlockId>`; only ever replaced whole, never mutated in place.
-	condition_blocks: Vec<BlockId>,
+	/// OWNERSHIP.tsv: `Vec<BlockId>`; only ever replaced whole, never mutated in place, so a
+	/// `ThinVec` (8 B; PORTING.md 25 L5).
+	condition_blocks: ThinVec<BlockId>,
 }
 
 impl ConditionRegion {
@@ -35,7 +37,7 @@ impl ConditionRegion {
 	/// `conditionBlocks = Collections.emptyList()`): the value each subclass payload stores in its
 	/// `condition_region` field.
 	pub(crate) fn new() -> ConditionRegion {
-		ConditionRegion { condition: None, condition_blocks: Vec::new() }
+		ConditionRegion { condition: None, condition_blocks: ThinVec::new() }
 	}
 
 	/// Java `public ConditionRegion(IRegion parent)`: `super(parent)`. Subclass constructors pass
@@ -115,7 +117,7 @@ impl ConditionRegion {
 		let condition: CondId = info.get_condition();
 		ConditionRegion::data_mut(cx, this).condition = Some(condition);
 		let condition_blocks: Vec<BlockId> = info.get_merged_blocks().to_list(cx).into_items();
-		ConditionRegion::data_mut(cx, this).condition_blocks = condition_blocks;
+		ConditionRegion::data_mut(cx, this).condition_blocks = ThinVec::from(condition_blocks);
 	}
 
 	/// Java `public void updateCondition(IfCondition condition, List<BlockNode> conditionBlocks)`.
@@ -129,13 +131,24 @@ impl ConditionRegion {
 	) {
 		let data = ConditionRegion::data_mut(cx, this);
 		data.condition = Some(condition);
-		data.condition_blocks = condition_blocks;
+		data.condition_blocks = ThinVec::from(condition_blocks);
 	}
 
 	/// Java `public void updateCondition(BlockNode block)`.
 	pub fn update_condition_block_node(cx: &mut Ctx<'_>, this: RegionId, block: BlockId) {
 		let condition: Option<CondId> = if_condition::from_if_block(cx, block);
 		ConditionRegion::data_mut(cx, this).condition = condition;
-		ConditionRegion::data_mut(cx, this).condition_blocks = vec![block];
+		let mut blocks = ThinVec::with_capacity(1);
+		blocks.push(block);
+		ConditionRegion::data_mut(cx, this).condition_blocks = blocks;
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for ConditionRegion {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.condition.trace(m);
+		self.condition_blocks.trace(m);
 	}
 }

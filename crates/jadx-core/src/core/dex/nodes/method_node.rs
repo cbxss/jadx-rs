@@ -94,6 +94,7 @@ use crate::core::utils::utils;
 use crate::ir::context::{Attr, Ctx, JavaToStringNoCx, MethodBody};
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, Epoch, HandlerId, InsnId, LoopId, MethodId, MethodInfoId, RegionId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
+use crate::java::thin_vec::ThinVec;
 use crate::java::util::HashSet;
 use crate::java::fmt;
 use crate::java::{JList, JResult, JStr, JStrBuilder, JavaHash, JavaThrowable};
@@ -110,26 +111,25 @@ fn empty_insn_array() -> Box<[Option<InsnId>]> {
 /// `hashCode`, PORTING.md "XKey"). Java's `equals`: same node, else `mthInfo.equals(other.mthInfo)`
 /// = same `MethodInfo`, else `shortId` and `declClass` (`ClassInfo.type`) equal; `hashCode` is
 /// `mthInfo.hashCode()`. All of these are final, so the key never changes while held.
+///
+/// PORTING.md 25 L4: the key holds no copy of `shortId` / `declClass.type`. Every `MethodInfo`
+/// is allocated through `InfoStorage.uniqueMethods` (`method_info::from_ref` / `from_details`,
+/// the only `alloc`), keyed by exactly that pair (`MethodInfoKey`), and the storage is never
+/// cleared. So two different `MethodInfoId`s never have an equal pair, and "same `MethodInfo`,
+/// else equal pair" is "same `MethodInfoId`". 12 B instead of 40 B.
 #[derive(Clone)]
 pub struct MethodNodeKey {
 	pub id: MethodId,
 	mth_info: MethodInfoId,
-	short_id: JStr,
-	decl_cls_type: ArgType,
 	hash: i32,
 }
+
+const _: () = assert!(std::mem::size_of::<MethodNodeKey>() == 12);
 
 impl MethodNodeKey {
 	pub fn of(root: &RootNode, id: MethodId) -> MethodNodeKey {
 		let mth_info = root.arenas.methods[id].mth_info;
-		let decl_class = MethodInfo::get_decl_class(root, mth_info);
-		MethodNodeKey {
-			id,
-			mth_info,
-			short_id: MethodInfo::get_short_id(root, mth_info).clone(),
-			decl_cls_type: ClassInfo::get_type(root, decl_class).clone(),
-			hash: MethodInfo::java_hash(root, mth_info),
-		}
+		MethodNodeKey { id, mth_info, hash: MethodInfo::java_hash(root, mth_info) }
 	}
 }
 
@@ -138,10 +138,9 @@ impl PartialEq for MethodNodeKey {
 		if self.id == other.id {
 			return true;
 		}
-		if self.mth_info == other.mth_info {
-			return true;
-		}
-		self.short_id == other.short_id && self.decl_cls_type == other.decl_cls_type
+		// `mthInfo.equals(other.mthInfo)`: identity or equal (shortId, declClass type), which is
+		// MethodInfoId equality (type docs).
+		self.mth_info == other.mth_info
 	}
 }
 
@@ -183,10 +182,13 @@ pub struct MethodNode {
 	// additional info available after load, keep on unload
 	/// Java `private ArgType retType;`
 	pub(crate) ret_type: ArgType,
-	/// Java `private List<ArgType> argTypes;`
-	pub(crate) arg_types: JList<ArgType>,
-	/// Java `private List<ArgType> typeParameters;`
-	pub(crate) type_parameters: JList<ArgType>,
+	/// Java `private List<ArgType> argTypes;`. The constructor shares `mthInfo`'s list object
+	/// (`this.argTypes = mthInfo.getArgumentsTypes()`) until `updateTypes` / `updateArgTypes`
+	/// replace it: `None` is that shared list, read from the `MethodInfo` (PORTING.md 25 L4).
+	pub(crate) arg_types: Option<Box<[ArgType]>>,
+	/// Java `private List<ArgType> typeParameters;` (only read as a slice; empty for almost
+	/// every method, so 8 B inline, PORTING.md 25 L4).
+	pub(crate) type_parameters: ThinVec<ArgType>,
 
 	// decompilation data, reset on unload: in `MethodBody` (module docs).
 
@@ -195,23 +197,28 @@ pub struct MethodNode {
 	/// held as `JList` like FieldNode/ClassNode, since `IUsageInfoNode::get_use_in_mut` hands it out).
 	pub(crate) use_in: JList<MethodId>,
 	/// Unresolved methods that use this method.
-	/// Java `private List<MethodInfo> unresolvedUsed = Collections.emptyList();`
-	pub(crate) unresolved_used: JList<MethodInfoId>,
+	/// Java `private List<MethodInfo> unresolvedUsed = Collections.emptyList();` (only read as a
+	/// slice; 8 B inline, PORTING.md 25 L4).
+	pub(crate) unresolved_used: ThinVec<MethodInfoId>,
 	/// Methods that this method uses.
-	/// Java `private Set<MethodNode> methodsUsed = new HashSet<>();`
-	pub(crate) methods_used: HashSet<MethodNodeKey>,
+	/// Java `private Set<MethodNode> methodsUsed = new HashSet<>();`. `None` is that initial empty
+	/// set, boxed on the first write (PORTING.md 25 L4: 8 B instead of 120 B inline).
+	pub(crate) methods_used: Option<Box<HashSet<MethodNodeKey>>>,
 	/// True if this method contains a self call.
 	/// Java `private boolean callsSelf = false;`
 	pub(crate) calls_self: bool,
 
-	/// Java `private JavaMethod javaNode;` (null until `setJavaNode`).
-	pub(crate) java_node: Option<JavaMethod>,
+	/// Java `private JavaMethod javaNode;` (null until `setJavaNode`; boxed, only API users set
+	/// it, PORTING.md 25 L4).
+	pub(crate) java_node: Option<Box<JavaMethod>>,
 
 	/// Not a Java field: the `MethodBody` epoch (PORTING.md "MethodBody ... has an epoch bumped on
 	/// unload/reload"). The body is dropped on unload, so the counter is kept on the node; `load`
 	/// builds the new body with it.
 	pub(crate) body_epoch: Epoch,
 }
+
+const _: () = assert!(std::mem::size_of::<MethodNode>() == 168);
 
 /// Java `public static MethodNode build(ClassNode classNode, IMethodData methodData)`.
 /// The new node is allocated in `root.arenas.methods` (Java `new`).
@@ -269,9 +276,10 @@ impl MethodNode {
 		}
 
 		let ret_type = MethodInfo::get_return_type(root, mth_info);
-		// Java shares MethodInfo's list object; it is never mutated through MethodNode.
-		let arg_types: JList<ArgType> = JList::from(MethodInfo::get_arguments_types(root, mth_info).to_vec());
-		let type_parameters: JList<ArgType> = JList::empty_list();
+		// JAVA: this.argTypes = mthInfo.getArgumentsTypes(); — the shared list (`None`, field docs).
+		let arg_types: Option<Box<[ArgType]>> = None;
+		// JAVA: this.typeParameters = Collections.emptyList();
+		let type_parameters: ThinVec<ArgType> = ThinVec::new();
 		let mut node = MethodNode {
 			notification_attr_node: NotificationAttrNode::new(),
 			mth_info,
@@ -287,8 +295,8 @@ impl MethodNode {
 			arg_types,
 			type_parameters,
 			use_in: JList::empty_list(),
-			unresolved_used: JList::empty_list(),
-			methods_used: HashSet::new(),
+			unresolved_used: ThinVec::new(),
+			methods_used: None,
 			calls_self: false,
 			java_node: None,
 			body_epoch: Epoch::default(),
@@ -319,13 +327,13 @@ impl MethodNode {
 	/// Java `public void updateTypes(List<ArgType> argTypes, ArgType retType)`.
 	pub fn update_types(root: &mut RootNode, this: MethodId, arg_types: JList<ArgType>, ret_type: ArgType) {
 		let m = &mut root.arenas.methods[this];
-		m.arg_types = arg_types;
+		m.arg_types = Some(arg_types.into_items().into_boxed_slice());
 		m.ret_type = ret_type;
 	}
 
 	/// Java `public void updateTypeParameters(List<ArgType> typeParameters)`.
 	pub fn update_type_parameters(root: &mut RootNode, this: MethodId, type_parameters: JList<ArgType>) {
-		root.arenas.methods[this].type_parameters = type_parameters;
+		root.arenas.methods[this].type_parameters = ThinVec::from(type_parameters.into_items());
 	}
 
 	/// Java `@Override public void load() throws DecodeException`.
@@ -348,7 +356,7 @@ impl MethodNode {
 			if cx.root.arenas.methods[this].no_code {
 				cx.root.arenas.methods[this].regs_count = 0;
 				// TODO: registers not needed without code
-				let arg_types: Vec<ArgType> = cx.root.arenas.methods[this].arg_types.to_vec();
+				let arg_types: Vec<ArgType> = MethodNode::get_arg_types(&*cx.root, this).to_vec();
 				MethodNode::init_arguments(cx, this, &arg_types);
 				return Ok(());
 			}
@@ -360,7 +368,7 @@ impl MethodNode {
 				let args_start_reg = m.code_reader.as_mut().expect("NPE: codeReader").get_args_start_reg();
 				m.args_start_reg = args_start_reg;
 			}
-			let arg_types: Vec<ArgType> = cx.root.arenas.methods[this].arg_types.to_vec();
+			let arg_types: Vec<ArgType> = MethodNode::get_arg_types(&*cx.root, this).to_vec();
 			MethodNode::init_arguments(cx, this, &arg_types);
 
 			if cx.root.arenas.methods[this].contains_i_jadx_attr_type(&a_type::JADX_ERROR) {
@@ -484,7 +492,11 @@ impl MethodNode {
 		// JAVA: `argTypes == null` -> throw new JadxRuntimeException("Method generic types not
 		// initialized: " + this) unreachable — OWNERSHIP.tsv MethodNode.argTypes non-null (set in
 		// constructor; null check is defensive).
-		&root.arenas.methods[this].arg_types
+		let m = &root.arenas.methods[this];
+		match &m.arg_types {
+			Some(arg_types) => arg_types,
+			None => MethodInfo::get_arguments_types(root, m.mth_info),
+		}
 	}
 
 	/// Java `public void updateArgTypes(List<ArgType> newArgTypes, String comment)`.
@@ -497,7 +509,8 @@ impl MethodNode {
 		}));
 		cx.root.arenas.methods[this].notification_attr_node.add_debug_comment(sb.build());
 		let new_arg_types: Vec<ArgType> = new_arg_types.into_items();
-		cx.root.arenas.methods[this].arg_types = JList::unmodifiable(new_arg_types.clone());
+		// JAVA: Collections.unmodifiableList(newArgTypes) — only read as a slice.
+		cx.root.arenas.methods[this].arg_types = Some(new_arg_types.clone().into_boxed_slice());
 		MethodNode::init_arguments(cx, this, &new_arg_types);
 	}
 
@@ -1207,7 +1220,7 @@ impl MethodNode {
 	pub fn add_used(root: &mut RootNode, this: MethodId, used: MethodId) {
 		// JAVA: `used != null` always true — the only caller (setUseIn) passes `this`.
 		let key = MethodNodeKey::of(root, used);
-		root.arenas.methods[this].methods_used.add(key);
+		root.arenas.methods[this].methods_used.get_or_insert_with(|| Box::new(HashSet::new())).add(key);
 	}
 
 	/// Java `public void setUsed(List<MethodNode> methodsUsed)` (`new HashSet<>(collection)`).
@@ -1219,13 +1232,13 @@ impl MethodNode {
 		for &m in methods_used {
 			set.add(MethodNodeKey::of(root, m));
 		}
-		root.arenas.methods[this].methods_used = set;
+		root.arenas.methods[this].methods_used = Some(Box::new(set));
 	}
 
 	/// Java `public Set<MethodNode> getUsed()`.
 	pub fn get_used(root: &mut RootNode, this: MethodId) -> &HashSet<MethodNodeKey> {
 		MethodNode::remove_invalid_methods_used(root, this);
-		&root.arenas.methods[this].methods_used
+		root.arenas.methods[this].methods_used.get_or_insert_with(|| Box::new(HashSet::new()))
 	}
 
 	/// Java `public List<MethodInfo> getUnresolvedUsed()`.
@@ -1235,7 +1248,7 @@ impl MethodNode {
 
 	/// Java `public void setUnresolvedUsed(List<MethodInfo> unresolvedUsed)`.
 	pub fn set_unresolved_used(root: &mut RootNode, this: MethodId, unresolved_used: JList<MethodInfoId>) {
-		root.arenas.methods[this].unresolved_used = unresolved_used;
+		root.arenas.methods[this].unresolved_used = ThinVec::from(unresolved_used.into_items());
 	}
 
 	/// Java `public void setCallsSelf(boolean callsSelf)`.
@@ -1254,8 +1267,10 @@ impl MethodNode {
 	fn remove_invalid_methods_used(root: &mut RootNode, this: MethodId) {
 		// removeIf(methodUsed -> !methodUsed.getUseIn().contains(this)): the predicate only reads,
 		// so it is evaluated first, then applied.
-		let invalid: Vec<MethodId> = root.arenas.methods[this]
-			.methods_used
+		let Some(methods_used) = root.arenas.methods[this].methods_used.as_deref() else {
+			return;
+		};
+		let invalid: Vec<MethodId> = methods_used
 			.iter()
 			.filter(|k| {
 				// List.contains(this): this.equals(e)
@@ -1263,17 +1278,19 @@ impl MethodNode {
 			})
 			.map(|k| k.id)
 			.collect();
-		root.arenas.methods[this].methods_used.retain(|k| !invalid.contains(&k.id));
+		if let Some(methods_used) = root.arenas.methods[this].methods_used.as_deref_mut() {
+			methods_used.retain(|k| !invalid.contains(&k.id));
+		}
 	}
 
 	/// Java `public JavaMethod getJavaNode()`.
 	pub fn get_java_node(root: &RootNode, this: MethodId) -> Option<&JavaMethod> {
-		root.arenas.methods[this].java_node.as_ref()
+		root.arenas.methods[this].java_node.as_deref()
 	}
 
 	/// Java `@ApiStatus.Internal public void setJavaNode(JavaMethod javaNode)`.
 	pub fn set_java_node(root: &mut RootNode, this: MethodId, java_node: JavaMethod) {
-		root.arenas.methods[this].java_node = Some(java_node);
+		root.arenas.methods[this].java_node = Some(Box::new(java_node));
 	}
 
 	/// Java `@Override public AnnType getAnnType()`.
@@ -1322,7 +1339,10 @@ impl MethodNode {
 		sb.append_char('.' as u16);
 		sb.append(&MethodInfo::get_name(root, m.mth_info));
 		sb.append_char('(' as u16);
-		sb.append(&utils::list_to_string_iterable_function(m.arg_types.iter(), |t: &ArgType| t.java_to_string_no_cx()));
+		sb.append(&utils::list_to_string_iterable_function(
+			MethodNode::get_arg_types(root, this).iter(),
+			|t: &ArgType| t.java_to_string_no_cx(),
+		));
 		sb.append_str("):");
 		sb.append(&m.ret_type.to_jstring());
 		sb.build()

@@ -52,7 +52,7 @@ impl SwitchData {
 		let keys: Box<[i32]> = payload.get_keys().to_vec().into_boxed_slice();
 		let targets: Box<[i32]> = payload.get_targets().to_vec().into_boxed_slice();
 		let node = InsnNode::new_kind(
-			InsnNodeKind::SwitchData(SwitchData { size, keys, targets }),
+			InsnNodeKind::SwitchData(Box::new(SwitchData { size, keys, targets })),
 			InsnType::SWITCH_DATA,
 			0,
 		);

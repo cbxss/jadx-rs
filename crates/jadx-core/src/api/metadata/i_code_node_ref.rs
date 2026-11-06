@@ -176,7 +176,7 @@ impl CodeNodeRef {
 				sb.append(&MethodInfo::get_name(root, node.mth_info));
 				sb.append_char('(' as u16);
 				// JAVA: Utils.listToString(argTypes) — ", "-joined Objects.toString of each
-				for (i, arg_type) in node.arg_types.iter().enumerate() {
+				for (i, arg_type) in crate::core::dex::nodes::method_node::MethodNode::get_arg_types(root, *id).iter().enumerate() {
 					if i > 0 {
 						sb.append_str(", ");
 					}

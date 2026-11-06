@@ -130,3 +130,13 @@ impl TypeInfo {
 		sb.build()
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TypeInfo {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		for b in self.bounds.iter() {
+			b.0.get_ref().trace(m);
+		}
+	}
+}

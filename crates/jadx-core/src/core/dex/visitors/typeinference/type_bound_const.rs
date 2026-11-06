@@ -44,6 +44,10 @@ impl TypeBoundConst {
 }
 
 impl ITypeBound for TypeBoundConst {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		crate::ir::sweep::Trace::trace(self, m);
+	}
+
 	/// Java `public BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum {
 		self.bound
@@ -96,3 +100,11 @@ impl TypeBoundConst {
 }
 
 crate::java_to_string_no_cx!(TypeBoundConst);
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TypeBoundConst {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.arg.trace(m);
+	}
+}

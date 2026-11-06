@@ -72,6 +72,7 @@ impl IJadxAttribute for LocalVarsDebugInfoAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` is the inherited default
 /// (`this.toString()`), which needs no IR, so `cx` is unused.
 impl Attr for LocalVarsDebugInfoAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		self.to_jstring()
 	}

@@ -52,6 +52,10 @@ pub trait ITypeBound {
 	/// Java `String toString()` of the bound, with `&mut Ctx` because `TypeBoundFieldGetAssign`,
 	/// `TypeBoundInvokeAssign` and `TypeBoundInvokeUse` call `getType()` inside it.
 	fn java_to_string_cx(&self, cx: &mut Ctx<'_>) -> JStr;
+
+	/// Not Java (PORTING.md 25 L1): the body IDs this bound holds (`SSAVar.typeInfo.bounds` keep
+	/// them reachable, as Java's references do).
+	fn trace(&self, m: &mut crate::ir::sweep::Marker);
 }
 
 /// Element of Java `TypeInfo.bounds` (`Set<ITypeBound>` as a `LinkedHashSet`; OWNERSHIP.tsv:

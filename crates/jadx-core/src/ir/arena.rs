@@ -9,15 +9,239 @@ pub trait ArenaId: Copy + Eq {
 	fn index(self) -> usize;
 }
 
+/// Object storage of `Arena` / `GenArena`, indexed by slot (ID, or ID - base).
+///
+/// Not Java (PORTING.md 25 L1): dense (`sparse` is `None`) while nothing was swept: `items[i]` is
+/// the object of slot `i`. After a sweep freed unreachable objects (`sweep`), `items` is empty and
+/// `sparse` holds the live objects in ascending slot order plus `map[i]` = their index (`DEAD` for
+/// a freed one). Slots are never renumbered. The read fast path is the dense bounds check alone
+/// (`i < items.len()`); a sparse store always fails it and takes the out-of-line lookup.
+#[derive(Clone, Debug)]
+struct Store<T> {
+	items: Vec<T>,
+	sparse: Option<Box<Sparse<T>>>,
+}
+
+#[derive(Clone, Debug)]
+struct Sparse<T> {
+	items: Vec<T>,
+	map: Vec<u32>,
+}
+
+/// `Sparse.map` value of an object freed by a sweep.
+const DEAD: u32 = u32::MAX;
+
+/// A read of an object a sweep freed (PORTING.md 25 L1): some holder of it is not traced. Never
+/// aliases another object.
+#[cold]
+#[inline(never)]
+fn swept_object(i: usize) -> ! {
+	panic!("swept object: arena slot {} was freed as unreachable (a holder of it is not traced)", i)
+}
+
+#[cold]
+#[inline(never)]
+fn out_of_bounds(i: usize, len: usize) -> ! {
+	panic!("index out of bounds: the len is {} but the index is {}", len, i)
+}
+
+impl<T> Sparse<T> {
+	#[inline]
+	fn index(&self, i: usize) -> usize {
+		match self.map.get(i) {
+			Some(&j) if j != DEAD => j as usize,
+			Some(_) => swept_object(i),
+			None => out_of_bounds(i, self.map.len()),
+		}
+	}
+}
+
+impl<T> Default for Store<T> {
+	fn default() -> Self {
+		Store { items: Vec::new(), sparse: None }
+	}
+}
+
+impl<T> Store<T> {
+	#[inline(always)]
+	fn get(&self, i: usize) -> &T {
+		if i < self.items.len() {
+			&self.items[i]
+		} else {
+			self.get_slow(i)
+		}
+	}
+
+	#[cold]
+	#[inline(never)]
+	fn get_slow(&self, i: usize) -> &T {
+		match self.sparse.as_deref() {
+			Some(s) => &s.items[s.index(i)],
+			None => out_of_bounds(i, self.items.len()),
+		}
+	}
+
+	#[inline(always)]
+	fn get_mut(&mut self, i: usize) -> &mut T {
+		if i < self.items.len() {
+			&mut self.items[i]
+		} else {
+			self.get_mut_slow(i)
+		}
+	}
+
+	#[cold]
+	#[inline(never)]
+	fn get_mut_slow(&mut self, i: usize) -> &mut T {
+		let len = self.items.len();
+		match self.sparse.as_deref_mut() {
+			Some(s) => {
+				let j = s.index(i);
+				&mut s.items[j]
+			}
+			None => out_of_bounds(i, len),
+		}
+	}
+
+	fn try_get(&self, i: usize) -> Option<&T> {
+		match self.sparse.as_deref() {
+			None => self.items.get(i),
+			Some(s) => match s.map.get(i) {
+				Some(&j) if j != DEAD => Some(&s.items[j as usize]),
+				_ => None,
+			},
+		}
+	}
+
+	fn get2_mut(&mut self, a: usize, b: usize) -> (&mut T, &mut T) {
+		assert_ne!(a, b, "get2_mut on the same object");
+		let (items, ai, bi) = match self.sparse.as_deref_mut() {
+			None => (&mut self.items, a, b),
+			Some(s) => {
+				let (ai, bi) = (s.index(a), s.index(b));
+				(&mut s.items, ai, bi)
+			}
+		};
+		if ai < bi {
+			let (l, r) = items.split_at_mut(bi);
+			(&mut l[ai], &mut r[0])
+		} else {
+			let (l, r) = items.split_at_mut(ai);
+			(&mut r[0], &mut l[bi])
+		}
+	}
+
+	/// Slots handed out (freed ones included).
+	#[inline]
+	fn len(&self) -> usize {
+		match self.sparse.as_deref() {
+			None => self.items.len(),
+			Some(s) => s.map.len(),
+		}
+	}
+
+	/// Append; returns the new slot.
+	#[inline]
+	fn push(&mut self, v: T) -> usize {
+		match self.sparse.as_deref_mut() {
+			None => {
+				self.items.push(v);
+				self.items.len() - 1
+			}
+			Some(s) => {
+				s.map.push(u32::try_from(s.items.len()).expect("arena overflow"));
+				s.items.push(v);
+				s.map.len() - 1
+			}
+		}
+	}
+
+	fn sweep(&mut self, live: &[u64], audit: bool) -> usize {
+		let n = self.len();
+		let is_live = |i: usize| live.get(i / 64).is_some_and(|w| w & (1u64 << (i % 64)) != 0);
+		let dead = match self.sparse.as_deref() {
+			None => (0..n).filter(|&i| !is_live(i)).count(),
+			Some(s) => (0..n).filter(|&i| s.map[i] != DEAD && !is_live(i)).count(),
+		};
+		if dead == 0 {
+			return 0;
+		}
+		if self.sparse.is_none() && !audit && dead.saturating_mul(std::mem::size_of::<T>()) < n.saturating_mul(4) {
+			// The map would cost more than the freed slots.
+			return 0;
+		}
+		if audit {
+			// Mark dead without freeing: the objects stay at their slots (`map[i] == i`).
+			if self.sparse.is_none() {
+				let items = std::mem::take(&mut self.items);
+				self.sparse = Some(Box::new(Sparse { items, map: (0..n as u32).collect() }));
+			}
+			let s = self.sparse.as_deref_mut().expect("sparse");
+			for i in 0..n {
+				if !is_live(i) {
+					s.map[i] = DEAD;
+				}
+			}
+			return dead;
+		}
+		let (old_items, old_map) = match self.sparse.take() {
+			None => (std::mem::take(&mut self.items), None),
+			Some(s) => {
+				let s = *s;
+				(s.items, Some(s.map))
+			}
+		};
+		let mut items: Vec<T> = Vec::with_capacity(old_items.len() - dead);
+		let mut map: Vec<u32> = Vec::with_capacity(n);
+		let mut old = old_items.into_iter();
+		for i in 0..n {
+			if old_map.as_ref().is_some_and(|m| m[i] == DEAD) {
+				map.push(DEAD);
+				continue;
+			}
+			// Live objects are stored in ascending slot order: the next item is the one of `i`.
+			let item = old.next().expect("arena items out of step with its map");
+			if is_live(i) {
+				map.push(items.len() as u32);
+				items.push(item);
+			} else {
+				map.push(DEAD);
+				drop(item);
+			}
+		}
+		debug_assert!(old.next().is_none());
+		self.sparse = Some(Box::new(Sparse { items, map }));
+		dead
+	}
+
+	fn shrink_exact(&mut self) {
+		shrink_vec_exact(&mut self.items);
+		if let Some(s) = self.sparse.as_deref_mut() {
+			shrink_vec_exact(&mut s.items);
+			shrink_vec_exact(&mut s.map);
+		}
+	}
+}
+
+/// Moves the items into a buffer of exactly `len`. `Vec::shrink_to_fit` is not enough: mimalloc
+/// keeps a block in place when the new size is at least half the old one.
+fn shrink_vec_exact<T>(v: &mut Vec<T>) {
+	if v.capacity() > v.len() {
+		let mut exact: Vec<T> = Vec::with_capacity(v.len());
+		exact.append(v);
+		*v = exact;
+	}
+}
+
 #[derive(Clone, Debug)]
 pub struct Arena<I: ArenaId, T> {
-	items: Vec<T>,
+	store: Store<T>,
 	_id: PhantomData<I>,
 }
 
 impl<I: ArenaId, T> Default for Arena<I, T> {
 	fn default() -> Self {
-		Arena { items: Vec::new(), _id: PhantomData }
+		Arena { store: Store::default(), _id: PhantomData }
 	}
 }
 
@@ -27,79 +251,88 @@ impl<I: ArenaId, T> Arena<I, T> {
 	}
 
 	/// `new X(...)`: allocate and return the new object's identity.
+	#[inline]
 	pub fn alloc(&mut self, v: T) -> I {
-		self.items.push(v);
-		I::from_index(self.items.len() - 1)
+		I::from_index(self.store.push(v))
 	}
 
 	/// Allocate an object whose constructor needs its own ID.
 	pub fn alloc_with(&mut self, f: impl FnOnce(I) -> T) -> I {
-		let id = I::from_index(self.items.len());
-		self.items.push(f(id));
+		let id = I::from_index(self.store.len());
+		let v = f(id);
+		self.store.push(v);
 		id
 	}
 
+	#[inline(always)]
 	pub fn get(&self, id: I) -> &T {
-		&self.items[id.index()]
+		self.store.get(id.index())
 	}
 
+	#[inline(always)]
 	pub fn get_mut(&mut self, id: I) -> &mut T {
-		&mut self.items[id.index()]
+		self.store.get_mut(id.index())
+	}
+
+	/// The object with `id`, or `None` when a sweep freed it or `id` was never allocated. Only for
+	/// the sweep's own consistency checks (PORTING.md 25 L1); ported code reads with `get`.
+	pub fn try_get(&self, id: I) -> Option<&T> {
+		self.store.try_get(id.index())
 	}
 
 	/// Two distinct objects mutably at once (e.g. `a.copyFrom(b)` within one arena).
 	pub fn get2_mut(&mut self, a: I, b: I) -> (&mut T, &mut T) {
-		let (ai, bi) = (a.index(), b.index());
-		assert_ne!(ai, bi, "get2_mut on the same object");
-		if ai < bi {
-			let (l, r) = self.items.split_at_mut(bi);
-			(&mut l[ai], &mut r[0])
-		} else {
-			let (l, r) = self.items.split_at_mut(ai);
-			(&mut r[0], &mut l[bi])
-		}
+		self.store.get2_mut(a.index(), b.index())
 	}
 
+	/// Number of IDs handed out (swept ones included): the next `alloc` returns this ID.
+	#[inline]
 	pub fn len(&self) -> usize {
-		self.items.len()
+		self.store.len()
 	}
 
 	pub fn is_empty(&self) -> bool {
-		self.items.is_empty()
+		self.len() == 0
 	}
 
+	/// Every ID handed out, swept ones included (reading a swept one panics).
 	pub fn ids(&self) -> impl Iterator<Item = I> {
-		(0..self.items.len()).map(I::from_index)
+		(0..self.len()).map(I::from_index)
 	}
 
-	/// Not Java (PORTING.md 23 M1): give back the doubling slack of an arena that stays alive.
-	/// Moves the items into a buffer of exactly `len` (IDs unchanged). `Vec::shrink_to_fit` is not
-	/// enough: mimalloc keeps a block in place when the new size is at least half the old one.
+	/// Not Java (PORTING.md 25 L1): free every object whose ID is not in `live` (bit `id` of the
+	/// words; IDs past the words are dead) and that a previous sweep did not already free. IDs
+	/// are unchanged; a later read of a freed ID panics (`swept_object`). `audit`: mark the
+	/// objects dead without freeing them (the read still panics). Returns the number of objects
+	/// newly dead. A dense arena with few dead objects stays dense (the map would cost more than
+	/// it frees) unless `audit`; it then returns 0.
+	pub fn sweep(&mut self, live: &[u64], audit: bool) -> usize {
+		self.store.sweep(live, audit)
+	}
+
+	/// Not Java (PORTING.md 23 M1): give back the doubling slack of an arena that stays alive
+	/// (IDs unchanged).
 	pub fn shrink_exact(&mut self) {
-		if self.items.capacity() > self.items.len() {
-			let mut exact: Vec<T> = Vec::with_capacity(self.items.len());
-			exact.append(&mut self.items);
-			self.items = exact;
-		}
+		self.store.shrink_exact();
 	}
 }
 
 /// Not Java (PORTING.md 23 M3): an append-only arena whose items can be dropped in one step
-/// without reusing their IDs. `items[i]` holds the object with ID `base + i`;
+/// without reusing their IDs. Slot `i` holds the object with ID `base + i`;
 /// `reset_keep_ids` drops every item and moves `base` to the next ID. IDs stay globally unique,
 /// so identity-hash order (`identity_hash_stand_in(id)`) is unchanged, and a stale ID panics
 /// instead of naming a later object. Used for `Unit.code_vars` (dropped when no body of the
 /// unit is left: every holder of a `CodeVarId` is in a body of that unit).
 #[derive(Clone, Debug)]
 pub struct GenArena<I: ArenaId, T> {
-	items: Vec<T>,
+	store: Store<T>,
 	base: usize,
 	_id: PhantomData<I>,
 }
 
 impl<I: ArenaId, T> Default for GenArena<I, T> {
 	fn default() -> Self {
-		GenArena { items: Vec::new(), base: 0, _id: PhantomData }
+		GenArena { store: Store::default(), base: 0, _id: PhantomData }
 	}
 }
 
@@ -110,8 +343,7 @@ impl<I: ArenaId, T> GenArena<I, T> {
 
 	/// `new X(...)`: allocate and return the new object's identity.
 	pub fn alloc(&mut self, v: T) -> I {
-		self.items.push(v);
-		I::from_index(self.base + self.items.len() - 1)
+		I::from_index(self.base + self.store.push(v))
 	}
 
 	#[inline]
@@ -123,36 +355,47 @@ impl<I: ArenaId, T> GenArena<I, T> {
 	}
 
 	pub fn get(&self, id: I) -> &T {
-		&self.items[self.slot(id)]
+		self.store.get(self.slot(id))
 	}
 
 	pub fn get_mut(&mut self, id: I) -> &mut T {
 		let i = self.slot(id);
-		&mut self.items[i]
+		self.store.get_mut(i)
 	}
 
-	/// Items of the current generation.
+	/// See `Arena::try_get`; also `None` for an ID of a dropped generation.
+	pub fn try_get(&self, id: I) -> Option<&T> {
+		self.store.try_get(id.index().checked_sub(self.base)?)
+	}
+
+	/// First ID of the current generation.
+	pub fn base(&self) -> usize {
+		self.base
+	}
+
+	/// IDs of the current generation (swept ones included).
 	pub fn len(&self) -> usize {
-		self.items.len()
+		self.store.len()
 	}
 
 	pub fn is_empty(&self) -> bool {
-		self.items.is_empty()
+		self.len() == 0
 	}
 
 	/// Drop every item and the buffer; the next `alloc` continues after the last ID handed out.
 	pub fn reset_keep_ids(&mut self) {
-		self.base += self.items.len();
-		self.items = Vec::new();
+		self.base += self.len();
+		self.store = Store::default();
+	}
+
+	/// `Arena::sweep` for the current generation; bit `id - base` of `live`.
+	pub fn sweep(&mut self, live: &[u64], audit: bool) -> usize {
+		self.store.sweep(live, audit)
 	}
 
 	/// See `Arena::shrink_exact`.
 	pub fn shrink_exact(&mut self) {
-		if self.items.capacity() > self.items.len() {
-			let mut exact: Vec<T> = Vec::with_capacity(self.items.len());
-			exact.append(&mut self.items);
-			self.items = exact;
-		}
+		self.store.shrink_exact();
 	}
 }
 
@@ -542,6 +785,65 @@ mod tests {
 		assert_eq!(v.slot_len(), 6);
 		v[Id(5)] = 9;
 		assert_eq!(v.iter_slots().map(|(i, x)| (i.0, *x)).collect::<Vec<_>>(), vec![(0, 0), (1, 0), (2, 5), (3, 0), (4, 0), (5, 9)]);
+	}
+
+	#[test]
+	fn arena_sweep_keeps_ids() {
+		let mut a: Arena<Id, String> = Arena::new();
+		for i in 0..100 {
+			a.alloc(format!("v{i}"));
+		}
+		// Keep the even IDs.
+		let mut live = vec![0u64; 2];
+		for i in (0..100).step_by(2) {
+			live[i / 64] |= 1 << (i % 64);
+		}
+		assert_eq!(a.sweep(&live, false), 50);
+		assert_eq!(a.len(), 100);
+		assert_eq!(a[Id(42)], "v42");
+		assert!(a.try_get(Id(43)).is_none());
+		let id = a.alloc("new".to_string());
+		assert_eq!(id, Id(100));
+		assert_eq!(a[Id(100)], "new");
+		*a.get_mut(Id(98)) = "x".into();
+		let (p, q) = a.get2_mut(Id(0), Id(100));
+		std::mem::swap(p, q);
+		assert_eq!(a[Id(0)], "new");
+		// Second sweep: drop 0..50, keep 50.. live ones and the new one.
+		let mut live = vec![0u64; 2];
+		for i in 50..101 {
+			live[i / 64] |= 1 << (i % 64);
+		}
+		assert_eq!(a.sweep(&live, false), 25);
+		assert_eq!(a[Id(98)], "x");
+		assert_eq!(a[Id(100)], "v0");
+		assert!(a.try_get(Id(51)).is_none());
+		assert!(a.try_get(Id(0)).is_none());
+		assert!(std::panic::catch_unwind(|| a[Id(2)].len()).is_err());
+	}
+
+	#[test]
+	fn arena_sweep_audit_and_gen() {
+		let mut a: Arena<Id, u64> = Arena::new();
+		for i in 0..10 {
+			a.alloc(i);
+		}
+		assert_eq!(a.sweep(&[0b1], true), 9);
+		assert_eq!(a[Id(0)], 0);
+		assert!(a.try_get(Id(5)).is_none());
+		let mut g: GenArena<Id, u64> = GenArena::new();
+		for i in 0..5 {
+			g.alloc(i);
+		}
+		g.reset_keep_ids();
+		for i in 0..100 {
+			g.alloc(i);
+		}
+		assert_eq!(g.sweep(&[1 << 3, 0], false), 99);
+		assert_eq!(g[Id(8)], 3);
+		assert_eq!(g.alloc(7), Id(105));
+		assert_eq!(g[Id(105)], 7);
+		assert!(g.try_get(Id(9)).is_none());
 	}
 
 	#[test]

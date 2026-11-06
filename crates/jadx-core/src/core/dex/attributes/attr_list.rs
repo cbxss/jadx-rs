@@ -127,7 +127,14 @@ impl<T: 'static> IJadxAttribute for AttrList<T> {
 
 /// Core attribute rendering with `cx` (`ir::context::Attr`): the body of `toAttrString()` is
 /// `toString()`, which needs `cx` for body-scope elements.
-impl<T: JavaToString + Send + Sync + 'static> Attr for AttrList<T> {
+impl<T: JavaToString + crate::ir::sweep::Trace + Send + Sync + 'static> Attr for AttrList<T> {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		for v in self.get_list().iter() {
+			v.trace(m);
+		}
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

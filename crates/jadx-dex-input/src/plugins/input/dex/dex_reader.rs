@@ -8,6 +8,7 @@ use jadx_input_api::api::plugins::input::data::i_class_data::IClassData;
 use jadx_java::java::nio::ByteBuffer;
 use jadx_java::java::JStr;
 use jadx_java::shared::Shared;
+use std::sync::Arc;
 
 use crate::plugins::input::dex::sections::annotations::annotations_parser::AnnotationsParser;
 use crate::plugins::input::dex::sections::dex_class_data::DexClassData;
@@ -21,13 +22,25 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 ///
 /// `Clone`: `SectionReader` holds a `DexReader` value (OWNERSHIP.tsv); the clone shares the `buf`
 /// storage and copies the final fields.
+///
+/// Layout (PORTING.md 25 L4): every field is final and nothing mutates a `DexReader`, so the
+/// fields sit in one shared immutable block and a clone is a pointer copy (8 B instead of
+/// 136 B). Each method's code reader holds a `SectionReader` that holds a `DexReader`, so this
+/// is per method. Values read through a clone are the same as through a field-by-field copy.
 #[derive(Clone)]
 pub struct DexReader {
+	fields: Arc<DexReaderFields>,
+}
+
+/// The final fields of `DexReader` (see the type docs).
+struct DexReaderFields {
 	uniq_id: i32,
 	input_file_name: JStr,
 	buf: ByteBuffer,
 	header: Option<DexHeader>,
 }
+
+const _: () = assert!(std::mem::size_of::<DexReader>() == 8);
 
 impl DexReader {
 	/// Java `public DexReader(int uniqId, String inputFileName, byte[] content, int offset)`.
@@ -37,10 +50,21 @@ impl DexReader {
 		// JAVA: this.header = new DexHeader(new SectionReader(this, offset));
 		// `header` is `None` until assigned (resolved question 13c): the `SectionReader` clone taken
 		// here has no header, and `DexHeader`'s constructor only reads bytes through it.
-		let mut reader = DexReader { uniq_id, input_file_name, buf, header: None };
+		let reader = DexReader {
+			fields: Arc::new(DexReaderFields { uniq_id, input_file_name, buf, header: None }),
+		};
 		let header = DexHeader::new(&mut SectionReader::new_dex_reader_int(&reader, offset));
-		reader.header = Some(header);
-		reader
+		// `this.header = ...`: the reader under construction gets its header; the clone taken
+		// above keeps `None`, as before.
+		let f = &reader.fields;
+		DexReader {
+			fields: Arc::new(DexReaderFields {
+				uniq_id: f.uniq_id,
+				input_file_name: f.input_file_name.clone(),
+				buf: f.buf.clone(),
+				header: Some(header),
+			}),
+		}
 	}
 
 	/// Java `public void visitClasses(Consumer<IClassData> consumer)`.
@@ -72,26 +96,26 @@ impl DexReader {
 
 	/// Java `public ByteBuffer getBuf()`.
 	pub fn get_buf(&self) -> &ByteBuffer {
-		&self.buf
+		&self.fields.buf
 	}
 
 	/// Java `public DexHeader getHeader()`.
 	pub fn get_header(&self) -> &DexHeader {
-		self.header.as_ref().expect("DexReader.header read before assignment")
+		self.fields.header.as_ref().expect("DexReader.header read before assignment")
 	}
 
 	/// Java `public String getInputFileName()`.
 	pub fn get_input_file_name(&self) -> &JStr {
-		&self.input_file_name
+		&self.fields.input_file_name
 	}
 
 	/// Java `public int getUniqId()`.
 	pub fn get_uniq_id(&self) -> i32 {
-		self.uniq_id
+		self.fields.uniq_id
 	}
 
 	/// Java `public String toString()`: `return inputFileName;`.
 	pub fn to_jstring(&self) -> JStr {
-		self.input_file_name.clone()
+		self.fields.input_file_name.clone()
 	}
 }

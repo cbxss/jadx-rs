@@ -26,6 +26,7 @@ use crate::core::dex::regions::conditions::if_condition::IfCondition;
 use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
 use crate::java::JList;
+use crate::ir::arena::ArenaId;
 use crate::ir::{
 	ArgId, BlockId, CompareId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, RegionId, SsaVarId, TryBlockId,
 	Arena, GenArena, IdVec, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
@@ -240,6 +241,11 @@ pub trait Attr:
 {
 	/// Java `toAttrString()`.
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> crate::java::JStr;
+
+	/// Not Java (PORTING.md 25 L1): pass every body ID this attribute holds to the sweep's marker
+	/// (Java: the references the garbage collector follows). Every attribute type implements it,
+	/// as a no-op when it holds none (`tools/sweep_trace_audit.py`).
+	fn trace(&self, m: &mut crate::ir::sweep::Marker);
 }
 
 /// Decompilation unit: a top-level class with its inner/anonymous/lambda classes.
@@ -264,6 +270,10 @@ pub struct Unit {
 	/// `InsnNode -> RegisterArg -> SSAVar -> CodeVar` chain, and `RegisterArg.toString()` of the
 	/// copy reads its name, so this unit's CodeVars are then never dropped.
 	code_vars_escaped: bool,
+	/// Not Java (PORTING.md 25 L1): number of `ProcessClass.process` calls running on this unit
+	/// (nested ones included). A pass up the stack may hold body IDs of this unit in locals, so
+	/// `sweep` runs only in the outermost one.
+	pub busy: u32,
 }
 
 /// One `Unit.bodies` slot: the method, its current body, and the pins/retired bodies of that
@@ -295,7 +305,7 @@ struct BodyPins {
 impl Unit {
 	/// A unit with no body entries (`RootNode.get_class_unit`; the `with_unit` placeholder).
 	pub fn new(id: UnitId, top: ClassId) -> Unit {
-		Unit { id, top, bodies: Vec::new(), code_vars: GenArena::new(), code_vars_escaped: false }
+		Unit { id, top, bodies: Vec::new(), code_vars: GenArena::new(), code_vars_escaped: false, busy: 0 }
 	}
 
 	/// Not Java (PORTING.md 23 M3): a `CodeVarId` of this unit was stored outside its bodies (see
@@ -332,6 +342,169 @@ impl Unit {
 			}
 		}
 		self.code_vars.shrink_exact();
+	}
+
+	/// Not Java (PORTING.md 25 L1): free every object of this unit's loaded bodies (swept arenas:
+	/// insns, args, SSA vars, regions, conditions, compares) and of its `code_vars` that is not
+	/// reachable from the unit's roots (see `ir/sweep.rs`): Java's garbage collector frees these.
+	/// Called where a class stays loaded after processing, with no pass of this unit on the stack.
+	/// Skipped while any body of the unit is pinned or retired. Returns the number of objects freed,
+	/// or `None` when the sweep was skipped or abandoned.
+	pub fn sweep(&mut self, root: &RootNode) -> Option<usize> {
+		use crate::ir::sweep::{BodyMarks, Kind, Marker, Trace};
+		if self.bodies.iter().any(|e| e.pins.as_deref().is_some_and(|p| !p.pinned.is_empty() || !p.retired.is_empty())) {
+			return None;
+		}
+		let audit = sweep_audit();
+		let n = self.bodies.len();
+		let mut marks: Vec<Option<BodyMarks>> = Vec::with_capacity(n);
+		let mut slot_keys = Vec::with_capacity(n);
+		let mut by_mth: Vec<(MethodId, u32)> = Vec::new();
+		for (i, e) in self.bodies.iter().enumerate() {
+			match e.body.as_deref() {
+				Some(b) => {
+					marks.push(Some(BodyMarks::new([
+						b.insns.len(),
+						b.args.len(),
+						b.ssa_vars.len(),
+						b.regions.len(),
+						b.conds.len(),
+						b.compares.len(),
+					])));
+					slot_keys.push(Some((e.mth, b.epoch)));
+					by_mth.push((e.mth, i as u32));
+				}
+				None => {
+					marks.push(None);
+					slot_keys.push(None);
+				}
+			}
+		}
+		if by_mth.is_empty() {
+			return None;
+		}
+		by_mth.sort_unstable_by_key(|e| e.0 .0);
+		let cv_len = self.code_vars.len();
+		let mut m = Marker {
+			cur: None,
+			marks,
+			work: Vec::new(),
+			cv_bits: vec![0u64; cv_len.div_ceil(64)],
+			cv_base: self.code_vars.base(),
+			cv_len,
+			cv_work: Vec::new(),
+			slot_keys,
+			by_mth,
+			abort: None,
+		};
+		// Roots: each loaded body's `MethodNode` fields, its blocks and rare-arena objects (never
+		// swept), and the attributes of its `MethodNode`.
+		for (i, e) in self.bodies.iter().enumerate() {
+			if let Some(b) = e.body.as_deref() {
+				m.cur = Some(i as u32);
+				b.trace_roots(&mut m);
+				root.arenas.methods[e.mth].attr_node().trace(&mut m);
+			}
+		}
+		// The attributes of the unit's class and field nodes (`BodyRef`s, `InsnTree`s), and of
+		// its methods without a loaded body here (their bare IDs name no loaded body). The
+		// classes: every class under a top-level class of this unit (`unit_member_tops`: its top,
+		// tops whose groups were linked into it, tops split off it), under the current top of
+		// each class with an entry here, and each such class itself.
+		let mut tops: Vec<ClassId> = Vec::new();
+		root.unit_member_tops(self.id, self.top, &mut tops);
+		let mut classes: Vec<ClassId> = Vec::with_capacity(self.bodies.len());
+		for e in self.bodies.iter() {
+			let c = MethodNode::get_parent_class(root, e.mth);
+			classes.push(c);
+			tops.push(ClassNode::get_top_parent_class(root, c));
+		}
+		tops.sort_unstable_by_key(|c| c.0);
+		tops.dedup();
+		let mut k = classes.len();
+		classes.extend_from_slice(&tops);
+		while k < classes.len() {
+			let c = classes[k];
+			k += 1;
+			for &inner in ClassNode::get_inner_classes(root, c) {
+				classes.push(inner);
+			}
+		}
+		classes.sort_unstable_by_key(|c| c.0);
+		classes.dedup();
+		for &c in &classes {
+			m.cur = None;
+			root.arenas.classes[c].attr_node().trace(&mut m);
+			for &f in ClassNode::get_fields(root, c) {
+				root.arenas.fields[f].attr_node().trace(&mut m);
+			}
+			for &mth in ClassNode::get_methods(root, c) {
+				if m.by_mth.binary_search_by_key(&mth.0, |e| e.0 .0).is_err() {
+					m.cur = Some(crate::ir::sweep::NO_BODY);
+					root.arenas.methods[mth].attr_node().trace(&mut m);
+				}
+			}
+		}
+		m.cur = None;
+		if self.code_vars_escaped {
+			// An `InsnTree` holds CodeVars of this unit: every CodeVar is a root.
+			let base = self.code_vars.base();
+			for i in 0..cv_len {
+				let id = CodeVarId::from_index(base + i);
+				if self.code_vars.try_get(id).is_some() {
+					m.code_var(id);
+				}
+			}
+		}
+		loop {
+			if let Some((slot, kind, id)) = m.work.pop() {
+				let b: &MethodBody = self.bodies[slot as usize].body.as_deref().expect("marked slot has a body");
+				m.cur = Some(slot);
+				let found = match kind {
+					Kind::Insn => b.insns.try_get(InsnId(id)).map(|x| x.trace(&mut m)),
+					Kind::Arg => b.args.try_get(ArgId(id)).map(|x| x.trace(&mut m)),
+					Kind::Ssa => b.ssa_vars.try_get(SsaVarId(id)).map(|x| x.trace(&mut m)),
+					Kind::Region => b.regions.try_get(RegionId(id)).map(|x| x.trace(&mut m)),
+					Kind::Cond => b.conds.try_get(CondId(id)).map(|x| x.trace(&mut m)),
+					Kind::Compare => b.compares.try_get(CompareId(id)).map(|x| x.trace(&mut m)),
+				};
+				if found.is_none() {
+					m.fail(format!("reachable {:?} {} in slot {} was already swept", kind, id, slot));
+				}
+				continue;
+			}
+			if let Some(cv) = m.cv_work.pop() {
+				m.cur = None;
+				match self.code_vars.try_get(cv) {
+					Some(c) => c.trace(&mut m),
+					None => m.fail(format!("reachable CodeVar {} was already swept", cv.0)),
+				}
+				continue;
+			}
+			break;
+		}
+		if let Some(why) = m.abort {
+			if audit {
+				eprintln!("sweep audit: unit of {} not swept: {}", ClassNode::get_full_name(root, self.top), why);
+			}
+			return None;
+		}
+		let mut freed = 0usize;
+		for (e, marks) in self.bodies.iter_mut().zip(m.marks.iter()) {
+			if let (Some(b), Some(mk)) = (e.body.as_deref_mut(), marks.as_ref()) {
+				freed += b.insns.sweep(&mk.bits[Kind::Insn as usize], audit);
+				freed += b.args.sweep(&mk.bits[Kind::Arg as usize], audit);
+				freed += b.ssa_vars.sweep(&mk.bits[Kind::Ssa as usize], audit);
+				freed += b.regions.sweep(&mk.bits[Kind::Region as usize], audit);
+				freed += b.conds.sweep(&mk.bits[Kind::Cond as usize], audit);
+				freed += b.compares.sweep(&mk.bits[Kind::Compare as usize], audit);
+			}
+		}
+		freed += self.code_vars.sweep(&m.cv_bits, audit);
+		if audit {
+			eprintln!("sweep audit: swept {} dead in unit of {}", freed, ClassNode::get_full_name(root, self.top));
+		}
+		Some(freed)
 	}
 
 	/// The slot of `mth`'s entry in this unit, if it has one (PORTING.md 21a "Method bodies").
@@ -507,7 +680,7 @@ pub struct MethodBody {
 	pub region: Option<RegionId>,
 }
 
-const _: () = assert!(std::mem::size_of::<MethodBody>() == 392);
+const _: () = assert!(std::mem::size_of::<MethodBody>() == 448);
 
 /// The body arenas that most methods leave empty (no loops, no try/catch, no `InsnContainer`s),
 /// boxed out of `MethodBody` so an empty set costs one null pointer (PORTING.md 23 M2).
@@ -517,6 +690,11 @@ pub struct RareArenas {
 	pub loops: Arena<LoopId, LoopInfo>,
 	pub handlers: Arena<HandlerId, ExceptionHandler>,
 	pub try_blocks: Arena<TryBlockId, TryCatchBlockAttr>,
+	/// Not Java (PORTING.md 25 L3): `RegisterArg`'s display-only `sVar` of a register copied in
+	/// from a stored insn of another body (`ForeignSsaVar`), by arg, sorted by `ArgId` (appended
+	/// by `InsnTree::copy_into` with fresh IDs). Kept out of the arg so `InsnArg` stays 48 B; read
+	/// only by `RegisterArg.toString()` through `MethodBody::s_var_view`.
+	pub s_var_views: Vec<(ArgId, std::sync::Arc<crate::ir::insn_tree::ForeignSsaVar>)>,
 }
 
 impl MethodBody {
@@ -533,6 +711,46 @@ impl MethodBody {
 		self.rare.get_or_insert_with(Box::default)
 	}
 
+	/// Not Java (PORTING.md 25 L3): the `ForeignSsaVar` of `arg` (a register copied from another
+	/// body's stored insn), if it has one (see `RareArenas.s_var_views`).
+	pub fn s_var_view(&self, arg: ArgId) -> Option<&std::sync::Arc<crate::ir::insn_tree::ForeignSsaVar>> {
+		let views = &self.rare.as_deref()?.s_var_views;
+		views.binary_search_by_key(&arg, |(a, _)| *a).ok().map(|i| &views[i].1)
+	}
+
+	/// Not Java (PORTING.md 25 L1): the sweep roots of this body: the `MethodNode` body fields,
+	/// and every block and rare-arena object (those arenas are never swept).
+	pub fn trace_roots(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace;
+		self.this_arg.trace(m);
+		self.args_list.trace(m);
+		self.instructions.trace(m);
+		self.basic_blocks.trace(m);
+		self.enter_block.trace(m);
+		self.exit_block.trace(m);
+		self.s_vars.trace(m);
+		self.exception_handlers.trace(m);
+		self.loops_list.trace(m);
+		self.region.trace(m);
+		for id in self.blocks.ids() {
+			self.blocks[id].trace(m);
+		}
+		if let Some(rare) = self.rare.as_deref() {
+			for id in rare.insn_containers.ids() {
+				rare.insn_containers[id].trace(m);
+			}
+			for id in rare.loops.ids() {
+				rare.loops[id].trace(m);
+			}
+			for id in rare.handlers.ids() {
+				rare.handlers[id].trace(m);
+			}
+			for id in rare.try_blocks.ids() {
+				rare.try_blocks[id].trace(m);
+			}
+		}
+	}
+
 	/// Not Java (PORTING.md 23 M1): `Arena::shrink_exact` on every arena of this body.
 	pub fn shrink_arenas(&mut self) {
 		self.blocks.shrink_exact();
@@ -547,6 +765,7 @@ impl MethodBody {
 			rare.loops.shrink_exact();
 			rare.handlers.shrink_exact();
 			rare.try_blocks.shrink_exact();
+			rare.s_var_views.shrink_to_fit();
 		}
 	}
 
@@ -578,6 +797,14 @@ impl MethodBody {
 			region: None,
 		}
 	}
+}
+
+/// PORTING.md 25 L1: `JADX_SWEEP_AUDIT=1` makes `Unit::sweep` mark unreachable objects dead
+/// without freeing them (a read of one still panics with "swept object") and report every
+/// abandoned sweep on stderr. Read once.
+fn sweep_audit() -> bool {
+	static AUDIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+	*AUDIT.get_or_init(|| std::env::var_os("JADX_SWEEP_AUDIT").is_some_and(|v| v == "1"))
 }
 
 /// Missing body: NullPointerException (kept out of line so `body_of` inlines small).

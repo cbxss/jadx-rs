@@ -42,7 +42,7 @@ impl NamedArg {
 	/// the implicit `InsnArg`/`Typed`/`AttrNode` super constructors.
 	/// `type` is `@NotNull` (PORTING.md resolved question 3; every Java caller passes non-null).
 	pub fn new(cx: &mut Ctx, name: JStr, r#type: ArgType) -> ArgId {
-		let mut arg = InsnArg::new_kind(InsnArgKind::NamedArg(NamedArg { name }));
+		let mut arg = InsnArg::new_kind(InsnArgKind::NamedArg(Box::new(NamedArg { name })));
 		// Java: this.name = name; (done above)  this.type = type;
 		arg.typed.type_ = Some(r#type);
 		cx.body_mut().args.alloc(arg)

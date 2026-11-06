@@ -77,3 +77,6 @@ impl std::fmt::Display for CodeComment {
 		std::fmt::Display::fmt(&self.to_jstring(), f)
 	}
 }
+
+// PORTING.md 25 L1: holds no body ID (`AttrList` element).
+crate::trace_none!(CodeComment);

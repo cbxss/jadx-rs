@@ -147,6 +147,7 @@ impl crate::java::JavaObject for SkipMethodArgsAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`;
 /// the rendering needs no IR, so `cx` is unused.
 impl Attr for SkipMethodArgsAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		self.to_jstring()
 	}

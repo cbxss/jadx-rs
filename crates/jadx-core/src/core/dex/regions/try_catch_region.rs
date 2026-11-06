@@ -73,12 +73,12 @@ impl TryCatchRegion {
 	/// Java `public TryCatchRegion(IRegion parent, IContainer tryRegion)`.
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId, try_region: Container) -> RegionId {
 		let region = AbstractRegion::new_kind(
-			AbstractRegionKind::TryCatchRegion(TryCatchRegion {
+			AbstractRegionKind::TryCatchRegion(Box::new(TryCatchRegion {
 				try_region,
 				catch_regions: LinkedHashMap::default(),
 				finally_region: None,
 				try_catch_block: None,
-			}),
+			})),
 			Some(parent),
 		);
 		cx.body_mut().regions.alloc(region)
@@ -186,5 +186,19 @@ impl TryCatchRegion {
 			sb.append_str(" finally: ").append(&finally_region.java_to_string(cx));
 		}
 		sb.build()
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TryCatchRegion {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.try_region.trace(m);
+		for (k, c) in self.catch_regions.iter() {
+			k.handler.trace(m);
+			c.trace(m);
+		}
+		self.finally_region.trace(m);
+		self.try_catch_block.trace(m);
 	}
 }

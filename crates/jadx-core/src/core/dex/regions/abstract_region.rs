@@ -22,13 +22,15 @@ use crate::ir::RegionId;
 
 /// Concrete subclasses of `AbstractRegion` (the closed set behind Java's `IRegion` implementors).
 /// `ConditionRegion` is abstract, so `IfRegion` and `LoopRegion` appear directly.
+/// Layout (PORTING.md 25 L5): the rare kinds are boxed, so the enum is as large as the common
+/// `Region` / `IfRegion` payloads.
 pub enum AbstractRegionKind {
 	Region(Region),
-	SwitchRegion(SwitchRegion),
-	SynchronizedRegion(SynchronizedRegion),
-	TryCatchRegion(TryCatchRegion),
+	SwitchRegion(Box<SwitchRegion>),
+	SynchronizedRegion(Box<SynchronizedRegion>),
+	TryCatchRegion(Box<TryCatchRegion>),
 	IfRegion(IfRegion),
-	LoopRegion(LoopRegion),
+	LoopRegion(Box<LoopRegion>),
 }
 
 impl AbstractRegionKind {
@@ -57,6 +59,9 @@ pub struct AbstractRegion {
 }
 
 forward_attribute_node!(AbstractRegion, attr_node);
+
+// Layout check (PORTING.md 25 L5).
+const _: () = assert!(std::mem::size_of::<AbstractRegion>() == 56);
 
 impl AbstractRegion {
 	/// Java `public AbstractRegion(IRegion parent)`: the `super(parent)` half of a subclass
@@ -95,6 +100,23 @@ impl AbstractRegion {
 	pub fn update_parent(cx: &mut Ctx<'_>, container: Container, new_parent: RegionId) {
 		if let Container::AbstractRegion(region) = container {
 			AbstractRegion::set_parent(cx, region, Some(new_parent));
+		}
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for AbstractRegion {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.attr_node.trace(m);
+		self.parent.trace(m);
+		match &self.kind {
+			AbstractRegionKind::Region(r) => r.trace(m),
+			AbstractRegionKind::SwitchRegion(r) => r.trace(m),
+			AbstractRegionKind::SynchronizedRegion(r) => r.trace(m),
+			AbstractRegionKind::TryCatchRegion(r) => r.trace(m),
+			AbstractRegionKind::IfRegion(r) => r.trace(m),
+			AbstractRegionKind::LoopRegion(r) => r.trace(m),
 		}
 	}
 }

@@ -114,6 +114,13 @@ pub struct RootNode {
 	/// `InlinedAttr` edge (`ClassNode.addInlinedClass` -> `link_units`; inlined side -> outer side,
 	/// see `unit_top_class`).
 	unit_links: crate::java::util::FxHashMap<ClassId, ClassId>,
+	/// Not a Java field: the reverse of `unit_links` (outer side -> the inlined-side top-level
+	/// classes linked to it), for `unit_member_tops` (PORTING.md 25 L1).
+	unit_link_sources: crate::java::util::FxHashMap<ClassId, Vec<ClassId>>,
+	/// Not a Java field: unit -> the top-level classes that became top-level after the unit was
+	/// allocated and whose classes may hold references into its bodies
+	/// (`keep_class_unit_on_top_change`), for `unit_member_tops` (PORTING.md 25 L1).
+	unit_extra_tops: crate::java::util::FxHashMap<UnitId, Vec<ClassId>>,
 
 	/// Java shares this object with `JadxDecompiler` (`decompiler.getArgs()`; a later
 	/// `getArgs().setCodeData(..)` is read by `notifyCodeDataListeners`) → `Shared` (rule 13h).
@@ -224,6 +231,8 @@ impl RootNode {
 			units: Arena::new(),
 			class_units: Default::default(),
 			unit_links: Default::default(),
+			unit_link_sources: Default::default(),
+			unit_extra_tops: Default::default(),
 			args,
 			errors_counter,
 			string_utils,
@@ -328,6 +337,28 @@ impl RootNode {
 			return;
 		}
 		self.unit_links.insert(cls_top, outer_top);
+		self.unit_link_sources.entry(outer_top).or_default().push(cls_top);
+	}
+
+	/// Not a Java member (PORTING.md 25 L1): pushes onto `out` every top-level class whose classes
+	/// may belong to, or hold references into the bodies of, the unit `unit` with top `top`: `top`,
+	/// the tops recorded for `unit` by `keep_class_unit_on_top_change`, and, transitively, every
+	/// top linked into one of these (`link_units`). May push duplicates.
+	pub fn unit_member_tops(&self, unit: UnitId, top: ClassId, out: &mut Vec<ClassId>) {
+		let start = out.len();
+		out.push(top);
+		if let Some(extra) = self.unit_extra_tops.get(&unit) {
+			out.extend_from_slice(extra);
+		}
+		let mut k = start;
+		while k < out.len() {
+			let t = out[k];
+			k += 1;
+			if let Some(src) = self.unit_link_sources.get(&t) {
+				// `link_units` never closes a cycle, so this walk terminates.
+				out.extend_from_slice(src);
+			}
+		}
 	}
 
 	/// Not a Java member: ClassId -> UnitId lookup (resolves the top-level parent class and maps it
@@ -349,6 +380,9 @@ impl RootNode {
 		}
 		if let Some(&id) = self.class_units.get(&old_top) {
 			self.class_units.entry(new_top).or_insert(id);
+			// The bodies loaded in `id` before the change stay there, also when `new_top` already
+			// had a unit: the classes of `new_top` stay roots of `id`'s sweep (`unit_member_tops`).
+			self.unit_extra_tops.entry(id).or_default().push(new_top);
 		}
 	}
 

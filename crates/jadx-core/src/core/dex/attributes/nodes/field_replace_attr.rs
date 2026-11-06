@@ -7,6 +7,7 @@ use jadx_input_api::api::plugins::input::data::attributes::pinned_attribute::Pin
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
+use crate::ir::sweep::Trace;
 use crate::ir::context::{Attr, Ctx};
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::ir::{ArgId, BodyRef, ClassInfoId, FieldId};
@@ -175,7 +176,22 @@ impl IJadxAttribute for FieldReplaceAttr {
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
 /// with cx, i.e. `to_jstring(cx)`.
 impl Attr for FieldReplaceAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		self.replace_obj.trace(m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// PORTING.md 25 L1.
+impl crate::ir::sweep::Trace for FieldReplace {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		match self {
+			FieldReplace::ClassInstance(_) => {}
+			FieldReplace::Var(r) => r.trace(m),
+		}
 	}
 }

@@ -42,7 +42,7 @@ impl ConstStringNode {
 
 	/// Java `public ConstStringNode(String str)`: `super(InsnType.CONST_STR, 0)` then `this.str = str`.
 	pub fn new(cx: &mut Ctx<'_>, str: Option<JStr>) -> InsnId {
-		let node = InsnNode::new_kind(InsnNodeKind::ConstStringNode(ConstStringNode { str }), InsnType::CONST_STR, 0);
+		let node = InsnNode::new_kind(InsnNodeKind::ConstStringNode(Box::new(ConstStringNode { str })), InsnType::CONST_STR, 0);
 		cx.body_mut().insns.alloc(node)
 	}
 

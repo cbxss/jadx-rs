@@ -86,7 +86,7 @@ impl SwitchInsn {
 	/// `super(InsnType.SWITCH, 1); addArg(arg); this.dataTarget = dataTarget; this.packed = packed;`
 	pub fn new(cx: &mut Ctx<'_>, arg: ArgId, data_target: i32, packed: bool) -> InsnId {
 		let node = TargetInsnNode::new_kind(
-			InsnNodeKind::SwitchInsn(SwitchInsn {
+			InsnNodeKind::SwitchInsn(Box::new(SwitchInsn {
 				data_target,
 				packed,
 				switch_data: None,
@@ -94,7 +94,7 @@ impl SwitchInsn {
 				modified_keys: None,
 				target_blocks: None,
 				def_target_block: None,
-			}),
+			})),
 			InsnType::SWITCH,
 			1,
 		);
@@ -360,5 +360,15 @@ impl crate::ir::insn_tree::DetachedCopy for SwitchInsn {
 			target_blocks: self.target_blocks.clone(),
 			def_target_block: self.def_target_block,
 		}
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for SwitchInsn {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.switch_data.trace(m);
+		self.target_blocks.trace(m);
+		self.def_target_block.trace(m);
 	}
 }

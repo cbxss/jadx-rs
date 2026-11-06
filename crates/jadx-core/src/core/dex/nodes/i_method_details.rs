@@ -326,6 +326,7 @@ impl IJadxAttribute for MethodDetailsAttr {
 
 /// Core attribute view (`ir/context.rs` `Attr`): the implementor's `toAttrString()`.
 impl Attr for MethodDetailsAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		implementor_to_attr_string(cx, &self.0)
 	}

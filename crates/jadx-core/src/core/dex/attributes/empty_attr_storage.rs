@@ -5,7 +5,7 @@
 //! PORTING.md v2.2 "Resolved questions" 5 (singleton subclass of a value type): the subclass is
 //! the kind variant `AttributeStorageKind::EmptyAttrStorage` on the `AttributeStorage` value (it
 //! has no fields of its own, so the variant carries no data). `storage == INSTANCE` is a kind check
-//! (`matches!(storage.kind, AttributeStorageKind::EmptyAttrStorage)`), assigning `INSTANCE` assigns
+//! (`matches!(storage.kind(), AttributeStorageKind::EmptyAttrStorage)`), assigning `INSTANCE` assigns
 //! a fresh value of that kind (`instance()`), and the overridden `AttributeStorage` methods `match`
 //! on the kind: the base methods in `attribute_storage.rs` match on `AttributeStorageKind` and
 //! delegate to the `EmptyAttrStorage` associated functions below, which hold the override bodies.

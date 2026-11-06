@@ -70,25 +70,29 @@ use crate::java::{ArrayListItr, JList, JStr, JStrBuilder};
 /// Subclass data of an `InsnNode` arena object (Java runtime class). Payloads are the subclass
 /// structs defined in the subclass files; abstract intermediates (`TargetInsnNode`,
 /// `BaseInvokeNode`) have no instances and so no variant.
+///
+/// Layout only (PORTING.md 25 L3): payloads larger than 8 B (12 B for 4-byte-aligned ones) are
+/// boxed so the kind stays 16 B, except `IndexInsnNode` (very common), which fits through
+/// `InsnIndex`'s tag niche.
 pub enum InsnNodeKind {
 	InsnNode,
 	ArithNode(ArithNode),
 	ConstClassNode(ConstClassNode),
-	ConstStringNode(ConstStringNode),
-	FillArrayData(FillArrayData),
+	ConstStringNode(Box<ConstStringNode>),
+	FillArrayData(Box<FillArrayData>),
 	FillArrayInsn(FillArrayInsn),
 	FilledNewArrayNode(FilledNewArrayNode),
 	GotoNode(GotoNode),
-	IfNode(IfNode),
+	IfNode(Box<IfNode>),
 	IndexInsnNode(IndexInsnNode),
-	InvokeCustomNode(InvokeCustomNode),
-	InvokeCustomRawNode(InvokeCustomRawNode),
+	InvokeCustomNode(Box<InvokeCustomNode>),
+	InvokeCustomRawNode(Box<InvokeCustomRawNode>),
 	InvokeNode(InvokeNode),
-	InvokePolymorphicNode(InvokePolymorphicNode),
+	InvokePolymorphicNode(Box<InvokePolymorphicNode>),
 	NewArrayNode(NewArrayNode),
-	PhiInsn(PhiInsn),
-	SwitchData(SwitchData),
-	SwitchInsn(SwitchInsn),
+	PhiInsn(Box<PhiInsn>),
+	SwitchData(Box<SwitchData>),
+	SwitchInsn(Box<SwitchInsn>),
 	JsrNode(JsrNode),
 	ConstructorInsn(ConstructorInsn),
 	TernaryInsn(TernaryInsn),
@@ -139,6 +143,10 @@ pub struct InsnNode {
 	/// Java `protected int offset;`
 	pub(crate) offset: i32,
 }
+
+// PORTING.md 25 L3: 6.8M live insns on Spotify.
+const _: () = assert!(std::mem::size_of::<InsnNodeKind>() == 16);
+const _: () = assert!(std::mem::size_of::<InsnNode>() == 88);
 
 /// Java `new ArrayList<>(argsCount)`: negative capacity throws.
 fn new_array_list(args_count: i32) -> JList<ArgId> {
@@ -1292,22 +1300,22 @@ impl DetachedCopy for InsnNodeKind {
 			InsnNodeKind::InsnNode => InsnNodeKind::InsnNode,
 			InsnNodeKind::ArithNode(p) => InsnNodeKind::ArithNode(p.detached_copy(m)),
 			InsnNodeKind::ConstClassNode(p) => InsnNodeKind::ConstClassNode(p.detached_copy(m)),
-			InsnNodeKind::ConstStringNode(p) => InsnNodeKind::ConstStringNode(p.detached_copy(m)),
-			InsnNodeKind::FillArrayData(p) => InsnNodeKind::FillArrayData(p.detached_copy(m)),
+			InsnNodeKind::ConstStringNode(p) => InsnNodeKind::ConstStringNode(Box::new(p.detached_copy(m))),
+			InsnNodeKind::FillArrayData(p) => InsnNodeKind::FillArrayData(Box::new(p.detached_copy(m))),
 			InsnNodeKind::FillArrayInsn(p) => InsnNodeKind::FillArrayInsn(p.detached_copy(m)),
 			InsnNodeKind::FilledNewArrayNode(p) => InsnNodeKind::FilledNewArrayNode(p.detached_copy(m)),
 			InsnNodeKind::GotoNode(p) => InsnNodeKind::GotoNode(detached_goto_node(p)),
-			InsnNodeKind::IfNode(p) => InsnNodeKind::IfNode(detached_if_node(p, m)),
+			InsnNodeKind::IfNode(p) => InsnNodeKind::IfNode(Box::new(detached_if_node(p, m))),
 			InsnNodeKind::IndexInsnNode(p) => InsnNodeKind::IndexInsnNode(p.detached_copy(m)),
-			InsnNodeKind::InvokeCustomNode(p) => InsnNodeKind::InvokeCustomNode(p.detached_copy(m)),
-			InsnNodeKind::InvokeCustomRawNode(p) => InsnNodeKind::InvokeCustomRawNode(p.detached_copy(m)),
+			InsnNodeKind::InvokeCustomNode(p) => InsnNodeKind::InvokeCustomNode(Box::new(p.detached_copy(m))),
+			InsnNodeKind::InvokeCustomRawNode(p) => InsnNodeKind::InvokeCustomRawNode(Box::new(p.detached_copy(m))),
 			// InvokeNode: `type` and `mth` (MethodInfo, not a body ID).
 			InsnNodeKind::InvokeNode(p) => InsnNodeKind::InvokeNode(p.clone()),
-			InsnNodeKind::InvokePolymorphicNode(p) => InsnNodeKind::InvokePolymorphicNode(p.detached_copy(m)),
+			InsnNodeKind::InvokePolymorphicNode(p) => InsnNodeKind::InvokePolymorphicNode(Box::new(p.detached_copy(m))),
 			InsnNodeKind::NewArrayNode(p) => InsnNodeKind::NewArrayNode(p.detached_copy(m)),
-			InsnNodeKind::PhiInsn(p) => InsnNodeKind::PhiInsn(p.detached_copy(m)),
-			InsnNodeKind::SwitchData(p) => InsnNodeKind::SwitchData(p.detached_copy(m)),
-			InsnNodeKind::SwitchInsn(p) => InsnNodeKind::SwitchInsn(p.detached_copy(m)),
+			InsnNodeKind::PhiInsn(p) => InsnNodeKind::PhiInsn(Box::new(p.detached_copy(m))),
+			InsnNodeKind::SwitchData(p) => InsnNodeKind::SwitchData(Box::new(p.detached_copy(m))),
+			InsnNodeKind::SwitchInsn(p) => InsnNodeKind::SwitchInsn(Box::new(p.detached_copy(m))),
 			InsnNodeKind::JsrNode(p) => InsnNodeKind::JsrNode(p.detached_copy(m)),
 			// ConstructorInsn: `callMth` (MethodInfo) and `callType` (enum), no body ID.
 			InsnNodeKind::ConstructorInsn(p) => InsnNodeKind::ConstructorInsn(p.clone()),
@@ -1336,4 +1344,46 @@ fn next_arg_and_wrap(body: &MethodBody, this: InsnId, it: &mut ArrayListItr) -> 
 	}
 	let arg = it.next(arguments);
 	Some((arg, wrap_insn_in(body, arg)))
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for InsnNode {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.line_attr_node.attr_node.trace(m);
+		self.result.trace(m);
+		self.arguments.trace(m);
+		self.kind.trace(m);
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for InsnNodeKind {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		match self {
+			InsnNodeKind::FillArrayInsn(x) => x.trace(m),
+			InsnNodeKind::IfNode(x) => x.trace(m),
+			InsnNodeKind::InvokeCustomNode(x) => x.trace(m),
+			InsnNodeKind::InvokeCustomRawNode(x) => x.trace(m),
+			InsnNodeKind::PhiInsn(x) => x.trace(m),
+			InsnNodeKind::SwitchInsn(x) => x.trace(m),
+			InsnNodeKind::TernaryInsn(x) => x.trace(m),
+			// No body IDs in these payloads.
+			InsnNodeKind::InsnNode
+			| InsnNodeKind::ArithNode(_)
+			| InsnNodeKind::ConstClassNode(_)
+			| InsnNodeKind::ConstStringNode(_)
+			| InsnNodeKind::FillArrayData(_)
+			| InsnNodeKind::FilledNewArrayNode(_)
+			| InsnNodeKind::GotoNode(_)
+			| InsnNodeKind::IndexInsnNode(_)
+			| InsnNodeKind::InvokeNode(_)
+			| InsnNodeKind::InvokePolymorphicNode(_)
+			| InsnNodeKind::NewArrayNode(_)
+			| InsnNodeKind::SwitchData(_)
+			| InsnNodeKind::JsrNode(_)
+			| InsnNodeKind::ConstructorInsn(_) => {}
+		}
+	}
 }

@@ -109,7 +109,9 @@ impl ProcessClass {
 		// JAVA: synchronized (cls.getClassInfo()) — the class's unit is checked out for the block
 		// (re-entrant when `cx` already holds it).
 		with_class_unit(cx, cls, |cx| {
-			match java_try(|| {
+			// Not Java (PORTING.md 25 L1): see `Unit.busy`.
+			cx.unit.busy += 1;
+			let r = java_try(|| {
 				if cx.root.arenas.classes[cls].contains_a_flag(AFlag::CLASS_DEEP_RELOAD) {
 					cx.root.arenas.classes[cls].remove_a_flag(AFlag::CLASS_DEEP_RELOAD);
 					ClassNode::deep_unload(cx, cls);
@@ -151,15 +153,15 @@ impl ProcessClass {
 						ClassNode::unload(cx, cls);
 						ClassNode::set_state(cx.root, cls, GENERATED_AND_UNLOADED);
 					} else {
-						// Not Java (PORTING.md 23 M1): the class stays loaded; trim its arenas.
-						cx.unit.compact_bodies();
+						retained_unit(cx);
 					}
 					return Ok(Some(code));
 				}
-				// Not Java (PORTING.md 23 M1): the class stays loaded; trim its arenas.
-				cx.unit.compact_bodies();
+				retained_unit(cx);
 				Ok(None)
-			}) {
+			});
+			cx.unit.busy -= 1;
+			match r {
 				Ok(v) => v,
 				Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&EXCEPTION) => {
 					if codegen {
@@ -446,6 +448,26 @@ fn failed_msg_exception(prefix: &str, root: &RootNode, cls: ClassId, e: JavaThro
 	msg.append_str(prefix);
 	msg.append(&ClassNode::get_full_name(root, cls));
 	jadx_runtime_exception::new_string_throwable(Some(msg.build()), Some(e))
+}
+
+/// Not Java: the class stays loaded after processing. PORTING.md 25 L1: free what Java's garbage
+/// collector frees (`Unit::sweep`), when no pass of this unit is on the stack: this is the
+/// outermost `process` on the unit (`Unit.busy`) and the unit is not parked further up the
+/// re-entry stack (A -> B -> A). PORTING.md 23 M1: then trim the arenas to exact capacity.
+fn retained_unit(cx: &mut Ctx<'_>) {
+	let mut on_stack = cx.unit.busy != 1;
+	let mut o = cx.outer_unit();
+	while let Some(u) = o {
+		if on_stack {
+			break;
+		}
+		on_stack = u.id == cx.unit.id;
+		o = u.parent();
+	}
+	if !on_stack {
+		cx.unit.sweep(cx.root);
+	}
+	cx.unit.compact_bodies();
 }
 
 /// Java `synchronized (cls.getClassInfo()) { .. }`: runs `f` with the unit of `cls` checked out.

@@ -50,9 +50,12 @@ pub struct FieldNode {
 	/// Java `private List<MethodNode> useIn = Collections.emptyList();`.
 	pub(crate) use_in: JList<MethodId>,
 
-	/// Java `private JavaField javaNode;` (null until `setJavaNode`).
-	pub(crate) java_node: Option<JavaField>,
+	/// Java `private JavaField javaNode;` (null until `setJavaNode`; boxed, only API users set
+	/// it, PORTING.md 25 L4).
+	pub(crate) java_node: Option<Box<JavaField>>,
 }
+
+const _: () = assert!(std::mem::size_of::<FieldNode>() == 88);
 
 /// Java `public static FieldNode build(ClassNode cls, IFieldData fieldData)`.
 /// The new node is allocated in `root.arenas.fields` (Java `new`).
@@ -194,12 +197,12 @@ impl FieldNode {
 
 	/// Java `public JavaField getJavaNode()`.
 	pub fn get_java_node(root: &RootNode, this: FieldId) -> Option<&JavaField> {
-		root.arenas.fields[this].java_node.as_ref()
+		root.arenas.fields[this].java_node.as_deref()
 	}
 
 	/// Java `public void setJavaNode(JavaField javaNode)`.
 	pub fn set_java_node(root: &mut RootNode, this: FieldId, java_node: JavaField) {
-		root.arenas.fields[this].java_node = Some(java_node);
+		root.arenas.fields[this].java_node = Some(Box::new(java_node));
 	}
 
 	/// Java `@Override public AnnType getAnnType()`.

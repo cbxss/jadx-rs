@@ -191,6 +191,7 @@ crate::java_object!(MutableMethodDetails, "jadx.core.dex.visitors.methods.Mutabl
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` reads no context.
 impl Attr for MutableMethodDetails {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		let _ = cx;
 		MutableMethodDetails::to_attr_string(self)
