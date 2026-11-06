@@ -30,20 +30,18 @@ pub struct RegisterArg {
     reg_num: i32,
     // Not null after the SSATransform pass.
     s_var: Option<SsaVarId>,
-    /// JAVA: `sVar` of a stored insn's register materialized in another body (no ID there, so
-    /// `s_var` is `None`); read only by `toString()` (see `ForeignSsaVar`).
-    s_var_view: Option<Arc<ForeignSsaVar>>,
+    // JAVA: the `sVar` of a stored insn's register materialized in another body (no ID there, so
+    // `s_var` is `None`) is in `MethodBody::s_var_view` (PORTING.md 25 L3: kept out of the arg),
+    // read only by `toString()` (see `ForeignSsaVar`).
 }
+
+const _: () = assert!(std::mem::size_of::<RegisterArg>() == 12);
 
 impl crate::ir::insn_tree::DetachedCopy for RegisterArg {
     fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
+        // The `ForeignSsaVar` of the copy is set by `InsnTree::copy_out` / `copy_into`.
         let s_var = self.s_var.and_then(|id| m.ssa_var(id));
-        let s_var_view = match (s_var, self.s_var) {
-            (Some(_), _) => None,
-            (None, Some(id)) => m.ssa_var_view(id),
-            (None, None) => self.s_var_view.clone(),
-        };
-        RegisterArg { reg_num: self.reg_num, s_var, s_var_view }
+        RegisterArg { reg_num: self.reg_num, s_var }
     }
 }
 
@@ -57,7 +55,6 @@ impl RegisterArg {
             kind: InsnArgKind::RegisterArg(RegisterArg {
                 reg_num: rn,
                 s_var: None,
-                s_var_view: None,
             }),
         };
         // Initial type, not changing, can be unknown. OWNERSHIP.tsv Typed.type is nullable.
@@ -337,7 +334,7 @@ impl RegisterArg {
         if let Some(s_var) = Self::data(cx, this).s_var {
             sb.append_char('v' as u16);
             sb.append_str(&SSAVar::get_version(cx, s_var).to_string());
-        } else if let Some(view) = &Self::data(cx, this).s_var_view {
+        } else if let Some(view) = cx.body().s_var_view(this) {
             // JAVA: `sVar` of a copy materialized in another body (see `ForeignSsaVar`).
             sb.append_char('v' as u16);
             sb.append_str(&view.version.to_string());
@@ -365,7 +362,7 @@ impl RegisterArg {
         // JAVA: `sVar` of a copy materialized in another body is read through `s_var_view`.
         let view: Option<&ForeignSsaVar> = match Self::data(cx, this).s_var {
             Some(_) => None,
-            None => Self::data(cx, this).s_var_view.as_deref(),
+            None => cx.body().s_var_view(this).map(|v| &**v),
         };
         if let Some(s_var) = Self::data(cx, this).s_var {
             sb.append_char('v' as u16);
@@ -477,5 +474,22 @@ impl RegisterArgKey {
 impl JavaHash for RegisterArgKey {
     fn java_hash(&self) -> i32 {
         self.reg_num
+    }
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for RegisterArg {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.s_var.trace(m);
+		// Its `MethodBody::s_var_view`: display data only; its CodeVar is in a unit whose
+		// CodeVars are never swept (`Unit.code_vars_escaped`).
+	}
+}
+
+impl RegisterArg {
+    /// PORTING.md 25 L1: `sVar` without a body (an `InsnTree` register).
+    pub(crate) fn s_var_raw(&self) -> Option<SsaVarId> {
+        self.s_var
     }
 }

@@ -1195,6 +1195,20 @@ impl<E: JavaEnum> EnumSet<E> {
 		self.bits == 0
 	}
 
+	/// Not Java (PORTING.md 25 L2): the raw bit word, bit `i` = ordinal `i`.
+	#[inline]
+	pub fn bits(&self) -> u64 {
+		self.bits
+	}
+
+	/// Not Java (PORTING.md 25 L2): the set whose bit word is `bits` (no bit at or past
+	/// `E::VALUES.len()`).
+	#[inline]
+	pub fn from_bits(bits: u64) -> Self {
+		debug_assert!(E::VALUES.len() >= 64 || bits >> E::VALUES.len() == 0);
+		EnumSet { bits, _e: PhantomData }
+	}
+
 	/// Ordinal order, as Java.
 	pub fn iter(&self) -> impl Iterator<Item = E> + '_ {
 		E::VALUES.iter().copied().filter(move |e| self.contains(*e))

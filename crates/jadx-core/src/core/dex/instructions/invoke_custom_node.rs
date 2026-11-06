@@ -69,14 +69,14 @@ impl InvokeCustomNode {
 
 	/// Fresh kind value with Java's field defaults (null / false).
 	fn new_data(mth: MethodInfoId, invoke_type: InvokeType) -> InsnNodeKind {
-		InsnNodeKind::InvokeCustomNode(InvokeCustomNode {
+		InsnNodeKind::InvokeCustomNode(Box::new(InvokeCustomNode {
 			invoke: InvokeNode::new_data(mth, invoke_type),
 			impl_mth_info: None,
 			handle_type: None,
 			call_insn: None,
 			inline_insn: false,
 			use_ref: false,
-		})
+		}))
 	}
 
 	/// Java `public InvokeCustomNode(MethodInfo lambdaInfo, InsnData insn, boolean instanceCall, boolean isRange)`:
@@ -334,5 +334,13 @@ impl crate::ir::insn_tree::DetachedCopy for InvokeCustomNode {
 			inline_insn: self.inline_insn,
 			use_ref: self.use_ref,
 		}
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for InvokeCustomNode {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.call_insn.trace(m);
 	}
 }

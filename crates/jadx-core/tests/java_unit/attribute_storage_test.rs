@@ -25,6 +25,7 @@ impl IJadxAttribute for TestAttr {
 }
 
 impl Attr for TestAttr {
+	fn trace(&self, _m: &mut jadx_core::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		self.to_attr_string()
 	}

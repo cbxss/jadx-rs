@@ -73,7 +73,7 @@ impl LoopRegion {
 	/// `updateCondition(header)` runs, since that call needs `this`.
 	pub fn new(cx: &mut Ctx<'_>, parent: RegionId, info: LoopId, header: Option<BlockId>, reversed: bool) -> RegionId {
 		let region = ConditionRegion::new_kind(
-			AbstractRegionKind::LoopRegion(LoopRegion {
+			AbstractRegionKind::LoopRegion(Box::new(LoopRegion {
 				condition_region: ConditionRegion::new(),
 				info,
 				condition_at_end: reversed,
@@ -81,7 +81,7 @@ impl LoopRegion {
 				pre_condition: None,
 				body: None,
 				type_: None,
-			}),
+			})),
 			Some(parent),
 		);
 		let this = cx.body_mut().regions.alloc(region);
@@ -277,5 +277,18 @@ impl LoopRegion {
 		sb.append_str(": ");
 		sb.append(&LoopRegion::base_string(cx, this));
 		sb.build()
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for LoopRegion {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.condition_region.trace(m);
+		self.info.trace(m);
+		self.header.trace(m);
+		self.pre_condition.trace(m);
+		self.body.trace(m);
+		self.type_.trace(m);
 	}
 }

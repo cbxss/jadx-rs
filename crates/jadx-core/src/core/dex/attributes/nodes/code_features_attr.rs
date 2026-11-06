@@ -159,6 +159,7 @@ impl IJadxAttribute for CodeFeaturesAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): Java `toAttrString()`; the rendering needs no IR,
 /// so `cx` is unused.
 impl Attr for CodeFeaturesAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		self.to_attr_string_jstr()
 	}

@@ -150,6 +150,11 @@ impl IJadxAttribute for MethodInlineAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
 /// with cx, i.e. `to_jstring(cx)`.
 impl Attr for MethodInlineAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		self.insn.trace(m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

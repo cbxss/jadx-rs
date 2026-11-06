@@ -32,12 +32,17 @@ pub struct InsnArg {
 	pub(crate) kind: InsnArgKind,
 }
 
+// PORTING.md 25 L3: 12M live args on Spotify. `RegisterArg`'s rare `ForeignSsaVar` lives in
+// `MethodBody::s_var_view` and `NamedArg` is boxed, so the kind is 16 B.
+const _: () = assert!(std::mem::size_of::<InsnArgKind>() == 16);
+const _: () = assert!(std::mem::size_of::<InsnArg>() == 48);
+
 /// Subclass data; the inherited InsnArg / Typed / AttrNode state stays in InsnArg.
 pub enum InsnArgKind {
 	RegisterArg(RegisterArg),
 	LiteralArg(LiteralArg),
 	InsnWrapArg(InsnWrapArg),
-	NamedArg(NamedArg),
+	NamedArg(Box<NamedArg>),
 }
 
 impl InsnArgKind {
@@ -577,7 +582,7 @@ impl DetachedCopy for InsnArgKind {
 			InsnArgKind::RegisterArg(p) => InsnArgKind::RegisterArg(p.detached_copy(m)),
 			InsnArgKind::LiteralArg(p) => InsnArgKind::LiteralArg(p.detached_copy(m)),
 			InsnArgKind::InsnWrapArg(p) => InsnArgKind::InsnWrapArg(p.detached_copy(m)),
-			InsnArgKind::NamedArg(p) => InsnArgKind::NamedArg(p.detached_copy(m)),
+			InsnArgKind::NamedArg(p) => InsnArgKind::NamedArg(Box::new(p.detached_copy(m))),
 		}
 	}
 }
@@ -591,3 +596,17 @@ impl JavaToString for ArgId {
 
 // Java `InsnArg extends Typed extends AttrNode`: IAttributeNode through the embedded base.
 forward_attribute_node!(InsnArg, typed, attr_node);
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for InsnArg {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.typed.attr_node.trace(m);
+		self.parent_insn.trace(m);
+		match &self.kind {
+			InsnArgKind::RegisterArg(r) => r.trace(m),
+			InsnArgKind::InsnWrapArg(w) => w.trace(m),
+			InsnArgKind::LiteralArg(_) | InsnArgKind::NamedArg(_) => {}
+		}
+	}
+}

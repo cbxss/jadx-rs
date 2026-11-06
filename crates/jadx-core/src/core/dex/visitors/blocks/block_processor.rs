@@ -1218,6 +1218,8 @@ impl IJadxAttribute for DebugModAttr {
 }
 
 impl Attr for DebugModAttr {
+
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	/// No `toString` / `toAttrString` override: Java's `Object.toString()`.
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		// JAVA-NONDET: Object.toString() prints the identity hash

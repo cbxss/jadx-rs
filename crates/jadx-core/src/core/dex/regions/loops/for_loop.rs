@@ -44,3 +44,12 @@ impl ForLoop {
 		self.incr_insn
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for ForLoop {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.init_insn.trace(m);
+		self.incr_insn.trace(m);
+	}
+}

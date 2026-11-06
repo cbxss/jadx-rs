@@ -77,15 +77,56 @@ impl Mode {
 pub struct IfCondition {
 	/// Inherited `AttrNode` state.
 	pub attr_node: AttrNode,
+	/// Java `private final List<IfCondition> args` (never null). `None` is the
+	/// `Collections.emptyList()` of the `COMPARE` constructors (most conditions); other lists are
+	/// boxed (PORTING.md 25 L5).
+	args: Option<Box<JList<CondId>>>,
+	/// Java `private final Compare compare` (null unless `mode == COMPARE`): the `CompareId`
+	/// index, `NO_COMPARE` = null.
+	compare: u32,
 	/// Java `private final Mode mode`.
 	mode: Mode,
-	/// Java `private final List<IfCondition> args` (never null).
-	args: JList<CondId>,
-	/// Java `private final Compare compare` (null unless `mode == COMPARE`).
-	compare: Option<CompareId>,
 }
 
 forward_attribute_node!(IfCondition, attr_node);
+
+// Layout check (PORTING.md 25 L5).
+const _: () = assert!(std::mem::size_of::<IfCondition>() == 32);
+
+/// Null `compare` (compare IDs are arena indices, far below `u32::MAX`).
+const NO_COMPARE: u32 = u32::MAX;
+
+#[inline]
+fn raw_compare(compare: Option<CompareId>) -> u32 {
+	match compare {
+		Some(c) => {
+			debug_assert!(c.0 != NO_COMPARE);
+			c.0
+		}
+		None => NO_COMPARE,
+	}
+}
+
+impl IfCondition {
+	/// `args` as a list (`Collections.emptyList()` for `None`).
+	#[inline]
+	fn args(&self) -> &[CondId] {
+		match &self.args {
+			Some(list) => &list[..],
+			None => &[],
+		}
+	}
+
+	/// `compare` (null for `NO_COMPARE`).
+	#[inline]
+	fn compare(&self) -> Option<CompareId> {
+		if self.compare == NO_COMPARE {
+			None
+		} else {
+			Some(CompareId(self.compare))
+		}
+	}
+}
 
 impl IfCondition {
 	/// Java `private IfCondition(Compare compare)`.
@@ -93,14 +134,20 @@ impl IfCondition {
 		cx.body_mut().conds.alloc(IfCondition {
 			attr_node: AttrNode::new(),
 			mode: Mode::COMPARE,
-			compare: Some(compare),
-			args: JList::empty_list(),
+			compare: raw_compare(Some(compare)),
+			// Java `Collections.emptyList()`.
+			args: None,
 		})
 	}
 
 	/// Java `private IfCondition(Mode mode, List<IfCondition> args)`.
 	fn new_mode_list(cx: &mut Ctx, mode: Mode, args: JList<CondId>) -> CondId {
-		cx.body_mut().conds.alloc(IfCondition { attr_node: AttrNode::new(), mode, args, compare: None })
+		cx.body_mut().conds.alloc(IfCondition {
+			attr_node: AttrNode::new(),
+			mode,
+			args: Some(Box::new(args)),
+			compare: NO_COMPARE,
+		})
 	}
 
 	/// Java `private IfCondition(IfCondition c)`.
@@ -108,9 +155,10 @@ impl IfCondition {
 		let c_mode = cx.body().conds[c].mode;
 		let c_compare = cx.body().conds[c].compare;
 		let args = if c_mode == Mode::COMPARE {
-			JList::empty_list()
+			// Java `Collections.emptyList()`.
+			None
 		} else {
-			JList::from(cx.body().conds[c].args.to_vec())
+			Some(Box::new(JList::from(cx.body().conds[c].args().to_vec())))
 		};
 		cx.body_mut().conds.alloc(IfCondition { attr_node: AttrNode::new(), mode: c_mode, compare: c_compare, args })
 	}
@@ -122,27 +170,31 @@ impl IfCondition {
 
 	/// Java `public List<IfCondition> getArgs()` (live internal list).
 	pub fn get_args<'a>(cx: &'a Ctx, this: CondId) -> &'a [CondId] {
-		&cx.body().conds[this].args
+		&cx.body().conds[this].args()
 	}
 
 	/// Java `public IfCondition first()`.
 	pub fn first(cx: &Ctx, this: CondId) -> CondId {
-		cx.body().conds[this].args[0]
+		cx.body().conds[this].args()[0]
 	}
 
 	/// Java `public IfCondition second()`.
 	pub fn second(cx: &Ctx, this: CondId) -> CondId {
-		cx.body().conds[this].args[1]
+		cx.body().conds[this].args()[1]
 	}
 
 	/// Java `public IfCondition third()`.
 	pub fn third(cx: &Ctx, this: CondId) -> CondId {
-		cx.body().conds[this].args[2]
+		cx.body().conds[this].args()[2]
 	}
 
 	/// Java `public void addArg(IfCondition c)`.
 	pub fn add_arg(cx: &mut Ctx, this: CondId, c: CondId) {
-		cx.body_mut().conds[this].args.add(c);
+		match &mut cx.body_mut().conds[this].args {
+			Some(list) => list.add(c),
+			// `Collections.emptyList().add`: throws UnsupportedOperationException.
+			None => JList::<CondId>::empty_list().add(c),
+		}
 	}
 
 	/// Java `public boolean isCompare()`.
@@ -152,18 +204,18 @@ impl IfCondition {
 
 	/// Java `public Compare getCompare()` (null for non-COMPARE modes).
 	pub fn get_compare(cx: &Ctx, this: CondId) -> Option<CompareId> {
-		cx.body().conds[this].compare
+		cx.body().conds[this].compare()
 	}
 
 	/// Java `public List<RegisterArg> getRegisterArgs()`.
 	pub fn get_register_args(cx: &Ctx, this: CondId) -> JList<ArgId> {
 		let mut list: JList<ArgId> = JList::new();
 		if cx.body().conds[this].mode == Mode::COMPARE {
-			let compare = cx.body().conds[this].compare.expect("NPE: IfCondition.compare is null");
+			let compare = cx.body().conds[this].compare().expect("NPE: IfCondition.compare is null");
 			let insn = Compare::get_insn(cx, compare);
 			InsnNode::get_register_args(cx, insn, &mut list);
 		} else {
-			let args = cx.body().conds[this].args.to_vec();
+			let args = cx.body().conds[this].args().to_vec();
 			for arg in args {
 				let sub = IfCondition::get_register_args(cx, arg);
 				list.add_all(sub);
@@ -175,12 +227,12 @@ impl IfCondition {
 	/// Java `public boolean replaceArg(InsnArg from, InsnArg to)`.
 	pub fn replace_arg(cx: &mut Ctx, this: CondId, from: ArgId, to: ArgId) -> bool {
 		if cx.body().conds[this].mode == Mode::COMPARE {
-			let compare = cx.body().conds[this].compare.expect("NPE: IfCondition.compare is null");
+			let compare = cx.body().conds[this].compare().expect("NPE: IfCondition.compare is null");
 			let insn = Compare::get_insn(cx, compare);
 			return InsnNode::replace_arg(cx, insn, from, to);
 		}
 		// `args` is never mutated during this loop (only `addArg` mutates, on fresh copies).
-		let args = cx.body().conds[this].args.to_vec();
+		let args = cx.body().conds[this].args().to_vec();
 		for arg in args {
 			if IfCondition::replace_arg(cx, arg, from, to) {
 				return true;
@@ -192,11 +244,11 @@ impl IfCondition {
 	/// Java `public void visitInsns(Consumer<InsnNode> visitor)`.
 	pub fn visit_insns(cx: &mut Ctx, this: CondId, visitor: &mut dyn FnMut(&mut Ctx, InsnId)) {
 		if cx.body().conds[this].mode == Mode::COMPARE {
-			let compare = cx.body().conds[this].compare.expect("NPE: IfCondition.compare is null");
+			let compare = cx.body().conds[this].compare().expect("NPE: IfCondition.compare is null");
 			let insn = Compare::get_insn(cx, compare);
 			InsnNode::visit_insns_consumer(cx, insn, visitor);
 		} else {
-			let args = cx.body().conds[this].args.to_vec();
+			let args = cx.body().conds[this].args().to_vec();
 			for arg in args {
 				IfCondition::visit_insns(cx, arg, visitor);
 			}
@@ -224,10 +276,10 @@ impl IfCondition {
 	/// Java `@Nullable public InsnNode getFirstInsn()`.
 	pub fn get_first_insn(cx: &Ctx, this: CondId) -> Option<InsnId> {
 		if cx.body().conds[this].mode == Mode::COMPARE {
-			let compare = cx.body().conds[this].compare.expect("NPE: IfCondition.compare is null");
+			let compare = cx.body().conds[this].compare().expect("NPE: IfCondition.compare is null");
 			return Some(Compare::get_insn(cx, compare));
 		}
-		let first = cx.body().conds[this].args[0];
+		let first = cx.body().conds[this].args()[0];
 		IfCondition::get_first_insn(cx, first)
 	}
 
@@ -236,7 +288,7 @@ impl IfCondition {
 		let mode = cx.body().conds[this].mode;
 		match mode {
 			Mode::COMPARE => {
-				let compare = cx.body().conds[this].compare.expect("NPE: IfCondition.compare is null");
+				let compare = cx.body().conds[this].compare().expect("NPE: IfCondition.compare is null");
 				Compare::to_jstring(cx, compare)
 			}
 			Mode::TERNARY => {
@@ -259,7 +311,7 @@ impl IfCondition {
 				let op = if mode == Mode::OR { " || " } else { " && " };
 				let mut sb = JStrBuilder::new();
 				sb.append_char(b'(' as u16);
-				let args = cx.body().conds[this].args.to_vec();
+				let args = cx.body().conds[this].args().to_vec();
 				let mut it = args.into_iter().peekable();
 				while let Some(arg) = it.next() {
 					sb.append(&IfCondition::to_jstring(cx, arg));
@@ -287,12 +339,12 @@ impl IfCondition {
 		}
 		// Objects.equals(args, other.args): List.equals with element IfCondition.equals.
 		let args_equal = {
-			let a = &cx.body().conds[this].args;
-			let b = &cx.body().conds[obj].args;
+			let a = &cx.body().conds[this].args();
+			let b = &cx.body().conds[obj].args();
 			a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| IfCondition::java_equals(cx, *x, *y))
 		};
 		// Compare has no equals override: identity.
-		args_equal && cx.body().conds[this].compare == cx.body().conds[obj].compare
+		args_equal && cx.body().conds[this].compare() == cx.body().conds[obj].compare()
 	}
 
 	/// Java `@Override public boolean equals(Object obj)` with `this` in the body of `this_mth` and
@@ -310,13 +362,13 @@ impl IfCondition {
 		}
 		// Objects.equals(args, other.args): List.equals with element IfCondition.equals.
 		let args_equal = {
-			let a = &this_cond.args;
-			let b = &other_cond.args;
+			let a = this_cond.args();
+			let b = other_cond.args();
 			a.len() == b.len()
 				&& a.iter().zip(b.iter()).all(|(x, y)| IfCondition::java_equals_cross_body(cx, this_mth, *x, other_mth, *y))
 		};
 		// Compare has no equals override: identity (distinct bodies never share a Compare object).
-		let compare_equal = match (this_cond.compare, other_cond.compare) {
+		let compare_equal = match (this_cond.compare(), other_cond.compare()) {
 			(None, None) => true,
 			(Some(a), Some(b)) => this_mth == other_mth && a == b,
 			_ => false,
@@ -333,10 +385,10 @@ impl IfCondition {
 		let mode = cx.body().conds[this].mode;
 		result = result.wrapping_mul(31).wrapping_add(identity_hash_stand_in(mode.ordinal()));
 		// List.hashCode over IfCondition.hashCode of each element.
-		let args = cx.body().conds[this].args.to_vec();
+		let args = cx.body().conds[this].args().to_vec();
 		let hashes: Vec<CondHash> = args.iter().map(|a| CondHash(IfCondition::hash_code(cx, *a))).collect();
 		result = result.wrapping_mul(31).wrapping_add(list_hash(&hashes));
-		let compare_hash = match cx.body().conds[this].compare {
+		let compare_hash = match cx.body().conds[this].compare() {
 			Some(c) => identity_hash_stand_in(c.0 as usize),
 			None => 0,
 		};
@@ -576,21 +628,33 @@ fn simplify_cmp_op(cx: &mut Ctx, c: CompareId) -> Option<CondId> {
 /// Sub-conditions go through `m.cond`, the compare through `m.compare`, and attributes are copied.
 impl crate::ir::insn_tree::DetachedCopy for IfCondition {
 	fn detached_copy(&self, m: &mut dyn crate::ir::insn_tree::IdMap) -> Self {
-		let args = if self.args.is_empty() {
-			self.args.clone()
-		} else if self.args.is_immutable() {
-			let mapped: Vec<CondId> = self.args.iter().map(|&c| m.cond(c)).collect();
-			JList::unmodifiable(mapped)
-		} else {
-			let mut copy = self.args.clone();
-			for i in 0..copy.len() {
-				let c = copy[i];
-				*copy.get_mut(i) = m.cond(c);
-			}
-			copy
-		};
+		let args = self.args.as_deref().map(|list| {
+			Box::new(if list.is_empty() {
+				list.clone()
+			} else if list.is_immutable() {
+				let mapped: Vec<CondId> = list.iter().map(|&c| m.cond(c)).collect();
+				JList::unmodifiable(mapped)
+			} else {
+				let mut copy = list.clone();
+				for i in 0..copy.len() {
+					let c = copy[i];
+					*copy.get_mut(i) = m.cond(c);
+				}
+				copy
+			})
+		});
 		let mut attr_node = AttrNode::new();
 		attr_node.copy_attributes_from_attr_node(&self.attr_node);
-		IfCondition { attr_node, mode: self.mode, args, compare: self.compare.map(|c| m.compare(c)) }
+		IfCondition { attr_node, mode: self.mode, args, compare: raw_compare(self.compare().map(|c| m.compare(c))) }
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for IfCondition {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.attr_node.trace(m);
+		self.args().trace(m);
+		self.compare().trace(m);
 	}
 }

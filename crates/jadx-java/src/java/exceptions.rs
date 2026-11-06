@@ -152,8 +152,9 @@ macro_rules! jthrow {
 /// converting non-Java Rust panics to the Java exception they stand for.
 ///
 /// Guard conflicts (`re-entrant Shared access …`, std `already borrowed` / `already mutably
-/// borrowed`) are port bugs, never Java exceptions (PORTING.md 18g): they are re-raised with
-/// `resume_unwind` so no Java catch block (including `catch (Throwable)`) can swallow them.
+/// borrowed`) and reads of swept arena objects (`swept object: …`, PORTING.md 25 L1) are port
+/// bugs, never Java exceptions (PORTING.md 18g): they are re-raised with `resume_unwind` so no
+/// Java catch block (including `catch (Throwable)`) can swallow them.
 pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
 	let _depth = JavaTryDepth::enter();
 	match panic::catch_unwind(AssertUnwindSafe(body)) {
@@ -223,7 +224,8 @@ fn is_explicit_java_exception_msg(msg: &str) -> bool {
 			.any(|(name, _)| msg == *name || msg.strip_prefix(name).is_some_and(|r| r.starts_with(": ")))
 }
 
-/// Not Java: whether a panic payload is a borrow-guard conflict (PORTING.md 18g).
+/// Not Java: whether a panic payload is a port bug no Java catch may swallow: a borrow-guard
+/// conflict (PORTING.md 18g) or a read of a swept arena object (PORTING.md 25 L1).
 fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 	let msg: &str = match payload.downcast_ref::<String>() {
 		Some(s) => s.as_str(),
@@ -232,7 +234,12 @@ fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 			None => return false,
 		},
 	};
-	msg.starts_with("re-entrant Shared access") || msg.contains("already borrowed") || msg.contains("already mutably borrowed")
+	msg.starts_with("re-entrant Shared access")
+		|| msg.contains("already borrowed")
+		|| msg.contains("already mutably borrowed")
+		// PORTING.md 25 L1: a read of an arena object a sweep freed (`ir/arena.rs` `swept_object`)
+		// is a tracing hole in the port, never a Java exception: fail the run, not the class.
+		|| msg.starts_with("swept object: ")
 }
 
 fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {

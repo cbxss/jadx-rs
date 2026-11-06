@@ -78,7 +78,7 @@ impl PhiInsn {
 		// A negative argsCount already throws in `super(..)` (`new ArrayList<>(argsCount)`),
 		// which `InsnNode::new_kind` reproduces; the capacity is only a hint here.
 		let block_binds = JList::with_capacity(usize::try_from(args_count).unwrap_or(0));
-		let node = InsnNode::new_kind(InsnNodeKind::PhiInsn(PhiInsn { block_binds }), InsnType::PHI, args_count);
+		let node = InsnNode::new_kind(InsnNodeKind::PhiInsn(Box::new(PhiInsn { block_binds })), InsnType::PHI, args_count);
 		cx.body_mut().insns.alloc(node)
 	}
 
@@ -294,5 +294,13 @@ impl crate::ir::insn_tree::DetachedCopy for PhiInsn {
 			m.body_ref("PhiInsn.blockBinds");
 		}
 		PhiInsn { block_binds: self.block_binds.clone() }
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for PhiInsn {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.block_binds.trace(m);
 	}
 }

@@ -75,3 +75,12 @@ impl JavaToString for InsnContainerId {
 
 // InsnContainer extends AttrNode, so it inherits AttrNode's IAttributeNode implementation.
 forward_attribute_node!(InsnContainer, attr_node);
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for InsnContainer {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.attr_node.trace(m);
+		self.insns.trace(m);
+	}
+}

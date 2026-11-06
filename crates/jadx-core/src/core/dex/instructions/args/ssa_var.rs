@@ -44,7 +44,7 @@ pub struct SSAVar {
     code_var: Option<CodeVarId>,
 }
 
-// Layout check (PORTING.md 23 M2, M4): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`.
+// Layout check (PORTING.md 23 M2, M4): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`
 const _: () = assert!(std::mem::size_of::<SSAVar>() == 96);
 
 impl SSAVar {
@@ -534,4 +534,16 @@ impl JavaHash for SSAVarKey {
     fn java_hash(&self) -> i32 {
         31i32.wrapping_mul(self.reg_num).wrapping_add(self.version)
     }
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for SSAVar {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.assign.trace(m);
+		self.use_list.trace(m);
+		self.used_in_phi.trace(m);
+		self.type_info.trace(m);
+		self.code_var.trace(m);
+	}
 }

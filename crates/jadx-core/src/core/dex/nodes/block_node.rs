@@ -44,7 +44,8 @@ use crate::java::{JList, JStr, JStrBuilder};
 use crate::jthrow;
 
 /// Java field `private List<BlockNode> cleanSuccessors;` with its possible aliasing of
-/// `successors` made explicit.
+/// `successors` made explicit. The value `cleanSuccessors(this)` computes; `BlockNode` stores it
+/// as `clean_set` + `clean_own` (PORTING.md 25 L5: 8 B instead of 16).
 enum CleanSuccessors {
 	/// Java `null` (default; `updateCleanSuccessors()` not called yet).
 	Unset,
@@ -75,30 +76,65 @@ pub struct BlockNode {
 	pub(crate) predecessors: JList<BlockId>,
 	/// Java `private List<BlockNode> successors = new ArrayList<>(1);`
 	successors: JList<BlockId>,
-	/// Java `private List<BlockNode> cleanSuccessors;`
-	clean_successors: CleanSuccessors,
+	/// Java `private List<BlockNode> cleanSuccessors;`: the distinct list object of
+	/// `CleanSuccessors::Own` (rare, boxed). `None` with `clean_set` is
+	/// `CleanSuccessors::SameAsSuccessors`, `None` without it `CleanSuccessors::Unset`.
+	clean_own: Option<Box<JList<BlockId>>>,
 
 	/// All dominators, excluding self
 	doms: Option<BitSet>,
 
-	/// Post dominators, excluding self
-	post_doms: BitSet,
-
 	/// Dominance frontier
 	dom_frontier: Option<BitSet>,
 
-	/// Immediate dominator
-	idom: Option<BlockId>,
+	/// Post dominators, excluding self. `None` is a value of the `EmptyBitSet` kind (the initial
+	/// `EmptyBitSet.EMPTY`, and what `PostDominatorTree` stores for most blocks); boxed because
+	/// most blocks keep it (PORTING.md 25 L5).
+	post_doms: Option<Box<BitSet>>,
 
-	/// Immediate post dominator
-	i_post_dom: Option<BlockId>,
+	/// Immediate dominator (`NO_BLOCK` = null).
+	idom: u32,
+
+	/// Immediate post dominator (`NO_BLOCK` = null).
+	i_post_dom: u32,
+
+	/// `cleanSuccessors != null` (see `clean_own`).
+	clean_set: bool,
 
 	/// Blocks on which dominates this block
 	dominates_on: JList<BlockId>,
 }
 
-// Layout check (PORTING.md 23 M2): 24 B `BitSet`s, boxed `CleanSuccessors::Own`.
-const _: () = assert!(std::mem::size_of::<BlockNode>() == 288);
+// Layout check (PORTING.md 23 M2, 25 L5): 24 B `BitSet`s, boxed rare `cleanSuccessors` list and
+// non-empty `postDoms`, `u32` block references.
+const _: () = assert!(std::mem::size_of::<BlockNode>() == 232);
+
+/// Null `idom` / `iPostDom` (block IDs are arena indices, far below `u32::MAX`).
+const NO_BLOCK: u32 = u32::MAX;
+
+#[inline]
+fn opt_block(raw: u32) -> Option<BlockId> {
+	if raw == NO_BLOCK {
+		None
+	} else {
+		Some(BlockId(raw))
+	}
+}
+
+#[inline]
+fn raw_block(block: Option<BlockId>) -> u32 {
+	match block {
+		Some(b) => {
+			debug_assert!(b.0 != NO_BLOCK);
+			b.0
+		}
+		None => NO_BLOCK,
+	}
+}
+
+/// The `EmptyBitSet`-kind value `get_post_doms` returns for `post_doms == None` (Java's shared
+/// `EmptyBitSet.EMPTY`; read-only through `&BitSet`).
+static EMPTY_POST_DOMS: std::sync::LazyLock<BitSet> = std::sync::LazyLock::new(empty_bit_set::empty);
 
 impl BlockNode {
 	/// Java `public BlockNode(int cid, int pos, int offset)` (field initializers first, as Java's
@@ -112,12 +148,13 @@ impl BlockNode {
 			instructions: JList::with_capacity(2),
 			predecessors: JList::with_capacity(1),
 			successors: JList::with_capacity(1),
-			clean_successors: CleanSuccessors::Unset,
+			clean_own: None,
 			doms: Some(empty_bit_set::empty()),
-			post_doms: empty_bit_set::empty(),
 			dom_frontier: None,
-			idom: None,
-			i_post_dom: None,
+			post_doms: None,
+			idom: NO_BLOCK,
+			i_post_dom: NO_BLOCK,
+			clean_set: false,
 			dominates_on: JList::with_capacity(3),
 		});
 		// JAVA: `impl JavaHash for BlockId` hashes by arena index, which must equal `cid`
@@ -142,10 +179,31 @@ impl BlockNode {
 
 	#[inline]
 	pub(crate) fn clean_successors_of(&self) -> &[BlockId] {
-		match &self.clean_successors {
-			CleanSuccessors::Unset => panic!("NPE: BlockNode.java:108: cleanSuccessors"),
-			CleanSuccessors::SameAsSuccessors => &self.successors,
-			CleanSuccessors::Own(list) => &list[..],
+		match &self.clean_own {
+			Some(list) => &list[..],
+			None if self.clean_set => &self.successors,
+			None => panic!("NPE: BlockNode.java:108: cleanSuccessors"),
+		}
+	}
+
+	/// Store `cleanSuccessors`.
+	fn set_clean_successors(&mut self, clean: CleanSuccessors) {
+		let (set, own) = match clean {
+			CleanSuccessors::Unset => (false, None),
+			CleanSuccessors::SameAsSuccessors => (true, None),
+			CleanSuccessors::Own(list) => (true, Some(list)),
+		};
+		self.clean_set = set;
+		self.clean_own = own;
+	}
+
+	/// Take `cleanSuccessors` out, leaving it null.
+	fn take_clean_successors(&mut self) -> CleanSuccessors {
+		let set = std::mem::replace(&mut self.clean_set, false);
+		match self.clean_own.take() {
+			Some(list) => CleanSuccessors::Own(list),
+			None if set => CleanSuccessors::SameAsSuccessors,
+			None => CleanSuccessors::Unset,
 		}
 	}
 
@@ -206,18 +264,13 @@ impl BlockNode {
 	/// is a NullPointerException here.
 	#[inline]
 	pub fn get_clean_successors<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a [BlockId] {
-		let node = &cx.body().blocks[this];
-		match &node.clean_successors {
-			CleanSuccessors::Unset => panic!("NPE: BlockNode.java:108: cleanSuccessors"),
-			CleanSuccessors::SameAsSuccessors => &node.successors,
-			CleanSuccessors::Own(list) => &list[..],
-		}
+		cx.body().blocks[this].clean_successors_of()
 	}
 
 	/// Java `public void updateCleanSuccessors()`.
 	pub fn update_clean_successors(cx: &mut Ctx<'_>, this: BlockId) {
 		let clean = Self::clean_successors(cx, this);
-		cx.body_mut().blocks[this].clean_successors = clean;
+		cx.body_mut().blocks[this].set_clean_successors(clean);
 	}
 }
 
@@ -239,12 +292,13 @@ impl BlockNode {
 			node.successors = lock_list(successors_list);
 			// Java: cleanSuccessors = successorsList == cleanSuccessors ? this.successors
 			//         : lockList(cleanSuccessors);
-			node.clean_successors = match std::mem::replace(&mut node.clean_successors, CleanSuccessors::Unset) {
+			let clean = match node.take_clean_successors() {
 				CleanSuccessors::SameAsSuccessors => CleanSuccessors::SameAsSuccessors,
 				CleanSuccessors::Own(list) => CleanSuccessors::Own(Box::new(lock_list(*list))),
 				// Java `lockList(null)`: NPE on `list.isEmpty()`; `cleanSuccessors` stays null.
 				CleanSuccessors::Unset => panic!("NPE: Utils.lockList(null)"),
 			};
+			node.set_clean_successors(clean);
 			let predecessors = std::mem::take(&mut node.predecessors);
 			node.predecessors = lock_list(predecessors);
 			let dominates_on = std::mem::take(&mut node.dominates_on);
@@ -340,12 +394,17 @@ impl BlockNode {
 
 	/// Java `public BitSet getPostDoms()`.
 	pub fn get_post_doms<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a BitSet {
-		&cx.body().blocks[this].post_doms
+		match &cx.body().blocks[this].post_doms {
+			Some(bs) => bs,
+			None => &EMPTY_POST_DOMS,
+		}
 	}
 
-	/// Java `public void setPostDoms(BitSet postDoms)`.
+	/// Java `public void setPostDoms(BitSet postDoms)`. A value of the `EmptyBitSet` kind is
+	/// stored as `None`: every such value is equal and no caller mutates `postDoms` in place
+	/// (`get_post_doms` is read-only), so it reads back the same.
 	pub fn set_post_doms(cx: &mut Ctx<'_>, this: BlockId, post_doms: BitSet) {
-		cx.body_mut().blocks[this].post_doms = post_doms;
+		cx.body_mut().blocks[this].post_doms = if post_doms.is_empty_kind() { None } else { Some(Box::new(post_doms)) };
 	}
 
 	/// Java `public BitSet getDomFrontier()` (`null` until set).
@@ -366,22 +425,22 @@ impl BlockNode {
 
 	/// Immediate dominator
 	pub fn get_i_dom(cx: &Ctx<'_>, this: BlockId) -> Option<BlockId> {
-		cx.body().blocks[this].idom
+		opt_block(cx.body().blocks[this].idom)
 	}
 
 	/// Java `public void setIDom(BlockNode idom)`.
 	pub fn set_i_dom(cx: &mut Ctx<'_>, this: BlockId, idom: Option<BlockId>) {
-		cx.body_mut().blocks[this].idom = idom;
+		cx.body_mut().blocks[this].idom = raw_block(idom);
 	}
 
 	/// Java `public BlockNode getIPostDom()`.
 	pub fn get_i_post_dom(cx: &Ctx<'_>, this: BlockId) -> Option<BlockId> {
-		cx.body().blocks[this].i_post_dom
+		opt_block(cx.body().blocks[this].i_post_dom)
 	}
 
 	/// Java `public void setIPostDom(BlockNode iPostDom)`.
 	pub fn set_i_post_dom(cx: &mut Ctx<'_>, this: BlockId, i_post_dom: Option<BlockId>) {
-		cx.body_mut().blocks[this].i_post_dom = i_post_dom;
+		cx.body_mut().blocks[this].i_post_dom = raw_block(i_post_dom);
 	}
 
 	/// Java `public List<BlockNode> getDominatesOn()` (live list).
@@ -511,3 +570,18 @@ impl JavaToString for BlockId {
 
 // BlockNode extends AttrNode, so it inherits AttrNode's IAttributeNode implementation.
 forward_attribute_node!(BlockNode, attr_node);
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for BlockNode {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.attr_node.trace(m);
+		self.instructions.trace(m);
+		// Block references: blocks are never swept.
+		self.predecessors.trace(m);
+		self.successors.trace(m);
+		opt_block(self.idom).trace(m);
+		opt_block(self.i_post_dom).trace(m);
+		self.dominates_on.trace(m);
+	}
+}

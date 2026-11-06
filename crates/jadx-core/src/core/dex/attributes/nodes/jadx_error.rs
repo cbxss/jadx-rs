@@ -88,3 +88,6 @@ impl JavaHash for JadxError {
 }
 
 crate::java_to_string_no_cx!(JadxError);
+
+// PORTING.md 25 L1: holds no body ID (`AttrList` element).
+crate::trace_none!(JadxError);

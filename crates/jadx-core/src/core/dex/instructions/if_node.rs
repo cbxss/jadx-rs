@@ -136,7 +136,7 @@ impl IfNode {
 	/// `super(InsnType.IF, target, 2); this.op = op;` shared by both constructor paths.
 	fn alloc(cx: &mut Ctx<'_>, op: IfOp, target: i32) -> InsnId {
 		let node = GotoNode::new_insn_type_int_int(
-			|goto_node| InsnNodeKind::IfNode(IfNode { goto_node, op, then_block: None, else_block: None }),
+			|goto_node| InsnNodeKind::IfNode(Box::new(IfNode { goto_node, op, then_block: None, else_block: None })),
 			InsnType::IF,
 			target,
 			2,
@@ -286,5 +286,14 @@ impl IfNode {
 		}
 		sb.append(&InsnNode::attributes_string(cx, this));
 		sb.build()
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for IfNode {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.then_block.trace(m);
+		self.else_block.trace(m);
 	}
 }

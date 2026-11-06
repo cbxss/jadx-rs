@@ -69,6 +69,11 @@ crate::java_object!(ExcSplitCrossAttr, "jadx.core.dex.attributes.nodes.ExcSplitC
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.
 impl Attr for ExcSplitCrossAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		self.original_path_cross.trace(m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

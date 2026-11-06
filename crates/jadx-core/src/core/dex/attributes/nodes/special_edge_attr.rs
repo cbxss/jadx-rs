@@ -5,6 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::nodes::block_node::BlockNode;
+use crate::ir::sweep::Trace;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::ids::BlockId;
 use crate::java::object::JavaObject;
@@ -126,6 +127,11 @@ impl IJadxAttribute for SpecialEdgeAttr {
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.
 impl Attr for SpecialEdgeAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		Trace::trace(self, m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}
@@ -136,5 +142,13 @@ impl Attr for SpecialEdgeAttr {
 impl JavaObject for SpecialEdgeAttr {
 	fn java_class_name(&self) -> &'static str {
 		"jadx.core.dex.attributes.nodes.SpecialEdgeAttr"
+	}
+}
+
+/// PORTING.md 25 L1: blocks are never swept; listed for the trace audit.
+impl crate::ir::sweep::Trace for SpecialEdgeAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		self.start.trace(m);
+		self.end.trace(m);
 	}
 }

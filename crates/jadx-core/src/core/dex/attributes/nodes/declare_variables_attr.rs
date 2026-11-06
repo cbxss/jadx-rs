@@ -76,6 +76,11 @@ impl IJadxAttribute for DeclareVariablesAttr {
 /// Core attribute view (context.rs `Attr`): `IJadxAttribute.toAttrString()` -> `this.toString()`
 /// with cx, i.e. `to_jstring(cx)`.
 impl Attr for DeclareVariablesAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		self.vars.trace(m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}

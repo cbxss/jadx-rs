@@ -2345,6 +2345,453 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
            buffer would need interior mutability on the shared `TypeUpdate` (`&self`) and a check
            that `apply` is never re-entered. That is not justified for at most about 1%, so it
            is left out.
+25. **Large-app memory.** The owner's goal: every one of the 8 large Play Store apps (Spotify,
+    Reddit, WhatsApp, Airbnb, Duolingo, Uber Eats, DoorDash, Candy Crush; `apks/play/<app>/base.apk`)
+    finishes under an 8 GB cgroup cap at `-j 1`, Spotify at or below Java's peak RSS (Java jadx
+    `-j 1 -Xmx6g`: 6.87 GB, 290 s), with output byte-identical to the goldens and no CPU/wall
+    regression beyond noise. Before this round, jadx-rs was OOM-killed on 7 of the 8. The rules of
+    21 and 23 apply unchanged: no caches, layout only, free what Java's GC would free and when,
+    never keep more. This section records the diagnosis (worktree `wf/big` at 64f5ff9, temporary
+    instrumentation since removed and kept outside the tree as `target/tmp/memstat-instr.patch` +
+    `target/tmp/memstat-tmp_memstat.rs`) and the plan.
+    a. *Goldens and baseline* (unmodified release build, `target/tmp/jadx-rs-baseline`, goldens
+       `target/tmp/golden/<N>` at `-j 1`, Candy Crush in `golden/candycrush`; single runs, wall /
+       user / max RSS; every APK but mini exits 3):
+       | APK | `-j 1` |
+       |---|---|
+       | oreo-a11y | 3.32 s / 3.15 s / 501,392 KB |
+       | AuroraStore-4.8.1 | 14.77 / 12.83 / 1,829,436 |
+       | antennapod-3.12.3 | 9.36 / 8.71 / 1,367,220 |
+       | newpipe-0.29.1 | 15.35 / 14.24 / 1,710,904 |
+       | vlc-3.7.2 | 73.56 / 57.68 / 3,985,136 (the machine was swapping during this run; user time is inflated) |
+       | mini | 0.08 / 0.06 / 103,092 |
+       | candycrush (base.apk) | 44.01 / 38.59 / 4,905,672 |
+       Use min-of-3 runs, taken when nothing else is running, for every later comparison.
+    b. *How it was measured.* (1) A counting `#[global_allocator]` wrapper around mimalloc (live
+       requested bytes). (2) A timeline printed every N top-level `ProcessClass.generateCode`
+       calls: RSS, live bytes, units, loaded / retired / pinned bodies, `len` and capacity bytes
+       of every body arena and of `Unit.code_vars`, class-state histogram, the number of
+       `process(cls, false)` calls that reload a `GENERATED_AND_UNLOADED` class, and the root
+       arenas. (3) Live bytes after each load sub-phase and each pre-decompile pass. (4) For Java:
+       `jcmd <pid> GC.class_histogram` every 15–25 s during a `-j 1 -Xmx6g` run. Each histogram
+       forces a full GC, so its total is the **live** heap, with exact per-class instance counts.
+       The number of live `BlockNode`s is the progress axis that is common to both programs
+       (blocks are almost never garbage in jadx-rs, see c). Java with histograms is much slower
+       (Spotify 12:25 wall, 2,088 s user, 6,875,764 KB). Do not use those runs for timing.
+       heaptrack was not needed.
+    c. *Findings.*
+       - **Nothing grows superlinearly.** Live memory grows linearly with the method bodies that
+         stay loaded. Per live block: jadx-rs 2.26 KB (Spotify), 2.0 KB (Candy Crush), 1.95 KB
+         (AuroraStore); Java 1.21 KB (Spotify) and 1.13 KB (Candy Crush). jadx-rs keeps
+         **~1.8× Java's live bytes per retained body, on every app**. Small apps hide this
+         because Java's RSS there is mostly heap it has not collected yet: Candy Crush Java live
+         is 2.22 GB at 1.33M blocks, where jadx-rs is at ~3.7 GB. Java's 5.13 GB RSS on Candy
+         Crush is mostly uncollected garbage. On Spotify, Java's live heap reaches **6.37 GB**
+         (4.23M blocks) at the end, so Java runs right at `-Xmx6g`. jadx-rs, extrapolated to the
+         end along the block axis, would need **~11.4 GB** live.
+       - **Spotify timeline** (top-level classes done / live MB / RSS MB / loaded bodies /
+         arena blocks): 1 / 1,724 / 1,844 / 104 / 0; 20,001 / 1,860 / 1,921 / 5,147 / 41k;
+         30,001 / 3,465 / 3,635 / 60,708 / 765k; 40,001 / 5,304 / 5,654 / 128,546 / 1,607k;
+         46,001 / 6,718 / 7,193 / 180,287 / 2,218k. It was killed before 48,001 of 75,061, about
+         75 s in. The first ~10k classes (batches of classes without dependencies) leave nothing
+         loaded. After that, every batch leaves its re-processed dependencies loaded
+         (20,766 reloads of `GENERATED_AND_UNLOADED` classes by 46,001; Candy Crush 20,294 by the
+         end, where 221,788 of 272,861 methods are loaded). **This retention is Java's own**
+         (`ProcessClass.process(dep, false)` → `PROCESS_COMPLETE`, never unloaded; 23c, 22a) and
+         stays.
+       - **Where Spotify's 6.72 GB is at the kill** (n = 46,001): base after load 1.72 GB; arena
+         slots of the loaded bodies 3.42 GB (`InsnArg` 12.98M / 990 MB, `InsnNode` 6.06M / 925,
+         `BlockNode` 2.22M / 609, `AbstractRegion` 2.64M / 342, `SSAVar` 3.25M / 297,
+         `IfCondition` 1.72M / 144, `MethodBody` 180k / 67, `LoopInfo` 37, the rest < 5 MB
+         each); unit `code_vars` 3.21M / 220 MB; heap owned by body objects and node
+         attributes (lists, attribute storage, type bounds, ...) ~1.36 GB. Not significant:
+         retired bodies (48), pinned entries (150), per-class code output (not retained; NoOp
+         code cache), the writer queue (none at `-j 1`), units (102k, small), per-unit vectors
+         (none sized by a global ID count), dex buffers (87 MB live; read whole into memory as
+         Java does).
+       - **The 1.8×: objects Java has collected.** Live instance counts, Java at the end of
+         Spotify vs jadx-rs arena entries scaled to the same block count (×4.28/2.22): insns
+         6.80M vs 11.7M, args (Register + InsnWrap + Literal) 12.0M vs 25.0M, `SSAVar` 2.16M vs
+         6.26M (jadx-rs: only 1.08M of 3.25M are in a `sVars` list), `CodeVar` 1.75M vs 6.2M,
+         regions 2.22M vs 5.1M, `IfCondition` 0.84M vs 3.3M, `Compare` 0.75M vs 2.34M, blocks
+         4.28M vs 4.28M. Arenas are append-only (21a, 23e). An object that a pass removes,
+         replaces, wraps or re-creates (SSA renaming, `CodeShrinkVisitor` wraps, region and
+         `IfMakerHelper` retries, `InitCodeVariables.rerun`, type-inference rollbacks) keeps its
+         slot and its owned heap until the whole body is dropped. In Java the object is
+         unreachable at that point and the GC frees it. For a body that `codegen` unloads right
+         after processing, this costs nothing extra. For a retained body (all of them by the end
+         of a large app) it is kept until teardown. Projected to the end of Spotify:
+         ~3.1 GB of dead slots (args 1.04 GB, insns 0.78, `SSAVar` 0.39, regions 0.39,
+         CodeVars 0.31, conditions 0.21) plus ~0.9 GB of heap they own. This is **~4 GB of the
+         ~5 GB gap**. Java frees these objects in its GC as soon as nothing references them.
+       - **Live objects are also larger than Java's.** `AttributeStorage` (embedded in every
+         `AttrNode`: insns, args, blocks, regions, ...) is 40 B: kind byte + `EnumSet<AFlag>` u64
+         + `Vec` 24 B. Java's is 24 B, plus a map only when the node has an attribute (3.3M maps
+         for 11.5M storages on Spotify). Arena element sizes: `InsnNode` 160 B (Java ~40–48 B per
+         subclass object + list), `InsnArg` 80 B (Java `RegisterArg` 32 B), `BlockNode` 288 B,
+         `AbstractRegion` 136 B, `SSAVar` 96 B, `IfCondition` 88 B, `CodeVar` 72 B. Root nodes:
+         `MethodNode` 400 B (Java 122 B), `FieldNode` 176 B (Java 48 B), `MethodInfo` ~190 B.
+       - **Base after load** (Spotify, live MB after each step): inputs 87 (RSS 356);
+         `load_classes` 1,153 (+1,066: 106k classes, 512k methods, 407k fields; root arena
+         slots ~480 MB of it, root arenas exactly sized by then); resources 1,251; clsp 1,413;
+         pre-decompile 1,671 (`UsageInfoVisitor` +159 live, with a transient RSS spike to
+         2,631 MB that mimalloc gives back by the first class: RSS 1,839 at n = 1); 1,724 at the
+         first class. Java's base is ~1.26 GB (its live heap at 573k blocks, 1.95 GB, minus
+         1.21 KB per block).
+       - **RSS vs live**: RSS was 7.19 GB at 6.72 GB live (+7%).
+    d. *Plan* (biggest first; one agent per item, 21e protocol: module tests, `diff -r` against
+       all seven goldens at `-j 1` and default `-j`, min-of-3 wall / user / RSS on AuroraStore,
+       Candy Crush and Spotify (`MemoryMax=8G`), revert on any output change; expected savings
+       are for the end of Spotify, projected from c):
+       - **L1. Sweep retained bodies (free what Java's GC frees).** ~4.0 GB on Spotify
+         (Candy Crush ~1.5 GB, AuroraStore ~0.5 GB). When `ProcessClass.process` leaves a class
+         loaded (the `Ok(None)` exit and the `DONT_UNLOAD_CLASS` branch, where
+         `Unit::compact_bodies` runs today), do a mark phase over the unit:
+         - **Roots:** each loaded body's `basic_blocks`, `enter_block` / `exit_block`, `region`,
+           `s_vars`, `this_arg`, `args_list`, `exception_handlers`, `loops_list` and
+           `instructions` (if not null); every attribute on the unit's `MethodNode` /
+           `ClassNode` / `FieldNode`s that holds a body ID or a `BodyRef` (`ForceReturnAttr`,
+           `EnumClassAttr`'s `EnumField.constr_insn`, ...); `CodeVar.ssa_vars` `BodyRef`s,
+           traced unit-wide because CodeVars cross bodies.
+         - **Trace:** every ID-holding field of every body type and of every body attribute
+           (`PhiListAttr`, `SpecialEdgeAttr`, `EdgeInsnAttr`, `RegionRefAttr`, `LoopLabelAttr`,
+           `LoopInfo`, `ExcSplitCrossAttr`, `TmpEdgeAttr`, catch / handler / try attributes,
+           `DeclareVariablesAttr`, ...). Implement it as a `trace` method next to each struct.
+           Back it with a checked audit, a script under `tools/` that lists every type containing
+           a body ID type and fails if one has no `trace`.
+         - **Storage:** keep every ID, so identities, epochs and `identity_hash_stand_in` order
+           do not change and no holder is rewritten (the reason 23e(1) rejected compaction).
+           `Arena` (and `GenArena` for `code_vars`) gets a sparse mode: the dense `items` of the
+           marked objects plus `remap: Box<[u32]>` (ID → index, `DEAD` sentinel; 4 B per dead
+           ID instead of the slot and its owned heap). `alloc` in sparse mode appends to both.
+           Reading a `DEAD` ID panics with "swept object". It never aliases, so a missed holder
+           shows up loudly in the goldens instead of silently corrupting output. Dense bodies
+           (everything being processed) keep today's indexing; the sparse branch is cold.
+         - **Skip the sweep** when the unit is re-entered (the `with_class_unit` path where
+           `cx.unit.top == top`: an outer pass of the same unit may hold IDs in locals), when the
+           unit has a pinned or retired body (rare: 150 pins on Spotify), and skip only the
+           `code_vars` part when `code_vars_escaped` (23 M3).
+         - **Roll out in two steps.** First an audit build that marks dead objects without
+           freeing them and panics on any read of one. Run it on all 7 APKs and
+           `cargo test -p jadx-core` until clean, then enable freeing.
+         - **Java semantics:** this is the GC rule, no more. An object unreachable from every
+           root can't be read by any Java code, so freeing it can't change output.
+         - **Side task:** count arena allocations per pass on AuroraStore and compare them with
+           the Java `new` sites of those passes. A pass that allocates where Java mutates in
+           place (copies made for the borrow checker) is a port bug, and fixing it also saves CPU.
+         - **Cost:** the mark is O(objects) once per retained load. Gate on min-of-3 user time.
+         - Files: `ir/arena.rs`, `ir/context.rs`, `core/process_class.rs`, a `trace` impl in
+           each file with a body-ID-holding struct, `tools/` audit script.
+       - **L2. Thin `AttributeStorage`.** ~0.5 GB on Spotify (~25M live attribute nodes after
+         L1, about −20 B each net). 40 → 16 B: fold the `AttributeStorageKind` byte into an unused
+         `EnumSet<AFlag>` bit (63 flags use bits 0–62), and store `attributes` as a thin vector
+         (one pointer, with length and capacity in the heap block; null when empty, which is
+         Java's lazy map). Insertion order, linear scan and API stay as they are (21 bound).
+         Add a size assertion. Files: `core/dex/attributes/attribute_storage.rs`,
+         `attr_node.rs`; possibly a small `jadx-java` thin-vec type (no new crates: offline).
+       - **L3. Smaller `InsnNode` and `InsnArg`.** ~0.35 GB. Box the large, rare
+         `InsnNodeKind` payloads (`FillArrayData`, `SwitchData`, `TernaryInsn`,
+         `FilledNewArrayNode`, `InvokeCustom*`, ...; measure each variant's `size_of` first) so
+         the kind is ≤ 16 B: `InsnNode` 160 → ≤ 112 B before L2 (6.8M live). In `RegisterArg`,
+         move the rare `s_var_view: Option<Arc<ForeignSsaVar>>` (only stored-insn copies have it)
+         out of the inline variant so `InsnArg` drops to ≤ 72 B (12M live). Size assertions
+         next to each struct. Files: `core/dex/nodes/insn_node.rs`, `core/dex/instructions/*`,
+         `core/dex/instructions/args/insn_arg.rs`, `register_arg.rs`, `ir/insn_tree.rs`.
+       - **L4. Smaller root nodes.** ~0.25 GB (Spotify: 512k methods, 407k fields, 585k method
+         infos). Box the fields of `MethodNode` (400 B) that are empty for most methods
+         (`type_parameters`, `unresolved_used`, `methods_used`, `java_node`, ...), and the same
+         for `FieldNode` (176 B) and `MethodInfo`. Measure the occupancy of each field first
+         (23f M2 pattern). Files: `core/dex/nodes/method_node.rs`, `field_node.rs`,
+         `core/dex/info/method_info.rs`.
+       - **L5. Smaller `BlockNode`, `AbstractRegion`, `IfCondition`.** ~0.25 GB (4.28M blocks,
+         2.2M regions after L1). Box the block's dominance sets that Java nulls in
+         `BlockProcessor.clearBlocksState` (`doms`, `dom_frontier`) and `dominates_on`, and the
+         rarely set region and condition fields. Measure what is set in retained bodies first.
+         Files: `core/dex/nodes/block_node.rs`, `core/dex/regions/*`,
+         `core/dex/regions/conditions/if_condition.rs`.
+       Projected Spotify end: ~11.4 GB live → ~6.0 GB live (RSS ~6.5 GB), below Java's
+       6.87 GB. L1 alone (~7.4 GB live, ~7.9 GB RSS) is about at the cap, so L2 is needed for a
+       margin. After L1–L2, check Reddit, WhatsApp, Airbnb, Duolingo, Uber Eats and DoorDash
+       under the cap. **Rejected:** unloading `PROCESS_COMPLETE` dependency classes (Java keeps
+       them; output-relevant, 22a); compacting with renumbered IDs (23e(1)); freeing at Java's
+       `remove` calls (removal is not unreachability, 23e(2)); allocator purge tuning for the
+       7% RSS slack (not a layout fix, and it does not change the live set).
+    e. *L1 outcome (implemented).* `ir/sweep.rs` (`Trace`, `Marker`), `Unit::sweep` +
+       `MethodBody::trace_roots` (`ir/context.rs`), sparse `Arena` / `GenArena` (`ir/arena.rs`),
+       `retained_unit` (`core/process_class.rs`), a `Trace` impl next to every body-ID holder,
+       `Attr::trace` and `ITypeBound::trace` (required trait methods, no-op where the type holds no
+       body ID), audit script `tools/sweep_trace_audit.py` (122 direct holder types; pass-local
+       ones listed with the reason; exits 1 on an untraced holder).
+       - **Where:** `retained_unit` replaces the two `compact_bodies` calls of
+         `ProcessClass.process`: sweep, then `compact_bodies`. It sweeps only when no frame up the
+         stack can hold this unit's IDs in locals: `Unit.busy` (incremented around the
+         `java_try` body of every `process` on the unit, decremented after it, so a throw that
+         escapes uncaught leaves it > 0 and disables sweeping for that unit: the safe side) must be
+         1, and the unit must not be parked further up the `with_unit` chain (A -> B -> A).
+         Note the plan's "skip the `cx.unit.top == top` path" was too strict: the top-level
+         `ClassNode::decompile` already holds the unit through `root.with_class_unit`, so every
+         codegen `process` takes that path; `busy` counts actual `process` frames instead.
+       - **Marking:** roots are each loaded body's `MethodNode` fields, every block and every
+         rare-arena object (blocks, insn containers, loops, handlers and try blocks are never
+         swept, so they are all roots: conservative, Java and jadx-rs have the same block count),
+         the attributes of the unit's method nodes (bare IDs in the method's own body), and of its
+         class and field nodes and body-less methods (only `BodyRef`s / `InsnTree`s resolve there).
+         "The unit's classes" are every class under a top of the unit (`RootNode::unit_member_tops`:
+         its own top, every top linked into it by `link_units`, transitively, through the reverse
+         index `unit_link_sources`, and every top split off it by `keep_class_unit_on_top_change`,
+         recorded in `unit_extra_tops`), plus the parent class of every body entry and every class
+         under that class's current top. An inlined anonymous class of another top-level class, or
+         a class moved by `notInner`, with no loaded body here still has its attributes traced.
+         `InsnTree`s keep their source body's `SSAVar`s (the `copy_into` same-body path reads
+         them). CodeVars are traced unit-wide (their `BodyRef<SsaVarId>`s cross bodies); when
+         `code_vars_escaped` every CodeVar is a root. Anything the marker cannot resolve (bare ID
+         outside a body, ID past its arena, a reachable object already freed, a CodeVar of a
+         dropped generation) abandons the sweep of the unit; nothing is freed. Units with a pinned
+         or retired body are skipped.
+       - **Storage:** `Store<T>` behind both arenas: dense `items` until a sweep frees something,
+         then `items` is emptied and a boxed `Sparse { items, map }` holds the live objects in
+         ID order and `map[id]` (`DEAD` = freed; 4 B per ID). The read fast path stays the dense
+         bounds check alone (`i < items.len()`, which a sparse store always fails); the sparse
+         lookup is out of line. A first version with an `Option<Box<Remap>>` checked on every
+         read cost +3.4% user time on AuroraStore by itself; this layout costs nothing measurable.
+         A dense arena stays dense when `dead * size_of::<T>() < 4 * ids`. `alloc` keeps working
+         after a sweep. A read of a freed ID panics with "swept object", never aliases. That
+         panic is a port bug, not a Java exception: `java_try` re-raises it with `resume_unwind`
+         like a guard conflict (18g), so a tracing hole fails the run instead of turning into a
+         class process / codegen error comment. A low-garbage arena left dense keeps its dead
+         objects readable (stale, as the object Java's GC had not yet collected would be), so
+         such a read is harmless in production and only audit mode reports it.
+       - **Audit** (`JADX_SWEEP_AUDIT=1`, kept as a debug switch): marks unreachable objects dead
+         without freeing them (reads still panic) and prints every sweep and every abandoned one
+         on stderr. Clean on all 7 APKs (0 "swept object" panics, 0 abandoned sweeps, output
+         identical; e.g. AuroraStore 10,985 sweeps / 5.88M dead objects, newpipe 9,063 / 5.88M,
+         vlc 16,091 / 11.4M, Candy Crush 32,986 / 15.5M) and under `cargo test -p jadx-core`.
+       - **Effect on object counts** (Spotify, temporary timeline instrumentation, live arena
+         entries per live block at n = 65,001): insns 1.56 (Java 1.59), args 2.79 (Java 2.80),
+         `SSAVar` 0.52 (Java 0.50), regions 0.53 (Java 0.52), `IfCondition` 0.20 (Java 0.20),
+         CodeVars 0.45 (Java 0.41). L1 reaches Java's live object counts: what remains of the
+         gap is object size (L2-L5) and owned heap. Live bytes per block went from 3.03 KB to
+         1.90 KB (Java 1.21).
+       - **Results** (`-j 1`, min of 3 alternating with `target/tmp/jadx-rs-baseline`, wall /
+         user / max RSS): AuroraStore 14.63 s / 12.71 s / 1,812,416 KB -> 14.65 / 12.97 /
+         1,464,808 (-19% RSS); antennapod 10.02 / 8.70 / 1,348,336 -> 9.88 / 8.94 / 1,136,624
+         (-16%). Single runs: Candy Crush 4,905,672 -> 3,906,564 KB (-20%), vlc 3,985,136 ->
+         3,252,256, newpipe 1,710,904 -> 1,367,080, oreo-a11y 501,392 -> 463,228. User time
+         +2-3% (the mark, ~1.2% in a profile, plus freeing what the baseline never freed); wall
+         within noise. Output byte-identical to all seven goldens at `-j 1` and the six DEV APKs
+         at default `-j`.
+       - **Spotify** (`MemoryMax=8G`, `-j 1`): still OOM-killed, but after ~100 s with 75,681
+         `.java` files written (Java writes 82,728 in total; the baseline was killed at 49,047).
+         The timeline run showed RSS 7.53 GB / live 6.97 GB at n = 65,001 (baseline: 7.19 GB at
+         n = 46,001). As projected in d, L1 alone is not enough; L2 (and L3-L5) must shrink the
+         live objects, whose count now matches Java's.
+    f. *L2 outcome (implemented).* `AttributeStorage` is 16 B (was 40 B), with a const size
+       assertion. Every `AttrNode` (insns, args, blocks, regions, conditions, method/field/class
+       nodes) shrinks by 24 B.
+       - **Kind bit:** `flags` is the raw `EnumSet<AFlag>` bit word (`u64`). Bit 63 is
+         `EMPTY_KIND_BIT`, the `EmptyAttrStorage` runtime class. Java's static check keeps
+         `AFlag` below 64 constants, so bit 63 is never a flag. `kind()` reads the bit. The
+         private `flags()` / `set_flags()` helpers give the `EnumSet` view without the bit and
+         write it back with the bit kept, so `clear_flags`, `add_all` and the rest never touch
+         the kind. `jadx-java` `EnumSet` gained `bits()` / `from_bits()` (layout helpers, not
+         Java).
+       - **Thin vector:** `attributes` is `java::thin_vec::ThinVec` (new, `jadx-java`). It is one
+         `Option<NonNull<Header>>`, null when empty. The `u32` length and capacity sit in the
+         heap block before the elements. It has `Vec`'s order and growth (minimum 4, doubling),
+         `push`, `remove`, `retain` (leaks rather than double-drops if the predicate panics) and
+         the slice API through `Deref`. Insertion order, the linear scan, the first
+         `with_capacity(2)` and the reset to unallocated when empty are unchanged.
+       - Callers changed from the `kind` field to `kind()` (`attr_node.rs`). The
+         `BlockNode` assertion went from 288 to 264 B.
+       - **Results:** `-j 1`, min of 3 alternating with `target/tmp/jadx-rs-baseline` (the
+         pre-L1 build), wall / user / max RSS:
+         - AuroraStore: 13.07 s / 12.49 s / 1,850,824 KB -> 13.20 / 12.62 / 1,392,856
+         - antennapod: 8.98 / 8.55 / 1,383,364 -> 9.08 / 8.68 / 1,087,376
+         - Against the L1 numbers in e, RSS is about 5% lower on both (1,464,808 -> 1,392,856;
+           1,136,624 -> 1,087,376).
+         - Wall versus the baseline is +1.0% / +1.1%. That includes L1's mark cost, so L2 itself
+           adds no measurable time.
+         - Single runs: vlc 3,068,424 KB (L1 3,252,256), Candy Crush 3,656,048 (L1 3,906,564),
+           newpipe 1,285,136 (L1 1,367,080), oreo-a11y 438,308 (L1 463,228).
+         - Output is byte-identical to all seven goldens at `-j 1`, and to the six DEV APKs at
+           default `-j`. `cargo test -p jadx-core` passes.
+       - **Spotify** (`MemoryMax=8G`, `-j 1`): still OOM-killed, after about 112 s (8G peak).
+         Two runs wrote 86,997 and 86,804 `.java` files before the kill (L1: 75,681). The file
+         count is not a completion fraction:
+         - Java's reference run writes only 82,728 files. Its progress log stops at 60,214 of
+           75,061 before "finished with errors".
+         - Every Java file is present in the jadx-rs output. jadx-rs has 4,269 more, for example
+           `androidx/appcompat/widget/ActionBarOverlayLayout.java`.
+         - So Java's 6.87 GB peak comes from a run that did not process every class. Check that
+           before using it as the L3-L5 target.
+         - L3-L5 are still needed.
+    g. *L3 outcome (implemented).* `InsnNode` 136 -> 88 B (`InsnNodeKind` 64 -> 16 B) and
+       `InsnArg` 56 -> 48 B (`InsnArgKind` 24 -> 16 B, `RegisterArg` 24 -> 12 B). Const size
+       assertions sit next to each struct.
+       - **Variant sizes** measured before the change: `SwitchInsn` 64, `InvokeCustomRawNode` 48,
+         `SwitchData` 40, `InvokePolymorphicNode` 32, `PhiInsn` 32, `InvokeCustomNode` 28,
+         `FillArrayData` 24, `IfNode` 24, `ConstStringNode` 16, `IndexInsnNode` 16,
+         `FillArrayInsn` 12, every other variant 8 B or less.
+       - **Boxed:** every payload over 8 B, or over 12 B for a 4-byte-aligned one:
+         `ConstStringNode`, `IfNode`, `FillArrayData`, `PhiInsn`, `SwitchData`, `SwitchInsn`,
+         `InvokeCustomNode`, `InvokeCustomRawNode`, `InvokePolymorphicNode`.
+       - **Kept inline:** `IndexInsnNode` (16 B, very common) fits through `InsnIndex`'s tag
+         niche. The assertion on `InsnNodeKind` catches a compiler that stops doing this. Matches
+         and field access go through `Box`'s auto-deref, so only the constructors and the
+         `detached_copy` arms changed.
+       - **`RegisterArg.s_var_view`** (`Option<Arc<ForeignSsaVar>>`) is gone from the arg. It now
+         lives in `RareArenas.s_var_views`, a `Vec<(ArgId, Arc<ForeignSsaVar>)>` sorted by
+         `ArgId` and read through `MethodBody::s_var_view` with a binary search. The tree-local
+         copy is `InsnTree.arg_s_var_views`.
+         - Only `InsnTree::copy_out` and `copy_into` set a view, exactly where the old
+           `detached_copy` did: a cross-body attach takes it from `ssa_var_views` for a register
+           with an `sVar`. A register without an `sVar` keeps the view it already had.
+         - The view stays independent of a later `setSVar` / `resetSSAVar`, as before.
+         - `IdMap::ssa_var_view` was removed. `NamedArg` (rare) is boxed.
+       - **Results:** `-j 1`, min of 3 alternating with `target/tmp/jadx-rs-baseline` (pre-L1),
+         wall / user / max RSS:
+         - AuroraStore: 13.09 s / 12.49 s / 1,848,120 KB -> 13.17 / 12.62 / 1,335,676
+           (L2: 1,392,856, so -4.1% from L3)
+         - antennapod: 9.00 / 8.57 / 1,381,832 -> 9.05 / 8.67 / 1,035,300 (L2: 1,087,376, -4.8%)
+         - Wall versus the baseline is +0.6% on both, which includes L1's mark cost. Against the L2
+           numbers in f (13.20 s / 9.08 s), L3 adds no time.
+         - Single runs: Candy Crush 3,478,600 KB (L2: 3,656,048), vlc 2,902,980 (L2: 3,068,424),
+           newpipe 1,204,496 (L2: 1,285,136), oreo-a11y 421,456 (L2: 438,308).
+         - Output is byte-identical to all seven goldens at `-j 1` and to the six DEV APKs at
+           default `-j`. `cargo test -p jadx-core` passes.
+       - **Spotify** (`MemoryMax=8G`, `-j 1`): **finishes** ("finished with errors, count: 909",
+         exit 3, 101,680 `.java` files).
+         - Two runs: 132.2 s wall / 120.7 s user / 8,292,492 KB max RSS, and 133.9 / 122.5 /
+           8,304,952.
+         - The peak is within ~1% of the 8 GiB cap (8,388,608 KB), and above Java's 6.87 GB
+           (whose run did not process every class, see f). With that little headroom, normal
+           run-to-run variation can still get it killed, so Spotify does not count as safely
+           under the cap.
+       - **Other six play apps** (`MemoryMax=8G`, `-j 1`, one run each with the L3 binary):
+         - OOM-killed: Reddit (~123 s, 77,745 files written), WhatsApp (~243 s, 79,838),
+           Uber Eats (~95 s, 50,719), DoorDash (~117 s, 58,026).
+         - Duolingo **finishes** (exit 3, 723 errors, 78,870 files): 123.1 s wall / 112.7 s user /
+           7,337,044 KB.
+         - Airbnb **aborts on a stack overflow** on the main thread (`has overflowed its stack`)
+           after 184 s at 7,842,096 KB, with 49,197 files written. This is a separate bug from the
+           memory problem and needs its own fix. It does not show whether Airbnb would fit.
+       - **The 8 GB target is not met after L3.** Only 2 of 8 apps finish (Spotify with ~1%
+         margin, Duolingo). L4-L5 are still needed, and the target counts as met only once all
+         eight run under `MemoryMax=8G`.
+    h. *L4 outcome (implemented).* `MethodNode` 376 -> 168 B, `FieldNode` 120 -> 88 B,
+       `MethodInfo` 112 -> 96 B, `SectionReader` 184 -> 56 B. Const size assertions sit next to
+       each struct.
+       - **Occupancy** measured first (Candy Crush, after load: 272,861 methods, 200,576 fields,
+         335,542 method infos):
+         - `java_node`: 0 methods, 0 fields (only API users call `setJavaNode`).
+         - `type_parameters`: 1,018 methods non-empty. `unresolved_used`: 76,140.
+         - `methods_used`: 162,865 non-empty, 431,995 entries in 52 MB of `HashMap` heap, plus
+           120 B inline in every method.
+         - `code_reader`: 253,922 methods. Each holds its own `SectionReader` (184 B), which
+           holds a full copy of the `DexReader` (136 B, including the `DexHeader`).
+       - **Changes:**
+         - `MethodNode.java_node` and `FieldNode.java_node` are `Option<Box<..>>` (40 -> 8 B).
+         - `methods_used` is `Option<Box<HashSet<MethodNodeKey>>>`. `None` is Java's initial
+           `new HashSet<>()`; `addUsed` and `getUsed` create the box.
+         - `MethodNodeKey` is 40 -> 12 B (`id`, `mth_info`, `hash`). The copies of `shortId` and
+           `declClass.type` are gone. Its equality is now `id ==` or `mth_info ==`, which is the
+           same relation: every `MethodInfo` comes from `InfoStorage.uniqueMethods`, keyed by
+           exactly that pair and never cleared, so two different `MethodInfoId`s never have an
+           equal pair. This also shrinks the transient `UsageInfo` sets.
+         - `MethodNode.arg_types` is `Option<Box<[ArgType]>>`. `None` is the list Java shares
+           with `mthInfo` (`this.argTypes = mthInfo.getArgumentsTypes()`), read through
+           `get_arg_types`. `updateTypes` and `updateArgTypes` store their own list.
+         - `type_parameters` and `unresolved_used` are `ThinVec`. `ThinVec` gained an
+           exact-capacity `From<Vec<T>>`. `MethodInfo.arg_types` is `Box<[ArgType]>`. All four
+           are only ever read as slices.
+         - `DexReader` (`jadx-dex-input`) keeps its four final fields in one
+           `Arc<DexReaderFields>`, so a clone is a pointer copy. Nothing mutates a `DexReader`.
+           The clone taken while the constructor reads the header still sees `header == None`.
+         - Not changed: `use_in` (callers mutate it as a `JList` through `get_use_in_mut`).
+           `AccessInfo`'s per-node `Shared` allocation stays too, because
+           `FixAccessModifiers` compares it by identity.
+       - **Results:** `-j 1`, min of 3 alternating with `target/tmp/jadx-rs-baseline` (pre-L1),
+         wall / user / max RSS:
+         - AuroraStore: 14.79 s / 12.62 s / 1,819,372 KB -> 13.94 / 12.61 / 1,276,044
+           (L3: 1,335,676, so -4.5% from L4)
+         - antennapod: 9.90 / 8.64 / 1,356,416 -> 9.25 / 8.61 / 991,684 (L3: 1,035,300, -4.2%)
+         - User time is unchanged. This session's baseline walls were higher than in g (machine
+           noise), so the wall gain is not attributed to L4.
+         - Single runs: Candy Crush 3,339,072 KB (L3: 3,478,600), vlc 2,789,568 (L3: 2,902,980),
+           newpipe 1,168,464 (L3: 1,204,496), oreo-a11y 401,208 (L3: 421,456).
+         - Output is byte-identical to all seven goldens at `-j 1` and to the six DEV APKs at
+           default `-j`. `cargo test -p jadx-core` passes.
+       - **Spotify** (`MemoryMax=8G`, `-j 1`, one run): **finishes** ("finished with errors,
+         count: 909", exit 3, 101,680 `.java` files). 134.0 s wall / 122.3 s user /
+         8,033,584 KB max RSS. That is -259 MB from L3's 8,292,492, with 4.2% headroom to the
+         8 GiB cap. It is still above Java's 6.87 GB (which, per f, did not process every class).
+         - The other six play apps were not re-run with L4. L5 is still needed.
+    i. *L5 outcome (implemented).* `BlockNode` 264 -> 232 B, `AbstractRegion` 112 -> 56 B,
+       `IfCondition` 64 -> 32 B. Const size assertions sit next to each struct.
+       - **Occupancy** measured first (Candy Crush, every loaded body at the end of the run,
+         temporary instrumentation since removed: 1.57M blocks, 909k regions, 364k conditions in
+         222k bodies):
+         - Blocks: `doms` set on all (14% of the `EmptyBitSet` kind), `dom_frontier` on 97%,
+           `idom` on 86%. So boxing the dominance data that `BlockProcessor.clearBlocksState`
+           nulls, as d planned, would save nothing: Java never nulls it after block processing,
+           and retained bodies keep it. `post_doms` is of the `EmptyBitSet` kind on 83%,
+           `i_post_dom` is set on 17%, `cleanSuccessors` is a distinct list on 3.7%.
+         - Regions: `Region` 74%, `IfRegion` 22%, `LoopRegion` 1.6%, `TryCatchRegion` 1.5%,
+           `SynchronizedRegion` 0.5%, `SwitchRegion` 0.5%. Payload sizes before: `TryCatchRegion`
+           80, `LoopRegion` 80, `IfRegion` 48, `SwitchRegion` 40, `SynchronizedRegion` 32,
+           `Region` 24 (kind enum 88).
+         - Conditions: `COMPARE` 90% (args always `Collections.emptyList()`), `OR` 4.6%,
+           `AND` 4.1%, `NOT` 1.2%, `TERNARY` < 0.1%.
+       - **Changes:**
+         - `BlockNode.post_doms` is `Option<Box<BitSet>>`. `None` is a value of the `EmptyBitSet`
+           kind: `setPostDoms` stores every such value as `None` (they are all equal, and resolved
+           question 5 already makes each `EMPTY` use a fresh value), and `get_post_doms` returns a
+           shared read-only one (`EMPTY_POST_DOMS`, a `LazyLock` constant: Java's
+           `EmptyBitSet.EMPTY`). No caller mutates `postDoms` in place.
+         - `idom` / `i_post_dom` are `u32` with `NO_BLOCK = u32::MAX` for null (16 -> 8 B).
+         - `cleanSuccessors` is `clean_own: Option<Box<JList>>` plus a `clean_set` flag in padding
+           (16 -> 8 B). The `CleanSuccessors` enum stays as the computed value
+           (`Unset` / `SameAsSuccessors` / `Own`), so `lock()`'s alias test is unchanged.
+         - `AbstractRegionKind` boxes `SwitchRegion`, `SynchronizedRegion`, `TryCatchRegion` and
+           `LoopRegion` (4.1% of regions together). `ConditionRegion.condition_blocks` (only ever
+           replaced whole) is a `ThinVec`, so `IfRegion` is 32 B and the enum 32 B.
+         - `IfCondition.args` is `Option<Box<JList<CondId>>>`. `None` is the `COMPARE`
+           constructors' `Collections.emptyList()`, and `addArg` on it still throws UOE.
+           `new IfCondition(mode, args)` boxes the list it gets, whatever its kind, and the
+           detached copy maps `None` to `None`. `compare` is a `u32` with `NO_COMPARE`, so it
+           shares a word with `mode`.
+       - **Results:** `-j 1`, min of 3 alternating with `target/tmp/jadx-rs-baseline` (pre-L1),
+         wall / user / max RSS:
+         - AuroraStore: 14.37 s / 12.59 s / 1,820,448 KB -> 13.28 / 12.46 / 1,219,900
+           (L4: 1,276,044, so -4.4% from L5)
+         - antennapod: 9.57 / 8.57 / 1,358,700 -> 8.93 / 8.51 / 961,292 (L4: 991,684, -3.1%)
+         - User time is not higher than the baseline's (it includes L1's mark cost).
+         - Single runs: Candy Crush 3,198,984 KB (L4: 3,339,072), vlc 2,663,360 (L4: 2,789,568),
+           newpipe 1,119,724 (L4: 1,168,464), oreo-a11y 394,256 (L4: 401,208).
+         - Output is byte-identical to all seven goldens at `-j 1` and to the six DEV APKs at
+           default `-j`. `cargo test -p jadx-core` passes.
+       - **Spotify** (`MemoryMax=8G`, `-j 1`, one run): **finishes** (exit 3, 101,680 `.java`
+         files). 134.1 s wall / 123.4 s user / 7,717,600 KB max RSS. That is -316 MB from L4's
+         8,033,584, with 8.0% headroom to the 8 GiB cap. It is still above Java's 6.87 GB
+         (whose run, per f, did not process every class).
+       - **Play apps re-run with L5** (same binary, `MemoryMax=8G MemorySwapMax=0`, `-j 1`, one
+         run each except Spotify; output written then deleted):
+         - Spotify, min of 3: **finishes** (exit 3, 909 errors, 101,680 `.java`). 130.6 s wall /
+           118.8 s user / **7,734,420 KB** max RSS (runs: 7,743,044 / 7,739,340 / 7,734,420).
+           That is 7.8% under the 8 GiB cap and about 12% above Java's 6.87 GB.
+         - Duolingo: **finishes** (exit 3, 723 errors, 78,870 `.java`). 121.7 s / 110.1 s /
+           6,768,040 KB. The cgroup reported a 7.2G peak, which includes page cache.
+         - Reddit: **OOM-killed** at 143 s (90,262 `.java` written).
+         - WhatsApp: **OOM-killed** at 272 s (89,180 `.java` written).
+         - Uber Eats: **OOM-killed** at 108 s (57,626 `.java` written).
+         - DoorDash: **OOM-killed** at 128 s (63,074 `.java` written).
+         - Airbnb: **aborted by a main-thread stack overflow** at 184 s (exit 134), not by memory:
+           7,335,512 KB max RSS, 49,197 `.java` written. This is a separate recursion-depth
+           bug that the earlier OOM kill (section 25 logs) had been hiding.
+         - So the round's goal (all eight under 8 GB) is **not met**. L1-L5 shrink per-body
+           layout by a constant factor, and four apps still exceed the cap. What is left is
+           retained volume (what stays live across the run), not node size. The next step is the
+           RSS/structure timeline on Reddit or Uber Eats (the fastest to OOM).
 
 ## External libraries
 

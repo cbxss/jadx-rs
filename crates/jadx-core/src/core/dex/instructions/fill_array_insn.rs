@@ -177,3 +177,11 @@ impl crate::ir::insn_tree::DetachedCopy for FillArrayInsn {
 		FillArrayInsn { target: self.target, array_data: self.array_data }
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for FillArrayInsn {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.array_data.trace(m);
+	}
+}

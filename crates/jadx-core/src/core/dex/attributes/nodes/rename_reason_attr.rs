@@ -157,6 +157,7 @@ impl IJadxAttribute for RenameReasonAttr {
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()`, which reads
 /// no cx, so it delegates to the cx-free `to_attr_string`.
 impl Attr for RenameReasonAttr {
+	fn trace(&self, _m: &mut crate::ir::sweep::Marker) {}
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		IJadxAttribute::to_attr_string(self)
 	}

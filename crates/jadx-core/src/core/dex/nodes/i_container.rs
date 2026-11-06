@@ -113,3 +113,15 @@ fn generate_not_implemented(simple_name: &str) -> JavaThrowable {
 	sb.append_str(simple_name);
 	codegen_exception::new_string(sb.build())
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for Container {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		match self {
+			Container::BlockNode(b) => b.trace(m),
+			Container::InsnContainer(c) => c.trace(m),
+			Container::AbstractRegion(r) => r.trace(m),
+		}
+	}
+}

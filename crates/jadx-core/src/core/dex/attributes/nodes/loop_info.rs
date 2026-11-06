@@ -152,3 +152,16 @@ impl JavaToString for LoopId {
 		LoopInfo::to_jstring(cx, *self)
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for LoopInfo {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.start.trace(m);
+		self.end.trace(m);
+		for b in self.loop_blocks.iter() {
+			b.trace(m);
+		}
+		self.parent_loop.trace(m);
+	}
+}

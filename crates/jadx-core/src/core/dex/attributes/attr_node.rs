@@ -38,7 +38,7 @@ fn empty_attr_storage() -> AttributeStorage {
 
 /// Java `storage == EMPTY_ATTR_STORAGE` (resolved question 5: kind check).
 fn is_empty_attr_storage(storage: &AttributeStorage) -> bool {
-	matches!(storage.kind, AttributeStorageKind::EmptyAttrStorage)
+	matches!(storage.kind(), AttributeStorageKind::EmptyAttrStorage)
 }
 
 /// Java `AttrNode`.
@@ -154,7 +154,7 @@ impl AttrNode {
 	/// `AttributeStorage.addAll` is not overridden by `EmptyAttrStorage`, so it fills a fresh
 	/// storage of either kind directly.
 	pub(crate) fn detached_clone(&self) -> AttrNode {
-		let mut storage = AttributeStorage::new_kind(self.storage.kind);
+		let mut storage = AttributeStorage::new_kind(self.storage.kind());
 		storage.add_all(&self.storage);
 		AttrNode { storage }
 	}
@@ -364,3 +364,10 @@ macro_rules! forward_attribute_node {
 
 pub(crate) use forward_attribute_node;
 forward_attribute_node!(AttrNode);
+
+/// PORTING.md 25 L1.
+impl crate::ir::sweep::Trace for AttrNode {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		crate::ir::sweep::Trace::trace(&self.storage, m);
+	}
+}

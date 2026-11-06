@@ -33,3 +33,14 @@ impl LoopType {
 		LoopType { kind }
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for LoopType {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		match &self.kind {
+			LoopTypeKind::ForEachLoop(l) => l.trace(m),
+			LoopTypeKind::ForLoop(l) => l.trace(m),
+		}
+	}
+}

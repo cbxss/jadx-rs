@@ -8,6 +8,7 @@ use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::nodes::block_node::BlockNode;
 use crate::core::dex::nodes::edge::Edge;
 use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::ir::sweep::Trace;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{BlockId, InsnId};
 use crate::java::hash::objects_hash;
@@ -123,6 +124,13 @@ impl IJadxAttribute for EdgeInsnAttr {
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.
 impl Attr for EdgeInsnAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		self.start.trace(m);
+		self.end.trace(m);
+		self.insn.trace(m);
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
 	}
@@ -156,5 +164,14 @@ fn get_all_contains(cx: &Ctx<'_>, block: BlockId, o: &EdgeInsnAttr) -> bool {
 			guard.get_list().iter().any(|e| o.java_equals(cx, e))
 		}
 		None => false,
+	}
+}
+
+/// PORTING.md 25 L1 (`AttrList<EdgeInsnAttr>` elements).
+impl crate::ir::sweep::Trace for EdgeInsnAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		self.start.trace(m);
+		self.end.trace(m);
+		self.insn.trace(m);
 	}
 }

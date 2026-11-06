@@ -86,6 +86,10 @@ impl TypeBoundCheckCastAssign {
 }
 
 impl ITypeBound for TypeBoundCheckCastAssign {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		crate::ir::sweep::Trace::trace(self, m);
+	}
+
 	/// Java `public BoundEnum getBound()`.
 	fn get_bound(&self) -> BoundEnum {
 		BoundEnum::ASSIGN
@@ -127,5 +131,13 @@ impl ITypeBoundDynamic for TypeBoundCheckCastAssign {
 		// to `compareTypes`, which dereferences it (NPE on null).
 		let arg_type: ArgType = update_info.get_type(cx, arg).expect("NPE: TypeUpdateInfo.getType()");
 		self.get_return_type(cx, arg_type)
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TypeBoundCheckCastAssign {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.insn.trace(m);
 	}
 }

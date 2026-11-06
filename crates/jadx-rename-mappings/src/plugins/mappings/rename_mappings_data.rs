@@ -72,6 +72,7 @@ impl IJadxAttribute for RenameMappingsData {
 /// Core attribute view (`ir/context.rs` `Attr`): Java's `toAttrString()` default is `toString()`,
 /// not overridden here, so `Object.toString()`.
 impl Attr for RenameMappingsData {
+	fn trace(&self, _m: &mut jadx_core::ir::sweep::Marker) {}
 	// JAVA-NONDET: Object.toString() prints the per-run identity hash.
 	fn to_attr_string_cx(&self, _cx: &Ctx<'_>) -> JStr {
 		object_to_string(self)

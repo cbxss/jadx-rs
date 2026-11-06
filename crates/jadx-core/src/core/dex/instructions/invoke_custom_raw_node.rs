@@ -69,11 +69,11 @@ impl InvokeCustomRawNode {
 
 	/// Fresh kind value: inherited `mth` / `type`, `this.resolve = resolve`, `callSiteValues` null.
 	fn new_data(resolve: InsnId, mth: MethodInfoId, invoke_type: InvokeType) -> InsnNodeKind {
-		InsnNodeKind::InvokeCustomRawNode(InvokeCustomRawNode {
+		InsnNodeKind::InvokeCustomRawNode(Box::new(InvokeCustomRawNode {
 			invoke: InvokeNode::new_data(mth, invoke_type),
 			resolve,
 			call_site_values: None,
-		})
+		}))
 	}
 
 	/// Java `public InvokeCustomRawNode(InvokeNode resolve, MethodInfo mthInfo, InsnData insn, boolean isRange)`:
@@ -221,5 +221,13 @@ impl crate::ir::insn_tree::DetachedCopy for InvokeCustomRawNode {
 			resolve: m.insn(self.resolve),
 			call_site_values: self.call_site_values.clone(),
 		}
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for InvokeCustomRawNode {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.resolve.trace(m);
 	}
 }

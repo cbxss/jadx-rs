@@ -375,3 +375,15 @@ impl JavaToString for HandlerId {
 		ExceptionHandler::to_jstring(cx, *self)
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for ExceptionHandler {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.handler_block.trace(m);
+		self.blocks.trace(m);
+		self.handler_region.trace(m);
+		self.arg.trace(m);
+		self.try_block.trace(m);
+	}
+}

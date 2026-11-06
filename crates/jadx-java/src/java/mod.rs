@@ -17,6 +17,7 @@ pub mod nio;
 pub mod object;
 pub mod props;
 pub mod text;
+pub mod thin_vec;
 pub mod reflect;
 pub mod tim_sort;
 pub mod util;

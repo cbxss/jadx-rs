@@ -216,3 +216,11 @@ impl crate::ir::insn_tree::DetachedCopy for TernaryInsn {
 		TernaryInsn { condition: self.condition.map(|c| m.cond(c)) }
 	}
 }
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for TernaryInsn {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.condition.trace(m);
+	}
+}

@@ -19,8 +19,9 @@ use crate::java::{JList, JStr, JStrBuilder};
 pub struct MethodInfo {
 	name: JStr,
 	ret_type: ArgType,
-	// Java List field: JList (may be the immutable `Collections.emptyList()` from Utils.collectionMap).
-	arg_types: JList<ArgType>,
+	// Java List field. Only read as a slice, so the exact-length boxed slice of the `JList` the
+	// constructor gets (PORTING.md 25 L4: 16 B instead of 32 B, no spare capacity).
+	arg_types: Box<[ArgType]>,
 	decl_class: ClassInfoId,
 	short_id: JStr,
 	raw_full_id: JStr,
@@ -28,6 +29,8 @@ pub struct MethodInfo {
 
 	alias: JStr,
 }
+
+const _: () = assert!(std::mem::size_of::<MethodInfo>() == 96);
 
 impl MethodInfo {
 	fn new(
@@ -53,7 +56,7 @@ impl MethodInfo {
 			name: name.clone(),
 			alias: name,
 			decl_class,
-			arg_types: args,
+			arg_types: args.into_items().into_boxed_slice(),
 			ret_type,
 			short_id,
 			raw_full_id,

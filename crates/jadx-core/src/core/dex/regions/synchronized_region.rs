@@ -63,11 +63,11 @@ impl SynchronizedRegion {
 		let region = Region::new_opt(cx, None);
 		// JAVA: super(parent); this.enterInsn = insn;
 		let this = cx.body_mut().regions.alloc(AbstractRegion::new_kind(
-			AbstractRegionKind::SynchronizedRegion(SynchronizedRegion {
+			AbstractRegionKind::SynchronizedRegion(Box::new(SynchronizedRegion {
 				enter_insn: insn,
 				exit_insns: Vec::new(),
 				region,
-			}),
+			})),
 			Some(parent),
 		));
 		AbstractRegion::set_parent(cx, region, Some(this));
@@ -129,5 +129,15 @@ impl SynchronizedRegion {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("Synchronized:").append(&Region::to_jstring(cx, region));
 		sb.build()
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (sweep of retained bodies).
+impl crate::ir::sweep::Trace for SynchronizedRegion {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		self.enter_insn.trace(m);
+		self.exit_insns.trace(m);
+		self.region.trace(m);
 	}
 }

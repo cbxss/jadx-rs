@@ -7,6 +7,7 @@ use crate::core::dex::attributes::a_type;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::insn_node::InsnNode;
+use crate::ir::sweep::Trace;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{BodyRef, ClassId, FieldId, InsnId, MethodId};
 use crate::java::{JStr, JStrBuilder};
@@ -204,7 +205,21 @@ impl IJadxAttribute for EnumClassAttr {
 
 /// Core attribute view (`ir/context.rs` `Attr`): `toAttrString()` -> `this.toString()` with `cx`.
 impl Attr for EnumClassAttr {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		#[allow(unused_imports)]
+		use crate::ir::sweep::Trace;
+		for f in &self.fields {
+			f.trace(m);
+		}
+	}
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		self.to_jstring(cx)
+	}
+}
+
+/// PORTING.md 25 L1.
+impl crate::ir::sweep::Trace for EnumField {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		self.constr_insn.trace(m);
 	}
 }

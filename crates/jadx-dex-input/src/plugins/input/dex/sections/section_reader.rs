@@ -35,13 +35,16 @@ use crate::plugins::input::dex::utils::m_utf8;
 ///
 /// `dex_reader` is a value per OWNERSHIP.tsv, so each `SectionReader` holds a copy of the
 /// `DexReader` (all its fields are `final`; `buf` storage is shared). Java shares one object; a
-/// `Shared<DexReader>` handle would need an `overrides.tsv` row (guide gap).
+/// `Shared<DexReader>` handle would need an `overrides.tsv` row (guide gap). The copy is a
+/// pointer copy: `DexReader` keeps its final fields in one shared block (PORTING.md 25 L4).
 #[derive(Clone)]
 pub struct SectionReader {
 	buf: ByteBuffer,
 	dex_reader: DexReader,
 	offset: i32,
 }
+
+const _: () = assert!(std::mem::size_of::<SectionReader>() <= 56);
 
 impl SectionReader {
 	/// Java `public SectionReader(DexReader dexReader, int off)`.
