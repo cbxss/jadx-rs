@@ -3263,7 +3263,7 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        - **Not planned.** Lowering the thread stack to Java's 1 MB depth. That would change the
          large-stack outputs DIVERGENCES records (e.g. AuroraStore `GridLayoutManager`).
          Allocator purge tuning for the 7% RSS slack is still rejected (25d).
-27. **Retained dependency classes (design study, revised once after review).** The question: Java
+27. **Retained dependency classes (design study, revised once after review; implemented, i).** The question: Java
     (and jadx-rs, faithfully) keeps the full IR of every dependency class that reached
     `PROCESS_COMPLETE`. Can jadx-rs keep only what later readers actually read, with byte-identical
     output, no caches, and get Uber Eats and DoorDash to finish at `-j 1` under 8 GB? **Answer: yes
@@ -3649,6 +3649,196 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        and the seven goldens under the 21e protocol, recording max RSS, cgroup `memory.peak`,
        THP mode, and live / gap at every timeline sample and at the end. K1 trimming is not
        justified as the next RSS lever until an A/B run shows it lowers max RSS (g).
+    i. *Implementation (worktree `wf/drop` from dfbd7d2).* The K2 drop of d, with the keep rules
+       as corrected (d(4) chain walk, d(5) structural), the `Dropped` marker and the audit of f(1),
+       and the CLI-only switch of f(2). It changes only what is retained, never what is computed.
+       Patch and run logs: `/home/cbass/Code/jadx-rs-wt/artifacts/drop/` (`k2-body-drop.patch`,
+       `logs/`).
+       - **Where.**
+         - `core/process_class.rs`: `drop_completed_bodies` (the d loop over the class and its inner
+           classes, recursively), `keep_rule` (d(1)-(3) and (5)), `codegen_host_elsewhere` /
+           `codegen_link` (d(4)), and `unit_on_stack` (the sweep guard, shared with
+           `retained_unit`). `process` takes `was_generated` at entry and calls the drop on the
+           non-codegen path before `retained_unit`, so the sweep that follows frees the CodeVars
+           that only dropped bodies held.
+         - d(4) walk: `ANONYMOUS_CLASS.outer`, else `INLINED.inlineCls`, else the parent while
+           inner, until a class with none of them. It is bounded by the class count (going over
+           the bound keeps the class). It reports "own attribute" (the class's own link already
+           leaves the top) or "inherited from the chain".
+         - d(5): `ret_type.is_array() || MethodInfo` return type `is_array()` (current and
+           signature return type; both are fixed by then).
+         - d(6) (added after review, retention only): a body that a holder pinned at its current
+           epoch (`Unit::is_pinned_current`; the holders are FIELD_REPLACE VAR `BodyRef`s) is kept.
+           Dropping it would only move it whole to `BodyPins.retired`. Retired bodies are sweep
+           roots, never swept or shrunk, so the drop would keep more than the baseline, whose
+           `retained_unit` sweeps and shrinks the same current body. Checked after d(1)-d(5), so
+           its row counts only bodies that would otherwise be dropped. It kept 0 bodies on
+           AuroraStore and newpipe, so no earlier run had a pinned drop either.
+       - **The marker** (`ir/context.rs`, `ir/body_drop.rs`).
+         - `BodyEntry.mark: Cell<u8>` lives in the slot's padding (the entry stays 24 B, asserted).
+           `Unit::drop_body` runs `replace_body(None)` (a pinned body moves to `retired`, as on
+           unload) and sets `DROPPED`.
+         - The mark is looked at **only when the slot has no current body**. `Unit::body` /
+           `body_mut` return a loaded body exactly as before. On `None` they call a cold
+           `marked_body`, which panics with `dropped body: <cls>.<mth> ...` on `DROPPED`.
+           `is_guard_conflict_panic` (jadx-java `exceptions.rs`) re-raises that message past
+           `java_try`, like `swept object:`, so no Java catch swallows it.
+         - Unaffected: `has_body` is unchanged and `MethodNode.loaded` stays true. Every
+           `put_body` (unload / load) resets the mark.
+         - `Ctx::body_at` and `with_body_at` (and `with_body_at_view`, through `body_at`) probe the
+           slot without the panic. A matching live body is served. Otherwise the retired copy at
+           that epoch is served. If there is no retired copy and the slot is `DROPPED`,
+           `body_drop::dropped_read` panics `dropped body: ...` (fix after review). Before the fix,
+           an unpinned `BodyRef` at the dropped body's epoch (EnumField `constr_insn`, CodeVar
+           `ssa_vars`), which the baseline serves from the current body, fell through to
+           `stale body reference: ... was not pinned`. That message is not in
+           `is_guard_conflict_panic`, so `java_try` turned it into a catchable RuntimeException,
+           and a silent output change was possible. `with_body_at` takes the mark off for `f`
+           and puts it back after (also when `f` unwinds). Its retired-swap path restores
+           `DROPPED` after the swap back.
+         - `Unit::is_dropped` / `raw_body` are the non-panicking probes. The sweep, compaction and
+           `reset_code_vars_if_no_body` read the slot directly (`BodyEntry::live`).
+       - **Enabling.** `RootNode::set_drop_completed_bodies` (default off) is set by `jadx-cli`
+         `save` around `JadxDecompiler.save` and cleared after it, also when the save throws. API
+         and plugin paths never set it, so a regenerated class (`JavaClass.decompile`,
+         `getCodeStr`, `decompileWithMode`) never sees a dropped slot. Single-class mode does not go
+         through `save` and is unaffected.
+       - **`JADX_DROP_AUDIT`** (read once; `ir/body_drop.rs` module doc).
+         - Unset: drop.
+         - `stats`: drop, and print the decision counts per keep rule after the save.
+         - `1`: audit. Nothing is dropped. Each decided body is marked with its decision and its
+           body is parked in `BodyPins.audit`, so a read takes the cold `None` path, is recorded
+           and gets the body back. The sweep and the other unit-internal readers see it as loaded
+           (`live`), so an audit run sweeps exactly like a normal run, and its output was
+           identical to the goldens (AuroraStore, oreo, antennapod, newpipe).
+           - Reads are classified by the innermost `ProcessClass.process` frame's top (a
+             thread-local set in `process` only in audit mode): own vs foreign.
+           - Epoch-accessor reads (`body_at`, `with_body_at`, `with_body_at_view`) of a marked
+             body are recorded the same way unless a holder pinned that epoch (`Unit::epoch_read`;
+             fix after review). Before the fix they were never recorded, so "dropped-body reads 0"
+             covered only `Unit::body` / `body_mut`, and an unpinned epoch read that would fail
+             after a real drop was invisible. Re-run after the fix: AuroraStore and newpipe still
+             have 0 dropped-body reads, with the same per-rule rows as before.
+           - The report gives, per decision, bodies, bodies read and hits. The first 10 reads of
+             would-be-dropped bodies are printed with a backtrace.
+         - The audit stash (rather than a mark check on the loaded-body path) keeps the hot
+           accessor unchanged in normal runs: a check on that path cost about +0.5 s user on
+           AuroraStore (`Ctx::body` stopped being inlined: 8.3% self time in perf).
+       - **Unit tests** (`process_class.rs` `tests`; fixture: K2 top `T`, other top `X`,
+         `A` = anonymous class of `T` with outer `X`, `B` = anonymous class of `A`, `C` = named
+         inner class of `A`, `D` = anonymous class of `T` with outer `T`, `E` = named inner class
+         of `T`, `T.values(): String[]`, `T.run(): void`):
+         - `k2_keep_rules`: A own, B and C chain, `values` (5), others drop.
+         - `k2_drop_keeps_nested_cross_top_and_values_provider`: after the drop, A/B/C/values are
+           loaded and readable; run/D/E are dropped with `has_body` still true.
+         - `k2_drop_skipped_when_unit_busy`: the guard.
+         - `k2_pinned_current_body_is_kept`: d(6). A pinned `T.run` is kept and read through
+           `with_body_at`. Once unpinned, the next decision drops it.
+         - `k2_unpinned_epoch_read_of_dropped_body_panics`: an unpinned read of dropped `T.run`
+           at its epoch through `body_at`, `with_body_at_view` and `with_body_at` (the last two
+           inside `java_try`) panics `dropped body:`, which is re-raised, and the mark stays.
+         - `k2_audit_records_unpinned_epoch_read`: an unpinned epoch read of an audit-marked
+           would-be-dropped body raises `dropped_reads()` on all three accessors.
+         - `k2_pinned_body_ref_read_through_body_at`: a FIELD_REPLACE VAR `BodyRef` into `T.run`,
+           dropped directly with `Unit::drop_body` (d(6) keeps it in `drop_completed_bodies`), is
+           read through `body_at`, `with_body_at_view` and `with_body_at` from `retired`, with no
+           panic, and the slot is still dropped afterwards. In the port
+           FIELD_INIT_INSN holds a detached `InsnTree` and reads no body; the `BodyRef` holders
+           are FIELD_REPLACE VAR and EnumField `constr_insn`.
+         - `k2_dropped_body_lookup_panics`: `body` / `body_mut` panic with `dropped body:`,
+           `java_try` re-raises it, and a put clears the mark.
+         - `k2_audit_mark_keeps_body_readable`: the audit stash path.
+         - Not covered: the b5 accessor path, i.e. EnumVisitor reading a values method through a
+           synthetic accessor. It needs a real enum `<clinit>`; rule (5) covers it by signature
+           and `k2_keep_rules` covers the rule.
+       - **Audit** (`JADX_DROP_AUDIT=1`, same binary). 0 dropped-body reads on all four.
+         Columns: bodies kept per rule, then bodies read (all foreign):
+         | APK | K2 classes | dropped | (2) | (3) | (4) own | (4) chain | (5) | read (2)/(3)/(4)own/(4)chain |
+         |---|---|---|---|---|---|---|---|---|
+         | oreo-a11y | 1,009 | 16,018 | 12 | 105 | 0 | 0 | 537 | 0/0/0/0 |
+         | AuroraStore | 7,583 | 83,156 | 53 | 273 | 2 | 0 | 1,064 | 6/2/2/0 |
+         | antennapod | 4,363 | 54,564 | 4 | 645 | 0 | 0 | 1,119 | 0/0/0/0 |
+         | newpipe | 5,833 | 52,321 | 30 | 331 | 10 | **5** | 865 | 3/6/8/**5** |
+         Rule (1) kept 0 everywhere. Rule (5) bodies were never read (it is the safety rule for
+         b5). **newpipe exercises b4.** 5 bodies are kept only by the inherited chain rule, and
+         all 5 are read by another top's codegen (11,298 hits). The prototype's per-class check
+         would have dropped them. (newpipe was not in the study's APK set.)
+       - **Output.** Every DEV APK (oreo-a11y, AuroraStore, antennapod, newpipe, vlc, mini, Candy
+         Crush) at `-j 1` and at the default `-j` is `diff -r` identical to goldens built first
+         from the unmodified tree (`target/tmp/golden/<N>`, baseline binary, `-j 1`). Reddit's
+         full output is `diff -r` identical to its baseline (94,596 files, 416,112,946 B each).
+         No run panicked with `dropped body`, so no run read a dropped body.
+       - **Peak RSS, `-j 1`, release, 8G cap, THP `madvise`.** Baseline = unmodified build
+         (`target/tmp/jadx-rs-baseline`). DEV rows are single runs; the two timed apps are below.
+         | APK | baseline max RSS | drop max RSS | change |
+         |---|---|---|---|
+         | oreo-a11y | 321,524 KB | 227,448 | -29.3% |
+         | AuroraStore | 1,001,340 | 587,964 | -41.3% |
+         | antennapod | 771,528 | 443,852 | -42.5% |
+         | newpipe | 900,524 | 592,268 | -34.2% |
+         | vlc | 2,100,748 | 1,194,136 | -43.2% |
+         | Candy Crush | 2,581,660 | 1,477,384 | -42.8% |
+         | Reddit | 6,735,444 (2:38.5) | 4,094,112 (2:41.3) | -39.2% |
+         | **Uber Eats** | OOM under the cap (26, 27 e) | **6,585,388 = 6.28 GiB**, 4:01, exit 3, 979 errors, 130,098 `.java` | |
+         | **DoorDash** | OOM under the cap (26) | **6,146,740 = 5.86 GiB**, 6:02, exit 3, 1,062 errors, 109,998 `.java` | |
+         - Uber Eats and DoorDash ran with `JADX_DROP_AUDIT=stats`, which drops exactly as the
+           default mode does. They finished with 0 `dropped body` panics. Their cgroup
+           `memory.peak` (page cache included) was 6,911,307,776 / 7,269,367,808 B.
+         - Max-RSS headroom against 8 GiB: Uber Eats 21.5%, DoorDash 26.7%. These match the
+           prototype (6,569,704 / 6,171,712 KB), so rule (5)'s extra keeps cost nothing visible in
+           RSS.
+         - Decisions:
+           | app | K2 classes | dropped | kept (2) / (3) / (4) own / (5) | kept share |
+           |---|---|---|---|---|
+           | Uber Eats | 106,620 | 1,087,077 | 356 / 11,045 / 2 / 26,024 | 3.3% |
+           | DoorDash | 80,975 | 654,260 | 300 / 4,846 / 0 / 13,359 | 2.8% |
+           | Reddit | 71,491 | 470,429 | 294 / 3,632 / 1 / 7,784 | 2.5% |
+           - The prototype kept 1.4%. Rule (5) is most of the difference (2.3% of Uber Eats'
+             K2 bodies).
+         - Guard skips: 0 everywhere.
+         - No audit (`JADX_DROP_AUDIT=1`) run was done for Uber Eats or DoorDash: audit mode
+           frees nothing, so it would hit the baseline's OOM.
+         - Not run this round: Spotify, WhatsApp, Airbnb, Duolingo; per-sample live / gap
+           timelines (no instrumentation in the tree).
+       - **Time** (AuroraStore / antennapod, min of 3 interleaved runs, same boot, each column's
+         minimum taken separately):
+         | | max RSS | wall | user |
+         |---|---|---|---|
+         | AuroraStore baseline | 1,015,484 KB | 12.95 s | 12.42 s |
+         | AuroraStore drop | 624,484 (-38.5%) | 13.36 (+3.2%) | 12.86 (+3.5%) |
+         | antennapod baseline | 782,140 | 8.85 | 8.49 |
+         | antennapod drop | 460,524 (-41.1%) | 9.10 (+2.8%) | 8.75 (+3.1%) |
+         - **Where the time goes.** The work the drop adds is small, and freeing the bodies is
+           about offset by lower system time (fewer page faults, -0.1 to -0.3 s sys).
+         - **Code layout.** A build of the same source with the drop never enabled was already
+           +0.33 s user on AuroraStore. Every accessor variant tried came out the same:
+           - mark check on the loaded path: +0.5 s;
+           - check on the `None` path only (the final code): +0.35 s;
+           - `Ctx::body_of` reshaped to a single cold fallback: +0.4 s, and it put `Ctx::body`
+             back inline;
+           - a noreturn cold path: +0.4 s.
+           An inert `mark` field alone on the baseline source gave +0.0 to +0.2 s (the noise
+           floor of a fat-LTO rebuild).
+         - So the remaining ~3% user is code layout and inlining under fat LTO
+           (`MethodNode::get_basic_blocks`, `BlockNode::get_instructions` etc. now out of line),
+           not drop work. It is not worth chasing with `#[inline(always)]`. Some of the later
+           timing runs had a host load average of ~2.
+         - Reddit: +3.5% user, +1.8% wall.
+       - **Review round (4 findings, all confirmed and fixed).** (1)+(2) The epoch accessors
+         panicked catchably on an unpinned read of a dropped body; now they panic
+         `dropped body`. (3) Audit did not see epoch-accessor reads; now unpinned ones are
+         recorded. (4) A pinned drop freed nothing and escaped the sweep; now d(6) keeps it.
+         - Checks after the fixes: `cargo test -p jadx-core -p jadx-java` passes (34 + 112 + 3 +
+           131 tests). All 7 DEV APKs (mini, oreo-a11y, AuroraStore, antennapod, newpipe, vlc,
+           Candy Crush) are `diff -r` identical to `target/tmp/golden/<N>` at `-j 1` and at the
+           default `-j`, with 0 `dropped body` panics. Audit (`JADX_DROP_AUDIT=1`) output is also
+           identical.
+         - `-j 1` max RSS is unchanged within noise: AuroraStore 589,492 KB, antennapod 438,284,
+           newpipe 593,900, vlc 1,190,264, Candy Crush 1,453,856.
+       - **IDs and output.** Nothing is renumbered or reused: dropped slots stay, root and CodeVar
+         IDs are untouched, and no attribute changes. No observable behavior differs from Java,
+         so there is no DIVERGENCES.md row. The `JADX_DROP_AUDIT` report goes to stderr and only
+         when the variable is set.
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written
