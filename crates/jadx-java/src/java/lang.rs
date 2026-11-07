@@ -14,7 +14,8 @@
 //! Character.MIN_RADIX`). Callers that catch it use `java_try`.
 
 use super::exceptions::{
-	throw, JavaThrowable, ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, NUMBER_FORMAT_EXCEPTION,
+	throw, JavaThrowable, ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION, CLASS_CAST_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION,
+	NEGATIVE_ARRAY_SIZE_EXCEPTION, NUMBER_FORMAT_EXCEPTION,
 };
 use super::jstr::JStr;
 
@@ -593,6 +594,46 @@ pub fn aget_mut<T>(arr: &mut [T], i: i32) -> &mut T {
 pub fn aset<T>(arr: &mut [T], i: i32, v: T) {
 	let idx = check_array_index(arr.len(), i);
 	arr[idx] = v;
+}
+
+/// The length check of a Java array allocation `new T[n]`: a negative length throws
+/// NegativeArraySizeException with the length as its message (HotSpot's text, e.g. `-3`;
+/// checked on JDK 25). Returns the length as `usize` for the Rust allocation.
+#[inline]
+pub fn array_len(n: i32) -> usize {
+	if n < 0 {
+		throw(JavaThrowable::new(&NEGATIVE_ARRAY_SIZE_EXCEPTION, n.to_string()));
+	}
+	n as usize
+}
+
+/// HotSpot's ClassCastException message (`SharedRuntime::generate_class_cast_message`, JDK 25)
+/// for a checkcast of an object of class `from` to class `to` (binary names). Every class is
+/// placed as the jadx CLI loads it: `java.*` in `module java.base of loader 'bootstrap'`, all other
+/// classes (jadx and its libraries are on the launcher's `-classpath`) in `unnamed module of loader
+/// 'app'`. Checked against JDK 25: `class java.lang.Integer cannot be cast to class
+/// java.lang.String (java.lang.Integer and java.lang.String are in module java.base of loader
+/// 'bootstrap')`.
+pub fn class_cast_message(from: &str, to: &str) -> String {
+	fn place(name: &str) -> &'static str {
+		if name.starts_with("java.") {
+			"module java.base of loader 'bootstrap'"
+		} else {
+			"unnamed module of loader 'app'"
+		}
+	}
+	let (pf, pt) = (place(from), place(to));
+	if pf == pt {
+		format!("class {from} cannot be cast to class {to} ({from} and {to} are in {pf})")
+	} else {
+		format!("class {from} cannot be cast to class {to} ({from} is in {pf}; {to} is in {pt})")
+	}
+}
+
+/// Java `(To) obj` failing on a non-null `obj` of class `from`: throws ClassCastException with
+/// HotSpot's message ([`class_cast_message`]).
+pub fn throw_class_cast(from: &str, to: &str) -> ! {
+	throw(JavaThrowable::new(&CLASS_CAST_EXCEPTION, class_cast_message(from, to)))
 }
 
 /// How `System.arraycopy` names the array in its messages: `byte[3]`, `object array[3]`.
@@ -1434,6 +1475,65 @@ impl System {
 		let origin = *ORIGIN.get_or_init(Instant::now);
 		(Instant::now().duration_since(origin).as_nanos() as i64).wrapping_add(OFFSET)
 	}
+
+	/// `System.arraycopy(src, srcPos, dest, destPos, length)` between two distinct arrays. The
+	/// checks and ArrayIndexOutOfBoundsException messages are HotSpot's (`copy_array`), checked
+	/// against JDK 25: negative index or length first, then the last source / destination index,
+	/// and a zero-length copy at a valid position does nothing. A copy within one array goes
+	/// through [`System::arraycopy_within`].
+	pub fn arraycopy<T: Clone + 'static>(src: &[T], src_pos: i32, dest: &mut [T], dest_pos: i32, length: i32) {
+		check_arraycopy::<T>(src.len(), src_pos, dest.len(), dest_pos, length);
+		let (s, d, n) = (src_pos as usize, dest_pos as usize, length as usize);
+		dest[d..d + n].clone_from_slice(&src[s..s + n]);
+	}
+
+	/// `System.arraycopy(arr, srcPos, arr, destPos, length)`: source and destination are the same
+	/// array; overlapping ranges copy as if through a temporary array (JLS), i.e. `copy_within`.
+	pub fn arraycopy_within<T: Copy + 'static>(arr: &mut [T], src_pos: i32, dest_pos: i32, length: i32) {
+		check_arraycopy::<T>(arr.len(), src_pos, arr.len(), dest_pos, length);
+		let (s, d, n) = (src_pos as usize, dest_pos as usize, length as usize);
+		arr.copy_within(s..s + n, d);
+	}
+}
+
+/// HotSpot `ObjArrayKlass/TypeArrayKlass::copy_array` range checks (null and type checks do not
+/// apply to Rust slices).
+fn check_arraycopy<T: 'static>(src_len: usize, src_pos: i32, dest_len: usize, dest_pos: i32, length: i32) {
+	let aioobe = |msg: String| throw(JavaThrowable::new(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION, msg));
+	if src_pos < 0 || dest_pos < 0 || length < 0 {
+		if src_pos < 0 {
+			aioobe(format!(
+				"arraycopy: source index {} out of bounds for {}",
+				src_pos,
+				java_array_name::<T>(src_len as i64)
+			));
+		} else if dest_pos < 0 {
+			aioobe(format!(
+				"arraycopy: destination index {} out of bounds for {}",
+				dest_pos,
+				java_array_name::<T>(dest_len as i64)
+			));
+		} else {
+			aioobe(format!("arraycopy: length {} is negative", length));
+		}
+	}
+	// HotSpot compares `(unsigned int) length + (unsigned int) pos`; both are non-negative here.
+	let last_src = length as u32 + src_pos as u32;
+	let last_dest = length as u32 + dest_pos as u32;
+	if last_src as usize > src_len {
+		aioobe(format!(
+			"arraycopy: last source index {} out of bounds for {}",
+			last_src,
+			java_array_name::<T>(src_len as i64)
+		));
+	}
+	if last_dest as usize > dest_len {
+		aioobe(format!(
+			"arraycopy: last destination index {} out of bounds for {}",
+			last_dest,
+			java_array_name::<T>(dest_len as i64)
+		));
+	}
 }
 
 #[cfg(test)]
@@ -1447,5 +1547,117 @@ mod system_tests {
 		let a = System::nano_time();
 		let b = System::nano_time();
 		assert!(b >= a && a > 0);
+	}
+
+	fn aioobe_msg(f: impl FnOnce()) -> String {
+		let e = crate::java::exceptions::java_try(|| {
+			f();
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&crate::java::exceptions::ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+		e.get_message().unwrap().to_string()
+	}
+
+	/// Messages and check order as printed by JDK 25 (`java -Xmx64m M.java`, PORTING.md 28 f).
+	#[test]
+	fn arraycopy_jdk_messages() {
+		#[derive(Clone, Copy, PartialEq, Debug)]
+		struct O(i32);
+		let s = [Some(O(1)), Some(O(2)), Some(O(3))];
+		let mut d: [Option<O>; 3] = [None; 3];
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, -1, &mut d.clone(), 0, 1)),
+			"arraycopy: source index -1 out of bounds for object array[3]"
+		);
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, 0, &mut d.clone(), -2, 1)),
+			"arraycopy: destination index -2 out of bounds for object array[3]"
+		);
+		assert_eq!(aioobe_msg(|| System::arraycopy(&s, 0, &mut d.clone(), 0, -5)), "arraycopy: length -5 is negative");
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, 2, &mut d.clone(), 0, 2)),
+			"arraycopy: last source index 4 out of bounds for object array[3]"
+		);
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, 0, &mut d.clone(), 2, 2)),
+			"arraycopy: last destination index 4 out of bounds for object array[3]"
+		);
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, 4, &mut d.clone(), 0, 0)),
+			"arraycopy: last source index 4 out of bounds for object array[3]"
+		);
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, -1, &mut d.clone(), -1, -1)),
+			"arraycopy: source index -1 out of bounds for object array[3]"
+		);
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy(&s, 0, &mut d.clone(), 0, i32::MAX)),
+			"arraycopy: last source index 2147483647 out of bounds for object array[3]"
+		);
+		let mut b = [0i8; 3];
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy_within(&mut b, 2, 3, 1)),
+			"arraycopy: last destination index 4 out of bounds for byte[3]"
+		);
+		let mut ia = [0i32; 2];
+		assert_eq!(
+			aioobe_msg(|| System::arraycopy_within(&mut ia, 0, 1, 2)),
+			"arraycopy: last destination index 3 out of bounds for int[2]"
+		);
+		// a zero-length copy at the end is fine
+		System::arraycopy(&s, 3, &mut d, 0, 0);
+		assert_eq!(d, [None; 3]);
+		System::arraycopy(&s, 1, &mut d, 0, 2);
+		assert_eq!(d, [Some(O(2)), Some(O(3)), None]);
+		// overlapping copy within one array behaves like memmove
+		let mut m = [1, 2, 3, 4];
+		System::arraycopy_within(&mut m, 0, 1, 3);
+		assert_eq!(m, [1, 1, 2, 3]);
+	}
+
+	fn thrown(f: impl FnOnce()) -> crate::java::JavaThrowable {
+		crate::java::exceptions::java_try(|| {
+			f();
+			Ok(())
+		})
+		.unwrap_err()
+	}
+
+	/// `new int[-3]` on JDK 25: `java.lang.NegativeArraySizeException: -3`.
+	#[test]
+	fn array_len_negative_is_jdk_nase() {
+		assert_eq!(super::array_len(0), 0);
+		assert_eq!(super::array_len(7), 7);
+		let e = thrown(|| {
+			super::array_len(-3);
+		});
+		assert_eq!(e.to_string(), "java.lang.NegativeArraySizeException: -3");
+	}
+
+	/// Messages printed by JDK 25 for classes on the `-classpath` (PORTING.md 28 g).
+	#[test]
+	fn class_cast_jdk_messages() {
+		assert_eq!(
+			super::class_cast_message("java.lang.Integer", "java.lang.String"),
+			"class java.lang.Integer cannot be cast to class java.lang.String (java.lang.Integer and java.lang.String are in module java.base of loader 'bootstrap')"
+		);
+		assert_eq!(
+			super::class_cast_message("java.lang.Integer", "M$IH"),
+			"class java.lang.Integer cannot be cast to class M$IH (java.lang.Integer is in module java.base of loader 'bootstrap'; M$IH is in unnamed module of loader 'app')"
+		);
+		assert_eq!(
+			super::class_cast_message("M$Impl", "java.lang.String"),
+			"class M$Impl cannot be cast to class java.lang.String (M$Impl is in unnamed module of loader 'app'; java.lang.String is in module java.base of loader 'bootstrap')"
+		);
+		assert_eq!(
+			super::class_cast_message("N$A", "N$B"),
+			"class N$A cannot be cast to class N$B (N$A and N$B are in unnamed module of loader 'app')"
+		);
+		let e = thrown(|| super::throw_class_cast("java.lang.Byte", "java.lang.Integer"));
+		assert_eq!(
+			e.to_string(),
+			"java.lang.ClassCastException: class java.lang.Byte cannot be cast to class java.lang.Integer (java.lang.Byte and java.lang.Integer are in module java.base of loader 'bootstrap')"
+		);
 	}
 }

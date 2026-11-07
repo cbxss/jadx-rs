@@ -14,7 +14,7 @@ use jadx_java::java::object::JavaObject;
 /// overrides only `toString`.
 ///
 /// No fields and no constants. The two getters: `String getReturnType()` maps to an owned
-/// immutable `JStr`; `List<String> getArgTypes()` returns the implementor's internal list (a live
+/// immutable `Option<JStr>` (nullable, see the method); `List<String> getArgTypes()` returns the implementor's internal list (a live
 /// view, e.g. `DexMethodProto.argTypes`), so it maps to `&[JStr]` (PORTING.md "Lists returned by
 /// getters"). The `Object` methods the Java code calls through this interface (`equals`,
 /// `hashCode`, `toString`, see `InvokePolymorphicNode.isSame` / `toString`) are virtual dispatch on
@@ -31,8 +31,10 @@ use jadx_java::java::object::JavaObject;
 /// `EncodedValue` holding this object, so the concrete Java class name must be reachable. Each
 /// implementor writes its own `java_object!` line.
 pub trait IMethodProto: JavaObject + Send + Sync {
-	/// Java `String getReturnType()`: return type descriptor.
-	fn get_return_type(&self) -> JStr;
+	/// Java `String getReturnType()`: return type descriptor. Nullable: a dex proto whose
+	/// `return_type_idx` is NO_INDEX has a null return type (`SectionReader.getMethodProto`), and
+	/// an unloaded method ref has none yet.
+	fn get_return_type(&self) -> Option<JStr>;
 
 	/// Java `List<String> getArgTypes()`: argument type descriptors, in declaration order.
 	fn get_arg_types(&self) -> &[JStr];

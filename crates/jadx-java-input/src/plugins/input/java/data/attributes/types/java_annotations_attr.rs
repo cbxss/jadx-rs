@@ -77,7 +77,7 @@ impl JavaAnnotationsAttr {
 		let const_pool = cls_data.get_const_pool_reader();
 		// JAVA: `getUtf8(0)` returns null; `JadxAnnotation.type` (and the map keys) are non-null
 		// `JStr` here (as in the dex input's AnnotationsParser), and a valid class file never uses
-		// index 0 for them.
+		// index 0 for them. Java does not throw here: DIVERGENCES.md row (PORTING.md 28 h).
 		let type_: JStr = const_pool.get_utf8(reader.read_u2()).expect("NPE: annotation type is null");
 		let pairs_count = reader.read_u2();
 		// JAVA: `new LinkedHashMap<>(pairsCount)` (insertion order = class-file order; a repeated

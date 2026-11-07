@@ -57,7 +57,7 @@ use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, FieldInfoId, InsnId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
-use crate::java::lang::aset;
+use crate::java::lang::{array_len, aset};
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 
 pub struct InsnDecoder {
@@ -93,7 +93,8 @@ impl InsnDecoder {
 		debug_assert_eq!(cx.mth, Some(self.method));
 		let units_count = code_reader.get_units_count();
 		let mut instructions: Vec<Option<InsnId>> =
-			vec![None; usize::try_from(units_count).expect("NegativeArraySizeException")];
+			// JAVA: `new InsnNode[codeReader.getUnitsCount()]`: NegativeArraySizeException with the length
+		vec![None; array_len(units_count)];
 		code_reader.visit_instructions(&mut |raw_insn: &mut dyn InsnData| {
 			let offset = raw_insn.get_offset();
 			let insn: InsnId;
@@ -624,7 +625,8 @@ impl InsnDecoder {
 		let el_type: ArgType = el_type.expect("NPE: filledNewArray elType is null");
 		let type_immutable = el_type.is_primitive();
 		let regs_count = insn.get_regs_count();
-		let mut regs: Vec<ArgId> = Vec::with_capacity(usize::try_from(regs_count).expect("NegativeArraySizeException"));
+		// JAVA: `new InsnArg[regsCount]`: NegativeArraySizeException with the length
+		let mut regs: Vec<ArgId> = Vec::with_capacity(array_len(regs_count));
 		if is_range {
 			let mut r = insn.get_reg(0);
 			let mut i = 0;
@@ -641,7 +643,7 @@ impl InsnDecoder {
 				i += 1;
 			}
 		}
-		let node = FilledNewArrayNode::new(cx, el_type, regs.len() as i32);
+		let node = FilledNewArrayNode::new(cx, Some(el_type), regs.len() as i32);
 		// node.setResult(resReg == -1 ? null : InsnArg.reg(resReg, arrType));
 		for arg in regs {
 			InsnNode::add_arg(cx, node, arg);
@@ -691,7 +693,7 @@ impl InsnDecoder {
 
 		// expand call args
 		let args = utils::collection_map(proto.get_arg_types(), |t| arg_type::parse_string(t));
-		let return_type = arg_type::parse_string(&proto.get_return_type());
+		let return_type = arg_type::parse_string_nullable(proto.get_return_type().as_ref());
 		let decl_class = MethodInfo::get_decl_class(cx.root, call_mth);
 		let name = MethodInfo::get_name(cx.root, call_mth);
 		let effective_call_mth = method_info::from_details(cx.root, decl_class, name, args, return_type);

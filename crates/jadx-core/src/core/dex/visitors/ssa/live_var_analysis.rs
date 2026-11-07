@@ -8,6 +8,7 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
 use crate::ir::{BlockId, MethodId};
+use crate::java::lang::{aget, aget_mut};
 use crate::java::util::BitSet;
 use crate::jthrow;
 
@@ -54,7 +55,8 @@ impl LiveVarAnalysis {
 
 	/// Java `public BitSet getAssignBlocks(int regNum)`.
 	pub fn get_assign_blocks(&self, reg_num: i32) -> &BitSet {
-		&self.assign_blocks.as_ref().expect("NPE: assignBlocks")[reg_num as usize]
+		// JAVA: `assignBlocks[regNum]`, a `BitSet[]` read
+		aget(self.assign_blocks.as_ref().expect("NPE: assignBlocks"), reg_num)
 	}
 
 	/// Java `public boolean isLive(int blockId, int regNum)`.
@@ -64,7 +66,8 @@ impl LiveVarAnalysis {
 			tracing::warn!("LiveVarAnalysis: out of bounds block: {}, max: {}", block_id, live_in.len());
 			return false;
 		}
-		live_in[block_id as usize].get_int(reg_num)
+		// JAVA: `liveIn[blockId]`, a `BitSet[]` read (a negative id passes the check above)
+		aget(live_in, block_id).get_int(reg_num)
 	}
 
 	/// Java `public boolean isLive(BlockNode block, int regNum)`.
@@ -79,14 +82,17 @@ impl LiveVarAnalysis {
 		for &block in basic_blocks(cx, self.mth) {
 			let block_id = BlockNode::get_id(cx, block);
 			// Java `BitSet gen = uses[blockId]; BitSet kill = defs[blockId];` — aliases into the
-			// arrays; indexed in place below.
+			// arrays, read (and bounds-checked, `BitSet[]`) here, before the instructions; indexed in
+			// place below.
+			aget(self.uses.as_ref().expect("NPE: uses"), block_id);
+			aget(self.defs.as_ref().expect("NPE: defs"), block_id);
 			for &insn in BlockNode::get_instructions(cx, block) {
 				for &arg in InsnNode::get_arguments(cx, insn) {
 					if InsnArg::is_register(cx, arg) {
 						let reg_num = RegisterArg::get_reg_num(cx, arg);
-						let kill = &self.defs.as_ref().expect("NPE: defs")[block_id as usize];
+						let kill = aget(self.defs.as_ref().expect("NPE: defs"), block_id);
 						if !kill.get_int(reg_num) {
-							let r#gen = &mut self.uses.as_mut().expect("NPE: uses")[block_id as usize];
+							let r#gen = aget_mut(self.uses.as_mut().expect("NPE: uses"), block_id);
 							r#gen.set_int(reg_num);
 						}
 					}
@@ -94,9 +100,10 @@ impl LiveVarAnalysis {
 				let result = InsnNode::get_result(cx, insn);
 				if let Some(result) = result {
 					let reg_num = RegisterArg::get_reg_num(cx, result);
-					let kill = &mut self.defs.as_mut().expect("NPE: defs")[block_id as usize];
+					let kill = aget_mut(self.defs.as_mut().expect("NPE: defs"), block_id);
 					kill.set_int(reg_num);
-					self.assign_blocks.as_mut().expect("NPE: assignBlocks")[reg_num as usize].set_int(block_id);
+					// JAVA: `assignBlocks[regNum]`, a `BitSet[]` read (after `kill.set(regNum)`)
+					aget_mut(self.assign_blocks.as_mut().expect("NPE: assignBlocks"), reg_num).set_int(block_id);
 				}
 			}
 		}
@@ -125,13 +132,17 @@ impl LiveVarAnalysis {
 			changed = false;
 			for &block in blocks {
 				let block_id = BlockNode::get_id(cx, block);
+				// JAVA: `BitSet prevIn = liveInBlocks[blockId]` is read (a `BitSet[]` bounds check)
+				// before the successors; the slot itself is taken below
+				aget(&live_in_blocks, block_id);
 				new_in.clear();
 				for &successor in BlockNode::get_successors(cx, block) {
-					new_in.or(&live_in_blocks[BlockNode::get_id(cx, successor) as usize]);
+					// JAVA: `liveInBlocks[successor.getId()]`, `defs[blockId]`, `uses[blockId]`: `BitSet[]` reads
+					new_in.or(aget(&live_in_blocks, BlockNode::get_id(cx, successor)));
 				}
-				new_in.and_not(&defs[block_id as usize]);
-				new_in.or(&uses[block_id as usize]);
-				let prev_in = &mut live_in_blocks[block_id as usize];
+				new_in.and_not(aget(defs, block_id));
+				new_in.or(aget(uses, block_id));
+				let prev_in = aget_mut(&mut live_in_blocks, block_id);
 				if !(*prev_in == new_in) {
 					changed = true;
 					std::mem::swap(prev_in, &mut new_in);
@@ -168,4 +179,33 @@ fn init_bit_set_array(length: i32, bits_count: i32) -> Box<[BitSet]> {
 		i += 1;
 	}
 	array.into_boxed_slice()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::java::exceptions::{java_try, ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION};
+
+	fn aioobe_msg<T>(f: impl FnOnce() -> T) -> String {
+		let e = java_try(|| {
+			f();
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+		e.get_message().unwrap().to_string()
+	}
+
+	/// `assignBlocks[regNum]` / `liveIn[blockId]` are `BitSet[]` reads (LiveVarAnalysis.java:41, 49);
+	/// `isLive` checks only the upper bound.
+	#[test]
+	fn bitset_array_reads_are_aioobe() {
+		let mut lva = LiveVarAnalysis::new(MethodId(0));
+		lva.assign_blocks = Some(init_bit_set_array(3, 4));
+		lva.live_in = Some(init_bit_set_array(2, 4));
+		assert!(!lva.get_assign_blocks(2).get_int(0));
+		assert_eq!(aioobe_msg(|| lva.get_assign_blocks(3).get_int(0)), "Index 3 out of bounds for length 3");
+		assert!(!lva.is_live_int_int(5, 0));
+		assert_eq!(aioobe_msg(|| lva.is_live_int_int(-1, 0)), "Index -1 out of bounds for length 2");
+	}
 }

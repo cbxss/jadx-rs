@@ -356,11 +356,8 @@ impl SectionReader {
 		// Java evaluates the constructor arguments left to right: type list first, then return type.
 		let arg_types = self.read_type_list_at(params_off);
 		let return_type = self.get_type(return_type_idx);
-		// OWNERSHIP.tsv DexMethodProto.returnType is non-null (guide rule 3).
-		DexMethodProto::new(
-			arg_types.into_items(),
-			return_type.expect("NPE: DexMethodProto.returnType is non-null (OWNERSHIP.tsv)"),
-		)
+		// JAVA: getType(NO_INDEX) is null; the proto keeps it, consumers throw when they use it
+		DexMethodProto::new(arg_types.into_items(), return_type)
 	}
 
 	/// Java `public List<String> getMethodParamTypes(int idx)`.

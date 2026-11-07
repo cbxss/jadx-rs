@@ -191,10 +191,9 @@ impl JavaMethodRef {
 }
 
 impl IMethodProto for JavaMethodRef {
-	/// Java `String getReturnType()` (inherited from `JavaMethodProto`). The trait returns
-	/// non-null; an unloaded ref is Java's NPE at the caller (see the `IMethodRef` trait doc).
-	fn get_return_type(&self) -> JStr {
-		JavaMethodRef::get_return_type(self).expect("NPE: JavaMethodRef.returnType is null (not loaded)")
+	/// Java `String getReturnType()` (inherited from `JavaMethodProto`): null when not loaded.
+	fn get_return_type(&self) -> Option<JStr> {
+		JavaMethodRef::get_return_type(self)
 	}
 
 	/// Java `List<String> getArgTypes()` (inherited): live view of the internal list.

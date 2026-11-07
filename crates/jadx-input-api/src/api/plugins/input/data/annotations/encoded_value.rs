@@ -234,6 +234,43 @@ pub struct EncodedValue {
 	value: EncodedVal,
 }
 
+impl EncodedVal {
+	/// Java `getValue().getClass().getName()`: the class of the boxed value, `None` for null.
+	/// Producers box as `EncodedValueParser` / java-input `EncodedValueReader` / `ModVisitor` do:
+	/// primitives as their wrapper class, both `String` and `Type` as `java.lang.String`, an array
+	/// as the `java.util.ArrayList` they build, input-API objects as their implementor class.
+	pub fn java_value_class_name(&self) -> Option<&'static str> {
+		use jadx_java::java::JavaObject;
+		Some(match self {
+			EncodedVal::Null => return None,
+			EncodedVal::Bool(_) => "java.lang.Boolean",
+			EncodedVal::Byte(_) => "java.lang.Byte",
+			EncodedVal::Short(_) => "java.lang.Short",
+			EncodedVal::Char(_) => "java.lang.Character",
+			EncodedVal::Int(_) => "java.lang.Integer",
+			EncodedVal::Long(_) => "java.lang.Long",
+			EncodedVal::Float(_) => "java.lang.Float",
+			EncodedVal::Double(_) => "java.lang.Double",
+			EncodedVal::String(_) | EncodedVal::Type(_) => "java.lang.String",
+			EncodedVal::Field(f) => f.get_ref().java_class_name(),
+			EncodedVal::Method(m) => m.get_ref().java_class_name(),
+			EncodedVal::MethodType(p) => p.java_class_name(),
+			EncodedVal::MethodHandle(h) => h.get_ref().java_class_name(),
+			EncodedVal::Array(_) => "java.util.ArrayList",
+			EncodedVal::Annotation(a) => a.get_ref().java_class_name(),
+			EncodedVal::CoreFieldInfo(_) => "jadx.core.dex.info.FieldInfo",
+		})
+	}
+
+	/// Java `(To) value` failing: a non-null value of another class throws ClassCastException with
+	/// HotSpot's message (`java::lang::class_cast_message`). Callers handle `Null` first, since a
+	/// Java null casts to any reference type.
+	pub fn throw_class_cast(&self, to: &str) -> ! {
+		let from = self.java_value_class_name().expect("a null value casts to any type in Java");
+		jadx_java::java::lang::throw_class_cast(from, to)
+	}
+}
+
 jadx_java::java_object!(EncodedValue, "jadx.api.plugins.input.data.annotations.EncodedValue");
 
 impl EncodedValue {
@@ -343,5 +380,33 @@ impl fmt::Display for EncodedValue {
 	/// Root-free leaf type: delegates to `to_jstring` (PORTING.md "toString").
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		write!(f, "{}", self.to_jstring())
+	}
+}
+
+#[cfg(test)]
+mod class_cast_tests {
+	use super::*;
+	use jadx_java::java::exceptions::{java_try, CLASS_CAST_EXCEPTION};
+
+	fn cce(v: EncodedVal, to: &str) -> String {
+		let e = java_try(|| -> jadx_java::java::JResult<()> { v.throw_class_cast(to) }).unwrap_err();
+		assert!(e.is_instance_of(&CLASS_CAST_EXCEPTION));
+		e.get_message().unwrap().to_string()
+	}
+
+	/// JDK 25 texts for the boxed value classes (`java -cp out M`, PORTING.md 28 g).
+	#[test]
+	fn boxed_value_class_cast_messages() {
+		assert_eq!(
+			cce(EncodedVal::Int(3), "jadx.api.plugins.input.data.IMethodHandle"),
+			"class java.lang.Integer cannot be cast to class jadx.api.plugins.input.data.IMethodHandle (java.lang.Integer is in module java.base of loader 'bootstrap'; jadx.api.plugins.input.data.IMethodHandle is in unnamed module of loader 'app')"
+		);
+		assert_eq!(
+			cce(EncodedVal::Array(Vec::new()), "java.lang.String"),
+			"class java.util.ArrayList cannot be cast to class java.lang.String (java.util.ArrayList and java.lang.String are in module java.base of loader 'bootstrap')"
+		);
+		assert_eq!(EncodedVal::Type(JStr::from("La;")).java_value_class_name(), Some("java.lang.String"));
+		assert_eq!(EncodedVal::Char(1).java_value_class_name(), Some("java.lang.Character"));
+		assert_eq!(EncodedVal::Null.java_value_class_name(), None);
 	}
 }

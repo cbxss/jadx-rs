@@ -21,7 +21,7 @@ jadx.core.dex.nodes.FieldNode	javaNode	Option<JavaField>	root	lazily set
 jadx.core.dex.nodes.PackageNode	javaNode	Option<JavaPackage>	root	lazily set
 jadx.core.dex.info.ClassInfo	type	ArgType	root	never null
 jadx.core.dex.info.MethodInfo	retType	ArgType	root	never null
-jadx.core.dex.instructions.SwitchInsn	modifiedKeys	Option<Box<[SwitchKey]>>	body	SwitchKey = Int(i32)|Field(FieldInfoRef)|Str(JStr)|Default; ModVisitor, FixSwitchOverEnum
+jadx.core.dex.instructions.SwitchInsn	modifiedKeys	Option<Box<[Option<SwitchKey>]>>	body	SwitchKey = Int(i32)|Field(FieldInfoRef)|Str(JStr)|Default; ModVisitor, FixSwitchOverEnum; null element: FixSwitchOverEnum.executeReplace modifyKey(i, null) (PORTING.md 28 h)
 jadx.core.dex.regions.SwitchRegion.CaseInfo	keys	Vec<SwitchKey>	body-value	same enum incl. DEFAULT_CASE_KEY sentinel
 jadx.core.dex.regions.TryCatchRegion	catchRegions	IndexMap<HandlerKey, Container>	body	LinkedHashMap; key uses ExceptionHandler Java equals (catchTypes+offset+tryBlock)
 jadx.core.dex.regions.conditions.IfCondition	args	Vec<CondId>	body	never null
@@ -75,3 +75,12 @@ jadx.api.plugins.input.data.annotations.JadxAnnotation	values	java_util::LinkedH
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	values	java_util::LinkedHashMap<JStr, EncodedValue>	pinned-attr	built from defAnnotation.getValues() (DexAnnotationsConvert), a LinkedHashMap from AnnotationsParser
 jadx.api.plugins.input.data.attributes.types.SourceFileAttr	fileName	Option<JStr>	pinned-attr	real null: JavaSourceFileAttr.reader() `new JavaSourceFileAttr(constPool.getUtf8(reader.readU2()))` (JavaSourceFileAttr.java:14), ConstPoolReader.getUtf8(0) returns null (ConstPoolReader.java:159-160)
 jadx.api.plugins.input.data.impl.CatchData	types	Box<[Option<JStr>]>	value	null entry for a second catch-all (JavaCodeReader.convertSingleCatches)
+jadx.api.metadata.annotations.VarNode	type	Option<ArgType>	detached	real null, passed on: VarNode(mth, ssaVar) stores codeVar.getType(), null before type inference (CodeVar.java:11); JavaVariable.getFullName prints it, getType dereferences it (PORTING.md 28 h)
+jadx.core.dex.info.MethodInfo	name	Option<JStr>	root	real null: CustomRawCall/CustomLambdaCall `(String) values.get(1).getValue()` of an ENCODED_NULL into fromMethodProto; makeShortId/toString print "null", getName/getAlias callers dereference (PORTING.md 28 h)
+jadx.core.dex.info.FieldInfo	alias	Option<JStr>	root	starts as name; nullable (UserRenames rename(null), PORTING.md 28 j)
+jadx.core.dex.info.MethodInfo	alias	Option<JStr>	root	starts as name (nullable, see MethodInfo.name)
+jadx.core.dex.instructions.FilledNewArrayNode	elemType	Option<ArgType>	body	real null despite @NotNull: ReplaceNewArray passes arrType.getArrayElement(), null for a non-array new-array type; getArrayType dereferences (PORTING.md 28 h)
+jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	Vec<Option<JStr>>	pinned-attr	null element: DexAnnotationsConvert `(String) ev.getValue()` of an ENCODED_NULL in a Throws array; ArgType.object(null) throws at the consumers (PORTING.md 28 h)
+jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	Option<JStr>	pinned-attr	real null: JavaSignatureAttr.reader() ConstPoolReader.getUtf8(0), DexAnnotationsConvert.extractSignature single ENCODED_NULL; SignatureParser.getSignature returns it (PORTING.md 28 h)
+jadx.plugins.input.dex.sections.DexMethodProto	returnType	Option<JStr>	value	real null: SectionReader.getMethodProto getType(NO_INDEX); ArgType.parse(null) / equals / hashCode at the consumers (PORTING.md 28 h)
+jadx.core.dex.instructions.SwitchInsn	targetBlocks	Option<Box<[Option<BlockId>]>>	body	null element: initBlocks assigns new BlockNode[len] before the getBlockByOffset loop, so a mid-loop throw leaves null slots; InsnGen SWITCH dump NPEs in MethodGen.getLabelName(null) (PORTING.md 28 i)

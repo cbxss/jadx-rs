@@ -126,10 +126,11 @@ impl MethodThrowsVisitor {
 		if let Some(exceptions) = exceptions {
 			// Read the list out of the attribute: the loop body calls into root, so the guard is
 			// not held across it (the ExceptionsAttr list is never modified here).
-			let list: Vec<JStr> = exceptions.get().get_list().to_vec();
+			let list: Vec<Option<JStr>> = exceptions.get().get_list().to_vec();
 			if !list.is_empty() {
 				for throws_type_str in list.iter() {
-					let exc_type: ArgType = arg_type::object(throws_type_str);
+					// JAVA: ArgType.object(null) throws in Utils.cleanObjectName (`obj.charAt(0)`)
+					let exc_type: ArgType = arg_type::object(throws_type_str.as_ref().expect("NullPointerException: Cannot invoke \"String.charAt(int)\" because \"obj\" is null"));
 					if self.validate_exception(cx.root, &exc_type) == ExceptionType::NO_EXCEPTION {
 						invalid.add(exc_type);
 					} else {

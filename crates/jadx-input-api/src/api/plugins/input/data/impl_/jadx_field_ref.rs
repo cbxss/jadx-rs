@@ -49,6 +49,8 @@ impl JadxFieldRef {
 	}
 }
 
+jadx_java::java_object!(JadxFieldRef, "jadx.api.plugins.input.data.impl.JadxFieldRef");
+
 // One `impl IFieldRef` block for the whole trait (a trait can be implemented only once per type).
 // Java's members are interleaved (getter, setter, getter, setter, ..., toString); the setters
 // follow in the inherent `impl JadxFieldRef` below, and `toString` is the trait's `to_jstring`.

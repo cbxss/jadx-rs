@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use jadx_java::java::lang::aset;
+use jadx_java::java::lang::{array_len, aset};
 use jadx_java::java::JStr;
 use jadx_java::jthrow;
 
@@ -17,11 +17,11 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 /// `in` is a Rust keyword, so the parameter is `in_`.
 pub fn decode(in_: &mut SectionReader) -> JStr {
 	let len = in_.read_uleb128();
-	// Java `new char[len]`: a negative length throws NegativeArraySizeException.
+	// Java `new char[len]`: a negative length throws NegativeArraySizeException (message: the length).
 	// The `char[]` is the string's own shared buffer (one allocation, 24g C7); only a string that
 	// ends early (`k < len`, malformed input) is copied out, as `new String(out, 0, k)` does.
 	let mut buf: Arc<[u16]> =
-		std::iter::repeat_n(0u16, usize::try_from(len).expect("NegativeArraySizeException")).collect();
+		std::iter::repeat_n(0u16, array_len(len)).collect();
 	let out: &mut [u16] = Arc::get_mut(&mut buf).expect("fresh buffer is unique");
 	let mut k: i32 = 0;
 	loop {
@@ -55,5 +55,42 @@ pub fn decode(in_: &mut SectionReader) -> JStr {
 		} else {
 			jthrow!(DEX_EXCEPTION, "Bad byte");
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::plugins::input::dex::dex_reader::DexReader;
+	use jadx_java::java::exceptions::{java_try, NEGATIVE_ARRAY_SIZE_EXCEPTION};
+
+	/// A dex header (endian tag, and an empty map list after the data) followed by `data` at 0x70.
+	fn reader(data: &[u8]) -> SectionReader {
+		let mut bytes = vec![0u8; 0x70];
+		bytes[..8].copy_from_slice(b"dex\n035\0");
+		bytes[0x28..0x2C].copy_from_slice(&0x12345678i32.to_le_bytes());
+		let map_list_off = (0x70 + data.len() as i32 + 3) & !3;
+		bytes[0x34..0x38].copy_from_slice(&map_list_off.to_le_bytes());
+		bytes.extend_from_slice(data);
+		bytes.resize(map_list_off as usize + 4, 0);
+		let dex = DexReader::new(0, JStr::from("t.dex"), bytes, 0);
+		let mut r = SectionReader::new_dex_reader_int(&dex, 0);
+		r.abs_pos(0x70);
+		r
+	}
+
+	/// A declared utf16 length of -5 (uleb128 `FB FF FF FF 0F`): Java's `new char[len]` throws
+	/// `java.lang.NegativeArraySizeException: -5` (JDK 25).
+	#[test]
+	fn negative_length_is_nase_with_length() {
+		let e = java_try(|| {
+			decode(&mut reader(&[0xFB, 0xFF, 0xFF, 0xFF, 0x0F, 0]));
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&NEGATIVE_ARRAY_SIZE_EXCEPTION));
+		assert_eq!(e.get_message().unwrap().to_string(), "-5");
+		let mut ok = reader(&[2, b'h', b'i', 0]);
+		assert_eq!(decode(&mut ok).to_string(), "hi");
 	}
 }

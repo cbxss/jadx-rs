@@ -152,8 +152,9 @@ macro_rules! jthrow {
 /// converting non-Java Rust panics to the Java exception they stand for.
 ///
 /// Guard conflicts (`re-entrant Shared access …`, std `already borrowed` / `already mutably
-/// borrowed`), reads of swept arena objects (`swept object: …`, PORTING.md 25 L1) and of dropped
-/// method bodies (`dropped body: …`, PORTING.md 27) are port
+/// borrowed`), reads of swept arena objects (`swept object: …`, PORTING.md 25 L1), of dropped
+/// method bodies (`dropped body: …`, PORTING.md 27), of unpinned replaced bodies (`stale body
+/// reference: …`) and of dropped arena generations (`GenArena: stale ID …`, PORTING.md 28 i) are port
 /// bugs, never Java exceptions (PORTING.md 18g): they are re-raised with `resume_unwind` so no
 /// Java catch block (including `catch (Throwable)`) can swallow them.
 pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
@@ -226,8 +227,9 @@ fn is_explicit_java_exception_msg(msg: &str) -> bool {
 }
 
 /// Not Java: whether a panic payload is a port bug no Java catch may swallow: a borrow-guard
-/// conflict (PORTING.md 18g), a read of a swept arena object (PORTING.md 25 L1) or of a dropped
-/// method body (PORTING.md 27).
+/// conflict (PORTING.md 18g), a read of a swept arena object (PORTING.md 25 L1), of a dropped
+/// method body (PORTING.md 27), of an unpinned replaced body or of a dropped arena generation
+/// (PORTING.md 28 i).
 fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 	let msg: &str = match payload.downcast_ref::<String>() {
 		Some(s) => s.as_str(),
@@ -245,6 +247,12 @@ fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 		// PORTING.md 27: a read of a body the K2 body drop freed (`ir/body_drop.rs`) is a hole in
 		// the keep rules, never a Java exception: fail the run, not the class.
 		|| msg.starts_with("dropped body: ")
+		// PORTING.md 28 i: a `BodyRef` into a body that was replaced and not pinned (`ir/context.rs`
+		// `body_at` / `with_body_at`), and an ID from a dropped `GenArena` generation (`ir/arena.rs`),
+		// are invariant breaks of the port with no Java counterpart (a Java reference never goes
+		// stale): fail the run, not the class.
+		|| msg.starts_with("stale body reference: ")
+		|| msg.starts_with("GenArena: stale ID ")
 }
 
 fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
@@ -270,7 +278,7 @@ fn java_exception_for_panic_msg(msg: &str) -> Option<JavaThrowable> {
 		let (len, idx) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
 		return Some(JavaThrowable::new(
 			&INDEX_OUT_OF_BOUNDS_EXCEPTION,
-			format!("Index {} out of bounds for length {}", idx, len),
+			format!("Index {} out of bounds for length {}", java_index(idx), len),
 		));
 	}
 	if msg.contains("called `Option::unwrap()` on a `None` value") || msg.starts_with("NPE") {
@@ -314,6 +322,17 @@ static NAMED_PANIC_CLASSES: &[(&str, &ThrowableClass)] = &[
 	("ArithmeticException", &ARITHMETIC_EXCEPTION),
 ];
 
+/// The Java index a Rust index in a panic message stands for. The port indexes with `i as usize`
+/// of a Java `int`, so a negative Java index arrives wrapped (`-1` as 18446744073709551615): a
+/// value above `i64::MAX` cannot be a real Rust length or index and is printed as the signed
+/// value Java prints (`Index -1 out of bounds for length 3`).
+fn java_index(idx: &str) -> String {
+	match idx.parse::<u64>() {
+		Ok(v) if v > i64::MAX as u64 => (v as i64).to_string(),
+		_ => idx.to_string(),
+	}
+}
+
 /// Map std collection index/range panics (`Vec::remove`, `Vec::insert`, `Vec::swap_remove`,
 /// slice ranges) to `IndexOutOfBoundsException`.
 fn index_panic(msg: &str) -> Option<JavaThrowable> {
@@ -325,13 +344,26 @@ fn index_panic(msg: &str) -> Option<JavaThrowable> {
 		match (idx, len) {
 			(Some(i), Some(l)) => JavaThrowable::new(
 				&INDEX_OUT_OF_BOUNDS_EXCEPTION,
-				format!("Index {} out of bounds for length {}", i, l),
+				format!("Index {} out of bounds for length {}", java_index(i), l),
 			),
 			_ => JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, raw.to_string()),
 		}
 	}
+	// "insertion index (is I) should be <= len (is L)": `Vec::insert` stands for `List.add(int, E)`,
+	// whose range check (`ArrayList.rangeCheckForAdd`, `LinkedList.checkPositionIndex`) prints
+	// `Index: I, Size: L` (JDK 25).
+	if let Some(rest) = msg.strip_prefix("insertion index (is ") {
+		let idx = leading_num(rest);
+		let len = rest.split("len (is ").nth(1).and_then(leading_num);
+		return Some(match (idx, len) {
+			(Some(i), Some(l)) => {
+				JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, format!("Index: {}, Size: {}", java_index(i), l))
+			}
+			_ => JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, msg.to_string()),
+		});
+	}
 	// "removal index (is I) should be < len (is L)" and similar
-	for prefix in ["removal index (is ", "insertion index (is ", "swap_remove index (is "] {
+	for prefix in ["removal index (is ", "swap_remove index (is "] {
 		if let Some(rest) = msg.strip_prefix(prefix) {
 			let idx = leading_num(rest);
 			let len = rest.split("len (is ").nth(1).and_then(leading_num);
@@ -408,6 +440,19 @@ mod tests {
 		assert_eq!(e.class.simple_name(), "IndexOutOfBoundsException");
 		assert_eq!(e.message.unwrap(), "Index 0 out of bounds for length 0");
 
+		// A negative Java int index cast with `as usize` prints as the signed value (JDK 25:
+		// `Index -1 out of bounds for length 1`).
+		let i: i32 = std::hint::black_box(-1);
+		let e = java_try(|| Ok(v[i as usize])).unwrap_err();
+		assert_eq!(e.message.unwrap(), "Index -1 out of bounds for length 1");
+
+		// `Vec::insert` stands for `List.add(int, E)`: JDK 25 `Index: 3, Size: 0`.
+		let e = java_try(|| Ok(std::hint::black_box(Vec::<i32>::new()).insert(3, 1))).unwrap_err();
+		assert_eq!(e.class.simple_name(), "IndexOutOfBoundsException");
+		assert_eq!(e.message.unwrap(), "Index: 3, Size: 0");
+		let e = java_try(|| Ok(std::hint::black_box(vec![1]).insert(i as usize, 1))).unwrap_err();
+		assert_eq!(e.message.unwrap(), "Index: -1, Size: 1");
+
 		let e = java_try::<()>(|| panic!("EmptyStackException")).unwrap_err();
 		assert_eq!(e.class.simple_name(), "EmptyStackException");
 		assert!(e.message.is_none());
@@ -428,6 +473,25 @@ mod tests {
 		assert!(!UNCHECKED_IO_EXCEPTION.is_subclass_of(&IO_EXCEPTION));
 		assert!(INVALID_PATH_EXCEPTION.is_subclass_of(&ILLEGAL_ARGUMENT_EXCEPTION));
 		assert_eq!(NO_SUCH_FILE_EXCEPTION.simple_name(), "NoSuchFileException");
+	}
+
+	/// PORTING.md 28 i: port invariant breaks are re-raised by `java_try`, never caught as Java
+	/// exceptions.
+	#[test]
+	fn port_bug_panics_are_not_java_exceptions() {
+		for msg in [
+			"swept object: x",
+			"dropped body: x",
+			"stale body reference: MethodId(1) Epoch(2) was not pinned",
+			"GenArena: stale ID 3 from a dropped generation (base 4)",
+		] {
+			let payload: Box<dyn std::any::Any + Send> = Box::new(msg.to_string());
+			assert!(is_guard_conflict_panic(&*payload), "{msg}");
+			let r = panic::catch_unwind(|| java_try::<()>(|| panic!("{}", msg)));
+			assert!(r.is_err(), "{msg} escaped java_try as a Java exception");
+		}
+		let payload: Box<dyn std::any::Any + Send> = Box::new("stale".to_string());
+		assert!(!is_guard_conflict_panic(&*payload));
 	}
 
 	#[test]

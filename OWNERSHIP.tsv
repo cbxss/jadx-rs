@@ -8,7 +8,7 @@ jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	value	Encoded
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	values	Map<String,EncodedValue>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::LinkedHashMap<JStr, EncodedValue>	pinned-attr		built from defAnnotation.getValues() (DexAnnotationsConvert), a LinkedHashMap from AnnotationsParser
 jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	paramList	List<AnnotationsAttr>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<AttrRef<AnnotationsAttr>>	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	map	Map<String,IAnnotation>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, IAnnotation>	value		
-jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	List<String>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<JStr>			
+jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	List<String>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Option<JStr>>			null element: DexAnnotationsConvert `(String) ev.getValue()` of an ENCODED_NULL in a Throws array; ArgType.object(null) throws at the consumers (PORTING.md 28 h)
 jadx.api.plugins.input.data.attributes.types.InnerClassesAttr	map	Map<String,InnerClsInfo>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, InnerClsInfo>	value		
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	innerCls	String		final		borrowed?	value		JStr			
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	outerCls	String		final	@Nullable	borrowed?	value		Option<JStr>			
@@ -17,7 +17,7 @@ jadx.api.plugins.input.data.attributes.types.InnerClsInfo	accessFlags	int		final
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	list	List<Info>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Info>	value		
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	accFlags	int		final		borrowed?	value		i32			
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	name	String		final		borrowed?	value		JStr			
-jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	String		final		borrowed?	pinned-attr	PinnedAttribute	JStr			
+jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	String		final		borrowed?	pinned-attr	PinnedAttribute	Option<JStr>			real null: JavaSignatureAttr.reader() ConstPoolReader.getUtf8(0), DexAnnotationsConvert.extractSignature single ENCODED_NULL; SignatureParser.getSignature returns it (PORTING.md 28 h)
 jadx.api.plugins.input.data.attributes.types.SourceFileAttr	fileName	String		final		borrowed?	pinned-attr	PinnedAttribute	Option<JStr>			real null: JavaSourceFileAttr.reader() `new JavaSourceFileAttr(constPool.getUtf8(reader.readU2()))` (JavaSourceFileAttr.java:14), ConstPoolReader.getUtf8(0) returns null (ConstPoolReader.java:159-160)
 jadx.api.plugins.input.data.impl.CallSite	values	List<EncodedValue>		final		borrowed?	value		Vec<EncodedValue>	pinned-attr		
 jadx.api.plugins.input.data.impl.CatchData	handlers	int[]		final		borrowed?	value		Box<[i32]>			
@@ -152,7 +152,7 @@ jadx.plugins.input.dex.sections.DexMethodData	annotationsOffset	int				borrowed?
 jadx.plugins.input.dex.sections.DexMethodData	paramAnnotationsOffset	int				borrowed?	value		i32			
 jadx.plugins.input.dex.sections.DexMethodData	codeReader	DexCodeReader			@Nullable	borrowed?	value		Option<DexCodeReader>	value		
 jadx.plugins.input.dex.sections.DexMethodProto	argTypes	List<String>		final		borrowed?	value		Vec<JStr>			
-jadx.plugins.input.dex.sections.DexMethodProto	returnType	String		final		borrowed?	value		JStr			
+jadx.plugins.input.dex.sections.DexMethodProto	returnType	String		final		borrowed?	value		Option<JStr>			real null: SectionReader.getMethodProto getType(NO_INDEX); ArgType.parse(null) / equals / hashCode at the consumers (PORTING.md 28 h)
 jadx.plugins.input.dex.sections.DexMethodRef	uniqId	int					value		i32			
 jadx.plugins.input.dex.sections.DexMethodRef	name	String			assigned null	borrowed?	value		Option<JStr>			
 jadx.plugins.input.dex.sections.DexMethodRef	parentClassType	String			assigned null	borrowed?	value		Option<JStr>			
@@ -345,7 +345,7 @@ jadx.api.metadata.annotations.NodeDeclareRef	defPos	int				borrowed?	value		i32
 jadx.api.metadata.annotations.VarNode	mth	MethodNode		final		borrowed?	detached		MethodId	root		
 jadx.api.metadata.annotations.VarNode	reg	int		final		borrowed?	detached		i32			
 jadx.api.metadata.annotations.VarNode	ssa	int		final		borrowed?	detached		i32			
-jadx.api.metadata.annotations.VarNode	type	ArgType		final		borrowed?	detached		ArgType	argtype		
+jadx.api.metadata.annotations.VarNode	type	ArgType		final		borrowed?	detached		Option<ArgType>	argtype		real null, passed on: VarNode(mth, ssaVar) stores codeVar.getType(), null before type inference (CodeVar.java:11); JavaVariable.getFullName prints it, getType dereferences it (PORTING.md 28 h)
 jadx.api.metadata.annotations.VarNode	name	String			@Nullable	borrowed?	detached		Option<JStr>			
 jadx.api.metadata.annotations.VarNode	defPos	int				borrowed?	detached		i32			
 jadx.api.metadata.annotations.VarNode	varRef	VarRef		final			detached		VarRef	value		
@@ -596,20 +596,20 @@ jadx.core.dex.info.ConstStorage.ValueStorage	duplicates	Set<Object>	HashSet	fina
 jadx.core.dex.info.FieldInfo	declClass	ClassInfo		final		borrowed?	root		ClassInfoId	root		
 jadx.core.dex.info.FieldInfo	name	String		final		borrowed?	root		JStr			
 jadx.core.dex.info.FieldInfo	type	ArgType		final		borrowed?	root		ArgType	argtype		
-jadx.core.dex.info.FieldInfo	alias	String				borrowed?	root		JStr			
+jadx.core.dex.info.FieldInfo	alias	String				borrowed?	root		Option<JStr>			starts as name; nullable (UserRenames rename(null), PORTING.md 28 j)
 jadx.core.dex.info.InfoStorage	classes	Map<ArgType,ClassInfo>	HashMap	final		owned	value		java_util::HashMap<ArgType, ClassInfoId>	argtype,root		
 jadx.core.dex.info.InfoStorage	fields	Map<FieldInfo,FieldInfo>	HashMap	final		owned	value		java_util::HashMap<FieldInfoId, FieldInfoId>	root		
 jadx.core.dex.info.InfoStorage	uniqueMethods	Map<MethodInfo,MethodInfo>	HashMap	final		owned	value		java_util::HashMap<MethodInfoId, MethodInfoId>	root		
 jadx.core.dex.info.InfoStorage	methods	Map<Integer,MethodInfo>	HashMap	final		owned	value		java_util::HashMap<i32, MethodInfoId>	root		
 jadx.core.dex.info.InfoStorage	packages	Map<String,PackageInfo>	HashMap	final		owned	value		java_util::HashMap<JStr, PackageInfo>	value		
-jadx.core.dex.info.MethodInfo	name	String		final		borrowed?	root		JStr			
+jadx.core.dex.info.MethodInfo	name	String		final		borrowed?	root		Option<JStr>			real null: CustomRawCall/CustomLambdaCall `(String) values.get(1).getValue()` of an ENCODED_NULL into fromMethodProto; makeShortId/toString print "null", getName/getAlias callers dereference (PORTING.md 28 h)
 jadx.core.dex.info.MethodInfo	retType	ArgType		final		borrowed?	root		ArgType	argtype		never null
 jadx.core.dex.info.MethodInfo	argTypes	List<ArgType>		final		borrowed?	root		Vec<ArgType>	argtype		
 jadx.core.dex.info.MethodInfo	declClass	ClassInfo		final		borrowed?	root		ClassInfoId	root		
 jadx.core.dex.info.MethodInfo	shortId	String		final			root		JStr			
 jadx.core.dex.info.MethodInfo	rawFullId	String		final			root		JStr			
 jadx.core.dex.info.MethodInfo	hash	int		final			root		i32			
-jadx.core.dex.info.MethodInfo	alias	String				borrowed?	root		JStr			
+jadx.core.dex.info.MethodInfo	alias	String				borrowed?	root		Option<JStr>			starts as name (nullable, see MethodInfo.name)
 jadx.core.dex.info.PackageInfo	parentPkg	PackageInfo		final	@Nullable	borrowed?	value		Option<PackageInfo>	value		
 jadx.core.dex.info.PackageInfo	fullName	String		final		borrowed?	value		JStr			
 jadx.core.dex.info.PackageInfo	name	String		final		borrowed?	value		JStr			
@@ -623,7 +623,7 @@ jadx.core.dex.instructions.FillArrayData	elemSize	int		final		borrowed?	body	Ins
 jadx.core.dex.instructions.FillArrayData	elemType	ArgType					body	InsnNode > LineAttrNode > AttrNode	ArgType	argtype		
 jadx.core.dex.instructions.FillArrayInsn	target	int		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	i32			
 jadx.core.dex.instructions.FillArrayInsn	arrayData	FillArrayData			default null (not set in every constructor)	borrowed?	body	InsnNode > LineAttrNode > AttrNode	Option<InsnId>	body		
-jadx.core.dex.instructions.FilledNewArrayNode	elemType	ArgType		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	ArgType	argtype		
+jadx.core.dex.instructions.FilledNewArrayNode	elemType	ArgType		final		borrowed?	body	InsnNode > LineAttrNode > AttrNode	Option<ArgType>	argtype		real null despite @NotNull: ReplaceNewArray passes arrType.getArrayElement(), null for a non-array new-array type; getArrayType dereferences (PORTING.md 28 h)
 jadx.core.dex.instructions.GotoNode	target	int		final		borrowed?	body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	i32			
 jadx.core.dex.instructions.IfNode	op	IfOp				borrowed?	body	GotoNode > TargetInsnNode > InsnNode > LineAttrNode > AttrNode	IfOp	value		
 jadx.core.dex.instructions.IfNode	thenBlock	BlockNode			null check	borrowed?	body	GotoNode > TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<BlockId>	body		
@@ -652,8 +652,8 @@ jadx.core.dex.instructions.SwitchInsn	dataTarget	int		final		borrowed?	body	Targ
 jadx.core.dex.instructions.SwitchInsn	packed	boolean		final		borrowed?	body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	bool			
 jadx.core.dex.instructions.SwitchInsn	switchData	SwitchData			@Nullable	borrowed?	body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<InsnId>	body		
 jadx.core.dex.instructions.SwitchInsn	def	int				borrowed?	body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	i32			
-jadx.core.dex.instructions.SwitchInsn	modifiedKeys	Object[]			null check		body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<Box<[SwitchKey]>>			SwitchKey = Int(i32)|Field(FieldInfoRef)|Str(JStr)|Default; ModVisitor, FixSwitchOverEnum
-jadx.core.dex.instructions.SwitchInsn	targetBlocks	BlockNode[]			null check		body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<Box<[BlockId]>>	body		
+jadx.core.dex.instructions.SwitchInsn	modifiedKeys	Object[]			null check		body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<Box<[Option<SwitchKey>]>>			SwitchKey = Int(i32)|Field(FieldInfoRef)|Str(JStr)|Default; ModVisitor, FixSwitchOverEnum; null element: FixSwitchOverEnum.executeReplace modifyKey(i, null) (PORTING.md 28 h)
+jadx.core.dex.instructions.SwitchInsn	targetBlocks	BlockNode[]			null check		body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<Box<[Option<BlockId>]>>	body		null element: initBlocks assigns new BlockNode[len] before the getBlockByOffset loop, so a mid-loop throw leaves null slots; InsnGen SWITCH dump NPEs in MethodGen.getLabelName(null) (PORTING.md 28 i)
 jadx.core.dex.instructions.SwitchInsn	defTargetBlock	BlockNode			default null (not set in every constructor)	borrowed?	body	TargetInsnNode > InsnNode > LineAttrNode > AttrNode	Option<BlockId>	body		
 jadx.core.dex.instructions.args.ArgType	hash	int					argtype		i32			
 jadx.core.dex.instructions.args.ArgType.PrimitiveArg	type	PrimitiveType		final		borrowed?	argtype	KnownType > ArgType	PrimitiveType	value		

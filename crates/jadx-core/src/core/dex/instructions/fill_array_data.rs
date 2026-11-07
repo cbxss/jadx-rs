@@ -21,7 +21,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, InsnId, MethodId, Shared};
-use crate::java::exceptions::throw;
+use crate::java::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION};
 use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
 
 /// Java `private static final ArgType ONE_BYTE_TYPE`.
@@ -144,7 +144,12 @@ impl FillArrayData {
 			let d = Self::data(cx, this);
 			(d.size, d.elem_size, d.data.clone())
 		};
-		let mut list: JList<ArgId> = JList::with_capacity(usize::try_from(size).unwrap_or(0));
+		if size < 0 {
+			// JAVA: new ArrayList<>(size) with a negative capacity (reachable for elemSize 0: the
+			// dex payload keeps the raw signed size, DexInsnFormat.java:340-342)
+			throw(JavaThrowable::new(&ILLEGAL_ARGUMENT_EXCEPTION, format!("Illegal Capacity: {}", size)));
+		}
+		let mut list: JList<ArgId> = JList::with_capacity(size as usize);
 		// Collect the primitive values first so the array guard is not held across `lit` calls.
 		let values: Vec<i64> = {
 			let a = array.get();
@@ -289,5 +294,37 @@ impl crate::ir::insn_tree::DetachedCopy for FillArrayData {
 			elem_size: self.elem_size,
 			elem_type: self.elem_type.clone(),
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::nodes::root_node::RootNode;
+	use crate::ir::context::{MethodBody, Unit};
+	use crate::ir::{ClassId, Epoch, UnitId};
+	use crate::java::exceptions::java_try;
+
+	/// `new ArrayList<>(size)` runs before the elemSize switch (FillArrayData.java:68): an elemSize 0
+	/// payload with a negative size throws IllegalArgumentException, not the default branch's
+	/// JadxRuntimeException.
+	#[test]
+	#[allow(deprecated)]
+	fn negative_size_is_illegal_capacity() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let m = MethodId(0);
+		let mut unit = Unit::new(UnitId(0), ClassId(0));
+		unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(m));
+		let data = Shared::new(ArrayPayload::I8(Box::new([])));
+		let neg = FillArrayData::new_object_int_int(&mut cx, data.clone(), -3, 0);
+		let e = java_try(|| Ok(FillArrayData::get_literal_args(&mut cx, neg, ONE_BYTE_TYPE.clone()))).unwrap_err();
+		assert!(e.is_instance_of(&ILLEGAL_ARGUMENT_EXCEPTION));
+		assert_eq!(e.get_message().unwrap().to_string(), "Illegal Capacity: -3");
+		// size 0 still reaches the default branch
+		let zero = FillArrayData::new_object_int_int(&mut cx, data, 0, 0);
+		let e = java_try(|| Ok(FillArrayData::get_literal_args(&mut cx, zero, ONE_BYTE_TYPE.clone()))).unwrap_err();
+		assert!(e.is_instance_of(&JADX_RUNTIME_EXCEPTION));
 	}
 }

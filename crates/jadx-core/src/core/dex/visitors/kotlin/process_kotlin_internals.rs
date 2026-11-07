@@ -255,7 +255,7 @@ impl ProcessKotlinInternals {
 					EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
 					// `(String) null` is a real null (OWNERSHIP: ConstStringNode.str is Option<JStr>).
 					EncodedVal::Null => None,
-					_ => panic!("ClassCastException: constant value is not a java.lang.String"),
+					other => other.throw_class_cast("java.lang.String"),
 				};
 				let const_str_insn = ConstStringNode::new(cx, str.clone());
 				let new_arg = insn_arg::wrap_arg(cx, const_str_insn);

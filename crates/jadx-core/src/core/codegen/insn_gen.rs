@@ -142,6 +142,10 @@ impl Flags {
 	}
 }
 
+/// HotSpot's helpful NPE for `MethodGen.getLabelName((BlockNode) null)` (MethodGen.java:547).
+const NPE_LABEL_NAME_BLOCK: &str =
+	"NullPointerException: Cannot invoke \"jadx.core.dex.nodes.BlockNode.getCId()\" because \"block\" is null";
+
 /// Java `private static final Set<Flags> EMPTY_FLAGS = EnumSet.noneOf(Flags.class);`
 static EMPTY_FLAGS: LazyLock<EnumSet<Flags>> = LazyLock::new(EnumSet::none_of);
 /// Java `private static final Set<Flags> BODY_ONLY_FLAG = EnumSet.of(Flags.BODY_ONLY);`
@@ -857,17 +861,19 @@ impl<'a> InsnGen<'a> {
 				code.get().inc_indent();
 				let keys: Vec<i32> = SwitchInsn::get_keys(cx, sw).to_vec();
 				let size = keys.len();
-				let target_blocks: Option<Vec<BlockId>> = SwitchInsn::get_target_blocks(cx, sw).map(|b| b.to_vec());
+				let target_blocks: Option<Vec<Option<BlockId>>> = SwitchInsn::get_target_blocks(cx, sw).map(|b| b.to_vec());
 				if let Some(target_blocks) = target_blocks {
 					for i in 0..size {
 						code.get().start_line_string(&JStr::from("case "))
 							.add_string(&JStr::from(keys[i].to_string()))
 							.add_string(&JStr::from(": goto "));
-						let label = method_gen::get_label_name_block_node(cx, target_blocks[i]);
+						// JAVA: MethodGen.getLabelName(null) NPEs on `block.getCId()` (a slot left null by
+						// a throwing SwitchInsn.initBlocks)
+						let label = method_gen::get_label_name_block_node(cx, target_blocks[i].expect(NPE_LABEL_NAME_BLOCK));
 						code.get().add_string(&label).add_char(';' as u16);
 					}
 					code.get().start_line_string(&JStr::from("default: goto "));
-					let def_block = SwitchInsn::get_def_target_block(cx, sw).expect("NPE: sw.getDefTargetBlock() is null");
+					let def_block = SwitchInsn::get_def_target_block(cx, sw).expect(NPE_LABEL_NAME_BLOCK);
 					let label = method_gen::get_label_name_block_node(cx, def_block);
 					code.get().add_string(&label).add_char(';' as u16);
 				} else {

@@ -20,6 +20,7 @@ use crate::ir::{BlockId, MethodId};
 // JAVA: java.util.BitSet — needs crate::java::util::BitSet (not yet in the shared core; same gap
 // as empty_bit_set.rs / block_set.rs).
 use crate::java::util::BitSet;
+use crate::java::lang::aget;
 use crate::java::JList;
 
 /// Java `public static void compute(MethodNode mth)`.
@@ -67,7 +68,9 @@ pub fn build(
 			let mut new_i_dom: Option<BlockId> = None;
 			for &pred in preds {
 				let id = blocks[pred].pos_of();
-				if doms[id as usize].is_some() {
+				// JAVA: `doms[id]` (DominatorTree.java:54), a `BlockNode[]` read; in PostDominatorTree a
+				// successor outside `sorted` keeps its old pos, which can be past the array
+				if aget(&doms, id).is_some() {
 					new_i_dom = Some(pred);
 					picked_pred = id;
 					break;
@@ -85,7 +88,8 @@ pub fn build(
 				if pred_id == picked_pred {
 					continue;
 				}
-				if doms[pred_id as usize].is_some() {
+				// JAVA: `doms[predId]` (:68), a `BlockNode[]` read
+				if aget(&doms, pred_id).is_some() {
 					new_i_dom = intersect(blocks, sorted, &doms, pred_block, new_i_dom);
 				}
 			}
@@ -111,10 +115,11 @@ fn intersect(
 	let mut f2 = blocks[b2].pos_of();
 	while f1 != f2 {
 		while f1 > f2 {
-			f1 = blocks[doms[f1 as usize].expect("NPE: doms[f1]")].pos_of();
+			// JAVA: `doms[f1]` / `doms[f2]` (:86, :88), `BlockNode[]` reads
+			f1 = blocks[aget(doms, f1).expect("NPE: doms[f1]")].pos_of();
 		}
 		while f2 > f1 {
-			f2 = blocks[doms[f2 as usize].expect("NPE: doms[f2]")].pos_of();
+			f2 = blocks[aget(doms, f2).expect("NPE: doms[f2]")].pos_of();
 		}
 	}
 	sorted[f1 as usize]
@@ -156,7 +161,8 @@ pub fn collect_doms(cx: &Ctx<'_>, doms: &[Option<BlockId>], idom: BlockId) -> Bi
 			dom_bs.or(cur_doms);
 			break;
 		}
-		next_i_dom = doms[id as usize].expect("NPE: doms[id]");
+		// JAVA: `doms[id]` (:126), a `BlockNode[]` read
+		next_i_dom = aget(doms, id).expect("NPE: doms[id]");
 	}
 	dom_bs
 }

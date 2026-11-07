@@ -46,8 +46,8 @@ impl SignatureParser {
 			None => return None,
 			Some(a) => a,
 		};
-		let signature = attr.get().get_signature().clone();
-		Some(signature)
+		// JAVA: `attr.getSignature()`, which can be null
+		attr.get().get_signature().cloned()
 	}
 
 	fn next(&mut self) -> u16 {

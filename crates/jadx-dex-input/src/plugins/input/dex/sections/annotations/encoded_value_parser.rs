@@ -139,7 +139,7 @@ pub fn parse_encoded_array(in_: &mut SectionReader, ext: &mut SectionReader) -> 
 	if count < 0 {
 		jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal Capacity: {}", count);
 	}
-	let mut values: JList<EncodedValue> = JList::with_capacity(count as usize);
+	let mut values: JList<EncodedValue> = crate::plugins::input::dex::sections::annotations::annotations_parser::array_list_with_capacity(count);
 	let mut i: i32 = 0;
 	while i < count {
 		values.add(parse_value(in_, ext));

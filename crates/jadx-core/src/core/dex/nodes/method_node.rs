@@ -579,6 +579,13 @@ impl MethodNode {
 
 	/// Java `public List<RegisterArg> getArgRegs()`.
 	pub fn get_arg_regs<'a>(cx: &'a Ctx<'_>, this: MethodId) -> &'a [ArgId] {
+		Self::get_arg_regs_list(cx, this)
+	}
+
+	/// Java `public List<RegisterArg> getArgRegs()` as the list object itself, for a caller whose
+	/// `get(i)` message depends on the list class (`Collections.emptyList()` for a method without
+	/// arguments, else an `ArrayList`): `JList::java_get`.
+	pub fn get_arg_regs_list<'a>(cx: &'a Ctx<'_>, this: MethodId) -> &'a JList<ArgId> {
 		match body_opt(cx, this).and_then(|b| b.args_list.as_ref()) {
 			Some(args_list) => args_list,
 			None => {
@@ -632,6 +639,11 @@ impl MethodNode {
 	/// Java `public String getAlias()`.
 	pub fn get_alias(root: &RootNode, this: MethodId) -> JStr {
 		MethodInfo::get_alias(root, root.arenas.methods[this].mth_info)
+	}
+
+	/// Java `getAlias()`, nullable (see `MethodInfo::get_alias_nullable`).
+	pub fn get_alias_nullable(root: &RootNode, this: MethodId) -> Option<JStr> {
+		MethodInfo::get_alias_nullable(root, root.arenas.methods[this].mth_info)
 	}
 
 	/// Java `@Override public ClassNode getDeclaringClass()`.
@@ -905,7 +917,10 @@ impl MethodNode {
 		}
 		let exceptions_attr = m.get::<ExceptionsAttr>(&jadx_attr_type::EXCEPTIONS);
 		if let Some(exceptions_attr) = exceptions_attr {
-			return utils::collection_map(exceptions_attr.get().get_list(), |s| arg_type::object(s));
+			// JAVA: ArgType.object(null) throws in Utils.cleanObjectName (`obj.charAt(0)`)
+			return utils::collection_map(exceptions_attr.get().get_list(), |s| {
+				arg_type::object(s.as_ref().expect("NullPointerException: Cannot invoke \"String.charAt(int)\" because \"obj\" is null"))
+			});
 		}
 		JList::empty_list()
 	}
@@ -1139,7 +1154,9 @@ impl MethodNode {
 	}
 
 	/// Java `@Override public void rename(String newName)`.
-	pub fn rename(root: &mut RootNode, this: MethodId, new_name: JStr) {
+	/// `new_name` may be null (Java stores it as is).
+	pub fn rename(root: &mut RootNode, this: MethodId, new_name: impl Into<Option<JStr>>) {
+		let new_name: Option<JStr> = new_name.into();
 		let override_attr = root.arenas.methods[this].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
 		if let Some(override_attr) = override_attr {
 			// The attribute guard is released before the alias updates.

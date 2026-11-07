@@ -1,8 +1,9 @@
 // Ported from jadx-plugins/jadx-dex-input/src/main/java/jadx/plugins/input/dex/sections/annotations/AnnotationsParser.java
 
-use jadx_java::java::exceptions::throw;
+use jadx_java::java::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION, OUT_OF_MEMORY_ERROR};
 use jadx_java::java::util::{HashMap, LinkedHashMap};
 use jadx_java::java::{JList, JStr, JStrBuilder};
+use jadx_java::jthrow;
 use jadx_java::shared::Shared;
 
 use jadx_input_api::api::plugins::input::data::annotations::annotation_visibility::AnnotationVisibility;
@@ -71,7 +72,13 @@ impl AnnotationsParser {
 			return HashMap::new();
 		}
 		self.in_.pos(4 * 4);
-		let mut map: HashMap<i32, i32> = HashMap::with_capacity(self.fields_count as usize);
+		if self.fields_count < 0 {
+			// JAVA: new HashMap<>(fieldsCount) throws for a negative initial capacity
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal initial capacity: {}", self.fields_count);
+		}
+		// JAVA: `HashMap(int)` only sets a threshold and allocates its table on the first put, so the
+		// untrusted count does not pre-size the map (a huge count must not allocate gigabytes up front).
+		let mut map: HashMap<i32, i32> = HashMap::new();
 		let mut i = 0;
 		while i < self.fields_count {
 			let field_idx = self.in_.read_int();
@@ -88,7 +95,13 @@ impl AnnotationsParser {
 			return HashMap::new();
 		}
 		self.in_.pos((4 * 4i32).wrapping_add(self.fields_count.wrapping_mul(2).wrapping_mul(4)));
-		let mut map: HashMap<i32, i32> = HashMap::with_capacity(self.methods_count as usize);
+		if self.methods_count < 0 {
+			// JAVA: new HashMap<>(methodsCount) throws for a negative initial capacity
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal initial capacity: {}", self.methods_count);
+		}
+		// JAVA: `HashMap(int)` only sets a threshold and allocates its table on the first put, so the
+		// untrusted count does not pre-size the map (a huge count must not allocate gigabytes up front).
+		let mut map: HashMap<i32, i32> = HashMap::new();
 		let mut i = 0;
 		while i < self.methods_count {
 			let method_idx = self.in_.read_int();
@@ -109,7 +122,13 @@ impl AnnotationsParser {
 				.wrapping_add(self.fields_count.wrapping_mul(2).wrapping_mul(4))
 				.wrapping_add(self.methods_count.wrapping_mul(2).wrapping_mul(4)),
 		);
-		let mut map: HashMap<i32, i32> = HashMap::with_capacity(self.params_ref_count as usize);
+		if self.params_ref_count < 0 {
+			// JAVA: new HashMap<>(paramsRefCount) throws for a negative initial capacity
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal initial capacity: {}", self.params_ref_count);
+		}
+		// JAVA: `HashMap(int)` only sets a threshold and allocates its table on the first put, so the
+		// untrusted count does not pre-size the map (a huge count must not allocate gigabytes up front).
+		let mut map: HashMap<i32, i32> = HashMap::new();
 		let mut i = 0;
 		while i < self.params_ref_count {
 			let method_idx = self.in_.read_int();
@@ -130,7 +149,11 @@ impl AnnotationsParser {
 		if size == 0 {
 			return JList::empty_list();
 		}
-		let mut list: JList<Shared<dyn IAnnotation>> = JList::with_capacity(size as usize);
+		if size < 0 {
+			// JAVA: new ArrayList<>(size) throws for a negative capacity
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal Capacity: {}", size);
+		}
+		let mut list: JList<Shared<dyn IAnnotation>> = array_list_with_capacity(size);
 		let pos = self.in_.get_abs_pos();
 		let mut i: i32 = 0;
 		while i < size {
@@ -153,7 +176,11 @@ impl AnnotationsParser {
 		if size == 0 {
 			return JList::empty_list();
 		}
-		let mut list: JList<JList<Shared<dyn IAnnotation>>> = JList::with_capacity(size as usize);
+		if size < 0 {
+			// JAVA: new ArrayList<>(size) throws for a negative capacity
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal Capacity: {}", size);
+		}
+		let mut list: JList<JList<Shared<dyn IAnnotation>>> = array_list_with_capacity(size);
 		let mut i: i32 = 0;
 		while i < size {
 			let ref_off = self.in_.read_int();
@@ -185,8 +212,13 @@ pub fn read_annotation(in_: &mut SectionReader, ext: &mut SectionReader, read_vi
 	}
 	let type_index = in_.read_uleb128();
 	let size = in_.read_uleb128();
-	// JAVA: `new LinkedHashMap<>(size)` (insertion order = dex declaration order).
-	let mut values: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::with_capacity_and_hasher(size as usize, Default::default());
+	// JAVA: `new LinkedHashMap<>(size)` (insertion order = dex declaration order). `HashMap(int)`
+	// throws for a negative capacity and allocates its table only on the first put, so `size` (a
+	// raw uleb128, untrusted) is not used to pre-size the map: it only sets Java's threshold.
+	if size < 0 {
+		jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal initial capacity: {}", size);
+	}
+	let mut values: LinkedHashMap<JStr, EncodedValue> = LinkedHashMap::default();
 	let mut i: i32 = 0;
 	while i < size {
 		let name_idx = in_.read_uleb128();
@@ -213,5 +245,103 @@ fn get_visibility_value(value: i32) -> AnnotationVisibility {
 				.build();
 			throw(new_string(msg))
 		}
+	}
+}
+
+/// Java `new ArrayList<>(size)` for a non-negative `size`: the backing array is allocated eagerly,
+/// and an allocation the heap cannot hold is `OutOfMemoryError` (not a process abort).
+pub(crate) fn array_list_with_capacity<T>(size: i32) -> JList<T> {
+	let mut v: Vec<T> = Vec::new();
+	if v.try_reserve_exact(size as usize).is_err() {
+		jthrow!(OUT_OF_MEMORY_ERROR, "Java heap space");
+	}
+	JList::from(v)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::plugins::input::dex::dex_reader::DexReader;
+	use jadx_java::java::exceptions::java_try;
+
+	/// A dex header (endian tag, and an empty map list after the data) followed by `data` at 0x70.
+	fn reader(data: &[i32]) -> SectionReader {
+		let mut bytes = vec![0u8; 0x70];
+		bytes[..8].copy_from_slice(b"dex\n035\0");
+		bytes[0x28..0x2C].copy_from_slice(&0x12345678i32.to_le_bytes());
+		let map_list_off = 0x70 + 4 * data.len() as i32;
+		bytes[0x34..0x38].copy_from_slice(&map_list_off.to_le_bytes());
+		for v in data.iter().chain(&[0]) {
+			bytes.extend_from_slice(&v.to_le_bytes());
+		}
+		let dex = DexReader::new(0, JStr::from("t.dex"), bytes, 0);
+		SectionReader::new_dex_reader_int(&dex, 0)
+	}
+
+	fn iae(f: impl FnOnce()) -> String {
+		let e = java_try(|| {
+			f();
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&ILLEGAL_ARGUMENT_EXCEPTION), "{}: {:?}", e.class.name, e.get_message().map(|m| m.to_string()));
+		e.get_message().unwrap().to_string()
+	}
+
+	/// Negative counts from a corrupt annotations directory: Java's `new HashMap<>(n)` and
+	/// `new ArrayList<>(n)` throw IllegalArgumentException with the JDK 25 messages.
+	#[test]
+	fn negative_counts_throw_like_java_collections() {
+		// directory at 0x70: class annotations off, fields, methods, params; a list size -5 at 0x80
+		let mk = || {
+			let mut p = AnnotationsParser::new(reader(&[0, -1, -2, -3, -5]), reader(&[]));
+			p.set_offset(0x70);
+			p
+		};
+		assert_eq!(iae(|| drop(mk().read_fields_annotation_offset_map())), "Illegal initial capacity: -1");
+		assert_eq!(iae(|| drop(mk().read_methods_annotation_offset_map())), "Illegal initial capacity: -2");
+		assert_eq!(iae(|| drop(mk().read_method_params_ann_ref_offset_map())), "Illegal initial capacity: -3");
+		assert_eq!(iae(|| drop(mk().read_annotation_list(0x80))), "Illegal Capacity: -5");
+		assert_eq!(iae(|| drop(mk().read_annotation_ref_list(0x80))), "Illegal Capacity: -5");
+	}
+
+	/// A huge directory count (Java: `new HashMap<>(n)` allocates nothing up front) reads on and
+	/// fails at the end of the data instead of pre-allocating a multi-GB table; a huge list size
+	/// (Java: `new ArrayList<>(n)` allocates `Object[n]` eagerly) is `OutOfMemoryError`.
+	#[test]
+	fn huge_counts_do_not_preallocate() {
+		let mk = || {
+			let mut p = AnnotationsParser::new(reader(&[0, i32::MAX, 0, 0, i32::MAX]), reader(&[]));
+			p.set_offset(0x70);
+			p
+		};
+		let e = java_try(|| {
+			drop(mk().read_fields_annotation_offset_map());
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(!e.is_instance_of(&OUT_OF_MEMORY_ERROR), "{}", e.class.name);
+		let e = java_try(|| {
+			drop(array_list_with_capacity::<[u8; 1 << 20]>(i32::MAX));
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&OUT_OF_MEMORY_ERROR), "{}", e.class.name);
+		assert_eq!(e.get_message().unwrap().to_string(), "Java heap space");
+	}
+
+	/// `readAnnotation` with an element count of -1 (uleb128 `FF FF FF FF 0F`): Java's
+	/// `new LinkedHashMap<>(size)` throws `Illegal initial capacity: -1` (JDK 25).
+	#[test]
+	fn negative_annotation_size_is_illegal_initial_capacity() {
+		// at 0x70: type_idx uleb 0x00, size uleb FF FF FF FF 0F
+		let words = [i32::from_le_bytes([0x00, 0xFF, 0xFF, 0xFF]), i32::from_le_bytes([0xFF, 0x0F, 0, 0])];
+		let msg = iae(|| {
+			let mut in_ = reader(&words);
+			in_.abs_pos(0x70);
+			let mut ext = reader(&[]);
+			drop(read_annotation(&mut in_, &mut ext, false));
+		});
+		assert_eq!(msg, "Illegal initial capacity: -1");
 	}
 }

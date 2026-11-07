@@ -39,7 +39,7 @@ pub fn is_string_concat(values: &[EncodedValue]) -> bool {
 		EncodedVal::MethodHandle(h) => h.clone(),
 		// JAVA: a null value casts fine, then NPEs on methodHandle.getType()
 		EncodedVal::Null => panic!("NPE: methodHandle is null"),
-		_ => panic!("ClassCastException: value cannot be cast to IMethodHandle"),
+		other => other.throw_class_cast("jadx.api.plugins.input.data.IMethodHandle"),
 	};
 	if method_handle.get().get_type() != MethodHandleType::INVOKE_STATIC {
 		return false;
@@ -79,7 +79,7 @@ pub fn build_string_concat(cx: &mut Ctx<'_>, insn: &dyn InsnData, is_range: bool
 			EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
 			// JAVA: (String) null is null, then NPE on recipe.length()
 			EncodedVal::Null => panic!("NPE: recipe is null"),
-			_ => panic!("ClassCastException: value cannot be cast to String"),
+			other => other.throw_class_cast("java.lang.String"),
 		};
 		process_recipe(cx, &recipe, concat, values, insn);
 		let res_reg = insn.get_result_reg();

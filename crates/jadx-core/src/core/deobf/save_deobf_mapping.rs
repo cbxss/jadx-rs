@@ -11,6 +11,7 @@ use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, MethodId};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
+use crate::java::nio::file::JPath;
 use crate::java::JStr;
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(SaveDeobfMapping.class);` -> `tracing`
@@ -61,10 +62,9 @@ impl SaveDeobfMapping {
 		}) {
 			Ok(()) => {}
 			Err(e) if e.is_instance_of(&EXCEPTION) => {
-				// JAVA: deobfMapFile.toAbsolutePath() -> std::path::absolute
-				let abs_path: PathBuf =
-					std::path::absolute(&deobf_map_file).expect("IOError: toAbsolutePath of deobfuscation map file");
-				tracing::error!(error = %e, "Failed to save deobfuscation map file '{}'", abs_path.display());
+				// JAVA: deobfMapFile.toAbsolutePath(): an empty path resolves to `user.dir`, no throw
+				let abs_path: PathBuf = deobf_map_file.to_absolute_path();
+				tracing::error!(error = %e, "Failed to save deobfuscation map file '{}'", abs_path.to_jstring());
 			}
 			// not an Exception (an Error): unchecked, propagate
 			Err(e) => throw(e),

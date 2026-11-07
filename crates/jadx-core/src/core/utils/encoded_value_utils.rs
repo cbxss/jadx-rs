@@ -252,7 +252,7 @@ pub fn convert_to_insn_arg(cx: &mut Ctx<'_>, value: &EncodedValue) -> ArgId {
 
 /// Java `private static InvokeNode buildMethodType(RootNode root, IMethodProto methodProto)`.
 fn build_method_type(cx: &mut Ctx<'_>, method_proto: &dyn IMethodProto) -> InsnId {
-	let ret_type = arg_type::parse_string(&method_proto.get_return_type());
+	let ret_type = arg_type::parse_string_nullable(method_proto.get_return_type().as_ref());
 	let arg_types: JList<ArgType> = utils::collection_map(method_proto.get_arg_types(), |t| arg_type::parse_string(t));
 	let mut call_types: JList<ArgType> = JList::with_capacity(1 + arg_types.len());
 	call_types.add(ret_type);

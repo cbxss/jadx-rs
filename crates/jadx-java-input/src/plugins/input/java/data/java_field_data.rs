@@ -69,6 +69,8 @@ impl Default for JavaFieldData {
 	}
 }
 
+jadx_java::java_object!(JavaFieldData, "jadx.plugins.input.java.data.JavaFieldData");
+
 impl IFieldRef for JavaFieldData {
 	/// Java `public String getParentClassType()`. Panics where Java would return `null` (see the
 	/// `IFieldRef` trait doc: callers always set it first).

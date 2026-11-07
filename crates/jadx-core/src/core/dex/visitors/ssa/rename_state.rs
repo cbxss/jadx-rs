@@ -4,6 +4,7 @@ use crate::core::dex::instructions::args::register_arg::RegisterArg;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, BlockId, MethodId, Shared, SsaVarId};
+use crate::java::lang::{aget, aget_mut, aset};
 
 /// Java:
 /// ```java
@@ -71,21 +72,42 @@ impl RenameState {
 
 	/// Java `public SSAVar getVar(int regNum)`.
 	pub fn get_var(&self, reg_num: i32) -> Option<SsaVarId> {
-		self.vars[reg_num as usize]
+		// JAVA: `vars[regNum]`, an `SSAVar[]` read
+		*aget(&self.vars, reg_num)
 	}
 
 	/// Java `public SSAVar startVar(RegisterArg regArg)`.
 	pub fn start_var(&mut self, cx: &mut Ctx<'_>, reg_arg: ArgId) -> SsaVarId {
 		let reg_num = RegisterArg::get_reg_num(cx, reg_arg);
 		let version = {
-			// Java `versions[regNum]++`: post-increment, wrapping like Java int.
+			// Java `versions[regNum]++` on an `int[]`: post-increment, wrapping like Java int.
 			let mut versions = self.versions.get();
-			let version = versions[reg_num as usize];
-			versions[reg_num as usize] = version.wrapping_add(1);
+			let slot = aget_mut(&mut versions, reg_num);
+			let version = *slot;
+			*slot = version.wrapping_add(1);
 			version
 		};
 		let ssa_var = MethodNode::make_new_s_var_int_int_register_arg(cx, self.mth, reg_num, version, reg_arg);
-		self.vars[reg_num as usize] = Some(ssa_var);
+		// JAVA: `vars[regNum] = ssaVar`, an `SSAVar[]` store
+		aset(&mut self.vars, reg_num, Some(ssa_var));
 		ssa_var
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::java::exceptions::{java_try, ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION};
+
+	/// `vars[regNum]` is an `SSAVar[]` read (RenameState.java:53).
+	#[test]
+	fn get_var_out_of_range_is_aioobe() {
+		let st = RenameState::new(MethodId(0), BlockId(0), vec![None; 2].into_boxed_slice(), Shared::new(vec![0; 2].into_boxed_slice()));
+		assert_eq!(st.get_var(1), None);
+		for (reg, msg) in [(2, "Index 2 out of bounds for length 2"), (-1, "Index -1 out of bounds for length 2")] {
+			let e = java_try(|| Ok(st.get_var(reg))).unwrap_err();
+			assert!(e.is_instance_of(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+			assert_eq!(e.get_message().unwrap().to_string(), msg);
+		}
 	}
 }

@@ -703,7 +703,7 @@ fn var_desc(root: &RootNode, v: &VarNodeData) -> String {
 		mth_desc(root, v.get_mth()),
 		v.get_reg(),
 		v.get_ssa(),
-		esc(&v.get_type().to_jstring().to_string()),
+		v.get_type().map(|t| esc(&t.to_jstring().to_string())).unwrap_or_else(|| "null".to_string()),
 		v.get_name().map(|n| esc(&n.to_string())).unwrap_or_else(|| "null".to_string()),
 		v.get_def_position()
 	)
