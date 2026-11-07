@@ -24,7 +24,11 @@ pub struct MethodInfo {
 	arg_types: Box<[ArgType]>,
 	decl_class: ClassInfoId,
 	short_id: JStr,
-	raw_full_id: JStr,
+	// Java `rawFullId = declClass.makeRawFullName() + '.' + shortId`, kept as its two parts (not
+	// Java; PORTING.md 26 B2): the class part is the value `makeRawFullName()` returned when this
+	// object was built, interned per declaring class (`RootArenas.class_raw_name`), so the
+	// methods of one class share one string; `get_raw_full_id` joins the parts.
+	raw_cls_name: JStr,
 	hash: i32,
 
 	alias: JStr,
@@ -43,13 +47,7 @@ impl MethodInfo {
 		// which also uses it for the InfoStorage key (one shared string, not two copies).
 		short_id: JStr,
 	) -> MethodInfoId {
-		let raw_cls_name = ClassInfo::make_raw_full_name(root, decl_class);
-		// `declClass.makeRawFullName() + '.' + shortId`, concatenated in one exact-size buffer.
-		let mut units = Vec::with_capacity(raw_cls_name.len_utf16() + 1 + short_id.len_utf16());
-		units.extend_from_slice(raw_cls_name.as_utf16());
-		units.push('.' as u16);
-		units.extend_from_slice(short_id.as_utf16());
-		let raw_full_id = JStr::from_utf16(&units);
+		let raw_cls_name = intern_raw_cls_name(root, decl_class, ClassInfo::make_raw_full_name(root, decl_class));
 		// from_ref and from_details look up in InfoStorage before calling this, so every slot is
 		// a kept, unique MethodInfo (PORTING.md 22f item 2, 23g M6).
 		let this = root.arenas.method_infos.alloc(MethodInfo {
@@ -59,13 +57,28 @@ impl MethodInfo {
 			arg_types: args.into_items().into_boxed_slice(),
 			ret_type,
 			short_id,
-			raw_full_id,
+			raw_cls_name,
 			// Java assigns the cached hash in the last constructor statement (calcHashCode()).
 			hash: 0,
 		});
 		let hash = MethodInfo::calc_hash_code(root, this);
 		root.arenas.method_infos[this].hash = hash;
 		this
+	}
+}
+
+/// Not Java (PORTING.md 26 B2): the shared copy of `raw` (a `makeRawFullName()` value of
+/// `decl_class`) in `RootArenas.class_raw_name`. The column holds the last value seen for the class;
+/// a different value (the class info was renamed in between) replaces it, so every `MethodInfo`
+/// keeps exactly the string Java's constructor would have used.
+fn intern_raw_cls_name(root: &mut RootNode, decl_class: ClassInfoId, raw: JStr) -> JStr {
+	let slot = root.arenas.class_raw_name.slot_or_default(decl_class);
+	match slot {
+		Some(prev) if *prev == raw => prev.clone(),
+		_ => {
+			*slot = Some(raw.clone());
+			raw
+		}
 	}
 }
 
@@ -94,8 +107,8 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	let uniq_mth = match root.get_info_storage().find_method(&new_mth_key) {
 		Some(prev) => prev,
 		None => {
-			let new_mth = MethodInfo::new(root, parent_class, name, args, return_type, short_id);
-			root.get_info_storage_mut().put_method(new_mth, new_mth_key)
+			drop(new_mth_key);
+			alloc_new(root, parent_class, name, args, return_type, short_id)
 		}
 	};
 	if uniq_id != 0 {
@@ -121,8 +134,27 @@ pub fn from_details(
 	if let Some(prev) = root.get_info_storage().find_method(&new_mth_key) {
 		return prev;
 	}
+	drop(new_mth_key);
+	alloc_new(root, decl_class, name, args, ret_type, short_id)
+}
+
+/// The miss path of `from_ref` / `from_details`: Java `new MethodInfo(...)` +
+/// `InfoStorage.putMethod(newMth)`. The name and short id are interned first (not Java; PORTING.md
+/// 26 B2), so the object and its storage key share one copy of each string with every equal one.
+fn alloc_new(
+	root: &mut RootNode,
+	decl_class: ClassInfoId,
+	name: JStr,
+	args: JList<ArgType>,
+	ret_type: ArgType,
+	short_id: JStr,
+) -> MethodInfoId {
+	let storage = root.get_info_storage_mut();
+	let name = storage.intern_str(name);
+	let short_id = storage.intern_str(short_id);
+	let key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
 	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type, short_id);
-	root.get_info_storage_mut().put_method(new_mth, new_mth_key)
+	root.get_info_storage_mut().put_method(new_mth, key)
 }
 
 pub fn from_method_proto(
@@ -209,7 +241,24 @@ impl MethodInfo {
 	}
 
 	pub fn get_raw_full_id(root: &RootNode, this: MethodInfoId) -> JStr {
-		root.arenas.method_infos[this].raw_full_id.clone()
+		let m = &root.arenas.method_infos[this];
+		let mut units = Vec::with_capacity(m.raw_cls_name.len_utf16() + 1 + m.short_id.len_utf16());
+		units.extend_from_slice(m.raw_cls_name.as_utf16());
+		units.push('.' as u16);
+		units.extend_from_slice(m.short_id.as_utf16());
+		JStr::from_utf16(&units)
+	}
+
+	/// `getRawFullId().equals(s)` without building the joined string (not Java; PORTING.md 26 B2).
+	pub fn raw_full_id_equals(root: &RootNode, this: MethodInfoId, s: &str) -> bool {
+		let m = &root.arenas.method_infos[this];
+		let cls = m.raw_cls_name.as_utf16();
+		let short = m.short_id.as_utf16();
+		let mut it = s.encode_utf16();
+		cls.iter().all(|&u| it.next() == Some(u))
+			&& it.next() == Some('.' as u16)
+			&& short.iter().all(|&u| it.next() == Some(u))
+			&& it.next().is_none()
 	}
 
 	/// Method name and signature

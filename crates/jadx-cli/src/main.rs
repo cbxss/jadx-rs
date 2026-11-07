@@ -28,6 +28,8 @@ fn main() {
 }
 
 fn real_main() {
+	// StackOverflowError budget for unbounded recursion (PORTING.md 26 B1).
+	jadx_java::java::stack::enter_thread();
 	// logback configures itself on first use (logback.xml); install the stand-in first.
 	jadx_cli::ext::logging::init();
 	// ServiceLoader registry: META-INF/services of the plugin jars on Java's classpath, in

@@ -105,9 +105,9 @@ pub struct BlockNode {
 	dominates_on: JList<BlockId>,
 }
 
-// Layout check (PORTING.md 23 M2, 25 L5): 24 B `BitSet`s, boxed rare `cleanSuccessors` list and
-// non-empty `postDoms`, `u32` block references.
-const _: () = assert!(std::mem::size_of::<BlockNode>() == 232);
+// Layout check (PORTING.md 23 M2, 25 L5, 26 B7): 16 B `BitSet`s, boxed rare `cleanSuccessors` list and
+// non-empty `postDoms`, `u32` block references, 24 B `JList`s (26 B6).
+const _: () = assert!(std::mem::size_of::<BlockNode>() == 184);
 
 /// Null `idom` / `iPostDom` (block IDs are arena indices, far below `u32::MAX`).
 const NO_BLOCK: u32 = u32::MAX;

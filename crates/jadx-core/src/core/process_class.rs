@@ -153,11 +153,11 @@ impl ProcessClass {
 						ClassNode::unload(cx, cls);
 						ClassNode::set_state(cx.root, cls, GENERATED_AND_UNLOADED);
 					} else {
-						retained_unit(cx);
+						retained_unit(cx, 1);
 					}
 					return Ok(Some(code));
 				}
-				retained_unit(cx);
+				retained_unit(cx, 1);
 				Ok(None)
 			});
 			cx.unit.busy -= 1;
@@ -194,11 +194,15 @@ impl ProcessClass {
 		if top_parent_class != cls {
 			return Self::generate_code_with(passes, cx, top_parent_class);
 		}
+		// Not Java (PORTING.md 26 B3): one sweep of the current unit for the dependency loops
+		// (`Unit.defer_sweep`); restored below when a throw escapes them.
+		let prev_defer = cx.unit.defer_sweep;
 		match java_try(|| {
 			if cx.root.arenas.classes[cls].contains_a_flag(AFlag::DONT_GENERATE) {
 				Self::process(passes, cx, cls, false);
 				return Ok(not_generated());
 			}
+			cx.unit.defer_sweep = true;
 			// Snapshot: OWNERSHIP.tsv ClassNode.dependencies is `Vec<ClassId>`; Java's setter
 			// replaces the list (the for-each keeps iterating the old one).
 			let dependencies: Vec<ClassId> = ClassNode::get_dependencies(cx.root, cls).to_vec();
@@ -212,6 +216,10 @@ impl ProcessClass {
 					Self::process(passes, cx, codegen_dep, false);
 				}
 			}
+			cx.unit.defer_sweep = prev_defer;
+			if !prev_defer && cx.unit.sweep_pending {
+				retained_unit(cx, 0);
+			}
 			let code = Self::process(passes, cx, cls, true);
 			match code {
 				None => throw(jadx_runtime_exception::new_string(Some(JStr::from("Codegen failed")))),
@@ -220,10 +228,14 @@ impl ProcessClass {
 		}) {
 			Ok(code) => code,
 			Err(e) if e.is_instance_of(&STACK_OVERFLOW_ERROR) || e.is_instance_of(&EXCEPTION) => {
+				cx.unit.defer_sweep = prev_defer;
 				throw(failed_msg_exception("Failed to generate code for class: ", cx.root, cls, e))
 			}
 			// Only unchecked throwables reach this arm (no `JResult` return): `throw` = `e.rethrow()`.
-			Err(e) => throw(e),
+			Err(e) => {
+				cx.unit.defer_sweep = prev_defer;
+				throw(e)
+			}
 		}
 	}
 
@@ -451,11 +463,18 @@ fn failed_msg_exception(prefix: &str, root: &RootNode, cls: ClassId, e: JavaThro
 }
 
 /// Not Java: the class stays loaded after processing. PORTING.md 25 L1: free what Java's garbage
-/// collector frees (`Unit::sweep`), when no pass of this unit is on the stack: this is the
-/// outermost `process` on the unit (`Unit.busy`) and the unit is not parked further up the
-/// re-entry stack (A -> B -> A). PORTING.md 23 M1: then trim the arenas to exact capacity.
-fn retained_unit(cx: &mut Ctx<'_>) {
-	let mut on_stack = cx.unit.busy != 1;
+/// collector frees (`Unit::sweep`), when no pass of this unit is on the stack: `busy` is the
+/// `Unit.busy` of the caller with no other `process` on the unit (1 in `process`, 0 after the
+/// dependency loops of `generateCode`) and the unit is not parked further up the re-entry stack
+/// (A -> B -> A). PORTING.md 23 M1: then trim the arenas to exact capacity. PORTING.md 26 B3:
+/// while `Unit.defer_sweep` is set, only record that a sweep is due (`Unit.sweep_pending`).
+fn retained_unit(cx: &mut Ctx<'_>, busy: u32) {
+	if cx.unit.defer_sweep {
+		cx.unit.sweep_pending = true;
+		return;
+	}
+	cx.unit.sweep_pending = false;
+	let mut on_stack = cx.unit.busy != busy;
 	let mut o = cx.outer_unit();
 	while let Some(u) = o {
 		if on_stack {

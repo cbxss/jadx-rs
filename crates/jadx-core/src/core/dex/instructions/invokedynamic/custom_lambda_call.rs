@@ -156,7 +156,8 @@ fn build_method_call(
 		let call_insn =
 			InvokeCustomNode::get_call_insn(cx, invoke_custom_node).expect("NPE: invokeCustomNode.getCallInsn() is null");
 		// JAVA: invokeCustomNode.getCallInsn().addAttr(callMth);
-		cx.body_mut().insns[call_insn].add_attr_i_jadx_attribute(crate::core::dex::nodes::i_method_details::MethodDetails::Mth(call_mth).into_attr());
+		let call_mth_attr = crate::core::dex::nodes::i_method_details::MethodDetails::Mth(call_mth).into_attr(&mut *cx.root);
+		cx.body_mut().insns[call_insn].add_attr_i_jadx_attribute(call_mth_attr);
 		{
 			let call_mth_parent = MethodNode::get_parent_class(&*cx.root, call_mth);
 			if MethodNode::get_access_flags(&*cx.root, call_mth).is_synthetic()

@@ -435,7 +435,8 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        InsnTree sVar")`. A site that mutates the stored insn and reads it later → `todo!` + report.
     g. *Arena nodes as attribute values.* Only `AType.METHOD_DETAILS`: stored as
        `MethodDetailsAttr(MethodDetails)` (in `i_method_details.rs`); `n.addAttr(md)` →
-       `n.add_attr_i_jadx_attribute(md.into_attr())`; read →
+       `n.add_attr_i_jadx_attribute(md.into_attr(&mut *cx.root))` (`Mth` / `Clsp` reuse the
+       method's one attribute object from a root column, 26 B4); read →
        `n.get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS).map(|a| a.get_ref().0.clone())`;
        `instanceof MethodNode` → `matches!(d, Some(MethodDetails::Mth(_)))`. Any other ID/ref-enum
        stored as an attribute: `<Iface>Attr(<RefEnum>)` in the interface's file.
@@ -2792,6 +2793,476 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
            layout by a constant factor, and four apps still exceed the cap. What is left is
            retained volume (what stays live across the run), not node size. The next step is the
            RSS/structure timeline on Reddit or Uber Eats (the fastest to OOM).
+26. **Large apps, round 2.** Goal unchanged from 25: all 8 play apps finish at `-j 1` under
+    `MemoryMax=8G MemorySwapMax=0`, output byte-identical to the goldens, no CPU/wall regression
+    beyond noise (3%). State after 25: Spotify 7.73 GB / 129 s and Duolingo 6.78 GB / 120 s
+    finish; Reddit, WhatsApp, Uber Eats and DoorDash are OOM-killed; Airbnb aborts on a stack
+    overflow. This section is the diagnosis (worktree `wf/big2` at efa86ac) and the plan. The
+    temporary instrumentation has been removed. It is kept as `target/tmp/memstat26-instr.patch`
+    plus `target/tmp/memstat26-tmp_memstat.rs`, and the heaptrack summarizer as
+    `target/tmp/htsum.py`.
+    a. *Goldens and baseline.* Unmodified release build, saved as `target/tmp/jadx-rs-baseline`.
+       Goldens are in `target/tmp/golden/<N>` at `-j 1` (Candy Crush in `golden/candycrush`).
+       Single runs, wall / user / max RSS. Every APK exits 3 except mini.
+       | APK | `-j 1` |
+       |---|---|
+       | oreo-a11y | 3.49 s / 3.22 s / 377,276 KB |
+       | AuroraStore-4.8.1 | 13.91 / 12.68 / 1,212,068 |
+       | antennapod-3.12.3 | 9.71 / 8.73 / 950,440 |
+       | candycrush (base.apk) | 42.68 / 38.51 / 3,195,696 |
+       | newpipe-0.29.1 | 15.84 / 14.13 / 1,122,928 |
+       | vlc-3.7.2 | 36.05 / 33.04 / 2,664,380 |
+       | mini | 0.07 / 0.05 / 98,844 |
+    b. *Airbnb stack overflow (problem 1).*
+       - **How it was found.** `gdb -batch -ex run -ex bt` on the release binary under the 8G cap.
+         `SIGSEGV` hits thread `main`, the thread `jadx-cli/src/main.rs` spawns with
+         `JAVA_MAIN_STACK` = 1 GiB. The stack pointer is at the bottom of the 1 GiB mapping, so
+         the whole reservation was used.
+       - **The recursion.** The innermost frame is `SSAVar::update_used_in_phi_list` <-
+         `InsnNode::rebind_args_base` <- `TernaryInsn::rebind_args`, repeated. Each
+         `TernaryInsn::rebind_args` frame is 96 B (6 pushes, the return address, `sub $0x28`),
+         so 1 GiB holds about 11M frames. Each frame also keeps the `Vec` returned by
+         `IfCondition::get_register_args` alive.
+       - **Why it never ends.** Java `TernaryInsn.rebindArgs` (TernaryInsn.java:95-103) calls
+         `parentInsn.rebindArgs()` for each register of its condition. A condition register whose
+         parent instruction is the ternary itself (or a cycle back to it) recurses forever. Java
+         recurses forever here too.
+       - **Call path.** `ProcessClass.process` -> `DepthTraversal.visit(IfRegionVisitor, mth)` ->
+         `IfRegionVisitor.process` -> `DepthRegionTraversal.traverseInternal` ->
+         `TernaryMod.processRegion` -> `makeTernaryInsn` -> `ternInsn.rebindArgs()`
+         (TernaryMod.java:134).
+       - **The method.** `defpackage.yl52.ɪ(int, mj60, fj60, cfv0, tk60, eek, int):void`
+         (Airbnb `base.apk`).
+       - **What Java does.** jadx decompiles on executor threads (`Utils.simpleThreadFactory`, a
+         plain `new Thread`). These get the JVM default stack (`ThreadStackSize` = 1024 KB on
+         JDK 25 x86_64), and jadx sets no stack size anywhere. The overflow throws
+         `StackOverflowError`. `DepthTraversal.visit(IDexTreeVisitor, MethodNode)` catches it and
+         calls `mth.addError("StackOverflowError in pass: IfRegionVisitor", e)`. Java
+         `--single-class yl52` (`-j 1`, `-Xmx6g`, 19 s) writes
+         `/*  JADX ERROR: StackOverflowError in pass: IfRegionVisitor` /
+         `java.lang.StackOverflowError` plus three frame lines, and reports 5 errors.
+       - **Prototype (removed).** A temporary throw of `STACK_OVERFLOW_ERROR` at recursion depth
+         20,000 in `TernaryInsn::rebind_args`. jadx-rs `--single-class yl52` was then
+         byte-identical to Java except the three JVM frame lines, which
+         `tools/apk-diff/normalize.py` drops (DIVERGENCES row 1). Both runs report 5 errors.
+       - **Airbnb after the prototype.** The full run no longer aborts. It is now OOM-killed
+         (84,087 `.java` written), so Airbnb is also a memory app (see c, d).
+       - **How much stack real code needs.** Measured as the RSS of the main thread's stack
+         mapping in `/proc/self/smaps`. Touched pages stay resident, so this is the high-water
+         mark. It is at most 2 MB on oreo-a11y, AuroraStore, vlc, and on Reddit up to the kill.
+         No recursion that completes today comes near the 1 GiB reservation.
+       - **What the abort cost in memory.** Running to the end of 1 GiB leaves that 1 GiB of stack
+         resident, plus about 11M small `Vec`s (~1.3 GB in all), at a point where Airbnb was
+         already at 7.3 GB.
+       - **Existing rule.** DIVERGENCES ("`StackOverflowError` catches") says: large-stack
+         threads, no SOE emulation. So a recursion that is finite but deeper than Java's 1 MB
+         stack gives the large-stack (`-Xss512m`) Java result, and that stays. What is missing is
+         the case where the recursion is unbounded in Java too. Java gets its error comment there,
+         and jadx-rs aborts the whole run.
+    c. *How the memory was measured.* This follows 25b.
+       - **Instrumentation.**
+         - A counting `#[global_allocator]` wrapper around mimalloc: live bytes, plus live count
+           and bytes per power-of-two size class.
+         - Live bytes after each load phase (`JadxDecompiler.load`).
+         - A timeline every N top-level `ProcessClass.generateCode` calls. Each line has: RSS,
+           live bytes, the stack high-water mark, units, loaded bodies, and the units with a
+           pinned or retired body. For each body arena it has the live count, the slot bytes and
+           the sparse-map bytes. It also has the owned heap of blocks (lists, bitsets), insns
+           (`arguments`), SSA vars (use list, `usedInPhi`, `TypeInfo` bounds), regions and
+           conditions; the attribute storages with their attribute objects (`Arc` 16 B +
+           `SharedCell` 24 B + payload), grouped by `AType`; CodeVars; the `MethodBody` structs;
+           and the root-arena slot bytes.
+         - Counters for: SSA vars listed in a body's `sVars`; SSA vars in units with escaped
+           CodeVars or with pins; dense vs sparse arenas.
+       - **Java.** `jcmd <pid> GC.class_histogram` every 25-40 s
+         (`target/tmp/javahist.sh <app> <interval> [timeout]`). Each histogram forces a full GC,
+         so its total is the live heap. The live `BlockNode` count is the common progress axis.
+       - **Load-phase heap by allocation site.** A profiling build (`--cfg tmp_sys` swaps mimalloc
+         for `System` in the counting wrapper; `--target-dir target/prof`, line tables, frame
+         pointers) exits at the first `generateCode` (`TMP_EXIT_AT_FIRST`). Then:
+         `heaptrack --record-only` (AuroraStore: 107 s, 24.7M allocations, 14 MB file), then
+         `heaptrack_print --flamegraph-cost-type leaked -F` (70 MB RSS), then `htsum.py`. Leaked
+         bytes are then the live set at the end of load, grouped by the first non-generic frame.
+    d. *Findings (problem 2).* Values are MiB (`MB` below), live and RSS, unless noted.
+       - **Reddit, jadx-rs.** OOM-killed after the sample at n = 90,001 (generateCode calls).
+         - At the last sample: RSS 8,145, live 7,591, 4.57M live blocks, 484,016 loaded bodies.
+         - Load phases (live): inputs 100, `load_classes` 1,312, resources 1,440, clsp 1,522,
+           pre-decompile 1,784. At the first class: 1,831.
+         - Timeline (n / live / blocks): 25,001 / 2,496 / 0.56M; 45,001 / 3,982 / 1.76M;
+           65,001 / 5,885 / 3.35M; 75,001 / 6,885 / 4.22M; 85,001 / 7,443 / 4.52M;
+           90,001 / 7,591 / 4.57M. Growth slows at the end.
+       - **Reddit, Java `-Xmx6g`.** It does not finish either.
+         - Live heap / blocks / progress: 1,882 / 0.48M / 18,712 at 40 s; 3,943 / 2.21M /
+           38,725 at 81 s; 5,269 / 3.39M / 50,047 at 124 s; 5,909 / 4.01M at 166 s;
+           6,066 / 4.14M / 56,248 at 297 s.
+         - From there the heap stays at the cap. At 346 s it prints "finished with errors" (819)
+           at progress 56,488 of 69,646, with 75,393 `.java` written and 6,875,936 KB max RSS.
+         - At `-j 1` the TaskExecutor stops at the first `Error` (`wrapTask` ->
+           `terminateWithError`). Spotify's Java reference run stopping at 60,214 of 75,061 (25f)
+           fits the same pattern. So **Java cannot decompile Reddit in 6 GB**, and the 8 GB
+           target needs jadx-rs below Java's live bytes per block.
+       - **Reddit, per block.** At Java's last point (4.14M blocks), jadx-rs live is about 6,797
+           (interpolated) against Java's 6,066, so **+12%**.
+         - Slope from about 2.2M to 4.2M blocks: jadx-rs 1.17 KB/block, Java 1.10.
+         - Implied base: jadx-rs about 1.95 GB, Java about 1.52.
+       - **Uber Eats** (killed after n = 50,001: RSS 7,279, live 6,994, 2.91M blocks). Its
+         problem is the base.
+         - Load phases: inputs 182, `load_classes` 2,928, resources 3,171, clsp 3,267,
+           pre-decompile 4,012. At the first class: 4,082 (228,861 classes, 1.35M methods).
+         - Java on the same APK (its histograms, live / blocks): 3,221 / 0.28M; 3,798 / 0.86M;
+           4,280 / 1.36M; 4,836 / 1.94M.
+         - Slopes are equal (jadx-rs 0.99 KB/block, Java 0.97). At 1.36M blocks jadx-rs is at
+           5,472 against Java's 4,280: **~1.2 GB more, all of it base**.
+       - **Where Reddit's 7,591 is** (n = 90,001):
+         - Base 1,831. Root arena slots are 447 of it, including about 100 of `Vec` doubling
+           slack: methods 641k items in a 1M-slot buffer, method infos 718k in 1M.
+         - Body arena slots 3,148: blocks 1,011, args 663 + 111 sparse map, insns 648 + 65,
+           SSA 265 + 45, regions 135 + 14, **`LoopInfo` 120**, conditions 35 + 15, the rest
+           small.
+         - CodeVars 223 of slots + 67 of heap.
+         - `MethodBody` structs 207 (448 B each), body lists 56.
+         - Owned heap of body objects 1,107. Of that: `TypeInfo` bounds 439 (per-reference
+           `Arc` bounds), block lists and bitsets 259, insn attributes 248 (of which
+           `METHOD_DETAILS` is 2.02M objects / 108), regions 58, block attributes 52, insn
+           argument lists 41.
+         - About 950 is not attributed: class/method-level data built during decompilation,
+           boxed insn payloads, `ArgType` and string heap.
+         - RSS minus live is 554 (7.3%).
+       - **Objects kept that Java has collected.** jadx-rs at 4.57M blocks against Java scaled
+         from 4.14M to 4.57M blocks:
+         - SSA vars 2.90M vs 2.20M. Only 2.11M of the 2.90M are in a `sVars` list, which matches
+           Java.
+         - CodeVars 2.81M vs 1.78M.
+         - Args 14.5M vs 12.6M; insns 7.7M vs ~7.2M.
+         - `IfCondition` 1.16M vs 0.93M; `Compare` 1.22M vs 0.85M.
+         - **`LoopInfo` 873k vs 30.6k** (Java has 27,680 at 4.14M).
+         - Blocks and regions match.
+       - **Where those objects are.**
+         1. `Unit::sweep` returns early for every unit with a pinned or retired body. On Reddit,
+            1,145 units are never swept: 1,941 pins at the kill, against 7 at n = 10,001. The
+            pins are `FieldReplaceAttr`s from `AnonymousClassVisitor`, and they pile up in
+            large outer classes with many anonymous classes. These units hold 1.06M SSA vars
+            (36% of all) and 4.22M args (29%), and almost all of the 0.79M excess SSA vars.
+         2. The rare arenas, `loops` among them, are roots and are never swept (25e). Java
+            recomputes loops, and every recomputation leaves dead `LoopInfo`s in the arena.
+         3. The 448 units with `code_vars_escaped` keep all their CodeVars as roots: 228k, which
+            also keeps their SSA vars.
+         Uber Eats has the same pattern at a smaller scale (177 pinned units, 207k `LoopInfo`
+         at n = 50,001).
+       - **Load phase, AuroraStore** (303 MB live at the end of load, top sites):
+         - `MethodInfo`: arena 47 MB with slack, short-id strings 14, `InfoStorage` map 10.
+           That is ~445 B per method info. Java `MethodInfo` is 46 B plus its strings.
+         - The `MethodNode` arena: 25.5.
+         - `ArgType` objects: 22.
+         - `methods_used` sets (`UsageInfo`): 18.
+         - Dex buffers: 12. `DexCodeReader` copies: 8.
+         - `OverrideMethodVisitor` attributes: 9.5. `FieldInfo` interning: 12.5.
+           `ClassNode` / `FieldNode` builds: 8.
+       - **Uber Eats load against Java.** jadx-rs root arena slots are 864 MB: methods 336
+           (2M slots for 1.35M items), method infos 192 (2M for 1.42M), classes 114, fields 88,
+           field infos 48, clsp classes 46. Java's node objects of the same kinds total about
+           335 MB, and they do not include what Java keeps in separate objects (lists, maps,
+           attribute storage). The doubling slack alone is about 200 MB. Java's base has 556 MB
+           in `HashMap`s (9.85M nodes) and 846 MB of `byte[]` (dex data and string bytes).
+    e. *Plan* (one agent per item, 21e protocol: module tests, `diff -r` against all seven goldens
+       at `-j 1` and default `-j`, min-of-3 wall / user / RSS on AuroraStore and antennapod,
+       Candy Crush / Spotify / the failing apps under `MemoryMax=8G`, revert on any output
+       change; savings are at Reddit's kill point unless noted):
+       - **B1. Java `StackOverflowError` for unbounded recursion (Airbnb).**
+         - Add a stack-budget guard in `jadx-java` (`java::stack`). At thread start (the
+           `main` thread in `jadx-cli/src/main.rs` and the `Thread` shim in `java/util.rs`),
+           record the stack base in a thread-local. `stack::check()` compares the address of a
+           local with `base - BUDGET` and throws `STACK_OVERFLOW_ERROR` (an unwinding Java
+           throw) when past it.
+         - Call it at the entry of `InsnNode::rebind_args`, the dispatcher that the
+           `TernaryInsn` recursion goes through. Any other unbounded recursion found later gets
+           the same one-line check at its entry.
+         - `java_try` in `DepthTraversal` then records Java's exact
+           `StackOverflowError in pass: IfRegionVisitor`, as in the prototype.
+         - Budget: 64 MiB. That is 30 times the deepest stack any completed run uses (2 MB), and
+           it bounds what the overflow leaves resident (64 MiB of stack plus about 0.7M small
+           `Vec`s, against 1.3 GB at the 1 GiB abort). Keep the 1 GiB reservation, so nothing
+           else changes.
+         - Output can only change for runs that abort today. Add the Airbnb method to the
+           DIVERGENCES "`StackOverflowError` catches" row (unbounded recursion: Java's error
+           comment, frames aside).
+         - Files: `jadx-java/src/java/` (new `stack.rs`, `util.rs` thread start),
+           `jadx-cli/src/main.rs`, `jadx-core/src/core/dex/nodes/insn_node.rs`, `DIVERGENCES.md`.
+         - Verify on Airbnb with `--single-class yl52` against Java. A full Airbnb run then needs
+           B2-B5 to fit.
+         - *Outcome (implemented).* `java::stack` (`enter_thread`, `check`, `JAVA_STACK_BUDGET`
+           = 64 MiB): `enter_thread` records base minus budget in a thread-local at the start of
+           jadx-cli `real_main` and of every `Thread` shim thread; `check` (address of a local
+           against that limit, no-op on untracked threads) throws `StackOverflowError` from
+           `InsnNode::rebind_args`. `--single-class yl52` (19.2 s, 2.50 GB, exit 3, 5 errors)
+           writes the same file as the prototype: Java's output apart from the three JVM frame
+           lines. Goldens: all 7 at `-j 1` and the 6 DEV APKs at default `-j` `diff -r`-identical;
+           `cargo test -p jadx-core` passes. Full Airbnb at `-j 1` no longer aborts (exit 134 at
+           184 s): it runs on to the 8 GB cap and is OOM-killed after 251 s (86.5k files), so
+           it needs B2-B5. Min of 3 vs baseline, wall / max RSS: AuroraStore 12.93 s / 1,222,660 KB
+           (baseline 12.97 s / 1,224,872 KB), antennapod 8.90 s / 969,396 KB (8.86 s /
+           971,004 KB): noise.
+       - **B2. Base after load (Uber Eats ~1.2 GB over Java, Reddit ~0.4).**
+         - (1) Root arenas end the load at exact capacity, and grow by a bounded step afterwards
+           instead of doubling. Uber ~200 MB, Reddit ~100. `method_infos` / `class_infos` still
+           grow during decompilation, so a plain `shrink_exact` would double again on the next
+           push.
+         - (2) Per-entity heap of the load, largest first, measured with the heaptrack method
+           of c and the Java after-load histogram, before changing anything: `MethodInfo`
+           (~445 B against Java's ~100 B with strings), `ArgType` objects, `methods_used`
+           sets, `OverrideMethodVisitor` attributes, per-method code readers.
+         - Layout only: intern to IDs, exact sizes, box rare fields.
+         - Target ≥ 0.5 GB on Uber Eats. Files: `ir/arena.rs`, `ir/context.rs` (`RootArenas`),
+           `api/jadx_decompiler.rs`, `core/dex/info/method_info.rs`, `info_storage.rs`,
+           `core/dex/instructions/args/arg_type.rs`, `core/dex/nodes/method_node.rs`.
+         - *Outcome (implemented: (2); (1) tried and reverted).* Measured with the c timeline
+           (`TMP_EXIT_AT_FIRST`, Uber Eats, RSS / live at the first `generateCode`; baseline
+           4,165 / 4,082 MB, `uber-ms.log`).
+           - **(1) reverted: the doubling slack is not resident.** Bounded growth (+1/8 from
+             1 MiB buffers) plus `shrink_exact` of the root arenas at the end of load cut live
+             bytes by ~250 MB (root slots 864 -> 624 MB) and RSS by 7 MB at every timeline point
+             up to the kill (4,158 / 4,214 / 4,852 / ... / 7,272 against 4,165 / 4,224 / 4,858 /
+             ... / 7,279). A doubled buffer is a fresh mapping whose tail past `len` is never
+             written, so its pages were never resident. The "live" of c counted them; RSS did not.
+           - **`MethodInfo.rawFullId` kept as two parts** (`method_info.rs`): `raw_cls_name`
+             (the `makeRawFullName()` value at construction, shared per declaring class through the
+             dense column `RootArenas.class_raw_name`, replaced when a renamed class gives a
+             different value) plus the existing `short_id`. `get_raw_full_id` joins them;
+             `raw_full_id_equals(root, id, &str)` compares without building the string, used by
+             the four literal comparisons (`usage_info`, `switch_over_string_visitor` x2,
+             `enum_visitor`). Removes one ~170 B UTF-16 string per method info. Uber: RSS
+             4,165 -> 3,783 MB, load 43.5 -> 41.7 s.
+           - **Interned `MethodInfo` name / short id and `FieldInfo` name** (`InfoStorage.strings`,
+             a content-keyed set, never iterated; only on the miss path that allocates a new
+             info, so the object and its storage key share one copy). Uber: 3,783 -> 3,678
+             (method strings), 3,597 -> 3,556 (field names).
+           - **`ArgTypeData` 64 -> 32 B** (`arg_type.rs`, size assertion): the rare
+             `GenericType` / `WildcardType` / `GenericObject` / `OuterGenericObject` payloads are
+             boxed, so object, array, primitive and unknown types (the parsed signature types)
+             take a 48 B allocation instead of 80. Uber: 3,678 -> 3,597.
+           - **Total on Uber Eats at the first class: RSS 4,165 -> 3,556 MB (-609), load
+             (`TMP_EXIT_AT_FIRST`) 43.5 -> 38.5 s, max RSS of the load 5.58 -> 4.95 GB.**
+           - Not done: interning `ArgType`s. `ArgType.same` (Java `==`) is used on non-constant
+             types (`NewArrayNode` / `FilledNewArrayNode` `isSame`, alias resolution), so sharing
+             equal objects could change results. `DexCodeReader` copies are the size of Java's.
+           - Checks: `cargo test -p jadx-core` passes; all 7 goldens `diff -r`-identical at `-j 1`,
+             the 6 DEV APKs also at default `-j`. Min of 3 alternating with
+             `target/tmp/jadx-rs-baseline`, wall / max RSS: AuroraStore 13.67 s / 1,215,828 KB ->
+             13.56 / 1,182,416 (-2.7%); antennapod 9.27 / 953,040 -> 9.24 / 908,536 (-4.7%).
+             Single `-j 1` runs: Candy Crush 41.83 s / 3,097,052 KB (golden run 42.68 /
+             3,195,696), vlc 35.34 / 2,556,112 (2,664,380), newpipe 15.31 / 1,092,796
+             (1,122,928), oreo-a11y 3.25 / 361,304 (377,276).
+           - **Reddit (`-j 1`, 8G cap) now finishes**: exit 3 ("finished with errors, count:
+             1036"), 157.5 s, max RSS 8,221,568 KB (7.84 GiB, 2% under the cap), 91,351 `.java`.
+             Before: OOM-killed at ~140 s. Uber Eats is still OOM-killed (115 s, 65,186 `.java`
+             written); B3-B5 are still needed for it and for headroom on Reddit.
+       - **B3. Sweep pinned units and the loop arena (Reddit ~0.6 GB).**
+         - Remove the pinned/retired skip in `Unit::sweep`. Retired bodies are separate boxes,
+           are never in `marks`, and stay whole. A pinned current body is swept with its pin
+           holders as roots: the `FieldReplaceAttr` `BodyRef`s, already traced through the
+           unit's field nodes.
+         - Make `RareArenas.loops` sweepable. The roots are `loops_list`, `LOOP` attributes,
+           `LoopRegion.info` and `LoopLabelAttr`, with `LoopInfo::trace`.
+         - For `code_vars_escaped` units, trace CodeVars from the `InsnTree`s that hold them
+           instead of making all of them roots.
+         - First an audit build (`JADX_SWEEP_AUDIT=1`) on all 7 APKs and the play apps.
+         - Expected: about 0.7M SSA vars, 1.9M args, 0.5M insns, 1.0M CodeVars and 0.84M
+           `LoopInfo` freed, about 0.6 GB. Smaller on Uber Eats.
+         - Files: `ir/context.rs`, `ir/sweep.rs`, `ir/arena.rs`, `core/dex/attributes/nodes/loop_info.rs`
+           (+ trace impls), `tools/sweep_trace_audit.py`.
+         - *Outcome (implemented).*
+           - **Pinned and retired bodies** (`Unit::sweep`): the early return is gone. A pinned
+             current body is swept like any other. Its pin holders are the `FieldReplaceAttr`s
+             that `AnonymousClassVisitor` puts on the fields of the body's own class, which is
+             always among the traced classes. Retired bodies are never swept.
+             `MethodBody::trace_all` traces every live object in them with `cur = NO_BODY`, so
+             bare IDs are ignored and their CodeVars and `BodyRef`s are marked. This matters
+             because a retired body's `SSAVar`s hold CodeVars of the unit.
+           - **Loops.** `Kind::Loop` is a seventh swept kind, and `LoopId::trace` marks it.
+             `trace_roots` no longer makes every `LoopInfo` a root. Every holder already called
+             `trace` on its `LoopId`: `loops_list`, `AttrList<LoopId>` (`LOOP` on blocks and
+             insns), `LoopRegion.info`, `LoopLabelAttr` and `LoopInfo.parent_loop`.
+           - **Escaped CodeVars.** The `code_vars_escaped: bool` flag is replaced by
+             `Unit.escaped_code_vars`, a sorted list. `InsnTree::copy_from` adds each CodeVar
+             recorded in a `ForeignSsaVar`, the only place one is built. Only those CodeVars are
+             roots. Their holders (trees, and `s_var_views` of bodies in any unit) cannot all be
+             reached from the unit, which is why they stay roots. A non-empty list still blocks
+             `reset_code_vars_if_no_body`.
+           - **Sweep deferral** (`process_class.rs`, `Unit.defer_sweep` / `sweep_pending`).
+             Without it, antennapod was +3.05% wall (min of 3: 9.12 s against 8.85 s baseline).
+             perf put sweep-related work at 4.2% against 1.7% before.
+             - Cause: `generateCode` of `MediaControllerImplBase` swept its own unit 130 times.
+               Its dependencies include about 130 top-level `$$ExternalSyntheticLambda`
+               classes linked into the unit. Each `process(dep)` ends in `retained_unit`, which
+               re-marks the whole large unit. Before B3 that unit had pins and was skipped.
+             - Fix: `generate_code_with` sets `defer_sweep` on the current unit around its
+               dependency and codegen-dependency loops, restoring it on escaping throws.
+               While the flag is set, `retained_unit` only records `sweep_pending`. After the
+               loops, one `retained_unit(cx, 0)` (busy 0: no `process` of the unit on the stack)
+               sweeps, before the class's codegen.
+             - The total freed is unchanged: audit dead-object totals are the same with and
+               without deferral (antennapod 4,301,332), with fewer sweeps (7,929 -> 5,824).
+           - **Tried and rejected: an allocation trigger.** It skipped the sweep while the unit
+             had handed out fewer than 1/16 of its last live count in new IDs. User time on
+             antennapod matched pre-B3, but Reddit was OOM-killed again (137 s): a skipped final
+             sweep of a unit leaves its garbage for good, and Reddit has only about 8% headroom.
+           - **Audit** (`JADX_SWEEP_AUDIT=1`): 0 "swept object" panics, 0 abandoned sweeps, and
+             output identical on all 7 APKs. Examples: AuroraStore 11,411 sweeps / 6.90M dead
+             (5.88M before B3), Candy Crush 33,452 / 19.0M (15.5M), vlc 16,434 / 16.1M (11.4M).
+             Reddit in audit mode has 67,701 sweeps and 0 panics up to its expected OOM kill
+             (audit frees nothing). `cargo test -p jadx-core` passes with and without the audit.
+             `tools/sweep_trace_audit.py` finds 121 holders, 0 untraced.
+           - **Checks:** all 7 goldens `diff -r`-identical at `-j 1`; the 6 DEV APKs also at
+             default `-j`.
+           - **Single `-j 1` runs, max RSS** (B2 build -> B3): Candy Crush 3,097,052 ->
+             2,824,568 KB, vlc 2,556,112 -> 2,288,968, newpipe 1,092,796 -> 977,460,
+             oreo-a11y 361,304 -> 328,932.
+           - **Min of 3, wall / user / max RSS** (alternating baseline, B2 build and B3):
+             - AuroraStore: baseline 13.00 s / 12.49 s / 1,224,616 KB; B2 12.97 / 12.43 /
+               1,195,184; B3 13.02 / 12.51 / 1,104,536 (-7.6% RSS against B2).
+             - antennapod: baseline 8.85 / 8.51 / 966,304; B2 8.89 / 8.52 / 924,268; B3 8.88 /
+               8.54 / 843,216 (-8.8%).
+           - **Reddit** (`-j 1`, 8G cap) finishes: exit 3, 1,036 errors, 91,351 `.java` (same as
+             B2), 158.5 s, **max RSS 7,364,000 KB** against 8,221,568 after B2 (-858 MB, -10.4%).
+           - **Uber Eats** is still OOM-killed (120 s), with 67,813 `.java` written against
+             65,186 after B2. It needs B4/B5 and more base work.
+       - **B4. One `METHOD_DETAILS` attribute object per method (Reddit ~0.1 GB).** Java's
+         attribute value is the `MethodNode` / `ClspMethod` itself, one object per method. The
+         port allocates a new `AttrRef<MethodDetailsAttr>` for every invoke (2.02M on Reddit,
+         53 B each). Keep one handle per `MethodId` / `ClspMethodId` in a dense column, created
+         at first use. That column is Java's object identity, not a memo of a computation.
+         `SimpleMethodDetails` and `MutableMethodDetails` stay as Java creates them. Files:
+         `core/dex/nodes/i_method_details.rs`, `core/dex/nodes/utils/method_utils.rs`,
+         `ir/context.rs`.
+         - **Done.** `RootArenas.method_details_attr` / `clsp_method_details_attr`
+           (`IdVec<_, Option<AttrRef<MethodDetailsAttr>>>`, 8 B a slot, grown on first use).
+           `MethodDetails::into_attr(root)` hands out the column's handle for `Mth` / `Clsp`
+           and wraps `Simple` / `Mutable` per call. Call sites: `AttachMethodDetails`,
+           `CustomLambdaCall`, and `InlineMethods`, which now re-adds the handle it read
+           (Java re-adds the same object) instead of re-wrapping. `method_utils.rs` needed no
+           change: it only reads.
+         - **Checks:** `cargo test -p jadx-core` passes; all 7 goldens `diff -r`-identical at
+           `-j 1`, the 6 DEV APKs also at default `-j`.
+         - **Single `-j 1` runs, max RSS** (B3 -> B4): Candy Crush 2,824,568 -> 2,789,900 KB,
+           vlc 2,288,968 -> 2,266,236, newpipe 977,460 -> 966,816, oreo-a11y 328,932 ->
+           328,640.
+         - **Min of 3, wall / user / max RSS** (alternating baseline and B4): AuroraStore
+           baseline 12.94 s / 12.34 s / 1,225,336 KB, B4 12.96 / 12.42 / 1,100,972 (B3 was
+           1,104,536); antennapod baseline 8.87 / 8.48 / 973,704, B4 8.88 / 8.50 / 837,408
+           (B3 843,216). Wall within noise.
+         - **Reddit** (`-j 1`, 8G cap) finishes: exit 3, 1,036 errors, 91,351 `.java` (same as
+           B3), 159.6 s, **max RSS 7,284,008 KB** against 7,364,000 after B3 (-80 MB).
+       - **B5. Smaller `MethodBody` (Reddit ~0.1 GB, 484k bodies at 448 B).** `Store` 32 -> 16 B
+         (pointer plus `u32` length / capacity; the sparse box behind a tagged pointer), and the
+         rarely non-empty body lists boxed. Target ≤ 256 B, with a size assertion. Files:
+         `ir/arena.rs`, `ir/context.rs`.
+         - **Done: `MethodBody` 448 -> 256 B** (`const` assertion `<= 256`).
+           - **`Store<T>` 32 -> 16 B** (`arena.rs`): `NonNull<u8>` plus `u32` len / cap. Dense:
+             the raw parts of a `Vec<T>`; sparse: a `Box<Sparse<T>>` with the pointer's low bit
+             set and len = cap = 0 (a `const` assertion requires `align_of::<T>() >= 2` and a
+             non-zero size). The read fast path is still the single `i < len` check; `push` writes
+             in place while `len < cap` and goes through `take_dense` / `put_dense` (`Vec`
+             growth) otherwise. Manual `Drop` / `Clone` / `Debug`, `unsafe impl Send / Sync`
+             for `T: Send / Sync`. The unsafe code is confined to `Store`.
+           - **`OptId<I>`** (`context.rs`): `this_arg`, `enter_block`, `exit_block` and `region`
+             are 4 B each (`u32::MAX` = null) instead of 8; read with `.get()`.
+           - **`exceptionHandlers` / `loops` moved into `RareArenas`** (each non-empty list holds
+             IDs of a rare arena, so the box already exists). Accessors `exception_handlers()` /
+             `loops_list()` (empty without rare arenas), `_mut` (creates them), `set_*` and
+             `take_loops_list`. A `set_*` of an empty list on a body without rare arenas stores
+             nothing, so the field stays `emptyList()` even where Java assigned `new
+             ArrayList<>()` (`resetLoops`). The kind of an empty list is never observed: every
+             writer (`registerLoop`, `addExceptionHandler`) replaces an empty list before adding,
+             and `clearExceptionHandlers` on an empty list returns `false` (as `removeIf` does on
+             both kinds) without creating the rare arenas. `RareArenas` grows by 64 B.
+           - `args_list` was not boxed: it is set for every loaded method, so a box would cost
+             more than it saves.
+         - **Checks:** `cargo test -p jadx-core` passes; all 7 goldens `diff -r`-identical at
+           `-j 1`, the 6 DEV APKs also at default `-j`.
+         - **Single `-j 1` runs, max RSS** (B4 -> B5): Candy Crush 2,789,900 -> 2,723,972 KB,
+           vlc 2,266,236 -> 2,213,612, newpipe 966,816 -> 948,160, oreo-a11y 328,640 -> 296,824.
+         - **Min of 3, wall / user / max RSS** (alternating baseline, B4 and B5; the machine was
+           ~1 s slower than in the B4 runs):
+           - AuroraStore: baseline 14.28 s / 12.67 s / 1,200,824 KB; B4 14.15 / 12.70 /
+             1,069,136; B5 13.97 / 12.62 / 1,049,608 (-1.8% RSS against B4).
+           - antennapod: baseline 9.78 / 8.68 / 937,220; B4 9.67 / 8.68 / 811,648; B5 9.38 /
+             8.64 / 796,144 (-1.9%). No wall or user regression.
+         - **Reddit** (`-j 1`, 8G cap) finishes: exit 3, 1,036 errors, 91,351 `.java` (same as
+           B4), 159.9 s, **max RSS 7,143,504 KB** against 7,284,008 after B4 (-140 MB).
+         - **Uber Eats** is still OOM-killed (124.6 s, 70,470 `.java` written against 67,813
+           after B3).
+       - **State after B1-B5** (release build, `-j 1`, 8G cap): WhatsApp finishes (exit 3, 864
+         errors, 105,010 `.java`, 860.7 s wall, max RSS 7,607,004 KB; most of the wall time is
+         one method in `ProcessVariables.isAllUseAfter`, the same quadratic loop as Java's).
+         Airbnb (exit 143 at 319 s, 99,684 `.java`), DoorDash (159 s, 75,369) and Uber Eats are
+         OOM-killed. Timeline (c, instrumentation re-applied to this tree and removed again;
+         `n` = top-level `generateCode` calls, units = top-level classes):
+         - Uber Eats: 136,820 units; RSS 3,556 MB at n = 1, 4,871 at 30,001, 6,388 at 50,001,
+           8,133 at 70,001 (668k loaded bodies, 4.70M blocks), killed soon after.
+         - DoorDash: 139,865 units; RSS 3,562 at n = 1, 5,991 at 50,001, 7,841 at 70,001
+           (509k bodies).
+         - Both die about halfway through, still growing ~0.8-1.0 GB per 10k classes, with the
+           loaded-body count rising in step (the dependency retention of 25c, which is Java's).
+           At 70k the body-related live bytes are 0.90 KB per block on Uber Eats, below the
+           0.97-1.10 KB per block of Java's own slope (d); the base after load is ~0.5 GB above
+           Java's. Finishing them under 8 GB would take roughly half the current bytes per
+           retained body, which no layout item below reaches.
+         - Body breakdown at Uber Eats n = 70,001 (MB, arena slots + owned heap): blocks 1,040 +
+           204 (232 B each), insns 472 + 30 + attributes, args 449 + 111 sparse map, SSA vars 173
+           + 311 (type bounds, counted per reference), regions 101 + 51, CodeVars 113 + 35,
+           `MethodBody` structs 163. Root arena slots 864.
+       - **B6. `JList` 32 -> 24 B** (`jadx-java/src/java/list.rs`). The elements are stored as
+         the raw parts of their `Vec<T>` (pointer, `u32` length, `u32` capacity) next to the
+         modCount and kind, with a `const` size assertion. Reads go through the slice; every
+         mutation goes through `with_vec`, which rebuilds the `Vec`, runs the `Vec` operation,
+         and stores the parts back from a drop guard (also when the operation unwinds with a Java
+         throw), so growth, order and panic behavior are unchanged. `into_items` / owned
+         `into_iter` hand the `Vec` out without a copy. The unused `as_vec` is gone. 8 B less
+         in every list: `BlockNode` 232 -> 200 B (four lists), `InsnNode` 88 -> 80, `SSAVar`
+         96 -> 88, `FieldNode` 88 -> 80, `MethodNode` 168 -> 160.
+         - Uber Eats timeline (instrumented build): n = 70,001 RSS 8,133 -> 7,850 MB, live
+           7,757 -> 7,466; at n = 1 3,556 -> 3,502.
+         - Airbnb (release, 8G cap) now finishes: exit 3, 1,056 errors, 107,302 `.java`,
+           342.3 s, max RSS 8,366,320 KB (22 MB under the cap).
+       - **B7. `BitSet` 24 -> 16 B** (`jadx-java/src/java/util.rs`). The words are the raw parts
+         of their exact-length `Box<[u64]>` (pointer, `u32` length) and one `u32` holds
+         `wordsInUse` (30 bits) plus the `sizeIsSticky` and EmptyBitSet-kind flags. Accessors
+         `words()` / `words_mut()` / `set_words` replace the field; the JDK algorithm is
+         unchanged. `BlockNode` 200 -> 184 B (`doms`, `domFrontier` inline).
+         - Airbnb: max RSS 8,366,320 -> 8,272,972 KB (343.2 s, same output counts).
+       - Checks for B6 + B7: `cargo test --workspace` passes; all 7 goldens `diff -r`-identical at
+         `-j 1` and at default `-j`. Single `-j 1` runs, max RSS (B5 -> B6 -> B7): Candy Crush
+         2,723,972 -> 2,641,504 -> 2,599,608 KB, vlc 2,213,612 -> 2,138,432 -> 2,105,976,
+         newpipe 948,160 -> 921,520 -> 908,900, antennapod -> 803,916 -> 790,032, AuroraStore
+         -> 1,031,208 -> 1,020,428.
+         Min of 3 alternating with `target/tmp/jadx-rs-baseline` (wall / user / max RSS):
+         oreo-a11y 3.15 / 3.03 / 389,800 -> 3.22 / 3.11 / 324,312; AuroraStore 12.93 / 12.43 /
+         1,229,612 -> 13.02 / 12.49 / 1,018,468; antennapod 8.87 / 8.51 / 975,132 -> 8.89 / 8.53 /
+         791,104; newpipe 14.46 / 13.95 / 1,134,448 -> 14.54 / 14.06 / 909,632; vlc 34.63 / 32.26 /
+         2,680,372 -> 34.03 / 32.48 / 2,111,856; mini 0.07 / 0.05 / 98,808 -> 0.08 / 0.06 /
+         92,796. User time within 1% except oreo-a11y (+2.6%, a 3 s run). Bridge: 1011 pass,
+         7 fail, 0 regressions. The instrumentation used for the timeline is kept as
+         `target/tmp/crates-instr` (a copy of the instrumented tree), not in the sources.
+       - **Final state after B1-B7** (release build, `-j 1`, `MemoryMax=8G MemorySwapMax=0`,
+         `timeout 45m`, one at a time; wall / user / max RSS):
+         | app | exit | wall / user | max RSS | errors | `.java` |
+         |---|---|---|---|---|---|
+         | Spotify | 3 | 129.9 / 120.5 s | 6,561,424 KB (25: 7.73 GB) | 909 | 101,680 |
+         | Candy Crush | 3 | 42.7 / 38.0 | 2,602,676 (25: 3.22 GB) | 681 | 27,461 |
+         | Reddit | 3 | 157.8 / 146.5 | 6,777,384 (25: OOM) | 1,036 | 91,351 |
+         | WhatsApp | 3 | 842.8 / 827.1 | 7,211,620 (25: OOM) | 864 | 105,010 |
+         | Airbnb | 3 | 343.2 / 329.3 | 8,272,972 (25: stack overflow) | 1,056 | 107,302 |
+         | Duolingo | 3 | 119.7 / 110.4 | 5,418,980 (25: 6.78 GB) | 723 | 78,870 |
+         | Uber Eats | 143 (OOM) | ~135 s | 8 GB cap | - | 81,125 written |
+         | DoorDash | 143 (OOM) | ~170 s | 8 GB cap | - | 85,707 written |
+         Six of eight finish. Spotify is now below Java `-Xmx6g`'s 6.87 GB, and Java stalls at
+         60,214 of 75,061 classes there. Airbnb finishes with only ~1.4% headroom. Uber Eats and
+         DoorDash still die about two thirds of the way through: per the timeline above they need
+         roughly 11-12 GB at today's bytes per retained body. That is the next round's problem,
+         starting from the n = 70,001 body breakdown.
+       - **Not planned.** Lowering the thread stack to Java's 1 MB depth. That would change the
+         large-stack outputs DIVERGENCES records (e.g. AuroraStore `GridLayoutManager`).
+         Allocator purge tuning for the 7% RSS slack is still rejected (25d).
 
 ## External libraries
 

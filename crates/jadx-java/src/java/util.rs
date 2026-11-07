@@ -14,6 +14,7 @@
 
 use std::borrow::Borrow;
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 
 use super::hash::JavaHash;
 
@@ -1299,17 +1300,42 @@ pub type FxHashMap<K, V> = std::collections::HashMap<K, V, FxBuildHasher>;
 /// queries return their constant values, and `equals`/`hashCode`/`toString` ignore the flag (as
 /// Java's `BitSet` versions do). Non-overridden methods (`clear*`, `flip*`) behave as in `BitSet`.
 ///
-/// Layout (not Java, PORTING.md 23 M2): `words` is an exact-length boxed slice (Java's
-/// `long[]`: `words.len()` is `words.length`) and `words_in_use` a `u32`, so the struct is 24 B.
-#[derive(Debug)]
+/// Layout (not Java, PORTING.md 23 M2, 26 B7): `words` is an exact-length boxed slice (Java's
+/// `long[]`: `words().len()` is `words.length`), kept as its raw parts (`ptr`, `len`); `meta`
+/// packs `wordsInUse` (low 30 bits) with the `sizeIsSticky` and EmptyBitSet-kind flags, so the
+/// struct is 16 B.
 pub struct BitSet {
-	words: Box<[u64]>,
-	words_in_use: u32,
-	size_is_sticky: bool,
-	empty_kind: bool,
+	ptr: NonNull<u64>,
+	len: u32,
+	meta: u32,
 }
 
-const _: () = assert!(std::mem::size_of::<BitSet>() == 24);
+const _: () = assert!(std::mem::size_of::<BitSet>() == 16);
+
+const META_WIU: u32 = (1 << 30) - 1;
+const META_STICKY: u32 = 1 << 30;
+const META_EMPTY_KIND: u32 = 1 << 31;
+
+// The set owns its words, as `Box<[u64]>` does.
+unsafe impl Send for BitSet {}
+unsafe impl Sync for BitSet {}
+
+impl Drop for BitSet {
+	fn drop(&mut self) {
+		drop(self.take_words());
+	}
+}
+
+impl std::fmt::Debug for BitSet {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("BitSet")
+			.field("words", &self.words())
+			.field("words_in_use", &(self.wiu() as u32))
+			.field("size_is_sticky", &self.size_is_sticky())
+			.field("empty_kind", &self.empty_kind())
+			.finish()
+	}
+}
 
 const ADDRESS_BITS_PER_WORD: u32 = 6;
 const BITS_PER_WORD: i32 = 1 << ADDRESS_BITS_PER_WORD;
@@ -1335,6 +1361,63 @@ fn check_range(from_index: i32, to_index: i32) {
 	}
 }
 
+impl BitSet {
+	#[inline]
+	fn from_parts(words: Box<[u64]>, words_in_use: usize, size_is_sticky: bool, empty_kind: bool) -> BitSet {
+		let len = u32::try_from(words.len()).expect("BitSet too large");
+		assert!(words_in_use <= META_WIU as usize, "BitSet too large");
+		let ptr = NonNull::new(Box::into_raw(words).cast::<u64>()).expect("Box is non-null");
+		let mut meta = words_in_use as u32;
+		if size_is_sticky {
+			meta |= META_STICKY;
+		}
+		if empty_kind {
+			meta |= META_EMPTY_KIND;
+		}
+		BitSet { ptr, len, meta }
+	}
+
+	/// Java `words`.
+	#[inline(always)]
+	fn words(&self) -> &[u64] {
+		// SAFETY: `ptr` / `len` are the raw parts of a `Box<[u64]>` this set owns.
+		unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
+	}
+
+	#[inline(always)]
+	fn words_mut(&mut self) -> &mut [u64] {
+		// SAFETY: as `words`; `&mut self` makes the borrow unique.
+		unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize) }
+	}
+
+	/// Moves the words out, leaving an empty (zero-length) array.
+	fn take_words(&mut self) -> Box<[u64]> {
+		// SAFETY: as `words`; the parts are replaced by an empty array before the box is handed
+		// out, so it is owned once.
+		let b = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize)) };
+		self.ptr = NonNull::dangling();
+		self.len = 0;
+		b
+	}
+
+	/// Java `words = w`.
+	fn set_words(&mut self, w: Box<[u64]>) {
+		drop(self.take_words());
+		self.len = u32::try_from(w.len()).expect("BitSet too large");
+		self.ptr = NonNull::new(Box::into_raw(w).cast::<u64>()).expect("Box is non-null");
+	}
+
+	#[inline(always)]
+	fn size_is_sticky(&self) -> bool {
+		self.meta & META_STICKY != 0
+	}
+
+	#[inline(always)]
+	fn empty_kind(&self) -> bool {
+		self.meta & META_EMPTY_KIND != 0
+	}
+}
+
 impl Default for BitSet {
 	fn default() -> Self {
 		BitSet::new()
@@ -1344,7 +1427,7 @@ impl Default for BitSet {
 impl BitSet {
 	/// `new BitSet()`.
 	pub fn new() -> BitSet {
-		BitSet { words: vec![0; word_index(BITS_PER_WORD - 1) + 1].into_boxed_slice(), words_in_use: 0, size_is_sticky: false, empty_kind: false }
+		BitSet::from_parts(vec![0; word_index(BITS_PER_WORD - 1) + 1].into_boxed_slice(), 0, false, false)
 	}
 
 	/// `new BitSet(int nbits)`.
@@ -1356,7 +1439,7 @@ impl BitSet {
 			));
 		}
 		let len = if nbits == 0 { 0 } else { word_index(nbits - 1) + 1 };
-		BitSet { words: vec![0; len].into_boxed_slice(), words_in_use: 0, size_is_sticky: true, empty_kind: false }
+		BitSet::from_parts(vec![0; len].into_boxed_slice(), 0, true, false)
 	}
 
 	/// `new BitSet(int nbits)` (overload-suffixed alias of `with_capacity`).
@@ -1367,17 +1450,17 @@ impl BitSet {
 	/// `new EmptyBitSet()` (`super(0)`): the immutable-empty kind.
 	pub fn new_empty_kind() -> BitSet {
 		let mut s = BitSet::with_capacity(0);
-		s.empty_kind = true;
+		s.meta |= META_EMPTY_KIND;
 		s
 	}
 
 	/// `instanceof EmptyBitSet`.
 	pub fn is_empty_kind(&self) -> bool {
-		self.empty_kind
+		self.empty_kind()
 	}
 
 	fn unsupported_if_empty_kind(&self) {
-		if self.empty_kind {
+		if self.empty_kind() {
 			super::exceptions::throw(super::JavaThrowable::without_message(
 				&super::exceptions::UNSUPPORTED_OPERATION_EXCEPTION,
 			));
@@ -1391,41 +1474,43 @@ impl BitSet {
 			n -= 1;
 		}
 		let words: Box<[u64]> = longs[..n].iter().map(|&l| l as u64).collect();
-		BitSet { words_in_use: words.len() as u32, words, size_is_sticky: false, empty_kind: false }
+		let n = words.len();
+		BitSet::from_parts(words, n, false, false)
 	}
 
 	/// `toLongArray()`.
 	pub fn to_long_array(&self) -> Vec<i64> {
-		self.words[..self.wiu()].iter().map(|&w| w as i64).collect()
+		self.words()[..self.wiu()].iter().map(|&w| w as i64).collect()
 	}
 
 	/// `wordsInUse`.
 	#[inline]
 	fn wiu(&self) -> usize {
-		self.words_in_use as usize
+		(self.meta & META_WIU) as usize
 	}
 
 	#[inline]
 	fn set_wiu(&mut self, n: usize) {
-		self.words_in_use = n as u32;
+		debug_assert!(n <= META_WIU as usize);
+		self.meta = (self.meta & !META_WIU) | n as u32;
 	}
 
 	fn recalculate_words_in_use(&mut self) {
 		let mut i = self.wiu();
-		while i > 0 && self.words[i - 1] == 0 {
+		while i > 0 && self.words()[i - 1] == 0 {
 			i -= 1;
 		}
 		self.set_wiu(i);
 	}
 
 	fn ensure_capacity(&mut self, words_required: usize) {
-		if self.words.len() < words_required {
-			let request = (2 * self.words.len()).max(words_required);
+		if self.words().len() < words_required {
+			let request = (2 * self.words().len()).max(words_required);
 			// JAVA: words = Arrays.copyOf(words, request)
 			let mut grown = vec![0u64; request].into_boxed_slice();
-			grown[..self.words.len()].copy_from_slice(&self.words);
-			self.words = grown;
-			self.size_is_sticky = false;
+			grown[..self.words().len()].copy_from_slice(&self.words());
+			self.set_words(grown);
+			self.meta &= !META_STICKY;
 		}
 	}
 
@@ -1444,7 +1529,7 @@ impl BitSet {
 		}
 		let wi = word_index(bit_index);
 		self.expand_to(wi);
-		self.words[wi] ^= 1u64 << (bit_index & 63);
+		self.words_mut()[wi] ^= 1u64 << (bit_index & 63);
 		self.recalculate_words_in_use();
 	}
 
@@ -1460,13 +1545,13 @@ impl BitSet {
 		let first_mask = WORD_MASK << (from_index & 63);
 		let last_mask = WORD_MASK >> ((-to_index) & 63);
 		if start == end {
-			self.words[start] ^= first_mask & last_mask;
+			self.words_mut()[start] ^= first_mask & last_mask;
 		} else {
-			self.words[start] ^= first_mask;
+			self.words_mut()[start] ^= first_mask;
 			for i in start + 1..end {
-				self.words[i] ^= WORD_MASK;
+				self.words_mut()[i] ^= WORD_MASK;
 			}
-			self.words[end] ^= last_mask;
+			self.words_mut()[end] ^= last_mask;
 		}
 		self.recalculate_words_in_use();
 	}
@@ -1480,7 +1565,7 @@ impl BitSet {
 		}
 		let wi = word_index(bit_index);
 		self.expand_to(wi);
-		self.words[wi] |= 1u64 << (bit_index & 63);
+		self.words_mut()[wi] |= 1u64 << (bit_index & 63);
 	}
 
 	/// `set(int bitIndex, boolean value)`.
@@ -1502,13 +1587,13 @@ impl BitSet {
 		let first_mask = WORD_MASK << (from_index & 63);
 		let last_mask = WORD_MASK >> ((-to_index) & 63);
 		if start == end {
-			self.words[start] |= first_mask & last_mask;
+			self.words_mut()[start] |= first_mask & last_mask;
 		} else {
-			self.words[start] |= first_mask;
+			self.words_mut()[start] |= first_mask;
 			for i in start + 1..end {
-				self.words[i] = WORD_MASK;
+				self.words_mut()[i] = WORD_MASK;
 			}
-			self.words[end] |= last_mask;
+			self.words_mut()[end] |= last_mask;
 		}
 	}
 
@@ -1527,7 +1612,7 @@ impl BitSet {
 		if wi >= self.wiu() {
 			return;
 		}
-		self.words[wi] &= !(1u64 << (bit_index & 63));
+		self.words_mut()[wi] &= !(1u64 << (bit_index & 63));
 		self.recalculate_words_in_use();
 	}
 
@@ -1549,13 +1634,13 @@ impl BitSet {
 		let first_mask = WORD_MASK << (from_index & 63);
 		let last_mask = WORD_MASK >> ((-to_index) & 63);
 		if start == end {
-			self.words[start] &= !(first_mask & last_mask);
+			self.words_mut()[start] &= !(first_mask & last_mask);
 		} else {
-			self.words[start] &= !first_mask;
+			self.words_mut()[start] &= !first_mask;
 			for i in start + 1..end {
-				self.words[i] = 0;
+				self.words_mut()[i] = 0;
 			}
-			self.words[end] &= !last_mask;
+			self.words_mut()[end] &= !last_mask;
 		}
 		self.recalculate_words_in_use();
 	}
@@ -1564,27 +1649,28 @@ impl BitSet {
 	pub fn clear(&mut self) {
 		while self.wiu() > 0 {
 			self.set_wiu(self.wiu() - 1);
-			self.words[self.wiu()] = 0;
+			let w = self.wiu();
+			self.words_mut()[w] = 0;
 		}
 	}
 
 	/// `get(int bitIndex)`.
 	pub fn get_int(&self, bit_index: i32) -> bool {
 		// JAVA: EmptyBitSet.get(int) returns false (no index check)
-		if self.empty_kind {
+		if self.empty_kind() {
 			return false;
 		}
 		if bit_index < 0 {
 			bitset_ioobe(format!("bitIndex < 0: {bit_index}"));
 		}
 		let wi = word_index(bit_index);
-		wi < self.wiu() && (self.words[wi] & (1u64 << (bit_index & 63))) != 0
+		wi < self.wiu() && (self.words()[wi] & (1u64 << (bit_index & 63))) != 0
 	}
 
 	/// `get(int fromIndex, int toIndex)`.
 	pub fn get_int_int(&self, from_index: i32, mut to_index: i32) -> BitSet {
 		// JAVA: EmptyBitSet.get(int, int) returns EMPTY
-		if self.empty_kind {
+		if self.empty_kind() {
 			return BitSet::new_empty_kind();
 		}
 		check_range(from_index, to_index);
@@ -1601,18 +1687,18 @@ impl BitSet {
 		let word_aligned = (from_index & 63) == 0;
 		let shift = (from_index & 63) as u32;
 		for i in 0..target_words - 1 {
-			result.words[i] = if word_aligned {
-				self.words[source_index]
+			result.words_mut()[i] = if word_aligned {
+				self.words()[source_index]
 			} else {
-				(self.words[source_index] >> shift) | (self.words[source_index + 1] << ((64 - shift) & 63))
+				(self.words()[source_index] >> shift) | (self.words()[source_index + 1] << ((64 - shift) & 63))
 			};
 			source_index += 1;
 		}
 		let last_word_mask = WORD_MASK >> ((-to_index) & 63);
-		result.words[target_words - 1] = if ((to_index - 1) & 63) < (from_index & 63) {
-			(self.words[source_index] >> shift) | ((self.words[source_index + 1] & last_word_mask) << ((64 - shift) & 63))
+		result.words_mut()[target_words - 1] = if ((to_index - 1) & 63) < (from_index & 63) {
+			(self.words()[source_index] >> shift) | ((self.words()[source_index + 1] & last_word_mask) << ((64 - shift) & 63))
 		} else {
-			(self.words[source_index] & last_word_mask) >> shift
+			(self.words()[source_index] & last_word_mask) >> shift
 		};
 		result.set_wiu(target_words);
 		result.recalculate_words_in_use();
@@ -1622,7 +1708,7 @@ impl BitSet {
 	/// `nextSetBit(int fromIndex)`.
 	pub fn next_set_bit(&self, from_index: i32) -> i32 {
 		// JAVA: EmptyBitSet.nextSetBit returns -1
-		if self.empty_kind {
+		if self.empty_kind() {
 			return -1;
 		}
 		if from_index < 0 {
@@ -1632,7 +1718,7 @@ impl BitSet {
 		if u >= self.wiu() {
 			return -1;
 		}
-		let mut word = self.words[u] & (WORD_MASK << (from_index & 63));
+		let mut word = self.words()[u] & (WORD_MASK << (from_index & 63));
 		loop {
 			if word != 0 {
 				return (u as i32) * BITS_PER_WORD + word.trailing_zeros() as i32;
@@ -1641,7 +1727,7 @@ impl BitSet {
 			if u == self.wiu() {
 				return -1;
 			}
-			word = self.words[u];
+			word = self.words()[u];
 		}
 	}
 
@@ -1654,7 +1740,7 @@ impl BitSet {
 		if u >= self.wiu() {
 			return from_index;
 		}
-		let mut word = !self.words[u] & (WORD_MASK << (from_index & 63));
+		let mut word = !self.words()[u] & (WORD_MASK << (from_index & 63));
 		loop {
 			if word != 0 {
 				return (u as i32) * BITS_PER_WORD + word.trailing_zeros() as i32;
@@ -1663,7 +1749,7 @@ impl BitSet {
 			if u == self.wiu() {
 				return self.wiu() as i32 * BITS_PER_WORD;
 			}
-			word = !self.words[u];
+			word = !self.words()[u];
 		}
 	}
 
@@ -1679,7 +1765,7 @@ impl BitSet {
 		if u as usize >= self.wiu() {
 			return self.length() - 1;
 		}
-		let mut word = self.words[u as usize] & (WORD_MASK >> (-(from_index + 1) & 63));
+		let mut word = self.words()[u as usize] & (WORD_MASK >> (-(from_index + 1) & 63));
 		loop {
 			if word != 0 {
 				return (u as i32 + 1) * BITS_PER_WORD - 1 - word.leading_zeros() as i32;
@@ -1688,39 +1774,39 @@ impl BitSet {
 				return -1;
 			}
 			u -= 1;
-			word = self.words[u as usize];
+			word = self.words()[u as usize];
 		}
 	}
 
 	/// `length()`.
 	pub fn length(&self) -> i32 {
 		// JAVA: EmptyBitSet.length returns 0
-		if self.empty_kind || self.wiu() == 0 {
+		if self.empty_kind() || self.wiu() == 0 {
 			return 0;
 		}
 		BITS_PER_WORD * (self.wiu() as i32 - 1)
-			+ (BITS_PER_WORD - self.words[self.wiu() - 1].leading_zeros() as i32)
+			+ (BITS_PER_WORD - self.words()[self.wiu() - 1].leading_zeros() as i32)
 	}
 
 	/// `isEmpty()`.
 	pub fn is_empty(&self) -> bool {
 		// JAVA: EmptyBitSet.isEmpty returns true
-		self.empty_kind || self.wiu() == 0
+		self.empty_kind() || self.wiu() == 0
 	}
 
 	/// `intersects(BitSet)`.
 	pub fn intersects(&self, set: &BitSet) -> bool {
 		let n = self.wiu().min(set.wiu());
-		(0..n).any(|i| self.words[i] & set.words[i] != 0)
+		(0..n).any(|i| self.words()[i] & set.words()[i] != 0)
 	}
 
 	/// `cardinality()`.
 	pub fn cardinality(&self) -> i32 {
 		// JAVA: EmptyBitSet.cardinality returns 0
-		if self.empty_kind {
+		if self.empty_kind() {
 			return 0;
 		}
-		self.words[..self.wiu()].iter().map(|w| w.count_ones() as i32).sum()
+		self.words()[..self.wiu()].iter().map(|w| w.count_ones() as i32).sum()
 	}
 
 	/// `and(BitSet)`. (Java's `this == set` early return can't occur: `&mut self` and `&set` never alias.)
@@ -1728,10 +1814,11 @@ impl BitSet {
 		self.unsupported_if_empty_kind();
 		while self.wiu() > set.wiu() {
 			self.set_wiu(self.wiu() - 1);
-			self.words[self.wiu()] = 0;
+			let w = self.wiu();
+			self.words_mut()[w] = 0;
 		}
 		for i in 0..self.wiu() {
-			self.words[i] &= set.words[i];
+			self.words_mut()[i] &= set.words()[i];
 		}
 		self.recalculate_words_in_use();
 	}
@@ -1745,10 +1832,10 @@ impl BitSet {
 			self.set_wiu(set.wiu());
 		}
 		for i in 0..words_in_common {
-			self.words[i] |= set.words[i];
+			self.words_mut()[i] |= set.words()[i];
 		}
 		if words_in_common < set.wiu() {
-			self.words[words_in_common..set.wiu()].copy_from_slice(&set.words[words_in_common..set.wiu()]);
+			self.words_mut()[words_in_common..set.wiu()].copy_from_slice(&set.words()[words_in_common..set.wiu()]);
 		}
 	}
 
@@ -1761,10 +1848,10 @@ impl BitSet {
 			self.set_wiu(set.wiu());
 		}
 		for i in 0..words_in_common {
-			self.words[i] ^= set.words[i];
+			self.words_mut()[i] ^= set.words()[i];
 		}
 		if words_in_common < set.wiu() {
-			self.words[words_in_common..set.wiu()].copy_from_slice(&set.words[words_in_common..set.wiu()]);
+			self.words_mut()[words_in_common..set.wiu()].copy_from_slice(&set.words()[words_in_common..set.wiu()]);
 		}
 		self.recalculate_words_in_use();
 	}
@@ -1774,7 +1861,7 @@ impl BitSet {
 		self.unsupported_if_empty_kind();
 		let n = self.wiu().min(set.wiu());
 		for i in (0..n).rev() {
-			self.words[i] &= !set.words[i];
+			self.words_mut()[i] &= !set.words()[i];
 		}
 		self.recalculate_words_in_use();
 	}
@@ -1782,10 +1869,10 @@ impl BitSet {
 	/// `size()`.
 	pub fn size(&self) -> i32 {
 		// JAVA: EmptyBitSet.size returns 0
-		if self.empty_kind {
+		if self.empty_kind() {
 			return 0;
 		}
-		self.words.len() as i32 * BITS_PER_WORD
+		self.words().len() as i32 * BITS_PER_WORD
 	}
 
 	/// `stream()`: indices of set bits in ascending order.
@@ -1817,13 +1904,8 @@ impl Clone for BitSet {
 	fn clone(&self) -> Self {
 		// JAVA: words.clone() then trimToSize() unless sticky; the trimmed copy is made directly.
 		let words: Box<[u64]> =
-			if self.size_is_sticky { self.words.clone() } else { Box::from(&self.words[..self.wiu()]) };
-		BitSet {
-			words,
-			words_in_use: self.words_in_use,
-			size_is_sticky: self.size_is_sticky,
-			empty_kind: self.empty_kind,
-		}
+			if self.size_is_sticky() { Box::from(self.words()) } else { Box::from(&self.words()[..self.wiu()]) };
+		BitSet::from_parts(words, self.wiu(), self.size_is_sticky(), self.empty_kind())
 	}
 }
 
@@ -1836,7 +1918,7 @@ impl PartialEq for BitSet {
 		}
 		// Word loop instead of the slice `==` (a `memcmp` call): most sets are 1-2 words, where
 		// the call costs more than the compare (PORTING.md 24g C7). Same result.
-		let (a, b) = (&self.words[..n], &other.words[..n]);
+		let (a, b) = (&self.words()[..n], &other.words()[..n]);
 		let mut i = 0;
 		while i < n {
 			if a[i] != b[i] {
@@ -1852,7 +1934,7 @@ impl Eq for BitSet {}
 
 impl std::hash::Hash for BitSet {
 	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-		self.words[..self.wiu()].hash(state);
+		self.words()[..self.wiu()].hash(state);
 	}
 }
 
@@ -1863,7 +1945,7 @@ impl JavaHash for BitSet {
 		let mut i = self.wiu();
 		while i > 0 {
 			i -= 1;
-			h ^= (self.words[i] as i64).wrapping_mul(i as i64 + 1);
+			h ^= (self.words()[i] as i64).wrapping_mul(i as i64 + 1);
 		}
 		((h >> 32) ^ h) as i32
 	}
@@ -2528,6 +2610,7 @@ pub mod concurrent {
 			let me = self.clone();
 			let target = lock(&self.0.target).take();
 			let spawned = std::thread::Builder::new().name(self.get_name().to_string()).stack_size(super::JAVA_THREAD_STACK).spawn(move || {
+				crate::java::stack::enter_thread();
 				CURRENT.with(|c| *c.borrow_mut() = Some(me.clone()));
 				// PORTING 18g: a non-Java panic (e.g. a Shared guard conflict) unwinding out of
 				// java_try must crash the run, not leave the thread silently dead (nothing joins

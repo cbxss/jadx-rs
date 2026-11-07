@@ -19,6 +19,7 @@ pub mod props;
 pub mod text;
 pub mod thin_vec;
 pub mod reflect;
+pub mod stack;
 pub mod tim_sort;
 pub mod util;
 pub mod xml;

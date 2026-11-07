@@ -47,6 +47,10 @@ fn intern(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgTy
     if let Some(f) = root.get_info_storage().find_field(&key) {
         return f;
     }
+    // Not Java (PORTING.md 26 B2): the new object and its key share the interned name.
+    drop(key);
+    let name = root.get_info_storage_mut().intern_str(name);
+    let key = FieldInfoKey::new(name.clone(), type_.clone(), ClassInfo::get_type(root, decl_class).clone());
     let field = FieldInfo::new(root, decl_class, name, type_);
     root.get_info_storage_mut().put_field(field, key)
 }

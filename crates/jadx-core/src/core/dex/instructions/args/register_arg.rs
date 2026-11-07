@@ -483,7 +483,7 @@ impl crate::ir::sweep::Trace for RegisterArg {
 		use crate::ir::sweep::Trace as _;
 		self.s_var.trace(m);
 		// Its `MethodBody::s_var_view`: display data only; its CodeVar is in a unit whose
-		// CodeVars are never swept (`Unit.code_vars_escaped`).
+		// CodeVar is a sweep root of its unit (`Unit.escaped_code_vars`).
 	}
 }
 

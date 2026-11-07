@@ -13,8 +13,9 @@
 //! Tracing: every struct that holds a body ID implements `Trace` next to its definition and
 //! passes every ID field to the `Marker` (`tools/sweep_trace_audit.py` checks that each one
 //! does). Bare body IDs are resolved in the body that holds them (`Marker::cur`), a `BodyRef` in
-//! its own body. Blocks and the rare arenas (insn containers, loops, handlers, try blocks) are
-//! never swept: every one of their objects is a root. Whenever the marker meets something it
+//! its own body. Blocks and the rare arenas other than `loops` (insn containers, handlers, try
+//! blocks) are never swept: every one of their objects is a root. `LoopInfo`s are swept
+//! (PORTING.md 26 B3): Java recomputes loops and its GC frees the old ones. Whenever the marker meets something it
 //! cannot resolve (a bare ID outside a body, an ID past the end of its arena, a reference to an
 //! object a previous sweep freed, a `CodeVarId` of a dropped generation), the sweep of the unit is
 //! abandoned and nothing is freed.
@@ -36,9 +37,11 @@ pub enum Kind {
 	Region = 3,
 	Cond = 4,
 	Compare = 5,
+	/// `RareArenas.loops` (PORTING.md 26 B3).
+	Loop = 6,
 }
 
-pub const KINDS: usize = 6;
+pub const KINDS: usize = 7;
 
 /// Mark bits of one body (one per swept arena), sized by the arena's ID count.
 pub struct BodyMarks {
@@ -146,6 +149,11 @@ impl Marker {
 	#[inline]
 	pub fn compare(&mut self, id: CompareId) {
 		self.mark(Kind::Compare, id.0);
+	}
+
+	#[inline]
+	pub fn loop_(&mut self, id: LoopId) {
+		self.mark(Kind::Loop, id.0);
 	}
 
 	/// A unit-scoped `CodeVar`.
@@ -256,6 +264,13 @@ impl Trace for CompareId {
 	}
 }
 
+impl Trace for LoopId {
+	#[inline]
+	fn trace(&self, m: &mut Marker) {
+		m.loop_(*self);
+	}
+}
+
 impl Trace for CodeVarId {
 	#[inline]
 	fn trace(&self, m: &mut Marker) {
@@ -263,7 +278,8 @@ impl Trace for CodeVarId {
 	}
 }
 
-/// Not swept: every block and every object of the rare arenas is a root (`Unit::sweep`).
+/// Not swept: every block and every object of the rare arenas other than `loops` is a root
+/// (`Unit::sweep`).
 macro_rules! trace_root_ids {
 	($($t:ty),*) => {$(
 		impl Trace for $t {
@@ -272,7 +288,7 @@ macro_rules! trace_root_ids {
 		}
 	)*};
 }
-trace_root_ids!(BlockId, InsnContainerId, LoopId, HandlerId, TryBlockId);
+trace_root_ids!(BlockId, InsnContainerId, HandlerId, TryBlockId);
 
 impl Trace for BodyRef<InsnId> {
 	fn trace(&self, m: &mut Marker) {

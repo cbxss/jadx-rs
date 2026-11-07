@@ -28,13 +28,17 @@ pub struct ArgTypeData {
     kind: ArgTypeKind,
 }
 
+const _: () = assert!(std::mem::size_of::<ArgTypeData>() == 32);
+
+/// The generic kinds are boxed (not Java; PORTING.md 26 B2): they are rare, and inline they made
+/// every `ArgTypeData` 64 B; the common object, array and primitive types now take 32 B.
 enum ArgTypeKind {
     PrimitiveArg(PrimitiveArg),
     ObjectType(ObjectType),
-    GenericType(GenericType),
-    WildcardType(WildcardType),
-    GenericObject(GenericObject),
-    OuterGenericObject(OuterGenericObject),
+    GenericType(Box<GenericType>),
+    WildcardType(Box<WildcardType>),
+    GenericObject(Box<GenericObject>),
+    OuterGenericObject(Box<OuterGenericObject>),
     ArrayArg(ArrayArg),
     UnknownArg(UnknownArg),
 }
@@ -272,10 +276,10 @@ impl GenericType {
     }
 
     fn new_string_list(obj: &JStr, extend_types: JList<ArgType>) -> ArgType {
-        ArgType::from_data(obj.java_hash(), ArgTypeKind::GenericType(Self {
+        ArgType::from_data(obj.java_hash(), ArgTypeKind::GenericType(Box::new(Self {
             base: ObjectType { obj_name: obj.clone() },
             extend_types: Mutex::new(extend_types),
-        }))
+        })))
     }
 
     fn is_generic_type(&self) -> bool {
@@ -356,11 +360,11 @@ struct WildcardType {
 impl WildcardType {
     fn new(obj: &ArgType, bound: WildcardBound) -> ArgType {
         let obj_name = OBJECT.get_object();
-        ArgType::from_data(obj_name.java_hash(), ArgTypeKind::WildcardType(Self {
+        ArgType::from_data(obj_name.java_hash(), ArgTypeKind::WildcardType(Box::new(Self {
             base: ObjectType { obj_name },
             type_: obj.clone(),
             bound,
-        }))
+        })))
     }
 
     fn is_wildcard(&self) -> bool {
@@ -404,7 +408,7 @@ impl GenericObject {
     fn new(obj: &JStr, generics: JList<ArgType>) -> ArgType {
         let value = Self { base: ObjectType { obj_name: obj.clone() }, generics };
         let hash = value.calc_hash();
-        ArgType::from_data(hash, ArgTypeKind::GenericObject(value))
+        ArgType::from_data(hash, ArgTypeKind::GenericObject(Box::new(value)))
     }
 
     fn calc_hash(&self) -> i32 {
@@ -448,7 +452,7 @@ impl OuterGenericObject {
             inner_type: inner_type.clone(),
         };
         let hash = value.calc_hash();
-        ArgType::from_data(hash, ArgTypeKind::OuterGenericObject(value))
+        ArgType::from_data(hash, ArgTypeKind::OuterGenericObject(Box::new(value)))
     }
 
     fn calc_hash(&self) -> i32 {
