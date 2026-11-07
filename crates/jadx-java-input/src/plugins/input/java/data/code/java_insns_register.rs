@@ -656,8 +656,9 @@ fn register_java_insn_info_arr_int_string_int_int_opcode_insn_index_type_i_java_
 }
 
 /// Java `@Nullable public static JavaInsnInfo get(int opcode)`.
-// JAVA: an out-of-range opcode is ArrayIndexOutOfBoundsException (slice index panic here).
+// JAVA: `INSN_INFO[opcode]` (JavaInsnsRegister.java:415), an array of length 0xCA: an
+// out-of-range opcode (a `readU1` value 0xCA..0xFF) throws ArrayIndexOutOfBoundsException.
 pub fn get(opcode: i32) -> Option<&'static JavaInsnInfo> {
 	let insn_info: &'static [Option<JavaInsnInfo>] = &INSN_INFO;
-	insn_info[opcode as usize].as_ref()
+	jadx_java::java::lang::aget(insn_info, opcode).as_ref()
 }

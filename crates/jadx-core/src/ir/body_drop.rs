@@ -4,8 +4,9 @@
 //! generated and unloaded and is then re-processed as a dependency of a later class (K2) is never
 //! generated again in a CLI batch save, and its bodies are read afterwards only by the readers of
 //! PORTING.md 27 b. `ProcessClass.process` (`core/process_class.rs` `drop_completed_bodies`) drops
-//! the bodies no such reader can reach (keep rules d(1)-d(5)), and keeps a body pinned at its
-//! current epoch (d(6): a drop would only move it to `retired`). A dropped slot keeps a `DROPPED`
+//! the bodies no such reader can reach (keep rules d(1)-d(5) and d(7), the constructors of a
+//! superclass of an anonymous class), and keeps a body pinned at its current epoch (d(6): a drop
+//! would only move it to `retired`). A dropped slot keeps a `DROPPED`
 //! mark (`Unit::drop_body`): `Unit::body` / `body_mut` panic on it (`marked_read`), and so do the
 //! epoch accessors when no retired copy exists (`dropped_read`), so a hole in the keep rules fails the run instead of changing output. This changes only what is retained, never
 //! what is computed: no attribute, ID or traversal order depends on it.
@@ -58,7 +59,8 @@ pub const KIND_HOST_CHAIN: u8 = 5;
 pub const KIND_ARRAY_RET: u8 = 6;
 pub const KIND_PINNED: u8 = 7;
 pub const KIND_DROP: u8 = 8;
-const KINDS: usize = 9;
+pub const KIND_ANON_SUPER_CTOR: u8 = 9;
+const KINDS: usize = 10;
 const KIND_NAMES: [&str; KINDS] = [
 	"",
 	"keep (1) inline candidate without METHOD_INLINE",
@@ -69,6 +71,7 @@ const KIND_NAMES: [&str; KINDS] = [
 	"keep (5) non-void, returns an array",
 	"keep (6) pinned at the current epoch (BodyRef holder)",
 	"dropped",
+	"keep (7) constructor of a superclass of an anonymous class",
 ];
 
 /// The drop mode for this process (from `JADX_DROP_AUDIT`, see the module doc).
@@ -217,7 +220,9 @@ pub fn report() {
 		CLASSES.load(Ordering::Relaxed),
 		GUARD_SKIPS.load(Ordering::Relaxed)
 	);
-	for k in 1..KINDS {
+	// The keep rules in rule order, then "dropped".
+	let order = (1..KINDS).filter(|&k| k != KIND_DROP as usize).chain(std::iter::once(KIND_DROP as usize));
+	for k in order {
 		let d = DECIDED[k].load(Ordering::Relaxed);
 		if mode == Mode::Audit {
 			eprintln!(

@@ -20,7 +20,7 @@ use crate::ir::{ClassId, ClassInfoId, ClspClassId, ClspMethodId, MethodId};
 use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
 use crate::java::nio::file::JPath;
 use crate::java::io::{self, BufferedInputStream, BufferedOutputStream, ByteArrayOutputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
-use crate::java::lang::System;
+use crate::java::lang::{aget, System};
 use crate::java::util::{HashMap, JavaEnum};
 use crate::java::{JList, JResult, JStr, JavaThrowable};
 use crate::jthrow;
@@ -436,8 +436,9 @@ impl ClsSet {
 		if ordinal == -1 {
 			return Ok(None);
 		}
-		// JAVA: TypeEnum.values()[ordinal] — out of range -> ArrayIndexOutOfBoundsException (panic)
-		match TypeEnum::VALUES[ordinal as usize] {
+		// JAVA: `TypeEnum.values()[ordinal]` (ClsSet.java:413), an array: out of range (either
+		// direction) throws ArrayIndexOutOfBoundsException.
+		match *aget(TypeEnum::VALUES, ordinal) {
 			TypeEnum::WILDCARD => {
 				let bound: WildcardBound = WildcardBound::get_by_num(in_.read_byte()? as i32);
 				if bound == WildcardBound::UNBOUND {
@@ -686,8 +687,9 @@ fn read_cls_source(in_: &mut DataInputStream<'_>) -> JResult<ClspClassSource> {
 	if source < 0 || source > clsp_class_sources.len() as i32 {
 		return Err(decode_exception::new_string(JStr::from(format!("Wrong jadx source identifier: {}", source))));
 	}
-	// JAVA: source == length passes the check above -> ArrayIndexOutOfBoundsException (panic)
-	Ok(clsp_class_sources[source as usize])
+	// JAVA: `clspClassSources[source]` (ClsSet.java:344), an array: source == length passes the
+	// check above and throws ArrayIndexOutOfBoundsException.
+	Ok(*aget(clsp_class_sources, source))
 }
 
 fn write_string<O: OutputStream>(out: &mut DataOutputStream<O>, name: &JStr) -> JResult<()> {

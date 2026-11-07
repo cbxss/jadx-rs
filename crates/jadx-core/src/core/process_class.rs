@@ -12,6 +12,7 @@ use crate::core::dex::attributes::nodes::anonymous_class_attr::AnonymousClassAtt
 use crate::core::dex::attributes::nodes::decompile_mode_override_attr::DecompileModeOverrideAttr;
 use crate::core::dex::attributes::nodes::inlined_attr::InlinedAttr;
 use crate::core::dex::attributes::nodes::method_throws_attr::MethodThrowsAttr;
+use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::load_stage::LoadStage;
@@ -27,7 +28,8 @@ use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::utils;
 use crate::ir::body_drop;
 use crate::ir::context::Ctx;
-use crate::ir::{ClassId, MethodId, Shared, UnitId};
+use crate::core::dex::instructions::args::arg_type::ArgType;
+use crate::ir::{ClassId, IdBitSet, MethodId, Shared, UnitId};
 use crate::java::exceptions::{java_try, throw, JavaThrowable, EXCEPTION, STACK_OVERFLOW_ERROR};
 use crate::java::object::JavaObject;
 use crate::java::util::EnumMap;
@@ -514,7 +516,8 @@ fn unit_on_stack(cx: &Ctx<'_>, busy: u32) -> bool {
 /// again, so Java's retained IR of it is read only by the cross-class readers of PORTING.md 27 b.
 /// Drop the loaded body of every method of `cls` and of its inner classes (recursively) in this
 /// unit, unless a keep rule says such a reader can reach it (`keep_rule`, `codegen_host_elsewhere`)
-/// or a holder pinned it (rule (6), retention only: a pinned drop would free nothing).
+/// or a holder pinned it (rule (6), retention only: a pinned drop would free nothing), or it is a
+/// constructor an inlined anonymous subclass can resolve to (rule (7), `anonymous_ctor_ancestors`).
 /// Every rule is decided from data that does not change afterwards, and a read of a dropped body
 /// panics (`Unit::body`), so a hole in the rules fails loudly instead of changing output.
 /// Root attributes, IDs and slots are untouched; the sweep that follows (`retained_unit`) frees the
@@ -539,6 +542,8 @@ fn drop_completed_bodies(cx: &mut Ctx<'_>, cls: ClassId) {
 	for c in classes {
 		// Rule (4), one decision per class.
 		let host_kind: Option<u8> = codegen_host_elsewhere(cx.root, c, top);
+		// Rule (7), one decision per class.
+		let anon_super: bool = cx.root.is_anon_ctor_ancestor(c);
 		let mths: Vec<MethodId> = ClassNode::get_methods(cx.root, c).to_vec();
 		for m in mths {
 			if cx.unit.raw_body(cx.root, m).is_none() {
@@ -548,6 +553,10 @@ fn drop_completed_bodies(cx: &mut Ctx<'_>, cls: ClassId) {
 			// dropping it would only move it whole to `retired`, where no sweep or shrink reaches it.
 			let kind: u8 = keep_rule(cx.root, m, host_kind)
 				.or_else(|| cx.unit.is_pinned_current(cx.root, m).then_some(body_drop::KIND_PINNED))
+				.or_else(|| {
+					(anon_super && MethodInfo::is_constructor(cx.root, cx.root.arenas.methods[m].mth_info))
+						.then_some(body_drop::KIND_ANON_SUPER_CTOR)
+				})
 				.unwrap_or(body_drop::KIND_DROP);
 			body_drop::count_decision(kind);
 			if audit {
@@ -624,6 +633,64 @@ fn codegen_host_elsewhere(root: &RootNode, c: ClassId, top: ClassId) -> Option<u
 		}
 	}
 	if cur != top { Some(body_drop::KIND_HOST_CHAIN) } else { None }
+}
+
+/// PORTING.md 27 d(7): the classes that have a class with exactly one constructor below them on
+/// its superclass chain (the class itself excluded), as a set of class IDs. Built when the K2
+/// drop is enabled (`RootNode::set_drop_completed_bodies`); the drop keeps the constructors of
+/// these classes. InsnGen.inlineAnonymousConstructor (InsnGen.java:827-838) resolves the called
+/// constructor with `RootNode.resolveMethod`, which falls back to `deepResolveMethod` through
+/// the superclasses when the anonymous class does not declare that signature
+/// (RootNode.java:592-644; R8 output does this, e.g. libretube's
+/// `MediaSessionManager$RemoteUserInfoImplApi28`), and then reads (and writes the CodeVars of)
+/// `callMth.getArgRegs()`: a constructor body of an ancestor, from the codegen of whichever class
+/// holds the `new`.
+/// Which classes are anonymous is not fixed during the save: `ANONYMOUS_CLASS` is removed by
+/// codegen (InsnGen.java:809) and set again by ProcessAnonymous.visit on a class reload
+/// (ProcessAnonymous.java:50-55), from usage lists that InlineMethods.replaceClsUsage
+/// (InlineMethods.java:192-195) and the field/method `setUseIn` calls rewrite while classes are
+/// processed; `useIn` is not fixed either. So the set is built only from data that is: the
+/// superclass of a class (read at load, never changed) and its method list, and it covers every
+/// class that can ever be marked anonymous, which needs exactly one constructor
+/// (`ListUtils.filterOnlyOne(cls.getMethods(), MethodNode::isConstructor)`,
+/// ProcessAnonymous.java:76). A superclass is matched by its raw type name, as `resolveClass`
+/// does through `ClassInfo.fromType`; every class of that name is marked (no interning here,
+/// so building the set changes no ClassInfo IDs). Each class is marked once, so a superclass
+/// loop ends.
+pub(crate) fn anonymous_ctor_ancestors(root: &RootNode) -> IdBitSet<ClassId> {
+	let n = root.arenas.classes.len();
+	// Temporary name index for this one pass (dropped on return).
+	let mut by_name: std::collections::HashMap<&JStr, Vec<ClassId>> = std::collections::HashMap::with_capacity(n);
+	for c in root.arenas.classes.ids() {
+		let t: &ArgType = ClassInfo::get_type(root, ClassNode::get_class_info(root, c));
+		by_name.entry(t.get_object_ref()).or_default().push(c);
+	}
+	let mut marks: IdBitSet<ClassId> = IdBitSet::with_capacity(n);
+	let mut stack: Vec<ClassId> = Vec::new();
+	for u in root.arenas.classes.ids() {
+		let ctors = ClassNode::get_methods(root, u)
+			.iter()
+			.filter(|&&m| MethodInfo::is_constructor(root, root.arenas.methods[m].mth_info))
+			.count();
+		if ctors != 1 {
+			continue;
+		}
+		stack.push(u);
+		while let Some(cur) = stack.pop() {
+			let sup: &ArgType = match &root.arenas.classes[cur].super_class {
+				Some(sup) if sup.is_object() => sup,
+				_ => continue,
+			};
+			if let Some(list) = by_name.get(sup.get_object_ref()) {
+				for &s in list {
+					if marks.insert(s) {
+						stack.push(s);
+					}
+				}
+			}
+		}
+	}
+	marks
 }
 
 /// The class `c`'s code is generated into, per its own attribute: `ANONYMOUS_CLASS.outer`, else
@@ -817,6 +884,77 @@ mod tests {
 			assert!(cx.unit.is_dropped(cx.root, m), "dropped");
 			assert!(cx.unit.raw_body(cx.root, m).is_none());
 			assert!(cx.unit.has_body(cx.root, m));
+		}
+	}
+
+	/// Keep rule (7) (libretube-32.1, `MediaSessionManager$RemoteUserInfoImplBase.<init>`): an
+	/// anonymous class that does not declare the called constructor signature makes
+	/// InsnGen.inlineAnonymousConstructor resolve it in a superclass (RootNode.deepResolveMethod)
+	/// and read its `getArgRegs()` from another top's codegen. The constructors of every class
+	/// above a class with exactly one constructor (one that can be marked anonymous, now or on a
+	/// reload) are kept, also through a named subclass in between and for a class whose own
+	/// anonymous subclass is its inner class. The set is built from `super_class` and the method
+	/// lists only: `useIn` does not matter, e.g. after InlineMethods.replaceClsUsage replaced the
+	/// anonymous class in its superclass's `useIn` (here `p.Base` lists only `p.X`). Other
+	/// methods of those classes, the constructors of a class whose only subclass has two
+	/// constructors, and the constructors of a leaf class are dropped.
+	#[test]
+	#[allow(deprecated)]
+	fn k2_keeps_constructors_of_anonymous_superclass() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let x = cls(&mut root, "p.X", None);
+		let base = cls(&mut root, "p.Base", None);
+		let mid = cls(&mut root, "p.Mid", None);
+		let anon = cls(&mut root, "p.Anon", None);
+		let outer = cls(&mut root, "p.Outer", None);
+		let outer_anon = cls(&mut root, "p.Outer_1", Some(outer));
+		let lone = cls(&mut root, "p.Lone", None);
+		let lone_sub = cls(&mut root, "p.LoneSub", None);
+		let extend = |root: &mut RootNode, sub: ClassId, sup: ClassId| {
+			let t = ClassNode::get_type(root, sup);
+			root.arenas.classes[sub].super_class = Some(t);
+		};
+		extend(&mut root, mid, base);
+		extend(&mut root, anon, mid);
+		extend(&mut root, outer_anon, outer);
+		extend(&mut root, lone_sub, lone);
+		// `p.Anon` is not marked (yet): ProcessAnonymous.visit can mark it on a reload.
+		anonymous(&mut root, outer_anon, outer);
+		// InlineMethods.replaceClsUsage rewrote `p.Base`'s useIn: no subclass is listed.
+		root.arenas.classes[base].use_in = JList::from(vec![x]);
+		let void = arg_type::VOID.clone();
+		let base_init = mth(&mut root, base, "<init>", void.clone());
+		let base_run = mth(&mut root, base, "run", void.clone());
+		let mid_init = mth(&mut root, mid, "<init>", void.clone());
+		mth(&mut root, anon, "<init>", void.clone());
+		let outer_init = mth(&mut root, outer, "<init>", void.clone());
+		mth(&mut root, outer_anon, "<init>", void.clone());
+		let lone_init = mth(&mut root, lone, "<init>", void.clone());
+		mth(&mut root, lone_sub, "<init>", void.clone());
+		mth(&mut root, lone_sub, "<init>", void.clone());
+		let anon_run = mth(&mut root, anon, "run", void);
+		root.set_drop_completed_bodies(true);
+		for c in [base, mid, outer] {
+			assert!(root.is_anon_ctor_ancestor(c));
+		}
+		for c in [x, anon, outer_anon, lone, lone_sub] {
+			assert!(!root.is_anon_ctor_ancestor(c));
+		}
+		let mut unit = Unit::new(UnitId(0), base);
+		for m in [base_init, base_run, mid_init, outer_init, lone_init, anon_run] {
+			unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		}
+		unit.busy = 1;
+		let mut cx = Ctx::new(&mut root, &mut unit, None);
+		for top in [base, mid, outer, lone, anon] {
+			drop_completed_bodies(&mut cx, top);
+		}
+		for m in [base_init, mid_init, outer_init] {
+			assert!(!cx.unit.is_dropped(cx.root, m), "kept");
+			assert_eq!(cx.body_of(m).epoch, Epoch(0));
+		}
+		for m in [base_run, lone_init, anon_run] {
+			assert!(cx.unit.is_dropped(cx.root, m), "dropped");
 		}
 	}
 

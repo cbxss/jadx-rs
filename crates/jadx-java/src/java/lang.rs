@@ -558,6 +558,43 @@ impl Arrays {
 	}
 }
 
+/// Java array element access (`arr[i]`, `arr[i] = v`) for any element type. An index out of range
+/// in either direction throws ArrayIndexOutOfBoundsException with HotSpot's message
+/// (`Index -1 out of bounds for length 9`), where a Rust slice index would panic and be reported
+/// as IndexOutOfBoundsException. Use it only where the Java source indexes an array; a Java
+/// `List.get(i)` stays plain indexing (IndexOutOfBoundsException is right there).
+#[inline]
+fn check_array_index(len: usize, i: i32) -> usize {
+	if i < 0 || i as usize >= len {
+		throw(JavaThrowable::new(
+			&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION,
+			format!("Index {} out of bounds for length {}", i, len),
+		));
+	}
+	i as usize
+}
+
+/// Java `arr[i]` (read). See [`check_array_index`].
+#[inline]
+pub fn aget<T>(arr: &[T], i: i32) -> &T {
+	&arr[check_array_index(arr.len(), i)]
+}
+
+/// Java `arr[i]` as an lvalue whose element is mutated in place. See [`check_array_index`].
+#[inline]
+pub fn aget_mut<T>(arr: &mut [T], i: i32) -> &mut T {
+	let idx = check_array_index(arr.len(), i);
+	&mut arr[idx]
+}
+
+/// Java `arr[i] = v`. The index is checked before the store, as in the JVM. See
+/// [`check_array_index`].
+#[inline]
+pub fn aset<T>(arr: &mut [T], i: i32, v: T) {
+	let idx = check_array_index(arr.len(), i);
+	arr[idx] = v;
+}
+
 /// How `System.arraycopy` names the array in its messages: `byte[3]`, `object array[3]`.
 fn java_array_name<T: 'static>(len: i64) -> String {
 	use std::any::TypeId;
@@ -1320,6 +1357,38 @@ mod tests {
 		let b: Vec<i8> = vec![1, 2];
 		let e = java_try(|| Ok(Arrays::copy_of_range(&b, -2, 1))).unwrap_err();
 		assert_eq!(e.get_message().unwrap(), "arraycopy: source index -2 out of bounds for byte[2]");
+	}
+
+	#[test]
+	fn array_index_throws_aioobe() {
+		crate::java::exceptions::install_panic_hook();
+		let mut a: Vec<Option<i32>> = vec![Some(1), None, Some(3)];
+		assert_eq!(*aget(&a, 2), Some(3));
+		*aget_mut(&mut a, 1) = Some(7);
+		aset(&mut a, 0, None);
+		assert_eq!(a, vec![None, Some(7), Some(3)]);
+		let e = java_try(|| Ok(*aget(&a, 3))).unwrap_err();
+		assert!(e.is_instance_of(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+		assert_eq!(e.get_message().unwrap(), "Index 3 out of bounds for length 3");
+		let e = java_try(|| Ok(*aget(&a, -1))).unwrap_err();
+		assert!(e.is_instance_of(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+		assert_eq!(e.get_message().unwrap(), "Index -1 out of bounds for length 3");
+		let e = java_try(|| {
+			aset(&mut a, 9, Some(0));
+			Ok(())
+		})
+		.unwrap_err();
+		assert_eq!(e.get_message().unwrap(), "Index 9 out of bounds for length 3");
+		let e = java_try(|| {
+			*aget_mut(&mut a, i32::MIN) = None;
+			Ok(())
+		})
+		.unwrap_err();
+		assert_eq!(e.get_message().unwrap(), "Index -2147483648 out of bounds for length 3");
+		assert_eq!(a, vec![None, Some(7), Some(3)]);
+		let empty: [i8; 0] = [];
+		let e = java_try(|| Ok(*aget(&empty, 0))).unwrap_err();
+		assert_eq!(e.get_message().unwrap(), "Index 0 out of bounds for length 0");
 	}
 
 	#[test]

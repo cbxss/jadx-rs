@@ -3674,6 +3674,26 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
            `retained_unit` sweeps and shrinks the same current body. Checked after d(1)-d(5), so
            its row counts only bodies that would otherwise be dropped. It kept 0 bodies on
            AuroraStore and newpipe, so no earlier run had a pinned drop either.
+         - d(7) (added in round 28 b, a hole of b4; reworked in 28 e): a constructor (`<init>`)
+           of a class that has a class with exactly one constructor below it on that class's
+           superclass chain is kept (`anonymous_ctor_ancestors`, an `IdBitSet<ClassId>` built
+           once when the drop is enabled, `RootNode::is_anon_ctor_ancestor`). Reader:
+           InsnGen.inlineAnonymousConstructor (InsnGen.java:827-838) resolves the called
+           constructor with `RootNode.resolveMethod`, which falls back to `deepResolveMethod`
+           through the superclasses when the anonymous class does not declare that signature
+           (RootNode.java:592-644), then reads `callMth.getArgRegs()` and sets their CodeVars,
+           from the codegen of the class that holds the `new`. That body belongs to the
+           superclass, not to the anonymous class, so d(4) (which looks at the anonymous class's
+           own chain) never covers it. The set is built only from data that is fixed during the
+           save: `super_class` (read at load) and the method list. `useIn` is not:
+           InlineMethods.replaceClsUsage (InlineMethods.java:192-195) rewrites it while classes
+           are processed. Nor is `ANONYMOUS_CLASS`: codegen removes it (InsnGen.java:809) and
+           ProcessAnonymous.visit sets it again on a class reload (ProcessAnonymous.java:50-55),
+           from usage lists that change too. Exactly one constructor is ProcessAnonymous's
+           structural precondition (`filterOnlyOne(..., isConstructor)`, :76), so the set covers
+           every class that can ever be marked anonymous. A superclass is matched by raw type
+           name (every class of that name), without interning a ClassInfo. A class created after
+           the set was built is kept.
        - **The marker** (`ir/context.rs`, `ir/body_drop.rs`).
          - `BodyEntry.mark: Cell<u8>` lives in the slot's padding (the entry stays 24 B, asserted).
            `Unit::drop_body` runs `replace_body(None)` (a pinned body moves to `retired`, as on
@@ -3748,6 +3768,11 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          - `k2_dropped_body_lookup_panics`: `body` / `body_mut` panic with `dropped body:`,
            `java_try` re-raises it, and a put clears the mark.
          - `k2_audit_mark_keeps_body_readable`: the audit stash path.
+         - `k2_keeps_constructors_of_anonymous_superclass`: d(7). `<init>` of `Base` (`Anon`, one
+           constructor and not marked anonymous, extends named `Mid` extends `Base`; `Base.useIn`
+           lists no subclass, as after replaceClsUsage), of `Mid`, and of `Outer` (its anonymous
+           inner class extends it) are kept; `Base.run`, `Anon.run` and `<init>` of `Lone` (its
+           only subclass has two constructors) are dropped.
          - Not covered: the b5 accessor path, i.e. EnumVisitor reading a values method through a
            synthetic accessor. It needs a real enum `<clinit>`; rule (5) covers it by signature
            and `k2_keep_rules` covers the rule.
@@ -3839,6 +3864,156 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          IDs are untouched, and no attribute changes. No observable behavior differs from Java,
          so there is no DIVERGENCES.md row. The `JADX_DROP_AUDIT` report goes to stderr and only
          when the variable is set.
+28. **Accuracy vs Java: exceptions and Candy Crush.** From this round on the oracle is Java jadx
+    output (F-Droid refs in `jadx-rs-wt/ref/`, Candy Crush in `play-out/java/candycrush`), scored
+    with `tools/apk-diff/normalize.py`. Output may change, but only toward Java. Baseline (main
+    0251d99), triage and scripts are in `jadx-rs-wt/artifacts/exc/` (`triage.md`,
+    `baseline/counts.tsv`).
+    a. **Java array index -> ArrayIndexOutOfBoundsException (item 1).** A Rust slice index panic
+       is reported as `IndexOutOfBoundsException` (`exceptions.rs`), which is right for a Java
+       `List.get` but wrong where Java indexes an array. The shared core now has
+       `java::lang::{aget, aget_mut, aset}` (index `i32`). They throw
+       `java.lang.ArrayIndexOutOfBoundsException: Index N out of bounds for length M` (HotSpot's
+       text; negative indexes too) as a Java throw, so the panic hook prints nothing.
+       Rule: use them where the Java source indexes an array. Keep plain indexing for a `List`
+       site and for an index that is in range by construction. Applied in `DebugInfoParser`:
+       `argRegs[i]` (Java :99), `locals[regNum]` in `DBG_END_LOCAL` (:147), `restartVar` (:193),
+       `startVar` (:203 read, :208 store; the read still comes before any mutation), `endVar` and
+       the `markAsParameter` slot. `argTypes.get(i)` keeps IOOBE, and the `for (var : locals)` loop
+       is still plain iteration. `BinaryXMLStrings`' private `byte[]` `aget` now uses the shared one.
+       Java prints the message, or none at all once C2 has compiled the site
+       (OmitStackTraceInFastThrow; Candy Crush ref: 358 bare, 120 with message). That is
+       JAVA-NONDET: it is not emulated, it is a DIVERGENCES.md row, and `normalize.py` accepts a bare
+       AIOOBE line in the ref against the same line with the implicit-exception message in jadx-rs
+       (one-way, narrowed in 28 e).
+       - **Result** (release, `-j 1`, all 13 F-Droid APKs with a Java ref plus Candy Crush;
+         libretube with `JADX_DROP_AUDIT=1` as in the baseline, because the default run hits the
+         K2 drop panic, a separate item). Candy Crush goes from 251 to 20 differing files. 232 raw
+         files changed: 231 are now equal to Java, and `C2985lh` lost its 3 AIOOBE hunks and keeps
+         only its TryEdge hunk. The remaining 20 are exactly the set triage marked as JAVA-NONDET
+         (TryEdge identity hash). The 653 stderr `panicked at debug_info_parser.rs` blocks are gone,
+         and `candycrush.log` now ends like Java's, `finished with errors, count: 681`. Every F-Droid
+         output is byte-identical to the baseline output, so those scores are unchanged (none
+         contains an AIOOBE). No normalized diff was added anywhere. Scoreboard:
+         `artifacts/exc/after-1/counts.tsv`.
+    b. **K2 body drop: constructors read through an anonymous subclass (item 2).** Not a Java
+       behaviour change: on main (0251d99) the default libretube-32.1 run panicked after 2 s
+       (rc=101, no sources) with `dropped body:
+       androidx.media3.session.legacy.MediaSessionManager$RemoteUserInfoImplBase.<init> was
+       dropped by the K2 body drop (PORTING.md 27) and read again`. The audit run had exactly one
+       foreign read, from the codegen of `MediaSessionManager$RemoteUserInfo`:
+       `new MediaSessionManager$RemoteUserInfoImplApi28(str, i, i2)` calls `<init>(String, int,
+       int)`, which the anonymous class (outer `RemoteUserInfo`) does not declare (R8; its only
+       constructor takes a `MediaSessionManager.RemoteUserInfo`), so
+       `inlineAnonymousConstructor`'s `resolveMethod` returns the superclass constructor
+       `RemoteUserInfoImplBase.<init>(String, int, int)` and reads its `getArgRegs()`. The d(4)
+       codegen-host walk is about the anonymous class's own bodies (its outer is the host, and it
+       is kept: "own attribute"), not about a superclass of it, which is a plain top class with no
+       `ANONYMOUS_CLASS` / `INLINED`. Fix: keep rule d(7) (27 i). The reader is unchanged.
+       - **Result.** libretube default run: rc=3, output `diff -r` identical to the
+         `JADX_DROP_AUDIT=1` run of the same binary (audit: `dropped-body reads 0`, d(7) 63
+         bodies, 1 read foreign with 22 hits), 1 differing file vs the ref
+         (`androidx/core/app/Person.java`, TryEdge JAVA-NONDET). All 14 APKs re-run at `-j 1`:
+         every normalized diff (`after-2/<name>.udiff.gz`) is byte-identical to after-1, so no
+         score changed and no diff was added; `JADX_DROP_AUDIT=stats` output of vlc and Candy
+         Crush is identical to the default run. Max RSS unchanged within noise (libretube
+         502,700 KB default vs 716,108 KB audit). Scoreboard: `artifacts/exc/after-2/counts.tsv`.
+       - Not measured: the d(7) keep counts on the large play apps (Uber Eats, DoorDash), which
+         run near the 8 GB cap; on the APKs above d(7) keeps 0.13-0.24% as many bodies as are dropped.
+    c. **The other Java array index sites (item 3).** Faithfulness only: the 28 a helpers now
+       replace the "a slice index panic stands in for ArrayIndexOutOfBoundsException" comments at
+       the sites where the Java source indexes an array and a jadx catch can see the exception.
+       Before, these sites were reported as `IndexOutOfBoundsException`, and a negative `i32` cast
+       with `as usize` printed a wrong index in the message.
+       - Decode and input: `InsnDecoder.process` `instructions[offset] = insn` (InsnDecoder.java:63,
+         `aset`); dex `DataReader.readU4` (DataReader.java:6-9, reached from DexHeaderV41 /
+         DexCheckSum under DexFileLoader's catches); java-input `DataReader` `data[pos]`
+         (DataReader.java:40-86, the one `byte_at`), `ConstantType.getTypeByTag` `TAG_MAP[tag]`
+         (:43), `ClassOffsets.getOffsetOfConstEntry` `constPoolOffsets[num]` (:73),
+         `JavaInsnsRegister.get` `INSN_INFO[opcode]` (:415; the array has length 0xCA, a `readU1`
+         opcode goes to 0xFF).
+       - Visitors: `ProcessInstructionsVisitor.addJump` `insnByOffset[target]` (:153, caught
+         there and printed in the "Failed to set jump" error) and `getInsnAtOffset`
+         `insnByOffset[i]` (:174, a negative switch data target); `InlineMethods.replaceRegs`
+         `regs[regNums[i]] = arg` (:111, caught at :141).
+       - `ClsSet`: `TypeEnum.values()[ordinal]` (:413) and `clspClassSources[source]` (:344,
+         `source == length` passes the range check), under `RootNode.initClassPath`'s catch.
+       - `XMLChar` `CHARS[c]` (:800-895): `chars_at` panicked with the text
+         `ArrayIndexOutOfBoundsException: XMLChar.CHARS`, which the JDK never prints; it now
+         throws the JDK's AIOOBE. Java guards every read with `c < 0x10000` and `c` is a `char`,
+         so it cannot throw in practice.
+       - Left as they are: `AttachCommentsVisitor.getInsnByOffset` (Java catches any Exception
+         and logs only the offset; the explicit range check gives the same warn and null),
+         loop-bounded reads that are in range by construction
+         (`getNextInsnOffset`, `removeInsn`, `regNums[i]`, the `TAG_MAP` / `INSN_INFO` fill), and
+         `List` sites. Array sites in files outside this item (`stack_frame_type.rs`,
+         `stack_state.rs`, `file_type_detector.rs`, `WildcardBound.getByNum`) are not changed.
+       - **Result.** All 14 APKs re-run at `-j 1`: every output tree is byte-identical to the
+         after-2 run (`diff -rq` empty), so every normalized diff (`after-3/<name>.udiff.gz`)
+         equals after-2 and the scoreboard (`artifacts/exc/after-3/counts.tsv`) is unchanged:
+         no diff added, none fixed, as expected (no ref contains one of these exceptions). No
+         panics in any log. Wall time and max RSS within noise (`after-3/timings.txt`). No
+         DIVERGENCES.md row: the change only removes a divergence.
+    d. **Remaining diffs are Java nondeterminism (item 4, documentation only).** After a-c every
+       normalized diff left is JAVA-NONDET: Candy Crush 20 files, F-Droid 63 (oreo 15, k9 1,
+       opencamera 1, antennapod 4, libretube 1, newpipe 8, seal 5, AuroraStore 17, vlc 1,
+       connectbot-1.11.1 6). Classification: `artifacts/exc/baseline/fdroid-classified.txt`,
+       `triage.md`. DIVERGENCES.md rows extended:
+       - `TryEdge.hashCode`: the 20 Candy Crush files (16 byte-identical to Java under
+         `-XX:hashCode=2`; `zzxh`, `zzfxa` equal to a fresh default Java run; `zzo` matches Java
+         `--single-class` under `-XX:hashCode=0/3/4`; `zzk` matches Java `--single-class`), and the
+         F-Droid files not yet named (newpipe `MultiInstanceInvalidationService$binder$1`, coil3
+         `DiskLruCache`, which flip in seal between the ref and a fresh Java run; connectbot-1.11.1
+         `GapComposer`, `RememberEventDispatcher`, by shape, not rerun).
+       - `StackOverflowError`: SOE depth varies between runs of the same JVM, jar and flags. The
+         AuroraStore ref has 10 RegionMakerVisitor SOE comments, a fresh default run of the
+         pinned jar none (oreo: 4 vs 2), and the knock-on diffs in other classes go with them
+         (oreo 11 kotlinx files: getter renames through `renameGetters` → `MethodNode.rename`
+         over `relatedMthNodes`; AuroraStore `c1/z4`, `CodedInputStream`, `mg/k`, `z/o1`,
+         `xb/b`, `xb/d`, `xb/f`). Against that fresh run jadx-rs differs in 2 AuroraStore files
+         (TryEdge) and 1 oreo file (SOE).
+       - The refs are a single sample of Java's identity-hash sequence and JIT/stack state:
+         regenerating them, or keeping a second fresh default Java run as an alternate oracle
+         (a file counts as matching if it matches either run), would shrink the F-Droid list
+         (AuroraStore 17 -> 2, oreo 15 -> 1 against the fresh run) but not remove the class.
+       - **Result.** No code change, so the outputs are those of after-3; the scoreboard
+         (`artifacts/exc/after-4/counts.tsv`) is a copy of `after-3/counts.tsv`: Candy Crush 251
+         -> 20 over the round, every F-Droid row unchanged, no diff added.
+    e. **Review fixes.** Three findings on a-d, all verified against the code and the Java source,
+       all real, all fixed.
+       - `normalize.py`'s AIOOBE rule was too broad: it stripped every AIOOBE message on both
+         sides, so a wrong index or length in jadx-rs, or an explicit message (System.arraycopy),
+         would compare equal, and rule 3 could collapse two WARN blocks that differ only in their
+         AIOOBE message. Fast-throw only ever drops the whole message. Now the normalization no
+         longer touches AIOOBE lines, and `compare_dirs` adds a one-way tolerance: a file that
+         still differs is equal when the normalized line counts are equal and every differing
+         line pair is a bare AIOOBE line in ref (optionally `Caused by: `) against the same line
+         plus `: Index <i> out of bounds for length <n>` in rs. A ref line with a message must
+         match exactly. Re-scoring after-3 with it gives the same lists. `-u` now also prints
+         the tolerated hunks of a file that differs for another reason (Candy Crush `C2985lh`).
+       - `MUtf8.decode` (MUtf8.java:17, 25, 33) stores into `char[] out = new char[len]` with `len`
+         the declared utf16 size from the dex: a string longer than declared throws AIOOBE in
+         Java. The three stores now use `aset` (was plain slice indexing: IOOBE and a panic block
+         in the log).
+       - d(7) relied on `useIn`, which InlineMethods.replaceClsUsage (InlineMethods.java:192-195)
+         rewrites while classes are processed, and on `ANONYMOUS_CLASS`, which ProcessAnonymous.visit
+         sets again on a class reload (ProcessAnonymous.java:50-55) from usage lists that change
+         too. So the anonymous class could vanish from its superclass's `useIn` before the drop
+         decision, and its constructors would be dropped and read later (`dropped body:` panic).
+         Now d(7) is decided from `anonymous_ctor_ancestors`: the classes above any class with
+         exactly one constructor (ProcessAnonymous's structural precondition, :76) on its
+         superclass chain, built once from `super_class` and the method lists when the drop is
+         enabled (an `IdBitSet<ClassId>` on RootNode, cleared when it is disabled; no interning,
+         so ClassInfo IDs are unchanged). See 27 i d(7); the test now sets `Base.useIn` to no
+         subclass and leaves `Anon` unmarked.
+       - **Result.** Unit tests pass (`cargo test --workspace`). All 14 APKs re-run at `-j 1`
+         (libretube, vlc, Candy Crush with `JADX_DROP_AUDIT=stats`): every output tree is
+         byte-identical to after-3 (`diff -rq` empty), no `panicked` in any log, every `.list`
+         and the scoreboard (`artifacts/exc/after-5/counts.tsv`) equal after-3, and no file is
+         added against the baseline. d(7) now keeps more: libretube 385 bodies (was 63), vlc
+         2,292 (401), Candy Crush 2,290 (275), against 36,323 / 163,807 / 210,870 dropped
+         (`after-5/drop-stats.txt`); max RSS within noise (`after-5/timings.txt`: libretube
+         495,808 KB, vlc 1,183,344, Candy Crush 1,457,160).
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use jadx_java::java::lang::aset;
 use jadx_java::java::JStr;
 use jadx_java::jthrow;
 
@@ -31,7 +32,9 @@ pub fn decode(in_: &mut SectionReader) -> JStr {
 			}
 			return JStr::from_utf16(&out[..k as usize]);
 		}
-		out[k as usize] = a as u16;
+		// JAVA: `out[k] = a` (MUtf8.java:17) and the stores at :25 and :33 index the `char[len]`:
+		// a string longer than its declared utf16 size throws ArrayIndexOutOfBoundsException.
+		aset(out, k, a as u16);
 		if a < 0x80 {
 			k += 1;
 		} else if (a & 0xE0) == 0xC0 {
@@ -39,7 +42,7 @@ pub fn decode(in_: &mut SectionReader) -> JStr {
 			if (b & 0xC0) != 0x80 {
 				jthrow!(DEX_EXCEPTION, "Bad second byte");
 			}
-			out[k as usize] = (((a & 0x1F) << 6) | (b & 0x3F)) as u16;
+			aset(out, k, (((a & 0x1F) << 6) | (b & 0x3F)) as u16);
 			k += 1;
 		} else if (a & 0xF0) == 0xE0 {
 			let b = in_.read_u_byte();
@@ -47,7 +50,7 @@ pub fn decode(in_: &mut SectionReader) -> JStr {
 			if ((b & 0xC0) != 0x80) || ((c & 0xC0) != 0x80) {
 				jthrow!(DEX_EXCEPTION, "Bad second or third byte");
 			}
-			out[k as usize] = (((a & 0x0F) << 12) | ((b & 0x3F) << 6) | (c & 0x3F)) as u16;
+			aset(out, k, (((a & 0x0F) << 12) | ((b & 0x3F) << 6) | (c & 0x3F)) as u16);
 			k += 1;
 		} else {
 			jthrow!(DEX_EXCEPTION, "Bad byte");

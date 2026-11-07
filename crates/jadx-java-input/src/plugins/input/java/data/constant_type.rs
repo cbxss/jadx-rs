@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use jadx_java::java::exceptions::{self, ILLEGAL_ARGUMENT_EXCEPTION};
+use jadx_java::java::lang::aget;
 use jadx_java::java::util::JavaEnum;
 use jadx_java::java::{JStr, JavaThrowable};
 
@@ -80,9 +81,9 @@ static TAG_MAP: LazyLock<Vec<Option<ConstantType>>> = LazyLock::new(|| {
 impl ConstantType {
 	/// `public static ConstantType getTypeByTag(int tag)`.
 	pub fn get_type_by_tag(tag: i32) -> ConstantType {
-		// JAVA: `TAG_MAP[tag]` out of range throws ArrayIndexOutOfBoundsException -> indexing panic
-		// (a negative tag wraps to a huge usize and also panics).
-		let r#type = TAG_MAP[tag as usize];
+		// JAVA: `TAG_MAP[tag]` (ConstantType.java:43), an array: out of range (either direction)
+		// throws ArrayIndexOutOfBoundsException.
+		let r#type = *aget(&TAG_MAP[..], tag);
 		match r#type {
 			Some(t) => t,
 			None => exceptions::throw(java_class_parse_exception::new_string(JStr::from(format!(

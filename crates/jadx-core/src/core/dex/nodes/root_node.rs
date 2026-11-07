@@ -57,7 +57,7 @@ use crate::core::xmlgen::resource_storage::ResourceStorage;
 use crate::core::xmlgen::entry::resource_entry::ResourceEntry;
 use crate::core::xmlgen::entry::values_parser::ValuesParser;
 use crate::ir::context::{Ctx, RootArenas, Unit};
-use crate::ir::{Arena, IdVec, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
+use crate::ir::{Arena, IdBitSet, IdVec, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
 use crate::java::object::{JavaObject, ObjectIdentity};
 use crate::ir::shared::{SharedRef, WeakShared};
 use crate::java::exceptions::{self, java_try, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, RUNTIME_EXCEPTION};
@@ -172,6 +172,12 @@ pub struct RootNode {
 	/// Not a Java field (PORTING.md 27): the K2 body drop is enabled (`ir/body_drop.rs`). Off by
 	/// default; set only by the CLI batch save, where no class is generated twice.
 	drop_completed_bodies: bool,
+
+	/// Not a Java field (PORTING.md 27 d(7)): while the K2 body drop is enabled, the classes whose
+	/// constructors a possible anonymous subclass can resolve to
+	/// (`process_class::anonymous_ctor_ancestors`), and the class count when it was built. Built
+	/// once from structural data when the drop is enabled; a class ID past the count is kept.
+	anon_ctor_ancestors: Option<(IdBitSet<ClassId>, usize)>,
 }
 
 crate::java_object!(RootNode, "jadx.core.dex.nodes.RootNode", identity = java_identity);
@@ -266,6 +272,7 @@ impl RootNode {
 			manifest_attributes: None,
 			java_identity: ObjectIdentity::new(),
 			drop_completed_bodies: false,
+			anon_ctor_ancestors: None,
 		};
 		// JAVA: this.methodUtils = new MethodUtils(this);
 		let method_utils = MethodUtils::new(&root);
@@ -295,6 +302,21 @@ impl RootNode {
 	/// dropped panics.
 	pub fn set_drop_completed_bodies(&mut self, enabled: bool) {
 		self.drop_completed_bodies = enabled;
+		self.anon_ctor_ancestors = if enabled {
+			Some((crate::core::process_class::anonymous_ctor_ancestors(self), self.arenas.classes.len()))
+		} else {
+			None
+		};
+	}
+
+	/// Not a Java member (PORTING.md 27 d(7)): whether a possible anonymous subclass of `cls` can
+	/// resolve a constructor of `cls` (`anon_ctor_ancestors`). True (keep) when the drop is not
+	/// enabled or `cls` was created after the set was built.
+	pub fn is_anon_ctor_ancestor(&self, cls: ClassId) -> bool {
+		match &self.anon_ctor_ancestors {
+			Some((set, len)) => cls.0 as usize >= *len || set.contains(cls),
+			None => true,
+		}
 	}
 
 	/// Not a Java member (PORTING.md 27): whether the K2 body drop is enabled.
