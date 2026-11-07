@@ -55,11 +55,19 @@ impl DexMethodRef {
 	/// Java `public void load()`.
 	pub fn load(&mut self) {
 		// JAVA: if (sectionReader != null) { sectionReader.loadMethodRef(this, dexIdx); sectionReader = null; }
-		// The reader is taken out before the call (borrow rules); `loadMethodRef` never reads
-		// `methodRef.sectionReader`, so clearing it first is observably the same.
+		// The reader is taken out for the call (borrow rules; `loadMethodRef` never reads
+		// `methodRef.sectionReader`). Java clears it only after a normal return: when loading throws
+		// (a bad method / proto / string id), it is put back, so the next `load()` retries and
+		// throws the same exception again.
 		if let Some(mut section_reader) = self.section_reader.take() {
 			let dex_idx = self.dex_idx;
-			section_reader.load_method_ref(self, dex_idx);
+			let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				section_reader.load_method_ref(self, dex_idx);
+			}));
+			if let Err(payload) = r {
+				self.section_reader = Some(section_reader);
+				std::panic::resume_unwind(payload);
+			}
 		}
 	}
 
@@ -159,10 +167,9 @@ impl DexMethodRef {
 }
 
 impl IMethodProto for DexMethodRef {
-	/// Java `String getReturnType()`. The trait returns non-null; unloaded is Java's NPE at the
-	/// caller (see the `IMethodRef` trait doc).
-	fn get_return_type(&self) -> JStr {
-		DexMethodRef::get_return_type(self).expect("NPE: DexMethodRef.returnType is null (not loaded)")
+	/// Java `String getReturnType()`: null when not loaded (or for a NO_INDEX type).
+	fn get_return_type(&self) -> Option<JStr> {
+		DexMethodRef::get_return_type(self)
 	}
 
 	/// Java `List<String> getArgTypes()`: live view of the internal list.
@@ -228,5 +235,42 @@ impl IMethodRef for DexMethodRef {
 impl fmt::Display for DexMethodRef {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		fmt::Display::fmt(&self.to_jstring(), f)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use jadx_java::java::exceptions::java_try;
+
+	/// Java `DexMethodRef.load()` clears `sectionReader` only after `loadMethodRef` returns: a
+	/// throwing load is retried by the next `load()` and throws the same exception again (not a
+	/// silent no-op followed by an NPE in the getters).
+	#[test]
+	fn throwing_load_is_retried() {
+		// dex header with method_ids_off (0x5C) far past the end of the file
+		let mut bytes = vec![0u8; 0x70];
+		bytes[..8].copy_from_slice(b"dex\n035\0");
+		bytes[0x28..0x2C].copy_from_slice(&0x12345678i32.to_le_bytes());
+		bytes[0x34..0x38].copy_from_slice(&0x70i32.to_le_bytes());
+		bytes[0x5C..0x60].copy_from_slice(&0x7FFF_0000i32.to_le_bytes());
+		bytes.extend_from_slice(&0i32.to_le_bytes());
+		let dex = DexReader::new(0, JStr::from("t.dex"), bytes, 0);
+		let mut sr = SectionReader::new_dex_reader_int(&dex, 0);
+		let mut r = DexMethodRef::new();
+		sr.init_method_ref(0, &mut r);
+		let mut errs = Vec::new();
+		for _ in 0..2 {
+			let e = java_try(|| {
+				r.load();
+				Ok(())
+			})
+			.unwrap_err();
+			errs.push((e.class.name, e.get_message().map(|m| m.to_string())));
+		}
+		assert_ne!(errs[0].0, "java.lang.NullPointerException");
+		assert_eq!(errs[0], errs[1]);
+		assert!(r.section_reader.is_some());
+		assert!(r.name.is_none());
 	}
 }

@@ -23,6 +23,7 @@ use jadx_input_api::api::plugins::input::insns::custom::i_custom_payload::ICusto
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 use jadx_input_api::api::plugins::input::insns::insn_index_type::InsnIndexType;
 use jadx_input_api::api::plugins::input::insns::opcode::Opcode;
+use jadx_java::java::lang::aget;
 use jadx_java::java::{JStr, JStrBuilder};
 use jadx_java::shared::Shared;
 
@@ -144,7 +145,8 @@ impl InsnData for DexInsnData {
 
 	/// Java `public int getReg(int argNum)`.
 	fn get_reg(&self, arg_num: i32) -> i32 {
-		self.args_reg[arg_num as usize]
+		// JAVA: `argsReg[argNum]`, an `int[]` read (`regsCount` can exceed its 5 slots)
+		*aget(&self.args_reg, arg_num)
 	}
 
 	/// Java `public int getResultReg()`.
@@ -353,7 +355,8 @@ impl DexInsnData {
 					if i != 0 {
 						sb.append_str(", ");
 					}
-					sb.append_str("r").append_str(&self.args_reg[i as usize].to_string());
+					// JAVA: `argsReg[i]`, an `int[]` read
+					sb.append_str("r").append_str(&aget(&self.args_reg, i).to_string());
 					i += 1;
 				}
 			}

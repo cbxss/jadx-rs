@@ -65,7 +65,7 @@ fn print_method(mth: &Shared<dyn IMethodData>) -> String {
 			out.push_str(&arg.to_string());
 		}
 		out.push(')');
-		out.push_str(&method_ref.get_return_type().to_string());
+		out.push_str(&method_ref.get_return_type().map_or_else(|| "null".to_string(), |t| t.to_string()));
 	}
 	let code_reader = mth.get_ref().get_code_reader();
 	if let Some(code_reader) = code_reader {
@@ -153,12 +153,12 @@ fn format_insn(out: &mut String, insn: &mut dyn InsnData) {
 				let mut m = method_ref.get();
 				m.load();
 				out.push_str(&format!("{}->{}", m.get_parent_class_type(), m.get_name()));
-				push_proto(out, m.get_arg_types(), &m.get_return_type());
+				push_proto(out, m.get_arg_types(), m.get_return_type().as_ref());
 			}
 			if matches!(opcode, Opcode::INVOKE_POLYMORPHIC | Opcode::INVOKE_POLYMORPHIC_RANGE) {
 				let proto = insn.get_index_as_proto(insn.get_target()).expect("NPE: insn.getIndexAsProto() returned null");
 				out.push_str(", ");
-				push_proto(out, proto.get_arg_types(), &proto.get_return_type());
+				push_proto(out, proto.get_arg_types(), proto.get_return_type().as_ref());
 			}
 		}
 		InsnIndexType::CALL_SITE => {
@@ -190,13 +190,13 @@ fn format_insn(out: &mut String, insn: &mut dyn InsnData) {
 	}
 }
 
-fn push_proto(out: &mut String, arg_types: &[JStr], return_type: &JStr) {
+fn push_proto(out: &mut String, arg_types: &[JStr], return_type: Option<&JStr>) {
 	out.push('(');
 	for arg in arg_types {
 		out.push_str(&arg.to_string());
 	}
 	out.push(')');
-	out.push_str(&return_type.to_string());
+	out.push_str(&return_type.map_or_else(|| "null".to_string(), |t| t.to_string()));
 }
 
 /// Smali string literal escaping (baksmali `StringUtils.writeEscapedString`).

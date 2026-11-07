@@ -121,7 +121,8 @@ fn apply_rename(root: &mut RootNode, cls: ClassId, rename: &Shared<dyn ICodeRena
 					);
 				}
 				Some(field_node) => {
-					FieldNode::rename(root, field_node, new_name.expect("NPE: ICodeRename.getNewName() is null"));
+					// JAVA: fieldNode.rename(null) stores a null alias (no throw; PORTING.md 28 h)
+					FieldNode::rename(root, field_node, new_name);
 				}
 			}
 		}
@@ -139,7 +140,8 @@ fn apply_rename(root: &mut RootNode, cls: ClassId, rename: &Shared<dyn ICodeRena
 				Some(mth) => {
 					// IJavaCodeRef codeRef = rename.getCodeRef();
 					if code_ref_is_null {
-						MethodNode::rename(root, mth, new_name.expect("NPE: ICodeRename.getNewName() is null"));
+						// JAVA: mth.rename(null) stores a null alias (no throw; PORTING.md 28 h)
+						MethodNode::rename(root, mth, new_name);
 					}
 				}
 			}

@@ -309,9 +309,9 @@ fn collect_part1_region_cases(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 		let sw_insn: InsnId = sw_insn.expect("NPE: Objects.requireNonNull(swInsn)");
 		let keys: Vec<i32> = SwitchInsn::get_keys(cx, sw_insn).to_vec();
 		for i in 0..keys.len() {
-			let target: BlockId =
+			let target: Option<BlockId> =
 				SwitchInsn::get_target_blocks(cx, sw_insn).expect("NPE: SwitchInsn.getTargetBlocks() is null")[i];
-			let case_block: Option<BlockId> = get_only_one_insn_block(cx, Some(target));
+			let case_block: Option<BlockId> = get_only_one_insn_block(cx, target);
 			if case_block.is_none() {
 				return false;
 			}
@@ -617,21 +617,11 @@ fn replace_with_merged_switch(cx: &mut Ctx<'_>, data: &mut SwitchData) -> bool {
 			remove_insns.add_all(region_utils::collect_insns(cx, mth, Container::AbstractRegion(part2_region)));
 			let part2_parent: RegionId =
 				i_region::get_parent(cx, part2_region).expect("NPE: part2Region.getParent() is null");
-			// JAVA: `getSubBlocks().remove(part2Region)` — the result depends on the parent kind.
-			match cx.body().regions[part2_parent].kind {
-				AbstractRegionKind::Region(..) | AbstractRegionKind::SynchronizedRegion(..) => {
-					i_region::get_sub_blocks_mut(cx, part2_parent)
-						.remove_first(|c| *c == Container::AbstractRegion(part2_region));
-				}
-				// JAVA: IfRegion/LoopRegion.getSubBlocks() return a fresh ArrayList; the remove mutates a
-				// discarded copy (no-op).
-				AbstractRegionKind::IfRegion(..) | AbstractRegionKind::LoopRegion(..) => {}
-				// JAVA: SwitchRegion/TryCatchRegion.getSubBlocks() return Collections.unmodifiableList;
-				// remove(Object) always throws UnsupportedOperationException (no message).
-				AbstractRegionKind::SwitchRegion(..) | AbstractRegionKind::TryCatchRegion(..) => {
-					throw(JavaThrowable::without_message(&UNSUPPORTED_OPERATION_EXCEPTION));
-				}
-			}
+			// JAVA: `getSubBlocks().remove(part2Region)`: the result depends on the parent kind, which
+			// `get_sub_blocks_mut` models (Region/SynchronizedRegion: live list; LoopRegion: a fresh
+			// ArrayList, so a no-op; IfRegion/SwitchRegion/TryCatchRegion: Collections.unmodifiableList,
+			// whose remove(Object) always throws UnsupportedOperationException with no message).
+			i_region::get_sub_blocks_mut(cx, part2_parent).remove_first(|c| *c == Container::AbstractRegion(part2_region));
 		}
 		remove_insns.remove_if(|i| kept_insns.contains(i));
 		for i in remove_insns.iter() {

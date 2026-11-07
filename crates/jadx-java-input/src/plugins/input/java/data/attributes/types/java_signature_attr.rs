@@ -27,7 +27,7 @@ impl IJavaAttribute for SignatureAttr {}
 
 /// Java `public JavaSignatureAttr(String signature) { super(signature); }`.
 // JAVA: an inherent `impl` on a foreign type is not allowed, so the constructor is a free function.
-pub fn new(signature: JStr) -> JavaSignatureAttr {
+pub fn new(signature: Option<JStr>) -> JavaSignatureAttr {
 	SignatureAttr::new(signature)
 }
 
@@ -47,12 +47,8 @@ impl IJavaAttributeReader for JavaSignatureAttrReader {
 		// JAVA: `clsData.getConstPoolReader().getUtf8(reader.readU2())`; the getter is pure, so
 		// reading the index first is equivalent.
 		let idx = reader.read_u2();
-		// JAVA: `ConstPoolReader.getUtf8(0)` returns null, and Java would build a `SignatureAttr`
-		// with a null `signature` without throwing. OWNERSHIP.tsv SignatureAttr.signature is
-		// non-null, so that case is a table conflict -> panic.
-		let signature: JStr = cls_data.get_const_pool_reader().get_utf8(idx).expect(
-			"JavaSignatureAttr: Signature utf8 index 0 (null signature; OWNERSHIP.tsv SignatureAttr.signature non-null)",
-		);
+		// JAVA: `ConstPoolReader.getUtf8(0)` returns null; the attribute keeps it (no throw).
+		let signature: Option<JStr> = cls_data.get_const_pool_reader().get_utf8(idx);
 		Shared::new(new(signature)).upcast(|a| a as _)
 	}
 }

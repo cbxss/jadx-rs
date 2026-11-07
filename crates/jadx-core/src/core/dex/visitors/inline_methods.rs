@@ -26,7 +26,7 @@ use crate::core::utils::{block_utils, insn_remover, list_utils};
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, FieldId, FieldInfoId, InsnId, InsnTree, MethodId, MethodInfoId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
-use crate::java::lang::aset;
+use crate::java::lang::{aget, aset};
 use crate::java::{JList, JResult, JStr, JStrBuilder};
 
 /// Java annotation on the class:
@@ -261,7 +261,9 @@ impl InlineMethods {
 						MethodNode::add_warn_comment_string(&mut *cx.root, mth, msg.build());
 						return Ok(false);
 					}
-					let repl: Option<ArgId> = regs[reg_num as usize];
+					// JAVA: `regs[regNum]` (InlineMethods.java:122), an `InsnArg[]` read; only the upper
+					// bound is checked above
+					let repl: Option<ArgId> = *aget(&regs, reg_num);
 					let repl: ArgId = match repl {
 						Some(repl) => repl,
 						None => {

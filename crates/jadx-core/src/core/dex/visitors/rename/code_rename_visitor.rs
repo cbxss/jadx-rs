@@ -188,8 +188,9 @@ fn process_rename(cx: &mut Ctx<'_>, mth: MethodId, code_ref: &dyn IJavaCodeRef, 
 			let arg_regs_size = MethodNode::get_arg_regs(cx, mth).len() as i32;
 			let arg_num = code_ref.get_index();
 			if arg_num < arg_regs_size {
-				// Negative `arg_num` panics on the index (IndexOutOfBoundsException in Java).
-				let arg_reg = MethodNode::get_arg_regs(cx, mth)[arg_num as usize];
+				// JAVA: `argRegs.get(argNum)`: a negative argNum passes the check and throws
+				// IndexOutOfBoundsException with the message of the list class
+				let arg_reg = *MethodNode::get_arg_regs_list(cx, mth).java_get(arg_num);
 				let s_var = RegisterArg::get_s_var(cx, arg_reg).expect("NPE: RegisterArg.sVar is null");
 				let code_var = SSAVar::get_code_var(cx, s_var);
 				CodeVar::set_name(cx, code_var, rename.get_new_name());

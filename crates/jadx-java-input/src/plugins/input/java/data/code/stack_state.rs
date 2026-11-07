@@ -1,5 +1,6 @@
 // Ported from jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/code/StackState.java
 
+use jadx_java::java::lang::{aset, System};
 use jadx_java::java::JStr;
 
 use crate::plugins::input::java::data::attributes::stack::stack_frame::StackFrame;
@@ -46,10 +47,9 @@ impl StackState {
 		self.pos = stack_size - 1;
 		if stack_size > 0 {
 			// JAVA: System.arraycopy(frame.getStackValueTypes(), 0, this.stack, 0, stackSize);
-			// null source -> NPE, too-short arrays -> ArrayIndexOutOfBounds (panics here).
+			// null source -> NPE, too-short arrays -> the JDK's ArrayIndexOutOfBoundsException.
 			let src = frame.get_stack_value_types().expect("NPE: StackFrame.getStackValueTypes() is null");
-			let n = stack_size as usize;
-			self.stack[..n].copy_from_slice(&src[..n]);
+			System::arraycopy(src, 0, &mut self.stack, 0, stack_size);
 		}
 		self
 	}
@@ -72,14 +72,12 @@ impl StackState {
 
 	pub fn insert(&mut self, at: i32, r#type: StackValueType) -> i32 {
 		let p = self.pos - at;
-		// JAVA: System.arraycopy(stack, p, stack, p + 1, at); overlapping copy (memmove semantics).
-		// Bad indices are ArrayIndexOutOfBounds in Java; negative values cast to huge usize and
-		// the slice bounds check panics.
-		let start = p as usize;
-		let len = at as usize;
-		self.stack.copy_within(start..start + len, start + 1);
-		self.stack[start] = r#type;
-		self.pos += 1;
+		// JAVA: System.arraycopy(stack, p, stack, p + 1, at); overlapping copy (memmove semantics);
+		// then `stack[p] = type`, a `StackValueType[]` store. Bad indices throw the JDK's
+		// ArrayIndexOutOfBoundsException (`push` can leave `pos == stack.length`).
+		System::arraycopy_within(&mut self.stack, p, p.wrapping_add(1), at);
+		aset(&mut self.stack, p, r#type);
+		self.pos = self.pos.wrapping_add(1);
 		p
 	}
 
@@ -137,3 +135,57 @@ fn arrays_to_string(a: &[StackValueType]) -> String {
 }
 
 jadx_core::java_to_string_no_cx!(StackState);
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::plugins::input::java::data::attributes::stack::stack_frame_type::StackFrameType;
+	use jadx_java::java::exceptions::{java_try, ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION};
+
+	fn aioobe(f: impl FnOnce()) -> String {
+		let e = java_try(|| {
+			f();
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+		e.get_message().unwrap().to_string()
+	}
+
+	/// `push` past `maxStack` skips the store but still moves `pos`; a following `insert` throws
+	/// in Java's `System.arraycopy` (StackState.java:52).
+	#[test]
+	fn insert_after_overflow_is_arraycopy_aioobe() {
+		let mut s = StackState::new_int(2);
+		s.push(StackValueType::NARROW);
+		s.push(StackValueType::NARROW);
+		s.push(StackValueType::WIDE);
+		assert_eq!(
+			aioobe(|| {
+				s.insert(1, StackValueType::WIDE);
+			}),
+			"arraycopy: last destination index 3 out of bounds for object array[2]"
+		);
+		// in range: memmove then store
+		let mut s = StackState::new_int(3);
+		s.push(StackValueType::WIDE);
+		s.push(StackValueType::NARROW);
+		assert_eq!(s.insert(1, StackValueType::NARROW), 0);
+		assert_eq!(s.to_jstring().to_string(), "Stack: 3: [NARROW, WIDE, NARROW] (max)");
+	}
+
+	/// A frame larger than `maxStack` (StackState.java:29).
+	#[test]
+	fn fill_from_larger_frame_is_arraycopy_aioobe() {
+		let mut f = StackFrame::new(0, StackFrameType::FULL);
+		f.set_stack_size(3);
+		f.set_stack_value_types(Some(vec![StackValueType::NARROW; 3].into_boxed_slice()));
+		let mut s = StackState::new_int(2);
+		assert_eq!(
+			aioobe(|| {
+				s.fill_from_frame(&f);
+			}),
+			"arraycopy: last destination index 3 out of bounds for object array[2]"
+		);
+	}
+}

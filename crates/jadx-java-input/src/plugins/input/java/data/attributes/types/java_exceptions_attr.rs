@@ -32,7 +32,7 @@ impl IJavaAttribute for ExceptionsAttr {}
 // JAVA: an inherent impl on the foreign `ExceptionsAttr` is not allowed, so the constructor and the
 // static `reader()` are free functions of this module (`java_exceptions_attr::new(..)`,
 // `java_exceptions_attr::reader()`).
-pub fn new(list: Vec<JStr>) -> JavaExceptionsAttr {
+pub fn new(list: Vec<Option<JStr>>) -> JavaExceptionsAttr {
 	ExceptionsAttr::new(list)
 }
 
@@ -54,9 +54,9 @@ impl IJavaAttributeReader for JavaExceptionsAttrReader {
 	fn read(&self, cls_data: &JavaClassData, reader: &mut DataReader) -> Shared<dyn IJavaAttribute> {
 		// JAVA: `readClassesList` returns `Collections.emptyList()` for length 0 and an `ArrayList`
 		// otherwise (a `JList<JStr>` here, the empty one with the immutable kind). OWNERSHIP.tsv gives
-		// `ExceptionsAttr.list` as `Vec<JStr>`, so the `JList` is turned into that `Vec`; dropping the
+		// `ExceptionsAttr.list` as `Vec<Option<JStr>>` (all `Some` here), so the `JList` is turned into that `Vec`; dropping the
 		// immutable-empty kind is safe because `ExceptionsAttr` only ever reads the list.
-		let list = reader.read_classes_list(cls_data.get_const_pool_reader()).into_items();
+		let list = reader.read_classes_list(cls_data.get_const_pool_reader()).into_items().into_iter().map(Some).collect();
 		Shared::new(new(list)).upcast(|a| a as _)
 	}
 }

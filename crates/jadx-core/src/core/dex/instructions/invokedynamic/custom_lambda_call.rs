@@ -10,7 +10,6 @@
 use jadx_input_api::api::plugins::input::data::annotations::encoded_type::EncodedType;
 use jadx_input_api::api::plugins::input::data::annotations::encoded_value::{EncodedVal, EncodedValue};
 use jadx_input_api::api::plugins::input::data::i_method_handle::IMethodHandle;
-use jadx_input_api::api::plugins::input::data::i_method_proto::IMethodProto;
 use jadx_input_api::api::plugins::input::data::method_handle_type::MethodHandleType;
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
@@ -25,6 +24,7 @@ use crate::core::dex::instructions::invoke_custom_node::InvokeCustomNode;
 use crate::core::dex::instructions::invoke_node::InvokeNode;
 use crate::core::dex::instructions::invoke_type::InvokeType;
 use crate::core::dex::instructions::invokedynamic::invoke_custom_utils;
+use crate::core::dex::instructions::invokedynamic::invoke_custom_utils::{MethodProtoValue, NPE_FROM_METHOD_PROTO};
 use crate::core::dex::instructions::mods::constructor_insn::ConstructorInsn;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::insn_node::InsnNode;
@@ -43,17 +43,7 @@ fn cast_method_handle(value: &EncodedValue) -> Shared<dyn IMethodHandle> {
 		EncodedVal::MethodHandle(h) => h.clone(),
 		// JAVA: a null value casts fine, then NPEs on the first call through it
 		EncodedVal::Null => panic!("NPE: method handle value is null"),
-		_ => panic!("ClassCastException: value cannot be cast to IMethodHandle"),
-	}
-}
-
-/// Java `(IMethodProto) value.getValue()`.
-fn cast_method_proto(value: &EncodedValue) -> &dyn IMethodProto {
-	match value.get_value() {
-		EncodedVal::MethodType(p) => &**p,
-		// JAVA: a null value casts fine, then NPEs on the first call through it
-		EncodedVal::Null => panic!("NPE: method proto value is null"),
-		_ => panic!("ClassCastException: value cannot be cast to IMethodProto"),
+		other => other.throw_class_cast("jadx.api.plugins.input.data.IMethodHandle"),
 	}
 }
 
@@ -117,10 +107,14 @@ fn build_method_call(
 	call_mth_handle: &Shared<dyn IMethodHandle>,
 ) -> InsnId {
 	// JAVA: RootNode root = mth.root(); → cx.root
-	let lambda_proto = cast_method_proto(&values[2]);
+	// JAVA: (IMethodProto) values.get(2).getValue(): an ENCODED_METHOD ref casts too
+	// (`IMethodRef extends IMethodProto`), and a null NPEs only inside fromMethodProto
+	let lambda_proto = MethodProtoValue::cast(&values[2]);
 	let mth_parent_cls = MethodNode::get_parent_class(&*cx.root, mth);
 	let mth_parent_cls_info = ClassNode::get_class_info(&*cx.root, mth_parent_cls);
-	let lambda_info = method_info::from_method_proto(cx.root, mth_parent_cls_info, JStr::from(""), lambda_proto);
+	let lambda_info = lambda_proto.with(|p| {
+		method_info::from_method_proto(cx.root, mth_parent_cls_info, Some(JStr::from("")), p.expect(NPE_FROM_METHOD_PROTO))
+	});
 
 	let method_handle_type = call_mth_handle.get().get_type();
 	let invoke_custom_node =
@@ -130,14 +124,15 @@ fn build_method_call(
 	let lambda_ret_type = MethodInfo::get_return_type(&*cx.root, lambda_info);
 	let impl_cls = class_info::from_type(cx.root, &lambda_ret_type);
 	// JAVA: (String) values.get(1).getValue()
-	let impl_name: JStr = match values[1].get_value() {
-		EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
-		// JAVA: (String) null casts fine and becomes a null MethodInfo name; Rust names are non-null
-		EncodedVal::Null => panic!("NPE: implName is null"),
-		_ => panic!("ClassCastException: value cannot be cast to String"),
+	let impl_name: Option<JStr> = match values[1].get_value() {
+		EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
+		// JAVA: (String) null casts fine and becomes a null MethodInfo name (no throw here)
+		EncodedVal::Null => None,
+		other => other.throw_class_cast("java.lang.String"),
 	};
-	let impl_proto = cast_method_proto(&values[3]);
-	let impl_mth_info = method_info::from_method_proto(cx.root, impl_cls, impl_name, impl_proto);
+	let impl_proto = MethodProtoValue::cast(&values[3]);
+	let impl_mth_info =
+		impl_proto.with(|p| method_info::from_method_proto(cx.root, impl_cls, impl_name, p.expect(NPE_FROM_METHOD_PROTO)));
 	InvokeCustomNode::set_impl_mth_info(cx, invoke_custom_node, Some(impl_mth_info));
 
 	let call_method_ref = call_mth_handle.get().get_method_ref().expect("NPE: callMthHandle.getMethodRef() is null");
@@ -170,9 +165,13 @@ fn build_method_call(
 		}
 	}
 	if !InvokeCustomNode::is_inline_insn(cx, invoke_custom_node) {
-		let effective_mth_proto = cast_method_proto(&values[5]);
-		let args: JList<ArgType> =
-			utils::collection_map(effective_mth_proto.get_arg_types(), |t| arg_type::parse_string(t));
+		let effective_mth_proto = MethodProtoValue::cast(&values[5]);
+		let args: JList<ArgType> = effective_mth_proto.with(|p| {
+			let p = p.expect(
+				"NullPointerException: Cannot invoke \"jadx.api.plugins.input.data.IMethodProto.getArgTypes()\" because \"effectiveMthProto\" is null",
+			);
+			utils::collection_map(p.get_arg_types(), |t| arg_type::parse_string(t))
+		});
 		let same_args = *args == *MethodInfo::get_arguments_types(&*cx.root, call_mth_info);
 		InvokeCustomNode::set_use_ref(cx, invoke_custom_node, same_args);
 	}

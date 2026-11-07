@@ -56,7 +56,10 @@ impl JavaVariable {
 	/// Java `ArgType getType()`. `ArgType.tryToResolveClassAlias` may intern a `ClassInfo`, so it
 	/// takes `&mut RootNode`; `mth.getMethodNode().root()` is `root`.
 	pub fn get_type(&self, root: &mut RootNode) -> ArgType {
-		let var_type = self.var_node.get_type();
+		// JAVA: `ArgType.tryToResolveClassAlias(root, null)` NPEs on `type.isGenericType()`
+		let var_type = self.var_node.get_type().expect(
+			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.ArgType.isGenericType()\" because \"type\" is null",
+		);
 		try_to_resolve_class_alias_root_node_arg_type(root, &var_type)
 	}
 
@@ -93,7 +96,15 @@ impl JavaNode for JavaVariable {
 	/// `varNode.getType() + " " + varNode.getName() + " (r" + reg + "v" + ssa + ")"`.
 	fn get_full_name(&self, _root: &RootNode) -> JStr {
 		let mut sb = JStrBuilder::new();
-		sb.append(&self.var_node.get_type().to_jstring());
+		// `varNode.getType() + " "`: a null type prints "null"
+		match self.var_node.get_type() {
+			Some(t) => {
+				sb.append(&t.to_jstring());
+			}
+			None => {
+				sb.append_str("null");
+			}
+		}
 		sb.append_str(" ");
 		// `"" + name`: a nullable String prints "null"
 		match self.var_node.get_name() {

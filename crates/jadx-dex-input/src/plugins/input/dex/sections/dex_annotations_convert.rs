@@ -75,13 +75,9 @@ fn convert_system_annotations(
 	match ann_class_str.as_str() {
 		"Ldalvik/annotation/Signature;" => {
 			// JAVA: attributes.add(new SignatureAttr(extractSignature(annotation))) — extractSignature
-			// returns null for a single ENCODED_NULL part. `SignatureAttr` cannot hold null, so the
-			// attribute is not added in that case; Java consumers read `attr.getSignature()` as null,
-			// the same result as a missing attribute (`get(SIGNATURE) == null`).
-			if let Some(signature) = extract_signature(annotation) {
-				let attr: AttrRef<SignatureAttr> = Shared::new(SignatureAttr::new(signature));
-				attributes.add(attr.upcast(|a| a as _));
-			}
+			// returns null for a single ENCODED_NULL part; the attribute keeps the null.
+			let attr: AttrRef<SignatureAttr> = Shared::new(SignatureAttr::new(extract_signature(annotation)));
+			attributes.add(attr.upcast(|a| a as _));
 		}
 
 		"Ldalvik/annotation/InnerClass;" => {
@@ -150,15 +146,13 @@ fn convert_system_annotations(
 						EncodedVal::Array(list) => list,
 						_ => panic!("ClassCastException: value is not List<EncodedValue>"),
 					};
-					let excs: Vec<JStr> = list
+					let excs: Vec<Option<JStr>> = list
 						.iter()
 						.map(|ev| match ev.get_value() {
-							EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
-							// JAVA: an ENCODED_NULL element becomes a null list entry. `ExceptionsAttr`
-							// holds non-null strings, so this diverges: the throw below is caught by the
-							// handler and the attribute is dropped with a warning (Java consumers would
-							// NPE on the null entry later anyway).
-							EncodedVal::Null => panic!("NullPointerException: null exception name in Throws"),
+							EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
+							// JAVA: `(String) null` casts: an ENCODED_NULL element becomes a null list
+							// entry, kept in the attribute (consumers throw when they parse it).
+							EncodedVal::Null => None,
 							_ => panic!("ClassCastException: value is not String"),
 						})
 						.collect();

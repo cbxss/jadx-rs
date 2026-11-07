@@ -4,7 +4,7 @@
 
 use jadx_input_api::api::plugins::input::data::i_local_var::ILocalVar;
 use jadx_input_api::api::plugins::input::data::impl_::debug_info::DebugInfo;
-use jadx_java::java::lang::{aget, aget_mut, aset};
+use jadx_java::java::lang::{aget, aget_mut, array_len, aset};
 use jadx_java::java::util::HashMap;
 use jadx_java::java::{JList, JStr};
 
@@ -57,8 +57,8 @@ impl DebugInfoParser {
 	/// Java `public DebugInfoParser(SectionReader in, int regsCount, int codeSize)`.
 	pub fn new(in_: SectionReader, regs_count: i32, code_size: i32) -> DebugInfoParser {
 		let ext = in_.copy();
-		// Java `new DexLocalVar[regsCount]` (NegativeArraySizeException for a negative count).
-		let regs_len = usize::try_from(regs_count).expect("NegativeArraySizeException");
+		// Java `new DexLocalVar[regsCount]` (NegativeArraySizeException, message: the count).
+		let regs_len = array_len(regs_count);
 		let locals: Box<[Option<DexLocalVar>]> = (0..regs_len).map(|_| None).collect();
 		DebugInfoParser {
 			in_,

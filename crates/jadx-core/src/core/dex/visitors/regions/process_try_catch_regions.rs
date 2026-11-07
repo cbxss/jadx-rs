@@ -50,6 +50,13 @@ struct ProcessLambda<'a> {
 	try_blocks: &'a mut JList<TryBlockId>,
 }
 
+// Java lambda class: `<Outer>$$Lambda` (per-run `/0x..` suffix dropped, DIVERGENCES.md).
+impl crate::java::JavaObject for ProcessLambda<'_> {
+	fn java_class_name(&self) -> &'static str {
+		"jadx.core.dex.visitors.regions.ProcessTryCatchRegions$$Lambda"
+	}
+}
+
 impl IRegionIterativeVisitor for ProcessLambda<'_> {
 	fn visit_region(&mut self, cx: &mut Ctx<'_>, region_mth: MethodId, region: RegionId) -> bool {
 		let changed: bool = check_and_wrap(cx, region_mth, self.try_blocks, region);

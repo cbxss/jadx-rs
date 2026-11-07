@@ -96,10 +96,9 @@ impl JavaMethodProto {
 }
 
 impl IMethodProto for JavaMethodProto {
-	/// Java `String getReturnType()`. The trait returns non-null; an unset return type is Java's
-	/// NPE at the caller.
-	fn get_return_type(&self) -> JStr {
-		JavaMethodProto::get_return_type(self).expect("NPE: JavaMethodProto.returnType is null (not set)")
+	/// Java `String getReturnType()`: null while unset.
+	fn get_return_type(&self) -> Option<JStr> {
+		JavaMethodProto::get_return_type(self)
 	}
 
 	/// Java `List<String> getArgTypes()`: live view of the internal list. An unset list is Java's

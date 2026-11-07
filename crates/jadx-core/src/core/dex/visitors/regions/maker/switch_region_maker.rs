@@ -65,10 +65,18 @@ impl<'a> SwitchRegionMaker<'a> {
 		// map case blocks to keys
 		let len: i32 = SwitchInsn::get_targets(cx, insn).len() as i32;
 		let mut blocks_map: LinkedHashMap<BlockId, Vec<SwitchKey>> = LinkedHashMap::with_capacity_and_hasher(len as usize, Default::default());
-		let target_blocks_arr: Vec<BlockId> =
-			SwitchInsn::get_target_blocks(cx, insn).expect("NPE: insn.getTargetBlocks()").to_vec();
+		// JAVA: a null slot (SwitchInsn.initBlocks threw mid-loop) cannot reach here: that throw is
+		// a BlockSplitter error, and DepthTraversal skips every later pass of a JADX_ERROR method.
+		let target_blocks_arr: Vec<BlockId> = SwitchInsn::get_target_blocks(cx, insn)
+			.expect("NPE: insn.getTargetBlocks()")
+			.iter()
+			.map(|b| b.expect("NPE: SwitchRegionMaker: null target block (initBlocks threw)"))
+			.collect();
 		for i in 0..len {
-			let key: SwitchKey = SwitchInsn::get_key(cx, insn, i);
+			// JAVA: `keys.add(insn.getKey(i))`; a null key is only stored by FixSwitchOverEnum, which
+			// runs after RegionMakerVisitor (Jadx.getPassesList), so the key is never null here.
+			let key: SwitchKey = SwitchInsn::get_key(cx, insn, i)
+				.expect("NPE: SwitchRegionMaker.java:59: insn.getKey(i) (null only after FixSwitchOverEnum)");
 			let keys: &mut Vec<SwitchKey> = blocks_map.entry(target_blocks_arr[i as usize]).or_insert_with(|| Vec::with_capacity(2));
 			keys.push(key);
 		}

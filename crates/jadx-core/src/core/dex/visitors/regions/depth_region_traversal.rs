@@ -12,7 +12,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::core::utils::list_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{HandlerId, MethodId, RegionId};
-use crate::java::JList;
+use crate::java::{JList, JavaObject};
 use crate::jthrow;
 
 // Java `public class DepthRegionTraversal` with a private constructor: only static members, so the
@@ -56,12 +56,6 @@ pub fn traverse_partial_method_node_i_container_i_region_partial_visitor<R, V: I
 	traverse_partial_internal(cx, mth, visitor, Some(container))
 }
 
-/// Java `visitor.getClass().getName()` used in the limit exception message.
-// DIVERGENCE: Rust has no runtime Java class name; the Rust type name of the visitor stands in.
-fn visitor_class_name<V: ?Sized>() -> &'static str {
-	std::any::type_name::<V>()
-}
-
 /// Java `mth.getBasicBlocks().size()` (NPE when blocks are null, as in Java).
 fn basic_blocks_size(cx: &Ctx<'_>, mth: MethodId) -> i32 {
 	MethodNode::get_basic_blocks(cx, mth).expect("NPE: MethodNode.getBasicBlocks() is null").len() as i32
@@ -82,7 +76,7 @@ pub fn traverse_iterative<V: IRegionIterativeVisitor + ?Sized>(cx: &mut Ctx<'_>,
 				JADX_RUNTIME_EXCEPTION,
 				"Iterative traversal limit reached: limit: {}, visitor: {}, blocks count: {}",
 				limit,
-				visitor_class_name::<V>(),
+				visitor.java_class_name(),
 				basic_blocks_size(cx, mth)
 			);
 		}
@@ -118,7 +112,7 @@ pub fn traverse_including_exc_handlers<V: IRegionIterativeVisitor + ?Sized>(cx: 
 				JADX_RUNTIME_EXCEPTION,
 				"Iterative traversal limit reached: limit: {}, visitor: {}, blocks count: {}",
 				limit,
-				visitor_class_name::<V>(),
+				visitor.java_class_name(),
 				basic_blocks_size(cx, mth)
 			);
 		}

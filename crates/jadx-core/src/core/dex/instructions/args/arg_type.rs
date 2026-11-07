@@ -877,8 +877,17 @@ pub fn convert_from_primitive_type(primitive_type: PrimitiveType) -> ArgType {
     // Java's fallback OBJECT after the exhaustive enum switch is unreachable.
 }
 
+/// Java `parse(String)` at a site whose argument can be null (`IMethodProto.getReturnType()` of a
+/// dex proto with a NO_INDEX return type): null throws `Failed to parse type string: null`.
+pub fn parse_string_nullable(type_: Option<&JStr>) -> ArgType {
+    match type_ {
+        Some(type_) => parse_string(type_),
+        None => throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, JStr::from("Failed to parse type string: null"))),
+    }
+}
+
 pub fn parse_string(type_: &JStr) -> ArgType {
-    // JAVA: type == null unreachable — no Java caller passes null (PORTING.md resolved question 3)
+    // JAVA: type == null: see parse_string_nullable for the callers that can pass null
     if type_.is_empty() {
         let mut message = JStrBuilder::new();
         message.append_str("Failed to parse type string: ").append(type_);

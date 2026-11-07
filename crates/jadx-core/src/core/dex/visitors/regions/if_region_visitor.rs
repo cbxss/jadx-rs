@@ -294,6 +294,8 @@ fn mark_else_if_chains(cx: &mut Ctx<'_>, mth: MethodId, if_region: RegionId) {
 /// Java `private static class RemoveRedundantElseVisitor implements IRegionIterativeVisitor`.
 struct RemoveRedundantElseVisitor;
 
+crate::java_object!(RemoveRedundantElseVisitor, "jadx.core.dex.visitors.regions.IfRegionVisitor$RemoveRedundantElseVisitor");
+
 impl IRegionIterativeVisitor for RemoveRedundantElseVisitor {
 	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.
 	fn visit_region(&mut self, cx: &mut Ctx<'_>, mth: MethodId, region: RegionId) -> bool {

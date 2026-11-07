@@ -20,6 +20,7 @@ use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
 use crate::core::dex::visitors::process_instructions_visitor::get_next_insn_offset;
 use crate::ir::context::Ctx;
 use crate::ir::{AttrRef, ClassId, ClassInfoId, HandlerId, InsnId, MethodId, Shared};
+use crate::java::lang::{aget, aset};
 use crate::java::{JList, JResult, JStr};
 
 /// Java annotation on the class:
@@ -126,7 +127,8 @@ fn mark_try_bounds(cx: &mut Ctx<'_>, mth: MethodId, a_try: &Shared<dyn ITry>, ca
 	let mut try_block_started = false;
 	let mut insn: Option<InsnId> = None;
 	while offset <= end {
-		let insn_at_offset: Option<InsnId> = insns(cx, mth)[offset as usize];
+		// JAVA: `insnByOffset[offset]` (AttachTryCatchVisitor.java:69), an `InsnNode[]` read
+		let insn_at_offset: Option<InsnId> = *aget(insns(cx, mth), offset);
 		if let Some(insn_at_offset) = insn_at_offset {
 			insn = Some(insn_at_offset);
 			attach_catch_attr(cx, mth, &catch_attr, insn_at_offset);
@@ -184,8 +186,10 @@ fn convert_to_handlers(cx: &mut Ctx<'_>, mth: MethodId, try_data: &Shared<dyn IT
 	let handlers_count = handler_offset_arr.len();
 	let mut list: JList<HandlerId> = JList::with_capacity(handlers_count);
 	for i in 0..handlers_count {
-		let handler_offset = handler_offset_arr[i];
-		let handler_type: &JStr = handler_types[i].as_ref().expect("NPE: Utils.cleanObjectName(null)");
+		// JAVA: `handlerOffsetArr[i]` / `handlerTypes[i]` (:112-113): `int[]` / `String[]` reads; `i` is
+		// below the handlers' length, the types array may be shorter
+		let handler_offset = *aget(&handler_offset_arr, i as i32);
+		let handler_type: &JStr = aget(&handler_types, i as i32).as_ref().expect("NPE: Utils.cleanObjectName(null)");
 		let type_: ClassInfoId = class_info::from_name(&mut *cx.root, handler_type);
 		let handler = create_handler(cx, mth, handler_offset, Some(type_));
 		utils::add_to_list_collection_t(&mut list, handler);
@@ -201,7 +205,8 @@ fn convert_to_handlers(cx: &mut Ctx<'_>, mth: MethodId, try_data: &Shared<dyn IT
 /// Java `@Nullable private static ExceptionHandler createHandler(MethodNode mth, InsnNode[] insnByOffset,
 /// int handlerOffset, @Nullable ClassInfo type)`.
 fn create_handler(cx: &mut Ctx<'_>, mth: MethodId, handler_offset: i32, type_: Option<ClassInfoId>) -> Option<HandlerId> {
-	let mut insn: Option<InsnId> = insns(cx, mth)[handler_offset as usize];
+	// JAVA: `insnByOffset[handlerOffset]` (:125), an `InsnNode[]` read
+	let mut insn: Option<InsnId> = *aget(insns(cx, mth), handler_offset);
 	if let Some(existing) = insn {
 		let exc_handler_attr: Option<AttrRef<ExcHandlerAttr>> =
 			cx.body_of(mth).insns[existing].get::<ExcHandlerAttr>(&a_type::EXC_HANDLER);
@@ -231,6 +236,7 @@ fn insert_nop(cx: &mut Ctx<'_>, mth: MethodId, offset: i32) -> InsnId {
 	let nop: InsnId = InsnNode::new_insn_type_int(cx, InsnType::NOP, 0);
 	InsnNode::set_offset(cx, nop, offset);
 	cx.body_of_mut(mth).insns[nop].add_a_flag(AFlag::SYNTHETIC);
-	MethodNode::get_instructions_mut(cx, mth).expect("NPE: insnByOffset is null")[offset as usize] = Some(nop);
+	// JAVA: `insnByOffset[offset] = nop` (:150), an `InsnNode[]` store
+	aset(MethodNode::get_instructions_mut(cx, mth).expect("NPE: insnByOffset is null"), offset, Some(nop));
 	nop
 }

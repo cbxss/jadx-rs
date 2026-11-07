@@ -27,7 +27,10 @@ pub struct VarNodeData {
 	mth: MethodId,
 	reg: i32,
 	ssa: i32,
-	type_: ArgType,
+	// JAVA: nullable. `VarNode(mth, ssaVar)` stores `codeVar.getType()`, which is null until type
+	// inference sets it (CodeVar.java:11): a method whose type inference threw still gets VarNodes
+	// in simple-mode codegen (PORTING.md 28 h).
+	type_: Option<ArgType>,
 	name: Mutex<Option<JStr>>,
 	def_pos: AtomicI32,
 	// JAVA: `private final VarRef varRef = VarRef.fromVarNode(this)`. Storing it here would make a
@@ -90,20 +93,20 @@ impl VarNodeData {
 		let reg_num = SSAVar::get_reg_num(cx, ssa_var);
 		let version = SSAVar::get_version(cx, ssa_var);
 		let code_var = SSAVar::get_code_var(cx, ssa_var);
-		// JAVA: CodeVar.type is null until type inference sets it; OWNERSHIP.tsv VarNode.type is
-		// non-null (VarNodes are created during codegen, after types are set)
-		let type_ = CodeVar::get_type(cx, code_var).expect("NPE: CodeVar type is null in new VarNode");
+		// JAVA: CodeVar.type is null until type inference sets it; stored as is (no throw here)
+		let type_ = CodeVar::get_type(cx, code_var);
 		let name = CodeVar::get_name(cx, code_var);
 		Self::new_method_node_int_int_arg_type_string(mth, reg_num, version, type_, name)
 	}
 
 	/// Java `public VarNode(MethodNode mth, int reg, int ssa, ArgType type, String name)`.
-	/// `name` is nullable (Java passes `codeVar.getName()`, which can be null).
+	/// `type_` and `name` are nullable (Java passes `codeVar.getType()` / `codeVar.getName()`,
+	/// which can be null).
 	pub fn new_method_node_int_int_arg_type_string(
 		mth: MethodId,
 		reg: i32,
 		ssa: i32,
-		type_: ArgType,
+		type_: Option<ArgType>,
 		name: Option<JStr>,
 	) -> VarNodeRef {
 		Arc::new(VarNodeData {
@@ -131,8 +134,8 @@ impl VarNodeData {
 		self.ssa
 	}
 
-	/// Java `public ArgType getType()`.
-	pub fn get_type(&self) -> ArgType {
+	/// Java `public ArgType getType()` (nullable, see the field).
+	pub fn get_type(&self) -> Option<ArgType> {
 		self.type_.clone()
 	}
 

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::code_features_attr::{self, CodeFeature};
+use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::insn_arg::{self, InsnArg};
 use crate::core::dex::instructions::args::literal_arg::LiteralArg;
 use crate::core::dex::instructions::args::register_arg::RegisterArg;
@@ -161,8 +162,14 @@ fn process_new_array(
 		return false;
 	}
 	let arr_type = NewArrayNode::get_array_type(cx, new_array_insn);
-	let elem_type = arr_type.get_array_element().expect("NPE: arrType.getArrayElement()");
-	let allow_missing_keys = arr_type.get_array_dimension() == 1 && elem_type.is_primitive();
+	// JAVA: null for a non-array `arrType` (a malformed `new-array`); dimension 0 then
+	// short-circuits the `&&`, and the null goes on into FilledNewArrayNode and the zero literals.
+	let elem_type: Option<ArgType> = arr_type.get_array_element();
+	let allow_missing_keys = arr_type.get_array_dimension() == 1
+		&& elem_type
+			.as_ref()
+			.expect("NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.ArgType.isPrimitive()\" because \"elemType\" is null")
+			.is_primitive();
 	let min_len: i32 = if allow_missing_keys { len / 2 } else { len };
 
 	let arr_arg: ArgId = InsnNode::get_result(cx, new_array_insn).expect("NPE: newArrayInsn.getResult()");
@@ -250,7 +257,7 @@ fn process_new_array(
 			// use zero for missing keys
 			let mut i: i64 = prev_index.wrapping_add(1);
 			while i < index {
-				let zero = insn_arg::lit_long_arg_type(cx, 0, Some(elem_type.clone()));
+				let zero = insn_arg::lit_long_arg_type(cx, 0, elem_type.clone());
 				InsnNode::add_arg(cx, filled_arr, zero);
 				i = i.wrapping_add(1);
 			}
@@ -264,15 +271,17 @@ fn process_new_array(
 	// add missing trailing zeros
 	let mut i: i64 = prev_index.wrapping_add(1);
 	while i < len as i64 {
-		let zero = insn_arg::lit_long_arg_type(cx, 0, Some(elem_type.clone()));
+		let zero = insn_arg::lit_long_arg_type(cx, 0, elem_type.clone());
 		InsnNode::add_arg(cx, filled_arr, zero);
 		i = i.wrapping_add(1);
 	}
 	remover.add_and_unbind(cx, new_array_insn);
 
 	// place new insn at last array put or before first usage
-	// JAVA: arrPuts.get(arrPuts.lastKey()) — non-empty: size >= minLen and a put was found.
-	let last_put: InsnId = *arr_puts.values().next_back().expect("NoSuchElementException: arrPuts.lastKey()");
+	// JAVA: arrPuts.get(arrPuts.lastKey()): `TreeMap.lastKey()` on an empty map throws
+	// NoSuchElementException with no message. The map can be empty: with minLen 0 (`new int[1]`)
+	// a found put whose arg0 is not the array (it stores the array as a value) passes the checks.
+	let last_put: InsnId = *arr_puts.values().next_back().unwrap_or_else(|| panic!("NoSuchElementException"));
 	let mut new_insn_pos: i32 = insn_list::get_index_list_insn_node(BlockNode::get_instructions(cx, instructions), last_put);
 	if let Some(first_not_a_put_usage) = first_not_a_put_usage {
 		let idx = insn_list::get_index_list_insn_node(BlockNode::get_instructions(cx, instructions), first_not_a_put_usage);

@@ -328,13 +328,15 @@ impl InsnNode {
 		let insn = &cx.body().insns[this];
 		match &insn.kind {
 			InsnNodeKind::PhiInsn(_) => PhiInsn::get_arg(cx, this, n),
-			_ => insn.arguments[n as usize],
+			// JAVA: `arguments.get(n)`: IOOBE with the message of the list class (an insn built
+			// with argsCount 0 holds `Collections.emptyList()`: `Index: n`)
+			_ => *insn.arguments.java_get(n),
 		}
 	}
 
 	/// Base `InsnNode.getArg` body (`super.getArg(n)`).
 	pub fn get_arg_base(cx: &Ctx<'_>, this: InsnId, n: i32) -> ArgId {
-		cx.body().insns[this].arguments[n as usize]
+		*cx.body().insns[this].arguments.java_get(n)
 	}
 
 	/// Java `public boolean containsArg(InsnArg arg)` (identity comparison).
@@ -419,7 +421,8 @@ impl InsnNode {
 
 	/// Base `InsnNode.removeArg(int)` body (`super.removeArg(index)`).
 	pub fn remove_arg_int_base(cx: &mut Ctx<'_>, this: InsnId, index: i32) -> ArgId {
-		let arg = cx.body().insns[this].arguments[index as usize];
+		// JAVA: `arguments.get(index)` checks the index first (message of the list class)
+		let arg = *cx.body().insns[this].arguments.java_get(index);
 		cx.body_mut().insns[this].arguments.remove_at(index as usize);
 		insn_remover::unbind_arg_usage(cx, None, arg);
 		arg

@@ -11,32 +11,33 @@ use crate::api::plugins::input::data::attributes::pinned_attribute::PinnedAttrib
 
 /// Java `public class ExceptionsAttr extends PinnedAttribute`.
 ///
-/// Class with one `private final List<String> list` (OWNERSHIP.tsv: `Vec<JStr>`, the caller's list
-/// is taken by value). The superclass `PinnedAttribute` has no fields, so it adds nothing to the
+/// Class with one `private final List<String> list` (OWNERSHIP.tsv: `Vec<Option<JStr>>`, the
+/// caller's list is taken by value). An element is null when a dex `dalvik/annotation/Throws`
+/// array holds an ENCODED_NULL (`DexAnnotationsConvert`, `(String) null`); consumers that parse it
+/// throw there. The superclass `PinnedAttribute` has no fields, so it adds nothing to the
 /// struct. Stored as `AttrRef<ExceptionsAttr>` (TYPES.tsv: equality `identity`, no `equals` /
 /// `hashCode` override, so no `PartialEq` is derived).
 pub struct ExceptionsAttr {
-	list: Vec<JStr>,
+	list: Vec<Option<JStr>>,
 }
 
 jadx_java::java_object!(ExceptionsAttr, "jadx.api.plugins.input.data.attributes.types.ExceptionsAttr");
 
 impl ExceptionsAttr {
 	/// Java `public ExceptionsAttr(List<String> list)`. Single constructor, so the name is `new`.
-	pub fn new(list: Vec<JStr>) -> ExceptionsAttr {
+	pub fn new(list: Vec<Option<JStr>>) -> ExceptionsAttr {
 		ExceptionsAttr { list }
 	}
 
 	/// Java `public List<String> getList()`: the internal list (live view), returned as a slice
 	/// (PORTING.md rule 6 / getters returning an internal list).
-	pub fn get_list(&self) -> &[JStr] {
+	pub fn get_list(&self) -> &[Option<JStr>] {
 		&self.list
 	}
 
 	/// Java `public String toString()`: `"EXCEPTIONS:" + list`, where `list` is concatenated through
 	/// `AbstractCollection.toString()`: `"[" + elements joined by ", " + "]"`. The elements are
-	/// `String`s, so each one is appended as-is (no `null` branch: OWNERSHIP.tsv `list` elements
-	/// are non-null strings).
+	/// `String`s, so each one is appended as-is, a null one as `"null"`.
 	pub fn to_jstring(&self) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("EXCEPTIONS:");
@@ -45,7 +46,7 @@ impl ExceptionsAttr {
 			if i > 0 {
 				sb.append_str(", ");
 			}
-			sb.append(exc);
+			sb.append_nullable(exc.as_ref());
 		}
 		sb.append_char(']' as u16);
 		sb.build()
@@ -74,5 +75,18 @@ impl fmt::Display for ExceptionsAttr {
 	/// Root-free leaf type: delegates to `to_jstring` (PORTING.md "toString").
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		write!(f, "{}", self.to_jstring())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A null entry (dex Throws array element ENCODED_NULL) is kept; `toString` prints "null".
+	#[test]
+	fn null_entry_is_kept() {
+		let attr = ExceptionsAttr::new(vec![Some(JStr::from("La/B;")), None]);
+		assert_eq!(attr.get_list().len(), 2);
+		assert_eq!(attr.to_jstring(), "EXCEPTIONS:[La/B;, null]");
 	}
 }

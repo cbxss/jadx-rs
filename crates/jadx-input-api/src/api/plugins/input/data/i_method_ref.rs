@@ -23,7 +23,8 @@ use crate::api::plugins::input::insns::custom::i_custom_payload::ICustomPayload;
 /// Load precondition: in Java, `DexMethodRef` returns null from `getName()`,
 /// `getParentClassType()`, `getReturnType()` and `getArgTypes()` until `load()` runs (and again
 /// after `reset()`). The Rust getters return owned or borrowed non-optional values, so the
-/// implementor treats the unloaded state as the Java NPE (`expect("NPE: ...")`). Every Java caller
+/// implementor treats the unloaded state as the Java NPE (`expect("NPE: ...")`); the exception is
+/// `IMethodProto::get_return_type`, which is nullable (a NO_INDEX dex return type). Every Java caller
 /// loads first: `CallSite.load()` before `CustomLambdaCall`/`CustomStringConcat` read the handle's
 /// ref, `MethodInfo.fromRef` calls `load()` before its getters, `EncodedValueUtils` and
 /// `MethodRefHandle.load()` load before use.

@@ -1,6 +1,7 @@
 // Ported from jadx-plugins/jadx-input-api/src/main/java/jadx/api/plugins/input/data/IFieldRef.java
 
 use jadx_java::java::jstr::JStr;
+use jadx_java::java::object::JavaObject;
 
 /// Java `public interface IFieldRef`.
 ///
@@ -27,7 +28,9 @@ use jadx_java::java::jstr::JStr;
 /// panics at the getter, where Java NPEs at the first use of the value. Recorded in
 /// `DIVERGENCES.md` (to add). Implementors' `to_jstring` does not go through the getters, so a
 /// null field prints `"null"` there, as Java string concatenation does.
-pub trait IFieldRef: Send + Sync {
+/// `JavaObject` supertrait (PORTING.md "Erased values"): a failed `(T) value.getValue()` cast of an
+/// `EncodedValue` holding a field ref prints the implementor's class name.
+pub trait IFieldRef: JavaObject + Send + Sync {
 	/// Java `String getParentClassType()`: declaring class type descriptor.
 	fn get_parent_class_type(&self) -> JStr;
 

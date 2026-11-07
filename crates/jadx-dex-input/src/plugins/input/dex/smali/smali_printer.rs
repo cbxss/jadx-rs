@@ -43,7 +43,8 @@ pub fn print_method(mth: Shared<dyn IMethodData>) -> JStr {
 		.add_char(b'(' as u16)
 		.add_args(method_ref.get_arg_types())
 		.add_char(b')' as u16);
-	code_writer.add_string(&method_ref.get_return_type());
+	// JAVA: `codeWriter.add(methodRef.getReturnType())` appends "null" for a null type
+	code_writer.add_string(&method_ref.get_return_type().unwrap_or_else(|| JStr::from("null")));
 	drop(method_ref);
 	formatter_info.get_code_writer_mut().inc_indent();
 

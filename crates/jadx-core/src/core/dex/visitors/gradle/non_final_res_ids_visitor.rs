@@ -269,6 +269,13 @@ impl IRegionIterativeVisitor for NonFinalResIdsVisitor {
 	}
 }
 
+/// Same Java object seen through a shared borrow: same class.
+impl crate::java::JavaObject for &NonFinalResIdsVisitor {
+	fn java_class_name(&self) -> &'static str {
+		(**self).java_class_name()
+	}
+}
+
 /// Same Java object seen through a shared borrow (used from the `&self` `visit(MethodNode)`).
 impl IRegionIterativeVisitor for &NonFinalResIdsVisitor {
 	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.

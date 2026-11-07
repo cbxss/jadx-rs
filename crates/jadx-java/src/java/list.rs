@@ -21,8 +21,28 @@ use std::ops::Deref;
 use std::ptr::NonNull;
 
 use super::exceptions::{
-	throw, JavaThrowable, CONCURRENT_MODIFICATION_EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION, UNSUPPORTED_OPERATION_EXCEPTION,
+	throw, JavaThrowable, CONCURRENT_MODIFICATION_EXCEPTION, INDEX_OUT_OF_BOUNDS_EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION,
+	UNSUPPORTED_OPERATION_EXCEPTION,
 };
+
+/// `ArrayList.rangeCheckForAdd` (`add(int, E)`, JDK 25): checked before `modCount++`, message
+/// `Index: I, Size: L`. A negative Java index arrives as `i as usize` and prints signed.
+fn range_check_for_add(i: usize, len: usize) {
+	if i > len {
+		throw(JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, format!("Index: {}, Size: {}", i as isize, len)));
+	}
+}
+
+/// `Objects.checkIndex(index, size)` (`ArrayList.remove(int)` / `get` / `set`, JDK 25): message
+/// `Index I out of bounds for length L`. A negative Java index arrives as `i as usize`.
+fn check_index(i: usize, len: usize) {
+	if i >= len {
+		throw(JavaThrowable::new(
+			&INDEX_OUT_OF_BOUNDS_EXCEPTION,
+			format!("Index {} out of bounds for length {}", i as isize, len),
+		));
+	}
+}
 
 /// Which JDK list class this is; decides which mutators throw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,18 +248,39 @@ impl<T> JList<T> {
 		self.with_vec(|v| v.push(e));
 	}
 
-	/// `add(index, e)`.
+	/// `add(index, e)`. The index is checked before `modCount` changes, as in `ArrayList`.
 	pub fn insert(&mut self, i: usize, e: T) {
 		self.check_mutable();
+		range_check_for_add(i, self.slice().len());
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.with_vec(|v| v.insert(i, e));
 	}
 
-	/// `remove(int index)`.
+	/// `remove(int index)`. The index is checked before `modCount` changes, as in `ArrayList`.
 	pub fn remove_at(&mut self, i: usize) -> T {
 		self.check_mutable();
+		check_index(i, self.slice().len());
 		self.mod_count = self.mod_count.wrapping_add(1);
 		self.with_vec(|v| v.remove(i))
+	}
+
+	/// `get(int index)` with the JDK's check and message for this list class (JDK 25):
+	/// `ArrayList` and the unmodifiable copies `Index I out of bounds for length L`
+	/// (`Objects.checkIndex`), `Collections.emptyList()` `Index: I`, `Collections.singletonList`
+	/// `Index: I, Size: 1`. Plain `list[i]` indexing gives only the first form, and a negative
+	/// index only through the panic mapping.
+	#[inline]
+	pub fn java_get(&self, i: i32) -> &T {
+		let s = self.slice();
+		if i >= 0 && (i as usize) < s.len() {
+			return &s[i as usize];
+		}
+		let msg = match self.kind {
+			Kind::Empty => format!("Index: {}", i),
+			Kind::Singleton => format!("Index: {}, Size: 1", i),
+			Kind::ArrayList | Kind::Unmodifiable => format!("Index {} out of bounds for length {}", i, s.len()),
+		};
+		throw(JavaThrowable::new(&INDEX_OUT_OF_BOUNDS_EXCEPTION, msg))
 	}
 
 	/// `remove(Object)` with Java `equals` given as `eq`: removes the first match. `emptyList` /
@@ -393,9 +434,11 @@ impl<T> ListMut<'_, T> {
 		self.vec_mut().push(e);
 	}
 
-	/// `add(index, e)`.
+	/// `add(index, e)`: `ArrayList.rangeCheckForAdd` message.
 	pub fn insert(&mut self, i: usize, e: T) {
-		self.vec_mut().insert(i, e);
+		let v = self.vec_mut();
+		range_check_for_add(i, v.len());
+		v.insert(i, e);
 	}
 
 	/// `set(i, e)`: returns the previous element.
@@ -403,9 +446,11 @@ impl<T> ListMut<'_, T> {
 		std::mem::replace(&mut self.vec_mut()[i], e)
 	}
 
-	/// `remove(int index)`.
+	/// `remove(int index)`: `Objects.checkIndex` message.
 	pub fn remove_at(&mut self, i: usize) -> T {
-		self.vec_mut().remove(i)
+		let v = self.vec_mut();
+		check_index(i, v.len());
+		v.remove(i)
 	}
 
 	/// `remove(Object)` with Java `equals` given as `eq`: removes the first match.
@@ -472,6 +517,40 @@ impl ArrayListItr {
 mod tests {
 	use super::*;
 	use crate::java::exceptions::java_try;
+
+	fn ioobe(f: impl FnOnce()) -> String {
+		let e = java_try(|| {
+			f();
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&INDEX_OUT_OF_BOUNDS_EXCEPTION));
+		e.get_message().unwrap().to_string()
+	}
+
+	/// Messages printed by JDK 25 (`new ArrayList<>(List.of(1)).get(-1)`, `emptyList().get(-1)`,
+	/// `singletonList(1).get(1)`, `new ArrayList<>().add(3, 1)`, `remove(3)`).
+	#[test]
+	fn index_messages_like_jdk() {
+		crate::java::exceptions::install_panic_hook();
+		let l: JList<i32> = vec![1].into();
+		assert_eq!(*l.java_get(0), 1);
+		assert_eq!(ioobe(|| { l.java_get(-1); }), "Index -1 out of bounds for length 1");
+		assert_eq!(ioobe(|| { l.java_get(1); }), "Index 1 out of bounds for length 1");
+		let e: JList<i32> = JList::empty_list();
+		assert_eq!(ioobe(|| { e.java_get(0); }), "Index: 0");
+		assert_eq!(ioobe(|| { e.java_get(-1); }), "Index: -1");
+		let s: JList<i32> = JList::singleton_list(1);
+		assert_eq!(ioobe(|| { s.java_get(1); }), "Index: 1, Size: 1");
+
+		// A failed add(int, E) / remove(int) leaves modCount unchanged (checked first).
+		let mut a: JList<i32> = JList::new();
+		let mc = a.mod_count();
+		assert_eq!(ioobe(|| a.insert(3, 1)), "Index: 3, Size: 0");
+		assert_eq!(ioobe(|| a.insert(-1i32 as usize, 1)), "Index: -1, Size: 0");
+		assert_eq!(ioobe(|| { a.remove_at(3); }), "Index 3 out of bounds for length 0");
+		assert_eq!(a.mod_count(), mc);
+	}
 
 	#[test]
 	fn fail_fast_like_java() {

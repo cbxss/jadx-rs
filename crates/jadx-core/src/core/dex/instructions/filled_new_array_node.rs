@@ -10,8 +10,10 @@
 //! to the associated functions below. `super.isSame(obj)` and `super.toString()` inline the base
 //! `InsnNode` bodies so they do not re-dispatch to these overrides.
 //!
-//! `elemType` is `final` and `@NotNull` (OWNERSHIP.tsv `FilledNewArrayNode.elemType`): `ArgType`,
-//! never `Option`. `ArgType` is an `Arc` handle, so Java `==` on it is `ArgType::same`.
+//! `elemType` is `final` and annotated `@NotNull`, but `ReplaceNewArray` passes
+//! `arrType.getArrayElement()`, which is null for a malformed `new-array` whose type is not an
+//! array (OWNERSHIP.tsv override): `Option<ArgType>`, dereferenced only where Java does
+//! (`getArrayType`). `ArgType` is an `Arc` handle, so Java `==` on it is `ArgType::same`.
 
 use crate::core::dex::instructions::args::arg_type::{array_arg_type, ArgType};
 use crate::core::dex::instructions::insn_type::InsnType;
@@ -22,8 +24,8 @@ use crate::java::{JStr, JStrBuilder};
 
 /// Subclass fields of the `InsnNodeKind::FilledNewArrayNode` arena object.
 pub struct FilledNewArrayNode {
-	/// Java `private final ArgType elemType;`
-	elem_type: ArgType,
+	/// Java `private final ArgType elemType;` (nullable, see the module doc)
+	elem_type: Option<ArgType>,
 }
 
 impl FilledNewArrayNode {
@@ -44,7 +46,7 @@ impl FilledNewArrayNode {
 
 	/// Java `public FilledNewArrayNode(@NotNull ArgType elemType, int size)`:
 	/// `super(InsnType.FILLED_NEW_ARRAY, size)` then `this.elemType = elemType`.
-	pub fn new(cx: &mut Ctx<'_>, elem_type: ArgType, size: i32) -> InsnId {
+	pub fn new(cx: &mut Ctx<'_>, elem_type: Option<ArgType>, size: i32) -> InsnId {
 		let node = InsnNode::new_kind(
 			InsnNodeKind::FilledNewArrayNode(FilledNewArrayNode { elem_type }),
 			InsnType::FILLED_NEW_ARRAY,
@@ -53,14 +55,17 @@ impl FilledNewArrayNode {
 		cx.body_mut().insns.alloc(node)
 	}
 
-	/// Java `public ArgType getElemType()`: returns the same (shared) handle.
-	pub fn get_elem_type(cx: &Ctx<'_>, this: InsnId) -> ArgType {
+	/// Java `public ArgType getElemType()`: returns the same (shared) handle, or null.
+	pub fn get_elem_type(cx: &Ctx<'_>, this: InsnId) -> Option<ArgType> {
 		Self::data(cx, this).elem_type.clone()
 	}
 
 	/// Java `public ArgType getArrayType()`: `ArgType.array(elemType)`.
 	pub fn get_array_type(cx: &Ctx<'_>, this: InsnId) -> ArgType {
-		array_arg_type(&Self::data(cx, this).elem_type)
+		// JAVA: `new ArrayArg(null)` throws in its constructor (`this.hash = arrayElement.hashCode()`)
+		array_arg_type(Self::data(cx, this).elem_type.as_ref().expect(
+			"NullPointerException: Cannot invoke \"jadx.core.dex.instructions.args.ArgType.hashCode()\" because \"arrayElement\" is null",
+		))
 	}
 
 	/// Java `@Override public boolean isSame(InsnNode obj)`.
@@ -74,8 +79,8 @@ impl FilledNewArrayNode {
 			return false;
 		}
 		let other = Self::data(cx, obj);
-		// Java `elemType == other.elemType` on an ArgType: reference identity.
-		Self::data(cx, this).elem_type.same(&other.elem_type)
+		// Java `elemType == other.elemType` on an ArgType: reference identity (null == null).
+		same_nullable(&Self::data(cx, this).elem_type, &other.elem_type)
 	}
 
 	/// Java `isSame(InsnNode obj)` with `this` in the body of `this_mth` and `obj` in the body of
@@ -90,8 +95,8 @@ impl FilledNewArrayNode {
 			return false;
 		}
 		let other = Self::data_of(cx, other_mth, obj);
-		// Java `elemType == other.elemType` on an ArgType: reference identity.
-		Self::data_of(cx, this_mth, this).elem_type.same(&other.elem_type)
+		// Java `elemType == other.elemType` on an ArgType: reference identity (null == null).
+		same_nullable(&Self::data_of(cx, this_mth, this).elem_type, &other.elem_type)
 	}
 
 	/// Java `@Override public InsnNode copy()`:
@@ -111,8 +116,24 @@ impl FilledNewArrayNode {
 		sb.append(&InsnNode::base_string(cx, this));
 		sb.append(&InsnNode::attributes_string(cx, this));
 		sb.append_str(" elemType: ");
-		sb.append(&Self::data(cx, this).elem_type.to_jstring());
+		match &Self::data(cx, this).elem_type {
+			Some(t) => {
+				sb.append(&t.to_jstring());
+			}
+			None => {
+				sb.append_str("null");
+			}
+		}
 		sb.build()
+	}
+}
+
+/// Java `==` on two nullable `ArgType` references.
+fn same_nullable(a: &Option<ArgType>, b: &Option<ArgType>) -> bool {
+	match (a, b) {
+		(Some(a), Some(b)) => a.same(b),
+		(None, None) => true,
+		_ => false,
 	}
 }
 

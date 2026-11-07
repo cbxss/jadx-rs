@@ -60,7 +60,7 @@ impl IJavaInsnDecoder for InvokeDecoder {
 		// copied out so no guard on the call site / method ref outlives this block while `state`
 		// is mutated below (protos are immutable once built, so the copy is observably the same).
 		let arg_types: Vec<JStr>;
-		let return_type: JStr;
+		let return_type: Option<JStr>;
 		if self.api_opcode == Opcode::INVOKE_CUSTOM {
 			// JAVA: `insn.getIndexAsCallSite()` is `state.clsData().getConstPoolReader()
 			// .getCallSite(index)`; while a decoder runs the insn lives inside the state and has no
@@ -127,6 +127,9 @@ impl IJavaInsnDecoder for InvokeDecoder {
 			}
 			i -= 1;
 		}
+		// JAVA: `returnType.equals("V")` on a null return type
+		let return_type: JStr = return_type
+			.expect("NullPointerException: Cannot invoke \"String.equals(Object)\" because \"returnType\" is null");
 		if return_type != "V" {
 			let result_reg = state.push_string(&return_type);
 			state.insn().set_result_reg(result_reg);

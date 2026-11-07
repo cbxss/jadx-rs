@@ -88,6 +88,8 @@ impl DexFieldData {
 	}
 }
 
+jadx_java::java_object!(DexFieldData, "jadx.plugins.input.dex.sections.DexFieldData");
+
 // Java getters (getParentClassType, getType, getName) and toString.
 impl IFieldRef for DexFieldData {
 	/// Java `public String getParentClassType()`. Panics where Java would return `null`

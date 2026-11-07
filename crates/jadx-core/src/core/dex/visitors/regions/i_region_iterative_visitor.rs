@@ -2,6 +2,7 @@
 
 use crate::ir::context::Ctx;
 use crate::ir::{MethodId, RegionId};
+use crate::java::JavaObject;
 
 /// Java `public interface IRegionIterativeVisitor`.
 ///
@@ -12,7 +13,10 @@ use crate::ir::{MethodId, RegionId};
 /// `IRegion` is a body-scope interface whose Rust type is `RegionId` (TYPES.tsv). `MethodNode` is a
 /// root-scope class whose Rust type is `MethodId`. The method reads and rewrites regions of the
 /// method body, so it takes `cx` first. Implementors keep state, so the method takes `&mut self`.
-pub trait IRegionIterativeVisitor {
+///
+/// `JavaObject` supertrait (PORTING.md "Erased values"): `DepthRegionTraversal` prints
+/// `visitor.getClass().getName()` in its "Iterative traversal limit reached" error.
+pub trait IRegionIterativeVisitor: JavaObject {
 	/// Java `boolean visitRegion(MethodNode mth, IRegion region)`.
 	///
 	/// If return 'true' traversal will be restarted.

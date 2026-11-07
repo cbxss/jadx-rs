@@ -17,7 +17,10 @@ use crate::java::{JList, JStr, JStrBuilder};
 /// Root-scope arena object, addressed by `MethodInfoId` (TYPES.tsv); stored in
 /// `root.arenas.method_infos`.
 pub struct MethodInfo {
-	name: JStr,
+	// JAVA: nullable. `CustomRawCall` / `CustomLambdaCall` pass `(String) values.get(1).getValue()`,
+	// null for an ENCODED_NULL call-site value; the constructor does not dereference it (shortId
+	// gets "null"). Readers that dereference it throw there (PORTING.md 28 h).
+	name: Option<JStr>,
 	ret_type: ArgType,
 	// Java List field. Only read as a slice, so the exact-length boxed slice of the `JList` the
 	// constructor gets (PORTING.md 25 L4: 16 B instead of 32 B, no spare capacity).
@@ -31,16 +34,20 @@ pub struct MethodInfo {
 	raw_cls_name: JStr,
 	hash: i32,
 
-	alias: JStr,
+	alias: Option<JStr>,
 }
 
 const _: () = assert!(std::mem::size_of::<MethodInfo>() == 96);
+
+/// HotSpot's helpful NPE text for `name.equals(..)` on a null `MethodInfo.name`.
+const NAME_EQUALS_NPE: &str =
+	"NullPointerException: Cannot invoke \"String.equals(Object)\" because \"this.name\" is null";
 
 impl MethodInfo {
 	fn new(
 		root: &mut RootNode,
 		decl_class: ClassInfoId,
-		name: JStr,
+		name: Option<JStr>,
 		args: JList<ArgType>,
 		ret_type: ArgType,
 		// Java `this.shortId = makeShortId(name, argTypes, retType)`: computed once by the caller,
@@ -95,7 +102,7 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	method_ref.load();
 	let parent_cls_type = arg_type::parse_string(&method_ref.get_parent_class_type());
 	let parent_class = class_info::from_type(root, &parent_cls_type);
-	let return_type = arg_type::parse_string(&method_ref.get_return_type());
+	let return_type = arg_type::parse_string_nullable(method_ref.get_return_type().as_ref());
 	let args = utils::collection_map(method_ref.get_arg_types(), |t| arg_type::parse_string(t));
 	let name = method_ref.get_name();
 	// Java `new MethodInfo(...)` + `InfoStorage.putMethod(newMth)`. As in from_details: uniqueMethods
@@ -103,6 +110,7 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	// constructor arguments, so look up first and allocate the arena slot only on a miss. Java's
 	// discarded duplicate has no observable effect (PORTING.md 23g M6).
 	let short_id = make_short_id(&name, &args, Some(&return_type));
+	let name = Some(name);
 	let new_mth_key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, parent_class).clone());
 	let uniq_mth = match root.get_info_storage().find_method(&new_mth_key) {
 		Some(prev) => prev,
@@ -124,12 +132,24 @@ pub fn from_details(
 	args: JList<ArgType>,
 	ret_type: ArgType,
 ) -> MethodInfoId {
+	from_details_nullable(root, decl_class, Some(name), args, ret_type)
+}
+
+/// Java `fromDetails` with a nullable `name` (only `fromMethodProto` passes null, see the `name`
+/// field).
+fn from_details_nullable(
+	root: &mut RootNode,
+	decl_class: ClassInfoId,
+	name: Option<JStr>,
+	args: JList<ArgType>,
+	ret_type: ArgType,
+) -> MethodInfoId {
 	// Java `new MethodInfo(...)` + `InfoStorage.putMethod(newMth)`. uniqueMethods is keyed by
 	// MethodInfo's equals/hashCode (shortId + declClass), which only read the constructor
 	// arguments, so the lookup runs on them first and the arena slot is allocated only on a
 	// miss. Java's discarded duplicate object has no observable effect; the returned object and
 	// the relative order of kept slots are unchanged (PORTING.md 22f item 2).
-	let short_id = make_short_id(&name, &args, Some(&ret_type));
+	let short_id = make_short_id_nullable(name.as_ref(), &args, Some(&ret_type));
 	let new_mth_key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
 	if let Some(prev) = root.get_info_storage().find_method(&new_mth_key) {
 		return prev;
@@ -144,28 +164,29 @@ pub fn from_details(
 fn alloc_new(
 	root: &mut RootNode,
 	decl_class: ClassInfoId,
-	name: JStr,
+	name: Option<JStr>,
 	args: JList<ArgType>,
 	ret_type: ArgType,
 	short_id: JStr,
 ) -> MethodInfoId {
 	let storage = root.get_info_storage_mut();
-	let name = storage.intern_str(name);
+	let name = name.map(|name| storage.intern_str(name));
 	let short_id = storage.intern_str(short_id);
 	let key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
 	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type, short_id);
 	root.get_info_storage_mut().put_method(new_mth, key)
 }
 
+/// `name` is nullable (see the `name` field).
 pub fn from_method_proto(
 	root: &mut RootNode,
 	decl_class: ClassInfoId,
-	name: JStr,
+	name: Option<JStr>,
 	proto: &dyn IMethodProto,
 ) -> MethodInfoId {
 	let args = utils::collection_map(proto.get_arg_types(), |t| arg_type::parse_string(t));
-	let return_type = arg_type::parse_string(&proto.get_return_type());
-	from_details(root, decl_class, name, args, return_type)
+	let return_type = arg_type::parse_string_nullable(proto.get_return_type().as_ref());
+	from_details_nullable(root, decl_class, name, args, return_type)
 }
 
 impl MethodInfo {
@@ -180,8 +201,8 @@ impl MethodInfo {
 		include_ret_type: bool,
 	) -> JStr {
 		let m = &root.arenas.method_infos[this];
-		make_short_id(
-			if use_alias { &m.alias } else { &m.name },
+		make_short_id_nullable(
+			if use_alias { m.alias.as_ref() } else { m.name.as_ref() },
 			&m.arg_types,
 			if include_ret_type { Some(&m.ret_type) } else { None },
 		)
@@ -189,8 +210,13 @@ impl MethodInfo {
 }
 
 pub fn make_short_id(name: &JStr, arg_types: &[ArgType], ret_type: Option<&ArgType>) -> JStr {
+	make_short_id_nullable(Some(name), arg_types, ret_type)
+}
+
+/// Java `makeShortId` with a null `name`: `sb.append((String) null)` appends "null".
+fn make_short_id_nullable(name: Option<&JStr>, arg_types: &[ArgType], ret_type: Option<&ArgType>) -> JStr {
 	let mut sb = JStrBuilder::new();
-	sb.append(name);
+	sb.append_nullable(name);
 	sb.append_char('(' as u16);
 	for arg in arg_types {
 		sb.append(&type_gen::signature(arg));
@@ -206,11 +232,15 @@ impl MethodInfo {
 	pub fn is_overloaded_by(root: &RootNode, this: MethodInfoId, other_mth_info: MethodInfoId) -> bool {
 		let m = &root.arenas.method_infos[this];
 		let other = &root.arenas.method_infos[other_mth_info];
-		m.arg_types.len() == other.arg_types.len() && m.name == other.name && m.short_id != other.short_id
+		m.arg_types.len() == other.arg_types.len()
+			&& Some(m.name.as_ref().expect(NAME_EQUALS_NPE)) == other.name.as_ref()
+			&& m.short_id != other.short_id
 	}
 
+	/// Java `getName()`. Nullable in Java (see the `name` field); every Rust caller dereferences
+	/// the result, so a null name throws here.
 	pub fn get_name(root: &RootNode, this: MethodInfoId) -> JStr {
-		root.arenas.method_infos[this].name.clone()
+		root.arenas.method_infos[this].name.clone().expect("NPE: MethodInfo.getName() is null")
 	}
 
 	pub fn get_full_name(root: &RootNode, this: MethodInfoId) -> JStr {
@@ -218,7 +248,7 @@ impl MethodInfo {
 		let mut sb = JStrBuilder::new();
 		sb.append(&ClassInfo::get_full_name(root, decl_class));
 		sb.append_char('.' as u16);
-		sb.append(&root.arenas.method_infos[this].name);
+		sb.append_nullable(root.arenas.method_infos[this].name.as_ref());
 		sb.build()
 	}
 
@@ -227,7 +257,7 @@ impl MethodInfo {
 		let mut sb = JStrBuilder::new();
 		sb.append(&ClassInfo::get_alias_full_name(root, decl_class));
 		sb.append_char('.' as u16);
-		sb.append(&root.arenas.method_infos[this].alias);
+		sb.append_nullable(root.arenas.method_infos[this].alias.as_ref());
 		sb.build()
 	}
 
@@ -284,19 +314,27 @@ impl MethodInfo {
 	}
 
 	pub fn is_constructor(root: &RootNode, this: MethodInfoId) -> bool {
-		root.arenas.method_infos[this].name == "<init>"
+		*root.arenas.method_infos[this].name.as_ref().expect(NAME_EQUALS_NPE) == "<init>"
 	}
 
 	pub fn is_class_init(root: &RootNode, this: MethodInfoId) -> bool {
-		root.arenas.method_infos[this].name == "<clinit>"
+		*root.arenas.method_infos[this].name.as_ref().expect(NAME_EQUALS_NPE) == "<clinit>"
 	}
 
+	/// Java `getAlias()`. Nullable in Java (it starts as `name`); every Rust caller dereferences
+	/// the result, so a null alias throws here.
 	pub fn get_alias(root: &RootNode, this: MethodInfoId) -> JStr {
+		root.arenas.method_infos[this].alias.clone().expect("NPE: MethodInfo.getAlias() is null")
+	}
+
+	/// Java `getAlias()`, nullable.
+	pub fn get_alias_nullable(root: &RootNode, this: MethodInfoId) -> Option<JStr> {
 		root.arenas.method_infos[this].alias.clone()
 	}
 
-	pub fn set_alias(root: &mut RootNode, this: MethodInfoId, alias: JStr) {
-		root.arenas.method_infos[this].alias = alias;
+	/// Java `setAlias(String alias)`: `alias` may be null (`UserRenames`; PORTING.md 28 h).
+	pub fn set_alias(root: &mut RootNode, this: MethodInfoId, alias: impl Into<Option<JStr>>) {
+		root.arenas.method_infos[this].alias = alias.into();
 	}
 
 	pub fn remove_alias(root: &mut RootNode, this: MethodInfoId) {
@@ -306,7 +344,8 @@ impl MethodInfo {
 
 	pub fn has_alias(root: &RootNode, this: MethodInfoId) -> bool {
 		let m = &root.arenas.method_infos[this];
-		m.name != m.alias
+		// JAVA: `!name.equals(alias)`
+		Some(m.name.as_ref().expect(NAME_EQUALS_NPE)) != m.alias.as_ref()
 	}
 
 	pub fn calc_hash_code(root: &RootNode, this: MethodInfoId) -> i32 {
@@ -350,7 +389,7 @@ impl MethodInfo {
 		let mut sb = JStrBuilder::new();
 		sb.append(&ClassInfo::get_full_name(root, m.decl_class));
 		sb.append_char('.' as u16);
-		sb.append(&m.name);
+		sb.append_nullable(m.name.as_ref());
 		sb.append_char('(' as u16);
 		// Utils.listToString(argTypes): no Ctx here; ArgType.toString() is context-free, so use the
 		// Function overload with Objects::toString (equal to toString() for non-null elements).
@@ -358,5 +397,36 @@ impl MethodInfo {
 		sb.append_str("):");
 		sb.append(&m.ret_type.to_jstring());
 		sb.build()
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::java::exceptions::{install_panic_hook, java_try};
+
+	/// A null name (invoke-custom call site with an ENCODED_NULL name) is stored without a throw,
+	/// renders as "null" like Java string concatenation, and throws only where Java dereferences it.
+	#[test]
+	#[allow(deprecated)]
+	fn null_name_is_stored_and_rendered_like_java() {
+		install_panic_hook();
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let cls_info = class_info::from_name(&mut root, &JStr::from("a.b.C"));
+		let mth = from_details_nullable(&mut root, cls_info, None, JList::new(), arg_type::VOID.clone());
+		assert_eq!(*MethodInfo::get_short_id(&root, mth), "null()V");
+		assert_eq!(MethodInfo::get_full_name(&root, mth), "a.b.C.null");
+		assert_eq!(MethodInfo::to_jstring(&root, mth), "a.b.C.null():void");
+		assert_eq!(MethodInfo::make_signature_boolean(&root, mth, true), "null()V");
+		let e = java_try(|| Ok(MethodInfo::is_constructor(&root, mth))).unwrap_err();
+		assert_eq!(e.class.simple_name(), "NullPointerException");
+		assert_eq!(
+			e.message.unwrap(),
+			"Cannot invoke \"String.equals(Object)\" because \"this.name\" is null"
+		);
+		let e = java_try(|| Ok(arg_type::parse_string_nullable(None))).unwrap_err();
+		assert_eq!(e.class.simple_name(), "JadxRuntimeException");
+		assert_eq!(e.message.unwrap(), "Failed to parse type string: null");
 	}
 }

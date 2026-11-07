@@ -4,7 +4,8 @@
 //!
 //! Inflate is `miniz_oxide`'s streaming inflater (raw deflate for `nowrap`, zlib otherwise).
 //! `ZipFile` reads the whole archive into memory and parses the central directory the way
-//! `java.util.zip.ZipFile.Source` does (END search, ZIP64 END, CEN checks with the same messages).
+//! `java.util.zip.ZipFile.Source` of JDK 25 does (END search, ZIP64 END, END / CEN / extra-field
+//! checks with the same messages and order, PORTING.md 28 i).
 //!
 //! Divergences (DIVERGENCES.md): `DataFormatException` messages come from zlib in Java
 //! (`strm->msg`, e.g. "invalid block type"); miniz reports no message text, so a fixed
@@ -677,39 +678,60 @@ struct End {
 	endpos: i64,
 }
 
+/// JDK 25 `ZipFile.Source.findEND()` (from the JDK 25 class file: `javap -c -p
+/// 'java.util.zip.ZipFile$Source'`). The archive is scanned backwards in 128-byte blocks
+/// (`READBLOCKSZ`) that overlap by `ENDHDR`, down to the first block at or above
+/// `minHDR - (READBLOCKSZ - ENDHDR)`; positions below 0 are zero-filled and never match.
 fn find_end(data: &[u8]) -> JResult<End> {
-	let ziplen = data.len();
-	if ziplen == 0 {
+	const READBLOCKSZ: i64 = 128;
+	let ziplen = data.len() as i64;
+	if ziplen <= 0 {
 		return Err(zerror("zip file is empty"));
 	}
-	if ziplen >= ENDHDR {
-		let min_hdr = ziplen.saturating_sub(END_MAXLEN);
-		let mut i = ziplen - ENDHDR;
-		loop {
-			if get32(data, i) == ENDSIG {
+	let min_hdr: i64 = if ziplen - END_MAXLEN as i64 > 0 { ziplen - END_MAXLEN as i64 } else { 0 };
+	let min_pos: i64 = min_hdr - (READBLOCKSZ - ENDHDR as i64);
+	let mut pos: i64 = ziplen - READBLOCKSZ;
+	while pos >= min_pos {
+		let mut i: i64 = READBLOCKSZ - ENDHDR as i64;
+		while i >= 0 {
+			let abs = pos + i;
+			if abs >= 0 && get32(data, abs as usize) == ENDSIG {
+				let a = abs as usize;
 				let mut end = End {
-					centot: get16(data, i + 10) as i64,
-					cenlen: get32(data, i + 12) as i64,
-					cenoff: get32(data, i + 16) as i64,
-					endpos: i as i64,
+					centot: get16(data, a + 10) as i64,
+					cenlen: get32(data, a + 12) as i64,
+					cenoff: get32(data, a + 16) as i64,
+					endpos: abs,
 				};
-				let comlen = get16(data, i + 20) as usize;
+				let comlen = get16(data, a + 20) as i64;
 				let mut ok = true;
-				if i + ENDHDR + comlen != ziplen {
-					// Comment length mismatch: verify that CEN and LOC signatures are where END says.
+				if end.endpos + ENDHDR as i64 + comlen != ziplen {
+					// ENDSIG matched, however the size of file comment in it does not match the real
+					// size. One "common" cause for this problem is some "extra" bytes are padded at
+					// the end of the zipfile. Let's do some extra verification, we don't care about
+					// the performance in this situation.
 					let cenpos = end.endpos - end.cenlen;
 					let locpos = cenpos - end.cenoff;
-					let sig_at = |p: i64, sig: u32| p >= 0 && (p as usize) + 4 <= ziplen && get32(data, p as usize) == sig;
-					if !(sig_at(cenpos, CENSIG) && sig_at(locpos, LOCSIG)) {
+					// readFullyAt of 4 bytes: cenpos <= endpos, so the reads stay in the file.
+					let sig_at = |p: i64, sig: u32| (p as usize) + 4 <= data.len() && get32(data, p as usize) == sig;
+					if cenpos < 0 || locpos < 0 || !sig_at(cenpos, CENSIG) || !sig_at(locpos, LOCSIG) {
 						ok = false;
 					}
 				}
 				if ok {
-					// ZIP64 END locator.
-					if i >= ZIP64_LOCHDR && get32(data, i - ZIP64_LOCHDR) == ZIP64_LOCSIG {
-						let end64pos = get64(data, i - ZIP64_LOCHDR + 8);
+					if comlen > 0 {
+						// JAVA: readFullyAt(comment, 0, comlen, endpos + ENDHDR): RandomAccessFile.readFully
+						// throws a bare EOFException when the comment runs past the end of the file
+						// (before the `!= comlen` "zip comment read failed" check can be reached).
+						if end.endpos + ENDHDR as i64 + comlen > ziplen {
+							return Err(JavaThrowable::without_message(&EOF_EXCEPTION));
+						}
+					}
+					// ZIP64 END locator (an IOException while reading it returns `end` as is).
+					if end.endpos >= ZIP64_LOCHDR as i64 && get32(data, a - ZIP64_LOCHDR) == ZIP64_LOCSIG {
+						let end64pos = get64(data, a - ZIP64_LOCHDR + 8);
 						if end64pos >= 0
-							&& (end64pos as usize).checked_add(ZIP64_ENDHDR).is_some_and(|e| e <= ziplen)
+							&& (end64pos as u64).checked_add(ZIP64_ENDHDR as u64).is_some_and(|e| e <= ziplen as u64)
 							&& get32(data, end64pos as usize) == ZIP64_ENDSIG
 						{
 							let p = end64pos as usize;
@@ -727,11 +749,9 @@ fn find_end(data: &[u8]) -> JResult<End> {
 					return Ok(end);
 				}
 			}
-			if i == min_hdr {
-				break;
-			}
 			i -= 1;
 		}
+		pos -= READBLOCKSZ - ENDHDR as i64;
 	}
 	Err(zerror("zip END header not found"))
 }
@@ -764,67 +784,238 @@ fn apply_zip64_extra(extra: &[u8], size: &mut i64, csize: &mut i64, locoff: &mut
 	}
 }
 
+/// JDK 25 `ZipFile.Source.MAX_CEN_SIZE` (`ArraysSupport.SOFT_MAX_ARRAY_LENGTH`).
+const MAX_CEN_SIZE: i64 = 2_147_483_639;
+
+/// JDK 25 `ZipFile.Source.countCENHeaders(byte[] cen)`.
+fn count_cen_headers(cen: &[u8]) -> JResult<usize> {
+	let mut count = 0usize;
+	let mut p: i64 = 0;
+	while p <= cen.len() as i64 - CENHDR as i64 {
+		let u = p as usize;
+		let size = (CENHDR + get16(cen, u + 28) as usize + get16(cen, u + 30) as usize + get16(cen, u + 32) as usize) as i64;
+		if p > cen.len() as i64 - size {
+			return Err(zerror("invalid CEN header (bad header size)"));
+		}
+		p += size;
+		count += 1;
+	}
+	Ok(count)
+}
+
+/// JDK 25 `ZipFile.Source.checkZip64ExtraFieldValues(int off, int blockSize, long csize, long size,
+/// long locoff, int diskNo)`.
+fn check_zip64_extra_field_values(cen: &[u8], mut off: usize, mut block_size: usize, csize: i64, size: i64, locoff: i64, disk_no: u16) -> JResult<()> {
+	// if ZIP64_EXTID blocksize == 0, which may occur with some older versions of Apache Ant and
+	// Commons Compress, validate csize and size to make sure neither field == ZIP64_MAGICVAL
+	if block_size == 0 {
+		if csize == ZIP64_MAGICVAL || size == ZIP64_MAGICVAL || locoff == ZIP64_MAGICVAL || disk_no as i64 == ZIP64_MAGICCOUNT {
+			return Err(zerror("Invalid CEN header (invalid zip64 extra data field size)"));
+		}
+		// Only validate the ZIP64_EXTID data if the block size > 0
+		return Ok(());
+	}
+	// JAVA: isZip64ExtBlockSizeValid
+	let expected = if csize == ZIP64_MAGICVAL { 8 } else { 0 }
+		+ if size == ZIP64_MAGICVAL { 8 } else { 0 }
+		+ if locoff == ZIP64_MAGICVAL { 8 } else { 0 }
+		+ if disk_no as i64 == ZIP64_MAGICCOUNT { 4 } else { 0 };
+	if expected != block_size {
+		return Err(zerror("Invalid CEN header (invalid zip64 extra data field size)"));
+	}
+	// Check the uncompressed size is not negative
+	if size == ZIP64_MAGICVAL {
+		if block_size >= 8 {
+			if get64(cen, off) < 0 {
+				return Err(zerror("Invalid zip64 extra block size value"));
+			}
+			off += 8;
+			block_size -= 8;
+		} else {
+			return Err(zerror("Invalid Zip64 extra block, missing size"));
+		}
+	}
+	// Check the compressed size is not negative
+	if csize == ZIP64_MAGICVAL {
+		if block_size >= 8 {
+			if get64(cen, off) < 0 {
+				return Err(zerror("Invalid zip64 extra block compressed size value"));
+			}
+			off += 8;
+			block_size -= 8;
+		} else {
+			return Err(zerror("Invalid Zip64 extra block, missing compressed size"));
+		}
+	}
+	// Check the LOC offset is not negative
+	if locoff == ZIP64_MAGICVAL {
+		if block_size >= 8 {
+			if get64(cen, off) < 0 {
+				return Err(zerror("Invalid zip64 extra block LOC OFFSET value"));
+			}
+		} else {
+			return Err(zerror("Invalid Zip64 extra block, missing LOC offset value"));
+		}
+	}
+	Ok(())
+}
+
+/// JDK 25 `ZipFile.Source.checkExtraFields(int cenPos, int startingOffset, int extraFieldLen)`.
+fn check_extra_fields(cen: &[u8], cen_pos: usize, starting_offset: usize, extra_field_len: usize) -> JResult<()> {
+	// extraFieldLen is a 16-bit field: never > 0xFFFF ("invalid extra field length")
+	let extra_end_offset = starting_offset + extra_field_len;
+	if extra_end_offset > cen.len() {
+		return Err(zerror("Invalid CEN header (extra data field size too long)"));
+	}
+	let mut current_offset = starting_offset;
+	while current_offset + 4 <= extra_end_offset {
+		let tag = get16(cen, current_offset);
+		current_offset += 2;
+		let tag_block_size = get16(cen, current_offset) as usize;
+		current_offset += 2;
+		if current_offset + tag_block_size > extra_end_offset {
+			// JAVA: String.format("...tag: 0x%04x at %d)", tag, cenPos)
+			return Err(zerror(format!(
+				"Invalid CEN header (invalid extra data field size for tag: 0x{:04x} at {})",
+				tag, cen_pos
+			)));
+		}
+		if tag == ZIP64_EXTID {
+			check_zip64_extra_field_values(
+				cen,
+				current_offset,
+				tag_block_size,
+				get32(cen, cen_pos + 20) as i64,
+				get32(cen, cen_pos + 24) as i64,
+				get32(cen, cen_pos + 42) as i64,
+				get16(cen, cen_pos + 34),
+			)?;
+		}
+		current_offset += tag_block_size;
+	}
+	Ok(())
+}
+
+/// JDK 25 `ZipFile.Source.checkAndAddEntry(int pos, int index, ZipCoder zc)`, with the entry
+/// built eagerly (Java builds it lazily in `getZipEntry`). The caller advances with `nextEntryPos`.
+fn check_and_add_entry(cen: &[u8], pos: usize, locpos: i64) -> JResult<CenEntry> {
+	if get32(cen, pos) != CENSIG {
+		return Err(zerror("invalid CEN header (bad signature)"));
+	}
+	let method = get16(cen, pos + 10) as i32;
+	let flag = get16(cen, pos + 8);
+	if flag & 1 != 0 {
+		return Err(zerror("invalid CEN header (encrypted entry)"));
+	}
+	if method != STORED && method != DEFLATED {
+		return Err(zerror(format!("invalid CEN header (bad compression method: {})", method)));
+	}
+	let entry_pos = pos + CENHDR;
+	let nlen = get16(cen, pos + 28) as usize;
+	let elen = get16(cen, pos + 30) as usize;
+	let clen = get16(cen, pos + 32) as usize;
+	let header_size = CENHDR + nlen + clen + elen;
+	// headerSize includes the comment: an entry whose name, extra or comment runs past the CEN
+	// is rejected here
+	if header_size > 0xFFFF || pos as i64 > cen.len() as i64 - header_size as i64 {
+		return Err(zerror("invalid CEN header (bad header size)"));
+	}
+	let censiz = get32(cen, pos + 20) as i64;
+	let cenlen = get32(cen, pos + 24) as i64;
+	let cenoff = get32(cen, pos + 42) as i64;
+	if elen > 0 {
+		// JAVA: `&& !DISABLE_ZIP64_EXTRA_VALIDATION` (system property, not set by jadx)
+		check_extra_fields(cen, pos, entry_pos + nlen, elen)?;
+	} else if censiz == ZIP64_MAGICVAL
+		|| cenlen == ZIP64_MAGICVAL
+		|| cenoff == ZIP64_MAGICVAL
+		|| get16(cen, pos + 34) as i64 == ZIP64_MAGICCOUNT
+	{
+		return Err(zerror("Invalid CEN header (invalid zip64 extra len size)"));
+	}
+	// JAVA: try { zc.checkedHash(cen, entryPos, nlen); ...; if (clen > 0) zc.toString(cen, comment) }
+	// catch (Exception e) { zerror("invalid CEN header (bad entry name or comment)") }: the UTF-8
+	// coder decodes with newStringUTF8NoRepl, which throws on malformed input.
+	let name = match std::str::from_utf8(&cen[entry_pos..entry_pos + nlen]) {
+		Ok(s) => JStr::from(s),
+		Err(_) => return Err(zerror("invalid CEN header (bad entry name or comment)")),
+	};
+	if clen > 0 {
+		let start = entry_pos + nlen + elen;
+		if std::str::from_utf8(&cen[start..start + clen]).is_err() {
+			return Err(zerror("invalid CEN header (bad entry name or comment)"));
+		}
+	}
+	let mut size = cenlen;
+	let mut csize = censiz;
+	let mut locoff = cenoff;
+	let ext_start = entry_pos + nlen;
+	if elen != 0 {
+		apply_zip64_extra(&cen[ext_start..ext_start + elen], &mut size, &mut csize, &mut locoff);
+	}
+	Ok(CenEntry {
+		entry: ZipEntry {
+			size,
+			csize,
+			method,
+			crc: get32(cen, pos + 16) as i64,
+			xdostime: get32(cen, pos + 12) as i64,
+			csize_set: false,
+			..ZipEntry::with_name(name)
+		},
+		loc_pos: locpos + locoff,
+	})
+}
+
+/// JDK 25 `ZipFile.Source.initCEN(int knownTotal, ZipCoder zc)`.
 fn read_cen(data: &[u8], end: &End) -> JResult<Vec<CenEntry>> {
-	let cenpos = end.endpos - end.cenlen;
+	// an END header at the start of the file: an empty zip, no CEN checks
+	if end.endpos == 0 {
+		return Ok(Vec::new());
+	}
+	if end.cenlen > end.endpos {
+		return Err(zerror("invalid END header (bad central directory size)"));
+	}
+	let cenpos = end.endpos - end.cenlen; // position of CEN table
+	// Get position of first local file (LOC) header, taking into account that there may be a
+	// stub prefixed to the zip file.
 	let locpos = cenpos - end.cenoff;
 	if locpos < 0 {
 		return Err(zerror("invalid END header (bad central directory offset)"));
 	}
-	if cenpos < 0 || (cenpos as u64) + (end.cenlen as u64) + (ENDHDR as u64) > data.len() as u64 {
-		return Err(zerror("read CEN tables failed"));
+	if end.cenlen > MAX_CEN_SIZE {
+		return Err(zerror("invalid END header (central directory size too large)"));
 	}
-	let cen = &data[cenpos as usize..(cenpos + end.cenlen) as usize + ENDHDR];
-	let limit = cen.len() - ENDHDR;
-	let mut entries = Vec::with_capacity(end.centot.clamp(0, 1 << 16) as usize);
-	let mut pos = 0usize;
-	while pos + CENHDR <= limit {
-		if get32(cen, pos) != CENSIG {
-			return Err(zerror("invalid CEN header (bad signature)"));
+	if end.centot < 0 || end.centot > end.cenlen / CENHDR as i64 {
+		return Err(zerror("invalid END header (total entries count too large)"));
+	}
+	// JAVA: readFullyAt(cen, 0, cenlen, cenpos): cenpos + cenlen == endpos, inside the file
+	if (cenpos as u64) + (end.cenlen as u64) > data.len() as u64 {
+		return Err(JavaThrowable::without_message(&EOF_EXCEPTION));
+	}
+	let cen = &data[cenpos as usize..(cenpos + end.cenlen) as usize];
+	// JAVA: total = Math.toIntExact(end.centot), an entries[] of total * 3; when it fills up, the
+	// headers are counted (`countCENHeaders`) and the scan restarts with that total
+	let mut total = end.centot as usize;
+	'scan: loop {
+		let mut entries = Vec::with_capacity(total.min(1 << 16));
+		let limit: i64 = cen.len() as i64 - CENHDR as i64;
+		let mut pos: i64 = 0;
+		while pos <= limit {
+			if entries.len() >= total {
+				total = count_cen_headers(cen)?;
+				continue 'scan;
+			}
+			let p = pos as usize;
+			entries.push(check_and_add_entry(cen, p, locpos)?);
+			// JAVA: nextEntryPos(pos, entryPos, nlen)
+			pos += (CENHDR + get16(cen, p + 28) as usize + get16(cen, p + 32) as usize + get16(cen, p + 30) as usize) as i64;
 		}
-		let flag = get16(cen, pos + 8);
-		let method = get16(cen, pos + 10) as i32;
-		let nlen = get16(cen, pos + 28) as usize;
-		let elen = get16(cen, pos + 30) as usize;
-		let clen = get16(cen, pos + 32) as usize;
-		if flag & 1 != 0 {
-			return Err(zerror("invalid CEN header (encrypted entry)"));
-		}
-		if method != STORED && method != DEFLATED {
-			return Err(zerror(format!("invalid CEN header (bad compression method: {})", method)));
-		}
-		let entry_pos = pos + CENHDR;
-		if entry_pos + nlen > limit {
+		if pos != cen.len() as i64 {
 			return Err(zerror("invalid CEN header (bad header size)"));
 		}
-		let name = match std::str::from_utf8(&cen[entry_pos..entry_pos + nlen]) {
-			Ok(s) => JStr::from(s),
-			Err(_) => return Err(zerror("invalid CEN header (bad entry name)")),
-		};
-		let mut size = get32(cen, pos + 24) as i64;
-		let mut csize = get32(cen, pos + 20) as i64;
-		let mut locoff = get32(cen, pos + 42) as i64;
-		let ext_start = entry_pos + nlen;
-		if elen != 0 && ext_start + elen <= cen.len() {
-			apply_zip64_extra(&cen[ext_start..ext_start + elen], &mut size, &mut csize, &mut locoff);
-		}
-		entries.push(CenEntry {
-			entry: ZipEntry {
-				size,
-				csize,
-				method,
-				crc: get32(cen, pos + 16) as i64,
-				xdostime: get32(cen, pos + 12) as i64,
-				csize_set: false,
-				..ZipEntry::with_name(name)
-			},
-			loc_pos: locpos + locoff,
-		});
-		pos += CENHDR + nlen + elen + clen;
+		return Ok(entries);
 	}
-	if pos + ENDHDR != cen.len() {
-		return Err(zerror("invalid CEN header (bad header size)"));
-	}
-	Ok(entries)
 }
 
 impl ZipFile {
@@ -2160,6 +2351,166 @@ mod tests {
 		assert_eq!(e.get_message().unwrap(), "invalid CEN header (encrypted entry)");
 		let e = ZipFile::new("/nonexistent/x.zip").err().unwrap();
 		assert!(e.is_instance_of(&IO_EXCEPTION));
+	}
+
+	/// One CEN test entry: `(name, extra, comment, csize, size, disk)`; `None` sizes are the data length.
+	struct T<'a> {
+		name: &'a [u8],
+		extra: Vec<u8>,
+		comment: &'a [u8],
+		csize: Option<u32>,
+		size: Option<u32>,
+		disk: u16,
+	}
+
+	fn t(name: &[u8]) -> T<'_> {
+		T { name, extra: Vec::new(), comment: b"", csize: None, size: None, disk: 0 }
+	}
+
+	/// Stored entries with data "hi", then an END record (`centot`, `cenlen`, `cenoff`, `comlen`
+	/// overridable), its comment and trailing bytes.
+	fn build_cen_zip(
+		entries: &[T<'_>],
+		centot: Option<u16>,
+		cenlen: Option<u32>,
+		cenoff: Option<u32>,
+		comment: &[u8],
+		comlen: Option<u16>,
+		trailing: &[u8],
+	) -> Vec<u8> {
+		let data = b"hi";
+		let mut z = Vec::new();
+		let mut cen = Vec::new();
+		for e in entries {
+			let off = z.len() as u32;
+			z.extend_from_slice(&LOCSIG.to_le_bytes());
+			z.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+			z.extend_from_slice(&2u32.to_le_bytes());
+			z.extend_from_slice(&2u32.to_le_bytes());
+			z.extend_from_slice(&(e.name.len() as u16).to_le_bytes());
+			z.extend_from_slice(&0u16.to_le_bytes());
+			z.extend_from_slice(e.name);
+			z.extend_from_slice(data);
+			cen.extend_from_slice(&CENSIG.to_le_bytes());
+			cen.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+			cen.extend_from_slice(&e.csize.unwrap_or(2).to_le_bytes());
+			cen.extend_from_slice(&e.size.unwrap_or(2).to_le_bytes());
+			cen.extend_from_slice(&(e.name.len() as u16).to_le_bytes());
+			cen.extend_from_slice(&(e.extra.len() as u16).to_le_bytes());
+			cen.extend_from_slice(&(e.comment.len() as u16).to_le_bytes());
+			cen.extend_from_slice(&e.disk.to_le_bytes());
+			cen.extend_from_slice(&[0; 6]);
+			cen.extend_from_slice(&off.to_le_bytes());
+			cen.extend_from_slice(e.name);
+			cen.extend_from_slice(&e.extra);
+			cen.extend_from_slice(e.comment);
+		}
+		let off = z.len() as u32;
+		z.extend_from_slice(&cen);
+		let n = centot.unwrap_or(entries.len() as u16);
+		z.extend_from_slice(&ENDSIG.to_le_bytes());
+		z.extend_from_slice(&[0; 4]);
+		z.extend_from_slice(&n.to_le_bytes());
+		z.extend_from_slice(&n.to_le_bytes());
+		z.extend_from_slice(&cenlen.unwrap_or(cen.len() as u32).to_le_bytes());
+		z.extend_from_slice(&cenoff.unwrap_or(off).to_le_bytes());
+		z.extend_from_slice(&comlen.unwrap_or(comment.len() as u16).to_le_bytes());
+		z.extend_from_slice(comment);
+		z.extend_from_slice(trailing);
+		z
+	}
+
+	fn zip64(tag_size: u16, vals: &[i64]) -> Vec<u8> {
+		let mut v = vec![1, 0];
+		v.extend_from_slice(&tag_size.to_le_bytes());
+		for x in vals {
+			v.extend_from_slice(&x.to_le_bytes());
+		}
+		v
+	}
+
+	/// `new ZipFile(f)` result as JDK 25 prints it: `OK <names>` or the exception's `toString()`.
+	fn open(z: Vec<u8>) -> String {
+		match ZipFile::from_bytes(JStr::from("t.zip"), z) {
+			Ok(zf) => {
+				let mut s = String::from("OK ");
+				let mut en = zf.entries();
+				while en.has_more_elements() {
+					s.push_str(&en.next_element().get_name().to_string());
+					s.push(',');
+				}
+				s
+			}
+			Err(e) => e.to_string(),
+		}
+	}
+
+	/// JDK 25 `ZipFile.Source.findEND` / `initCEN` / `checkAndAddEntry` / `checkExtraFields`. Each
+	/// expected string is what OpenJDK 25.0.4 printed for the same archive (built by an equivalent
+	/// script, opened with `new ZipFile(file)`).
+	#[test]
+	fn jdk25_end_and_cen_checks() {
+		let one = |e: T<'_>| build_cen_zip(&[e], None, None, None, b"", None, b"");
+		let ze = "java.util.zip.ZipException: ";
+		assert_eq!(open(one(t(b"a.txt"))), "OK a.txt,");
+		assert_eq!(open(build_cen_zip(&[t(b"a.txt")], None, None, None, b"abc", Some(10), b"")), "java.io.EOFException");
+		assert_eq!(
+			open(build_cen_zip(&[t(b"a.txt")], None, Some(0x10000), None, b"", None, b"")),
+			format!("{ze}invalid END header (bad central directory size)")
+		);
+		assert_eq!(
+			open(build_cen_zip(&[t(b"a.txt")], None, None, Some(0x1000), b"", None, b"")),
+			format!("{ze}invalid END header (bad central directory offset)")
+		);
+		assert_eq!(open(one(t(b"a\xff.txt"))), format!("{ze}invalid CEN header (bad entry name or comment)"));
+		assert_eq!(
+			open(one(T { comment: b"x\xc3", ..t(b"a.txt") })),
+			format!("{ze}invalid CEN header (bad entry name or comment)")
+		);
+		assert_eq!(
+			open(one(T { extra: zip64(8, &[5]), ..t(b"a.txt") })),
+			format!("{ze}Invalid CEN header (invalid zip64 extra data field size)")
+		);
+		assert_eq!(open(one(T { csize: Some(0xFFFF_FFFF), extra: zip64(8, &[2]), ..t(b"a.txt") })), "OK a.txt,");
+		assert_eq!(
+			open(one(T { size: Some(0xFFFF_FFFF), extra: zip64(8, &[-1]), ..t(b"a.txt") })),
+			format!("{ze}Invalid zip64 extra block size value")
+		);
+		assert_eq!(
+			open(one(T { size: Some(0xFFFF_FFFF), extra: zip64(0, &[]), ..t(b"a.txt") })),
+			format!("{ze}Invalid CEN header (invalid zip64 extra data field size)")
+		);
+		assert_eq!(
+			open(one(T { csize: Some(0xFFFF_FFFF), ..t(b"a.txt") })),
+			format!("{ze}Invalid CEN header (invalid zip64 extra len size)")
+		);
+		assert_eq!(open(one(T { disk: 0xFFFF, ..t(b"a.txt") })), format!("{ze}Invalid CEN header (invalid zip64 extra len size)"));
+		let mut bad_tag = vec![0x34, 0x12, 9, 0];
+		bad_tag.extend_from_slice(b"ab");
+		assert_eq!(
+			open(build_cen_zip(&[t(b"a.txt"), T { extra: bad_tag, ..t(b"a.txt") }], None, None, None, b"", None, b"")),
+			format!("{ze}Invalid CEN header (invalid extra data field size for tag: 0x1234 at 51)")
+		);
+		assert_eq!(
+			open(build_cen_zip(&[t(b"a.txt")], Some(5), None, None, b"", None, b"")),
+			format!("{ze}invalid END header (total entries count too large)")
+		);
+		assert_eq!(open(build_cen_zip(&[t(b"a"), t(b"b"), t(b"c")], Some(1), None, None, b"", None, b"")), "OK a,b,c,");
+		assert_eq!(open(build_cen_zip(&[t(b"a"), t(b"b")], Some(0), None, None, b"", None, b"")), "OK a,b,");
+		assert_eq!(open(build_cen_zip(&[t(b"a.txt")], None, None, None, b"", None, b"GARBAGE")), "OK a.txt,");
+		let mut end_only = ENDSIG.to_le_bytes().to_vec();
+		end_only.extend_from_slice(&[0; 18]);
+		assert_eq!(open(end_only.clone()), "OK ");
+		// END at offset 0 with a non-empty CEN: JDK treats it as an empty zip
+		end_only[8] = 1;
+		end_only[10] = 1;
+		end_only[12] = 46;
+		assert_eq!(open(end_only), "OK ");
+		// a name length running past the CEN
+		let mut z = one(t(b"a.txt"));
+		let c = z.windows(4).position(|w| w == CENSIG.to_le_bytes()).unwrap();
+		z[c + 28] = 20;
+		assert_eq!(open(z), format!("{ze}invalid CEN header (bad header size)"));
 	}
 }
 

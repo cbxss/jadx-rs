@@ -82,7 +82,8 @@ impl JStr {
 		if begin < 0 || end > len || begin > end {
 			throw(JavaThrowable::new(
 				&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION,
-				format!("begin {}, end {}, length {}", begin, end, len),
+				// JDK 25 `checkBoundsBeginEnd` → `Preconditions.checkFromToIndex` (SIOOBE formatter)
+				format!("Range [{}, {}) out of bounds for length {}", begin, end, len),
 			));
 		}
 		JStr::from_utf16(&self.0[begin as usize..end as usize])
@@ -95,7 +96,8 @@ impl JStr {
 		if begin < 0 || end > len || begin > end {
 			throw(JavaThrowable::new(
 				&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION,
-				format!("begin {}, end {}, length {}", begin, end, len),
+				// JDK 25 `checkBoundsBeginEnd` → `Preconditions.checkFromToIndex` (SIOOBE formatter)
+				format!("Range [{}, {}) out of bounds for length {}", begin, end, len),
 			));
 		}
 		JStr(self.0[begin as usize..end as usize].iter().map(|&c| if c == old { new } else { c }).collect())
@@ -544,6 +546,26 @@ impl fmt::Debug for JStr {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// JDK 25: `"abcd".substring(2, 1)` / `substring(-1, 2)` / `substring(1, 9)` / `substring(5)`.
+	#[test]
+	fn substring_out_of_range_messages_like_jdk25() {
+		fn msg(f: impl FnOnce()) -> String {
+			let e = crate::java::exceptions::java_try(|| {
+				f();
+				Ok(())
+			})
+			.unwrap_err();
+			assert!(e.is_instance_of(&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION));
+			e.get_message().unwrap().to_string()
+		}
+		let s = JStr::from("abcd");
+		assert_eq!(msg(|| { s.substring(2, 1); }), "Range [2, 1) out of bounds for length 4");
+		assert_eq!(msg(|| { s.substring(-1, 2); }), "Range [-1, 2) out of bounds for length 4");
+		assert_eq!(msg(|| { s.substring(1, 9); }), "Range [1, 9) out of bounds for length 4");
+		assert_eq!(msg(|| { s.substring_from(5); }), "Range [5, 4) out of bounds for length 4");
+		assert_eq!(msg(|| { s.substring_replace_char(3, 2, 0x61, 0x62); }), "Range [3, 2) out of bounds for length 4");
+	}
 
 	#[test]
 	fn java_hash_matches_java() {

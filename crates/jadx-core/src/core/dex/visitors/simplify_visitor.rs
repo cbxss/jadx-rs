@@ -213,8 +213,9 @@ impl SimplifyVisitor {
 		{
 			let arr_insn: InsnId = InsnWrapArg::get_wrap_insn(cx, InsnNode::get_arg(cx, insn, 0));
 			if InsnNode::get_type(cx, arr_insn) == InsnType::FILLED_NEW_ARRAY && InsnNode::get_args_count(cx, arr_insn) != 0 {
-				let elem_type: ArgType = FilledNewArrayNode::get_elem_type(cx, arr_insn);
-				if elem_type.same(&arg_type::BYTE) || elem_type.same(&arg_type::CHAR) {
+				let elem_type: Option<ArgType> = FilledNewArrayNode::get_elem_type(cx, arr_insn);
+				// JAVA: `elemType == ArgType.BYTE || elemType == ArgType.CHAR` (false for null)
+				if elem_type.as_ref().is_some_and(|t| t.same(&arg_type::BYTE) || t.same(&arg_type::CHAR)) {
 					let mut printable: i32 = 0;
 					let mut arr: Vec<i8> = vec![0i8; InsnNode::get_args_count(cx, arr_insn) as usize];
 					for i in 0..arr.len() {

@@ -276,7 +276,12 @@ impl<'a> AnnotationGen<'a> {
 				// `(String) value`: both `String` and `Type` payloads are Java Strings.
 				let v = match value {
 					EncodedVal::String(s) | EncodedVal::Type(s) => s,
-					_ => panic!("ClassCastException: EncodedValue value is not a java.lang.String"),
+					// JAVA: `(String) null` casts; `unescapeString(null)` then NPEs on `str.length()`
+					// (the dex parser stores null for a NO_INDEX string).
+					EncodedVal::Null => {
+						panic!("NullPointerException: Cannot invoke \"String.length()\" because \"str\" is null")
+					}
+					other => other.throw_class_cast("java.lang.String"),
 				};
 				code.add_string(&string_utils.unescape_string(v));
 			}
@@ -284,7 +289,10 @@ impl<'a> AnnotationGen<'a> {
 				// `(String) value`: both `String` and `Type` payloads are Java Strings.
 				let v = match value {
 					EncodedVal::String(s) | EncodedVal::Type(s) => s,
-					_ => panic!("ClassCastException: EncodedValue value is not a java.lang.String"),
+					// JAVA: `(String) null` casts; `ArgType.parse(null)` throws its own
+					// "Failed to parse type string: null" (the dex parser stores null for a NO_INDEX type).
+					EncodedVal::Null => jthrow!(JADX_RUNTIME_EXCEPTION, "Failed to parse type string: null"),
+					other => other.throw_class_cast("java.lang.String"),
 				};
 				let t: ArgType = arg_type::parse_string(v);
 				self.class_gen.use_type(root, code, &t);

@@ -334,7 +334,7 @@ fn replace_const_keys(cx: &mut Ctx<'_>, mth: MethodId, parent_class: ClassId, in
 		let f: Option<FieldInfoRef> =
 			ClassNode::get_const_field_object(&mut *cx.root, parent_class, &JavaBoxed::Integer(keys[k as usize]));
 		if let Some(f) = f {
-			SwitchInsn::modify_key(cx, insn, k, SwitchKey::Field(f));
+			SwitchInsn::modify_key(cx, insn, k, Some(SwitchKey::Field(f)));
 			add_field_usage(&mut *cx.root, f, mth);
 		}
 		k = k.wrapping_add(1);
@@ -913,7 +913,7 @@ fn make_filled_array_insn(cx: &mut Ctx<'_>, mth: MethodId, new_array_node: InsnI
 	}
 
 	let list: JList<ArgId> = FillArrayInsn::get_literal_args(cx, insn, &el_type);
-	let filled_arr: InsnId = FilledNewArrayNode::new(cx, el_type.clone(), list.len() as i32);
+	let filled_arr: InsnId = FilledNewArrayNode::new(cx, Some(el_type.clone()), list.len() as i32);
 	let new_res = InsnNode::get_result(cx, new_array_node).expect("NPE: newArrayNode.getResult()");
 	let dup_res = RegisterArg::duplicate(cx, new_res);
 	InsnNode::set_result(cx, filled_arr, Some(dup_res));

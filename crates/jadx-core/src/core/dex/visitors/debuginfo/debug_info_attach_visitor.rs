@@ -22,6 +22,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, ClassId, InsnId, MethodId};
 use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
+use crate::java::lang::aget;
 use crate::java::util::HashMap;
 use crate::java::{JStr, JStrBuilder, JavaThrowable};
 
@@ -112,7 +113,7 @@ impl DebugInfoAttachVisitor {
 			let value: i32 = *value;
 			match java_try(|| {
 				// Java: insnArr[entry.getKey()] -> NPE (null array) or AIOOBE, both caught below.
-				let insn: Option<InsnId> = insn_arr.expect("NPE: insnArr")[key as usize];
+				let insn: Option<InsnId> = *aget(insn_arr.expect("NPE: insnArr"), key);
 				if let Some(insn) = insn {
 					cx.body_mut().insns[insn].set_source_line(value);
 				}
@@ -222,7 +223,7 @@ impl DebugInfoAttachVisitor {
 			let mut i: i32 = start;
 			while i <= end {
 				// Java: insnArr[i] -> NPE (null array) or AIOOBE, propagated to visit().
-				let insn: Option<InsnId> = insn_arr.expect("NPE: insnArr")[i as usize];
+				let insn: Option<InsnId> = *aget(insn_arr.expect("NPE: insnArr"), i);
 				let insn: InsnId = match insn {
 					Some(insn) => insn,
 					None => {

@@ -9,7 +9,6 @@
 
 use jadx_input_api::api::plugins::input::data::annotations::encoded_value::{EncodedVal, EncodedValue};
 use jadx_input_api::api::plugins::input::data::i_method_handle::IMethodHandle;
-use jadx_input_api::api::plugins::input::data::i_method_proto::IMethodProto;
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
 use crate::core::dex::info::class_info;
@@ -20,12 +19,13 @@ use crate::core::dex::instructions::const_string_node::ConstStringNode;
 use crate::core::dex::instructions::invoke_custom_raw_node::InvokeCustomRawNode;
 use crate::core::dex::instructions::invoke_node::InvokeNode;
 use crate::core::dex::instructions::invokedynamic::invoke_custom_utils;
+use crate::core::dex::instructions::invokedynamic::invoke_custom_utils::{MethodProtoValue, NPE_FROM_METHOD_PROTO};
 use crate::core::dex::nodes::insn_node::InsnNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::utils::encoded_value_utils::{build_lookup_arg, convert_to_insn_arg};
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::ir::context::Ctx;
-use crate::ir::{ArgId, InsnId, MethodId};
+use crate::ir::{ArgId, InsnId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::{JList, JStr, JStrBuilder};
 use crate::jthrow;
@@ -35,27 +35,28 @@ use crate::jthrow;
 ///
 /// Show `invoke-custom` similar to polymorphic call.
 pub fn build(cx: &mut Ctx<'_>, mth: MethodId, insn: &dyn InsnData, is_range: bool, values: &[EncodedValue]) -> InsnId {
-	// JAVA: (IMethodHandle) values.get(0).getValue()
-	let resolve_handle = match values[0].get_value() {
-		EncodedVal::MethodHandle(h) => h.clone(),
-		// JAVA: a null value casts fine, then NPEs on resolveHandle.getType()
-		EncodedVal::Null => panic!("NPE: resolveHandle is null"),
-		_ => panic!("ClassCastException: value cannot be cast to IMethodHandle"),
+	// JAVA: (IMethodHandle) values.get(0).getValue(): a null casts fine and NPEs only at
+	// `resolveHandle.getType()`, after buildArgs (which may add warn comments) has run
+	let resolve_handle: Option<Shared<dyn IMethodHandle>> = match values[0].get_value() {
+		EncodedVal::MethodHandle(h) => Some(h.clone()),
+		EncodedVal::Null => None,
+		other => other.throw_class_cast("jadx.api.plugins.input.data.IMethodHandle"),
 	};
 	// JAVA: (String) values.get(1).getValue()
-	let invoke_name: JStr = match values[1].get_value() {
-		EncodedVal::String(s) | EncodedVal::Type(s) => s.clone(),
-		EncodedVal::Null => panic!("NPE: invokeName is null"),
-		_ => panic!("ClassCastException: value cannot be cast to String"),
+	let invoke_name: Option<JStr> = match values[1].get_value() {
+		EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
+		// JAVA: (String) null casts fine and becomes a null MethodInfo name (no throw here)
+		EncodedVal::Null => None,
+		other => other.throw_class_cast("java.lang.String"),
 	};
-	// JAVA: (IMethodProto) values.get(2).getValue()
-	let invoke_proto: &dyn IMethodProto = match values[2].get_value() {
-		EncodedVal::MethodType(p) => &**p,
-		EncodedVal::Null => panic!("NPE: invokeProto is null"),
-		_ => panic!("ClassCastException: value cannot be cast to IMethodProto"),
-	};
+	// JAVA: (IMethodProto) values.get(2).getValue(): an ENCODED_METHOD ref casts too
+	// (`IMethodRef extends IMethodProto`), and a null NPEs only inside fromMethodProto
+	let invoke_proto = MethodProtoValue::cast(&values[2]);
 	let resolve_args = build_args(cx, mth, values);
 
+	let resolve_handle = resolve_handle.expect(
+		"NullPointerException: Cannot invoke \"jadx.api.plugins.input.data.IMethodHandle.getType()\" because \"resolveHandle\" is null",
+	);
 	if resolve_handle.get().get_type().is_field() {
 		jthrow!(JADX_RUNTIME_EXCEPTION, "Field handle not yet supported");
 	}
@@ -80,7 +81,8 @@ pub fn build(cx: &mut Ctx<'_>, mth: MethodId, insn: &dyn InsnData, is_range: boo
 
 	// type will be known at runtime
 	let invoke_cls = class_info::from_type(cx.root, &arg_type::OBJECT);
-	let invoke_mth = method_info::from_method_proto(cx.root, invoke_cls, invoke_name, invoke_proto);
+	let invoke_mth = invoke_proto
+		.with(|p| method_info::from_method_proto(cx.root, invoke_cls, invoke_name, p.expect(NPE_FROM_METHOD_PROTO)));
 	let custom_raw_node = InvokeCustomRawNode::new_invoke_node_method_info_insn_data_boolean(
 		cx,
 		resolve,

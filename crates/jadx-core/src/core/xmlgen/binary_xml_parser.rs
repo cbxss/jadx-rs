@@ -251,7 +251,8 @@ impl<'a> BinaryXMLParser<'a> {
 		}
 		let size = self.is().read_int32()?;
 		let len = size.wrapping_sub(8) / 4;
-		let len_usize = usize::try_from(len).expect("NegativeArraySizeException");
+		// JAVA: `resourceIds = new int[len]`: NegativeArraySizeException with the length (e.g. `-1`)
+		let len_usize = crate::java::lang::array_len(len);
 		self.resource_ids = Some(vec![0i32; len_usize].into_boxed_slice());
 		for i in 0..len {
 			let v = self.is().read_int32()?;

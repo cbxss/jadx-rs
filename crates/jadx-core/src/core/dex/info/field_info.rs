@@ -15,7 +15,8 @@ pub struct FieldInfo {
     decl_class: ClassInfoId,
     name: JStr,
     type_: ArgType,
-    alias: JStr,
+    // JAVA: nullable (`setAlias(null)` from `UserRenames` code data; PORTING.md 28 h).
+    alias: Option<JStr>,
 }
 
 fn field(root: &RootNode, id: FieldInfoId) -> &FieldInfo {
@@ -28,7 +29,7 @@ fn field_mut(root: &mut RootNode, id: FieldInfoId) -> &mut FieldInfo {
 
 impl FieldInfo {
     fn new(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgType) -> FieldInfoId {
-        let alias = name.clone();
+        let alias = Some(name.clone());
         root.arenas.field_infos.alloc(FieldInfo { decl_class, name, type_, alias })
     }
 }
@@ -75,22 +76,30 @@ impl FieldInfo {
         field(root, this).decl_class
     }
 
+    /// Java `getAlias()` where the caller dereferences the result: a null alias throws here
+    /// (as `MethodInfo::get_alias`). Callers that tolerate null use `get_alias_nullable`.
     pub fn get_alias(root: &RootNode, this: FieldInfoId) -> JStr {
+        field(root, this).alias.clone().expect("NPE: FieldInfo.getAlias() is null")
+    }
+
+    /// Java `getAlias()`, nullable.
+    pub fn get_alias_nullable(root: &RootNode, this: FieldInfoId) -> Option<JStr> {
         field(root, this).alias.clone()
     }
 
-    pub fn set_alias(root: &mut RootNode, this: FieldInfoId, alias: JStr) {
-        field_mut(root, this).alias = alias;
+    /// Java `setAlias(String alias)`: `alias` may be null.
+    pub fn set_alias(root: &mut RootNode, this: FieldInfoId, alias: impl Into<Option<JStr>>) {
+        field_mut(root, this).alias = alias.into();
     }
 
     pub fn remove_alias(root: &mut RootNode, this: FieldInfoId) {
         let name = field(root, this).name.clone();
-        field_mut(root, this).alias = name;
+        field_mut(root, this).alias = Some(name);
     }
 
     pub fn has_alias(root: &RootNode, this: FieldInfoId) -> bool {
-        // Objects.equals: both strings are non-null per OWNERSHIP.tsv.
-        !(field(root, this).name == field(root, this).alias)
+        // JAVA: `!Objects.equals(name, alias)`: `name` is non-null, `alias` may be null.
+        Some(&field(root, this).name) != field(root, this).alias.as_ref()
     }
 
     pub fn get_full_id(root: &RootNode, this: FieldInfoId) -> JStr {

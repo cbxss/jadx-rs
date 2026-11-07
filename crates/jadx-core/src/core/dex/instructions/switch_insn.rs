@@ -51,10 +51,13 @@ pub struct SwitchInsn {
 	switch_data: Option<InsnId>,
 	/// Java `private int def;` next instruction
 	def: i32,
-	/// Java `private Object[] modifiedKeys;`
-	modified_keys: Option<Box<[SwitchKey]>>,
-	/// Java `private BlockNode[] targetBlocks;`
-	target_blocks: Option<Box<[BlockId]>>,
+	/// Java `private Object[] modifiedKeys;`. An element is null when `FixSwitchOverEnum` stores a
+	/// null replacement (`modifyKey(i, null)`, duplicate ordinal keys in a malformed switch).
+	modified_keys: Option<Box<[Option<SwitchKey>]>>,
+	/// Java `private BlockNode[] targetBlocks;`. An element is null when `initBlocks` threw while
+	/// resolving the targets: Java assigns the array before the loop, so it stays set with the
+	/// unresolved slots null.
+	target_blocks: Option<Box<[Option<BlockId>]>>,
 	/// Java `private BlockNode defTargetBlock;`
 	def_target_block: Option<BlockId>,
 }
@@ -123,16 +126,17 @@ impl SwitchInsn {
 		};
 		let successors = BlockNode::get_successors(cx, cur_block);
 		let targets = SwitchData::get_targets(cx, switch_data);
+		let targets: Vec<i32> = targets.to_vec();
 		let len = targets.len();
-		let mut target_blocks: Vec<BlockId> = Vec::with_capacity(len);
+		// JAVA: `targetBlocks = new BlockNode[len]` before the loop: if `getBlockByOffset` throws
+		// for a target (or for `def` below), the array stays set with the unresolved slots null.
+		Self::data_mut(cx, this).target_blocks = Some(vec![None; len].into_boxed_slice());
 		for i in 0..len {
-			target_blocks.push(get_block_by_offset(cx, targets[i], successors));
+			let successors = BlockNode::get_successors(cx, cur_block);
+			let block = get_block_by_offset(cx, targets[i], successors);
+			Self::data_mut(cx, this).target_blocks.as_mut().expect("set above")[i] = Some(block);
 		}
 		let def = Self::data(cx, this).def;
-		// Java assigns `targetBlocks` before resolving `defTargetBlock`; if the latter throws,
-		// `targetBlocks` stays set.
-		let target_blocks = target_blocks.into_boxed_slice();
-		Self::data_mut(cx, this).target_blocks = Some(target_blocks);
 		let successors = BlockNode::get_successors(cx, cur_block);
 		let def_target_block = get_block_by_offset(cx, def, successors);
 		Self::data_mut(cx, this).def_target_block = Some(def_target_block);
@@ -148,8 +152,8 @@ impl SwitchInsn {
 		let mut count = 0i32;
 		let len = target_blocks.len();
 		for i in 0..len {
-			if target_blocks[i] == origin {
-				target_blocks[i] = replace;
+			if target_blocks[i] == Some(origin) {
+				target_blocks[i] = Some(replace);
 				count = count.wrapping_add(1);
 			}
 		}
@@ -200,7 +204,7 @@ impl SwitchInsn {
 		let (switch_data, def, target_blocks, def_target_block) = {
 			let d = Self::data(cx, this);
 			// JAVA: `copy.targetBlocks = targetBlocks` aliases the array; here it is a copy
-			// (OWNERSHIP.tsv `Option<Box<[BlockId]>>`), see guide_gaps.
+			// (OWNERSHIP.tsv `Option<Box<[Option<BlockId>]>>`), see guide_gaps.
 			(d.switch_data, d.def, d.target_blocks.clone(), d.def_target_block)
 		};
 		{
@@ -232,7 +236,15 @@ impl SwitchInsn {
 						sb.append_str(" case ");
 						sb.append_str(&keys[i].to_string());
 						sb.append_str(": goto ");
-						sb.append(&BlockNode::to_jstring(cx, target_blocks[i]));
+						// JAVA: StringBuilder.append(Object) prints "null" for an unresolved slot
+						match target_blocks[i] {
+							Some(b) => {
+								sb.append(&BlockNode::to_jstring(cx, b));
+							}
+							None => {
+								sb.append_str("null");
+							}
+						}
 					}
 					if d.def != -1 {
 						sb.append_char(b'\n' as u16);
@@ -303,31 +315,32 @@ impl SwitchInsn {
 		SwitchData::get_keys(cx, sd)
 	}
 
-	/// Java `public Object getKey(int i)`.
-	pub fn get_key(cx: &Ctx<'_>, this: InsnId, i: i32) -> SwitchKey {
+	/// Java `public Object getKey(int i)`. `None` is a null element of `modifiedKeys`.
+	pub fn get_key(cx: &Ctx<'_>, this: InsnId, i: i32) -> Option<SwitchKey> {
 		if let Some(modified_keys) = &Self::data(cx, this).modified_keys {
 			return modified_keys[i as usize].clone();
 		}
 		let sd = Self::get_switch_data(cx, this);
-		SwitchKey::Int(SwitchData::get_keys(cx, sd)[i as usize])
+		Some(SwitchKey::Int(SwitchData::get_keys(cx, sd)[i as usize]))
 	}
 
-	/// Java `public void modifyKey(int i, Object newKey)`.
-	pub fn modify_key(cx: &mut Ctx<'_>, this: InsnId, i: i32, new_key: SwitchKey) {
+	/// Java `public void modifyKey(int i, Object newKey)`. `new_key` is nullable.
+	pub fn modify_key(cx: &mut Ctx<'_>, this: InsnId, i: i32, new_key: Option<SwitchKey>) {
 		if Self::data(cx, this).modified_keys.is_none() {
 			let keys = Self::get_keys(cx, this);
 			let case_count = keys.len();
-			let mut new_keys: Vec<SwitchKey> = Vec::with_capacity(case_count);
+			let mut new_keys: Vec<Option<SwitchKey>> = Vec::with_capacity(case_count);
 			for j in 0..case_count {
-				new_keys.push(SwitchKey::Int(keys[j]));
+				new_keys.push(Some(SwitchKey::Int(keys[j])));
 			}
 			Self::data_mut(cx, this).modified_keys = Some(new_keys.into_boxed_slice());
 		}
 		Self::data_mut(cx, this).modified_keys.as_mut().expect("NPE: modifiedKeys")[i as usize] = new_key;
 	}
 
-	/// Java `public BlockNode[] getTargetBlocks()` (null before `initBlocks`).
-	pub fn get_target_blocks<'a>(cx: &'a Ctx<'_>, this: InsnId) -> Option<&'a [BlockId]> {
+	/// Java `public BlockNode[] getTargetBlocks()` (null before `initBlocks`; an element is null
+	/// when `initBlocks` threw before resolving it).
+	pub fn get_target_blocks<'a>(cx: &'a Ctx<'_>, this: InsnId) -> Option<&'a [Option<BlockId>]> {
 		Self::data(cx, this).target_blocks.as_deref()
 	}
 
@@ -370,5 +383,52 @@ impl crate::ir::sweep::Trace for SwitchInsn {
 		self.switch_data.trace(m);
 		self.target_blocks.trace(m);
 		self.def_target_block.trace(m);
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::instructions::args::arg_type;
+	use crate::core::dex::instructions::args::insn_arg;
+	use crate::core::dex::nodes::root_node::RootNode;
+	use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+	use crate::ir::context::{MethodBody, Unit};
+	use crate::ir::{ClassId, Epoch, UnitId};
+	use crate::java::exceptions::java_try;
+	use jadx_input_api::api::plugins::input::insns::custom::impl_::switch_payload::SwitchPayload;
+
+	/// Java `initBlocks` assigns `targetBlocks = new BlockNode[len]` before resolving the targets:
+	/// when `getBlockByOffset` throws for the second target, the array stays set, with the
+	/// first slot resolved and the rest null.
+	#[test]
+	#[allow(deprecated)]
+	fn throwing_init_blocks_leaves_partial_target_blocks() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let m = MethodId(0);
+		let mut unit = Unit::new(UnitId(0), ClassId(0));
+		unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(m));
+		let cur = BlockNode::new(&mut cx, 0, 0, 0);
+		let b10 = BlockNode::new(&mut cx, 1, 1, 0x10);
+		BlockNode::get_successors_mut(&mut cx, cur).add(b10);
+		let payload = SwitchPayload::new(3, Box::new([1, 2, 3]), Box::new([0x10, 0x20, 0x10]));
+		let data = SwitchData::new(&mut cx, &payload);
+		let arg = insn_arg::reg_int_arg_type(&mut cx, 0, Some(arg_type::INT.clone()));
+		let sw = SwitchInsn::new(&mut cx, arg, 0, true);
+		SwitchInsn::attach_switch_data(&mut cx, sw, data, 0x10);
+		let e = java_try(|| {
+			SwitchInsn::init_blocks(&mut cx, sw, cur);
+			Ok(())
+		})
+		.unwrap_err();
+		assert!(e.is_instance_of(&JADX_RUNTIME_EXCEPTION));
+		assert_eq!(SwitchInsn::get_target_blocks(&cx, sw), Some(&[Some(b10), None, None][..]));
+		assert_eq!(SwitchInsn::get_def_target_block(&cx, sw), None);
+		// replaceTargetBlock skips the null slots
+		let b30 = BlockNode::new(&mut cx, 2, 2, 0x30);
+		assert!(SwitchInsn::replace_target_block(&mut cx, sw, b10, b30));
+		assert_eq!(SwitchInsn::get_target_blocks(&cx, sw), Some(&[Some(b30), None, None][..]));
 	}
 }

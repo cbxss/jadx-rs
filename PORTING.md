@@ -4014,6 +4014,230 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          2,292 (401), Candy Crush 2,290 (275), against 36,323 / 163,807 / 210,870 dropped
          (`after-5/drop-stats.txt`); max RSS within noise (`after-5/timings.txt`: libretube
          495,808 KB, vlc 1,183,344, Candy Crush 1,457,160).
+    f. **Exception stand-in audit, group 1: array sites.** A file-by-file audit compared each
+       Rust exception stand-in with the Java site (`artifacts/audit/`). Group 1 has 12 findings,
+       each checked again against the Java source. The JDK 25 messages were checked by running
+       a small program on the local JDK. Per-finding outcome:
+       `artifacts/audfix/outcome-1-array-sites.md`.
+       - Fixed with `aget` / `aget_mut` / `aset` (rule from 28 a):
+         - `AttachTryCatchVisitor`: `insnByOffset` reads and the NOP store, plus `handlerOffsetArr[i]`
+           and `handlerTypes[i]`.
+         - `DominatorTree`: `doms[id]`, `doms[predId]`, `doms[f1]` / `doms[f2]` and `collectDoms`.
+           PostDominatorTree reaches these with an old pos.
+         - `DebugInfoAttachVisitor`: both `insnArr` reads.
+         - `LiveVarAnalysis`: every `BitSet[]` read, in Java's order. `uses` / `defs[blockId]` are
+           read when a block starts, and `prevIn` is read before the successors.
+         - `RenameState`: `vars` and `versions`.
+         - `DexInsnData`: `argsReg` in `getReg` and `toString`.
+         - `InlineMethods`: the `regs[regNum]` read. Java checks only the upper bound there.
+       - New shared `java::lang::System::arraycopy` / `arraycopy_within`. They follow HotSpot's
+         check order and AIOOBE messages: the negative source index, destination index or length
+         first, then `last source/destination index N out of bounds for object array[L]` /
+         `byte[L]`, and a zero-length copy at `pos == length` passes. They are used in java-input
+         `StackState.fillFromFrame` / `insert`. Before, `insert` after a `push` past `maxStack` hit
+         copy_within's `dest is out of bounds` assert, which was reported as a plain
+         RuntimeException.
+       - Collection constructors with a negative size now throw `IllegalArgumentException` with
+         the JDK text before allocating, as Java does:
+         - `FillArrayData.getLiteralArgs` throws `Illegal Capacity: N`. It runs before the
+           elemSize switch, and an elemSize 0 payload keeps the raw signed size.
+         - dex `AnnotationsParser` throws `Illegal initial capacity: N` for the three offset maps.
+           Before, Rust returned an empty map. It throws `Illegal Capacity: N` for both annotation
+           lists. Before, that was a `capacity overflow` panic.
+       - Skipped, already fixed by 28 c / e: `InlineMethods` `regs[regNums[i]] = arg`, `MUtf8`
+         `out[k]` and java-input `DataReader.byte_at`.
+       - **Result.** Unit tests pass, 7 of them new. All 14 APKs were re-run at `-j 1`.
+         - Every golden is byte-identical (`diff -rq` empty).
+         - Every `.list`, every `.udiff`, and the scoreboard
+           (`artifacts/audfix/after-1-array-sites/counts.tsv`) equal the round baseline. No diff was
+           added and none was fixed, as expected: these sites only throw on malformed input, and
+           no ref contains one of them.
+         - There is no `panicked` in any log, and the error counts are unchanged.
+         - Wall time and max RSS are within noise.
+         - No DIVERGENCES.md row is needed, because the change only removes divergences.
+    g. **Exception stand-in audit, group 2: messages.** 19 findings, each checked again against
+       the Java source. The JDK 25 texts were checked with small programs on the local JDK, run
+       from `-cp` because the jadx CLI launcher uses `-classpath`, so jadx classes are in `unnamed
+       module of loader 'app'`. Per-finding outcome: `artifacts/audfix/outcome-2-messages.md`.
+       - New shared helpers. Rule: use them where the Java site does the matching operation.
+         - `java::lang::array_len(n)` for `new T[n]`: `NegativeArraySizeException: <n>`.
+         - `java::lang::class_cast_message` / `throw_class_cast` for a failing checkcast: HotSpot's
+           `class X cannot be cast to class Y (...)`, with `java.*` in `module java.base of loader
+           'bootstrap'` and everything else in `unnamed module of loader 'app'`.
+         - `EncodedVal::java_value_class_name` / `throw_class_cast` for `(T) encodedValue.getValue()`.
+           `IFieldRef` now has `JavaObject` as a supertrait.
+         - `JList::java_get(i32)` for `List.get` where the list class matters. The messages are
+           ArrayList `Index I out of bounds for length L`, emptyList `Index: I`, singletonList
+           `Index: I, Size: 1`.
+       - Panic mapping (`exceptions.rs`):
+         - A Rust index above `i64::MAX` in an index panic is a negative Java `int` cast with
+           `as usize`, so it is printed signed.
+         - `Vec::insert` maps to `List.add(int, E)`'s `Index: I, Size: L`.
+         - `JList::insert` / `remove_at` (and `ListMut`) check the index before `modCount++`, as
+           ArrayList does.
+       - Fixed sites:
+         - `AnnotationGen`: a null STRING payload gives the helpful NPE of `unescapeString`, and a
+           null TYPE payload gives `ArgType.parse`'s `Failed to parse type string: null`.
+         - `InsnDecoder` (both arrays), `BinaryXMLParser.parseResourceMap`, `MUtf8.decode` and
+           `DebugInfoParser`'s `new DexLocalVar[regsCount]` now give the NASE message.
+         - The invoke-custom casts (`CustomLambdaCall`, `CustomRawCall`, `CustomStringConcat`),
+           `ProcessKotlinInternals` `(String)` and the Kotlin metadata `as Int` now give the JDK CCE
+           text.
+         - `InsnNode.getArg` / `removeArg(int)` and `CodeRenameVisitor`'s `argRegs.get` now give
+           the List message of the list class.
+         - `DepthRegionTraversal`'s limit error names the visitor by its Java binary name.
+           `IRegionIterativeVisitor` now has `JavaObject` as a supertrait (`TernaryMod`,
+           `IfRegionVisitor$RemoveRedundantElseVisitor`, `ProcessTryCatchRegions$$Lambda`, ...).
+         - `ReplaceNewArray` `lastKey()` gives a bare NoSuchElementException.
+         - The dex `readAnnotation` throws `Illegal initial capacity: N` for a negative count, and
+           its map is no longer pre-sized from the untrusted count.
+         - `String.substring` gives `Range [B, E) out of bounds for length L`.
+       - Skipped, already fixed by 28 a / c: `ProcessInstructionsVisitor`, `DebugInfoParser`
+         `locals[..]`, java-input `DataReader`.
+       - Found while checking, left for group 4: Java's `IMethodRef extends IMethodProto`, so
+         `(IMethodProto) v` succeeds for an ENCODED_METHOD value in the invoke-custom builders.
+         The port threw a CCE there (fixed in 28 i).
+       - **Result.** Unit tests pass (`cargo test --workspace`), 8 of them new. All 14 APKs were
+         re-run at `-j 1`.
+         - Every golden is byte-identical (`diff -rq` empty).
+         - Every `.list`, every `.udiff`, and the scoreboard
+           (`artifacts/audfix/after-2-messages/counts.tsv`) equal the round baseline. No diff was
+           added and none was fixed, as expected: these sites only throw on malformed input.
+         - There is no `panicked` in any log, and the error counts are unchanged.
+         - Wall time and max RSS are within noise.
+         - No DIVERGENCES.md row is needed: the change only removes divergences, and the lambda row
+           now describes what the code prints.
+    h. **Exception stand-in audit, group 3: null tolerance.** There are 11 findings where Java
+       stores a null that the port threw on. Each was checked again against the Java source. Rule
+       (resolved question 14 b/c): keep the null as an `Option`, and throw only where Java
+       dereferences it. Use HotSpot's helpful NPE text where the Java expression is known; a
+       Java concatenation prints "null". The nullable fields have `tools/ownership/overrides.tsv`
+       rows, and the matching `OWNERSHIP.tsv` rows were edited to those values. Running
+       `run.sh` again would also drop older hand edits (CodeDecodeState, CatchData), so the
+       tables were not regenerated. Per-finding outcome:
+       `artifacts/audfix/outcome-3-null-tolerance.md`.
+       - Now nullable:
+         - `VarNode.type` (`codeVar.getType()` before type inference).
+         - `MethodInfo.name` / `alias` (an ENCODED_NULL invoke-custom name). Readers:
+           - `makeShortId`, `toString` and the full names print "null".
+           - `isConstructor`, `isClassInit`, `hasAlias` and `isOverloadedBy` throw
+             `name.equals`'s NPE.
+           - `getName` / `getAlias` keep non-null signatures and throw an NPE on null.
+         - `SwitchInsn.modifiedKeys` elements (FixSwitchOverEnum's `modifyKey(i, null)` with
+           duplicate ordinal keys, now no throw).
+         - `FilledNewArrayNode.elemType` (ReplaceNewArray with a non-array `new-array` type;
+           `getArrayType` throws).
+         - `ExceptionsAttr.list` elements (an ENCODED_NULL in a dex Throws array; the attribute
+           is kept, and `ArgType.object(null)` throws in MethodThrowsVisitor / `getThrows`, as
+           in Java).
+         - `SignatureAttr.signature` (class-file utf8 index 0; dex `extractSignature` null now
+           adds the attribute as in Java).
+         - `IMethodProto::get_return_type` -> `Option<JStr>` (a NO_INDEX dex return type, and
+           unloaded refs). The new `arg_type::parse_string_nullable` gives `ArgType.parse(null)`'s
+           `Failed to parse type string: null`.
+       - `SaveDeobfMapping`'s catch handler uses `JPath::to_absolute_path`, so an empty path is
+         `user.dir` and the handler does not throw.
+       - Left at first as DIVERGENCES.md rows, revisited in 28 j:
+         - `UserRenames` FIELD / METHOD with a null new name (fixed in 28 j).
+         - java-input `JavaAnnotationsAttr` with constant-pool index 0 for the annotation type
+           or an element name (still an **open finding**, see 28 j).
+       - **Result.** `cargo check --workspace --tests` and the unit tests pass, 4 of them new.
+         All 14 APKs were re-run at `-j 1`.
+         - Every golden is byte-identical (`diff -rq` empty).
+         - Every `.list`, every `.udiff`, and the scoreboard
+           (`artifacts/audfix/after-3-null-tolerance/counts.tsv`) equal the round baseline. No
+           diff was added and none was fixed, as expected: these sites need malformed input or
+           API-only data.
+         - There is no `panicked` in any log, and the error counts are unchanged.
+         - Wall time and max RSS are within noise.
+    i. **Exception stand-in audit, group 4: missing throws and other.** 7 findings, each checked
+       again against the Java source; the JDK ones against the JDK 25 class files (`javap -c -p`)
+       and then against OpenJDK 25.0.4 itself on 20 crafted archives. All 7 are fixed. Per-finding
+       outcome: `artifacts/audfix/outcome-4-missing-throws-and-other.md`.
+       - Rule: a Java `(T) x` cast of a null succeeds. Keep the null and throw where Java
+         dereferences it, after any side effects that come before that point (warn comments,
+         storage puts).
+       - `CustomRawCall`: a null handle or proto now throws after `buildArgs`, with the helpful
+         NPE text of `resolveHandle.getType()` / `fromMethodProto`'s `proto.getArgTypes()`.
+         New shared `invoke_custom_utils::MethodProtoValue` for `(IMethodProto) value.getValue()`.
+         Java's `IMethodRef extends IMethodProto`, so an `ENCODED_METHOD` value casts too (the
+         group 2 follow-up). `CustomLambdaCall` uses it for its three proto casts.
+       - `SwitchInsn.targetBlocks` elements are nullable (`Option<Box<[Option<BlockId>]>>`).
+         `initBlocks` stores the array before resolving, as Java does, so a mid-loop
+         `getBlockByOffset` throw leaves null slots. The SIMPLE-mode `InsnGen` SWITCH dump then
+         throws `getLabelName(null)`'s NPE, and `toString` prints "null". OWNERSHIP.tsv /
+         overrides.tsv rows updated.
+       - `SwitchOverStringVisitor`: `part2Region.getParent().getSubBlocks().remove(..)` goes through
+         `i_region::get_sub_blocks_mut`, so an IfRegion parent throws UOE (unmodifiable list), as
+         in Java. Before, it was treated as a no-op.
+       - `java_try` re-raises `stale body reference: ` and `GenArena: stale ID ` panics (port
+         invariant breaks, like `swept object` / `dropped body`), instead of catching them as
+         RuntimeException.
+       - `DexMethodRef.load()` puts the section reader back when loading throws, so a retry
+         throws the same exception again, as in Java.
+       - `java.util.zip.ZipFile` follows JDK 25 `Source.findEND` / `initCEN` / `checkAndAddEntry`
+         / `checkExtraFields` / `checkZip64ExtraFieldValues`:
+         - the 128-byte block END scan;
+         - a bare `EOFException` for a comment past EOF;
+         - an END at offset 0 is an empty zip;
+         - the END size and count checks;
+         - `headerSize` covers the comment;
+         - extra-field and zip64 validation;
+         - "bad entry name or comment" with UTF-8 comment validation;
+         - the `countCENHeaders` rescan for an understated `centot`.
+       - **Result.** `cargo check --workspace --tests` is clean. The unit tests pass, 4 of them new.
+         All 14 APKs were re-run at `-j 1`.
+         - Every golden is byte-identical (`diff -rq` empty).
+         - Every `.list`, every `.udiff`, and the scoreboard
+           (`artifacts/audfix/after-4-missing-throws-and-other/counts.tsv`) equal the round
+           baseline. No diff was added and none was fixed, as expected: these sites need a crafted
+           dex or zip, or a port bug.
+         - There is no `panicked` in any log, and the error counts are unchanged.
+         - Wall time and max RSS are within noise.
+         - No DIVERGENCES.md row is needed: every change removes a divergence.
+    j. **Review follow-up to 28 g-i.** Two review findings, each checked again against the Java
+       source.
+       - Dex `AnnotationsParser` offset maps (fields, methods, params): Java's `new HashMap<>(n)`
+         only sets a threshold and allocates on the first put, but the port still pre-sized the
+         three maps from the untrusted directory count (`HashMap::with_capacity`). A count near
+         `0x7fffffff` made hashbrown allocate and clear a table of several GB (OOM kill under the
+         cap) where Java reads on and fails with an ordinary exception. The maps now start empty,
+         as `readAnnotation`'s already did (28 g). Java's `new ArrayList<>(n)` *does* allocate
+         `Object[n]` eagerly, so the two annotation lists and `EncodedValueParser.parseEncodedArray`
+         keep the eager reservation, through the new `annotations_parser::array_list_with_capacity`:
+         a reservation the allocator refuses is `OutOfMemoryError: Java heap space` (as
+         `javax::imageio`'s `try_with_capacity`), not a process abort. Unit test
+         `huge_counts_do_not_preallocate`.
+       - `UserRenames` FIELD / METHOD with a null new name (group 3 #6) is now fixed instead of
+         documented. `FieldInfo.alias` is `Option<JStr>` (as `MethodInfo.alias` since 28 h);
+         `FieldInfo::set_alias`, `MethodInfo::set_alias`, `FieldNode::rename` and
+         `MethodNode::rename` take `impl Into<Option<JStr>>`, so `fieldNode.rename(null)` /
+         `mth.rename(null)` store the null and the loop goes on. New `get_alias_nullable` on
+         FieldInfo / MethodInfo / FieldNode / MethodNode for the readers that tolerate null;
+         `get_alias` keeps throwing the NPE for readers that dereference. `RenameVisitor`
+         reads it as Java does: `names.add(null)`, `isValidIdentifier(null)` is false (so with
+         `--rename-flags valid` the null alias is replaced by the alias provider), and
+         `isAllCharsPrintable(null)` throws the NPE when printable renaming is on;
+         `rootPkgs.contains(null)` is false. Residual (DIVERGENCES.md row narrowed): a null alias
+         that survives `RenameVisitor` (rename flags without `valid`) prints "null" in Java's
+         codegen, while the port's codegen readers throw.
+       - Still open (not fixed, not a justified skip): java-input `JavaAnnotationsAttr` with
+         constant-pool index 0 for the annotation type or an element name (group 3 #10). Java
+         builds a `JadxAnnotation` with a null type / puts a null key; the port throws an NPE
+         while reading the attribute. A faithful fix needs `IAnnotation::get_annotation_class`
+         -> `Option<JStr>` and `Option<JStr>` value-map keys through the shared input API
+         (dex input, `AnnotationsAttr`, `AnnotationGen`, the annotation utilities). Only a
+         malformed `.class` input reaches it (no APK). Left for a later round; the DIVERGENCES.md
+         row stays and is marked open.
+       - **Result.** `cargo check --workspace --tests` is clean (only the warnings that were
+         there before). The unit tests pass (`-p jadx-core -p jadx-java -p jadx-dex-input
+         -p jadx-java-input -p jadx-input-api -p jadx-cli`), 1 of them new. All 14 APKs were
+         re-run at `-j 1` (`artifacts/audfix/scripts/one_after_5_review.sh`).
+         - Every golden is byte-identical (`diff -rq` empty).
+         - Every `.list`, every `.udiff`, and the scoreboard
+           (`artifacts/audfix/after-5-review/counts.tsv`) equal the round baseline: no diff
+           added, none fixed (malformed dex or API-only code data).
+         - There is no `panicked` in any log.
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

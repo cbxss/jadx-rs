@@ -136,7 +136,13 @@ impl FieldNode {
 	}
 
 	/// Java `@Override public void rename(String alias)`.
-	pub fn rename(root: &mut RootNode, this: FieldId, alias: JStr) {
+	/// Java `getAlias()`, nullable (see `FieldInfo::get_alias_nullable`).
+	pub fn get_alias_nullable(root: &RootNode, this: FieldId) -> Option<JStr> {
+		FieldInfo::get_alias_nullable(root, root.arenas.fields[this].field_info)
+	}
+
+	/// `alias` may be null (Java stores it as is).
+	pub fn rename(root: &mut RootNode, this: FieldId, alias: impl Into<Option<JStr>>) {
 		let field_info = root.arenas.fields[this].field_info;
 		FieldInfo::set_alias(root, field_info, alias);
 	}

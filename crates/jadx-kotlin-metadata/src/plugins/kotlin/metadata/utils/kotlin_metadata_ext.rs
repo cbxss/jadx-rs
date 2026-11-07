@@ -76,7 +76,8 @@ fn get_param_as_int_array(this: &dyn IAnnotation, param_name: &JStr) -> Option<V
 				EncodedVal::Null => {
 					panic!("NullPointerException: null cannot be cast to non-null type kotlin.Int")
 				}
-				_ => panic!("ClassCastException: value cannot be cast to java.lang.Integer"),
+				// Kotlin `as Int` on a non-null value is a JVM checkcast to java.lang.Integer
+				other => other.throw_class_cast("java.lang.Integer"),
 			})
 			.collect(),
 	)

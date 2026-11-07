@@ -155,6 +155,15 @@ fn switch_key_equals(root: &RootNode, a: &SwitchKey, b: &SwitchKey) -> bool {
 	}
 }
 
+/// `Objects.equals` on two nullable switch keys (HashMap key lookup with null keys allowed).
+fn switch_key_equals_nullable(root: &RootNode, a: Option<&SwitchKey>, b: Option<&SwitchKey>) -> bool {
+	match (a, b) {
+		(None, None) => true,
+		(Some(a), Some(b)) => switch_key_equals(root, a, b),
+		_ => false,
+	}
+}
+
 /// Java `private static boolean executeReplace(SwitchInsn swInsn, InsnArg arg, InsnArg invVar,
 /// IntFunction<Object> caseReplace)`.
 ///
@@ -175,24 +184,20 @@ fn execute_replace(
 		return false;
 	}
 	// JAVA: Map<Object, Object> replaceMap = new HashMap<>() — lookup-only (never iterated), so a
-	// list with HashMap.put replace-on-equal-key semantics gives the same `get` results.
-	let mut replace_map: Vec<(SwitchKey, Option<SwitchKey>)> = Vec::new();
+	// list with HashMap.put replace-on-equal-key semantics gives the same `get` results. Keys and
+	// values are nullable (`None`), as in a Java HashMap.
+	let mut replace_map: Vec<(Option<SwitchKey>, Option<SwitchKey>)> = Vec::new();
 	let case_count = SwitchInsn::get_keys(cx, sw_insn).len() as i32;
 	let mut i: i32 = 0;
 	while i < case_count {
-		let key: SwitchKey = SwitchInsn::get_key(cx, sw_insn, i);
+		let key: Option<SwitchKey> = SwitchInsn::get_key(cx, sw_insn, i);
+		// JAVA: null on the direct-enum path when the switch has duplicate ordinal keys (mapToCases
+		// leaves a slot null); stored as is, Utils.getOrElse below then keeps the original key.
 		let replace_obj: Option<SwitchKey> = case_replace(&*cx, i);
-		match replace_obj.clone() {
-			Some(k) => SwitchInsn::modify_key(cx, sw_insn, i, k),
-			// JAVA: swInsn.modifyKey(i, null) never happens: mapToCases only succeeds when the keys
-			// fill [0, caseCount), and the remapped path checks every key non-null beforehand.
-			None => unreachable!(
-				"FixSwitchOverEnum.java:98: replaceObj is never null (mapToCases fills [0,caseCount); remapped keys pre-checked)"
-			),
-		}
+		SwitchInsn::modify_key(cx, sw_insn, i, replace_obj.clone());
 		{
 			let root: &RootNode = &*cx.root;
-			match replace_map.iter_mut().find(|(k, _)| switch_key_equals(root, k, &key)) {
+			match replace_map.iter_mut().find(|(k, _)| switch_key_equals_nullable(root, k.as_ref(), key.as_ref())) {
 				Some(entry) => entry.1 = replace_obj,
 				None => replace_map.push((key, replace_obj)),
 			}
@@ -213,7 +218,7 @@ fn execute_replace(
 				.map(|key| {
 					let found: Option<SwitchKey> = replace_map
 						.iter()
-						.find(|(k, _)| switch_key_equals(root, k, key))
+						.find(|(k, _)| switch_key_equals_nullable(root, k.as_ref(), Some(key)))
 						.and_then(|(_, v)| v.clone());
 					utils::get_or_else(found, key.clone())
 				})
@@ -267,8 +272,9 @@ fn map_to_cases(cx: &Ctx<'_>, sw_insn: InsnId, fields: &[EnumField]) -> Option<V
 	let mut cases_map: Vec<Option<FieldId>> = vec![None; case_count as usize];
 	let mut i: i32 = 0;
 	while i < case_count {
-		let key: SwitchKey = SwitchInsn::get_key(cx, sw_insn, i);
-		if let SwitchKey::Int(ordinal) = key {
+		let key: Option<SwitchKey> = SwitchInsn::get_key(cx, sw_insn, i);
+		// JAVA: `key instanceof Integer` (false for null)
+		if let Some(SwitchKey::Int(ordinal)) = key {
 			// JAVA: try { casesMap[ordinal] = fields.get(ordinal).getField(); } catch (Exception e)
 			// { return null; } — the only possible exceptions are the index-out-of-bounds of
 			// fields.get and of the array store.
@@ -289,13 +295,13 @@ fn map_to_cases(cx: &Ctx<'_>, sw_insn: InsnId, fields: &[EnumField]) -> Option<V
 }
 
 /// `KeyValueMap.get(Object key)` with a switch key: only `Integer` keys are ever stored, so any
-/// other key class returns `null`.
-fn value_map_get(root: &RootNode, map_attr: &AttrRef<EnumMapAttr>, field: FieldId, key: &SwitchKey) -> Option<FieldId> {
+/// other key class, and a null key, returns `null`.
+fn value_map_get(root: &RootNode, map_attr: &AttrRef<EnumMapAttr>, field: FieldId, key: Option<&SwitchKey>) -> Option<FieldId> {
 	let guard = map_attr.get();
 	let value_map = guard.get_map(root, field).expect("NPE: valueMap (checked by getEnumMap)");
 	match key {
-		SwitchKey::Int(i) => value_map.get(&JavaBoxed::Integer(*i)),
-		SwitchKey::Str(s) => value_map.get(&JavaBoxed::String(s.clone())),
+		Some(SwitchKey::Int(i)) => value_map.get(&JavaBoxed::Integer(*i)),
+		Some(SwitchKey::Str(s)) => value_map.get(&JavaBoxed::String(s.clone())),
 		_ => None,
 	}
 }
@@ -319,8 +325,8 @@ fn process_remapped_enum_switch(cx: &mut Ctx<'_>, _mth: MethodId, insn: InsnId, 
 	let case_count = SwitchInsn::get_keys(cx, insn).len() as i32;
 	let mut i: i32 = 0;
 	while i < case_count {
-		let key: SwitchKey = SwitchInsn::get_key(cx, insn, i);
-		let new_key: Option<FieldId> = value_map_get(&*cx.root, &value_map, enum_map_field, &key);
+		let key: Option<SwitchKey> = SwitchInsn::get_key(cx, insn, i);
+		let new_key: Option<FieldId> = value_map_get(&*cx.root, &value_map, enum_map_field, key.as_ref());
 		if new_key.is_none() {
 			return false;
 		}
@@ -328,7 +334,7 @@ fn process_remapped_enum_switch(cx: &mut Ctx<'_>, _mth: MethodId, insn: InsnId, 
 	}
 	if execute_replace(cx, insn, arg, inv_arg, &mut |cx, i| {
 		let key = SwitchInsn::get_key(cx, insn, i);
-		value_map_get(&*cx.root, &value_map, enum_map_field, &key).map(|f| SwitchKey::Field(FieldInfoRef::FieldNode(f)))
+		value_map_get(&*cx.root, &value_map, enum_map_field, key.as_ref()).map(|f| SwitchKey::Field(FieldInfoRef::FieldNode(f)))
 	}) {
 		cx.root.arenas.fields[enum_map_field].add_a_flag(AFlag::DONT_GENERATE);
 		let parent: ClassId = FieldNode::get_parent_class(&*cx.root, enum_map_field);

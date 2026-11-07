@@ -318,23 +318,33 @@ fn fix_cls_short_name(args: &JadxArgs, cls_name: &JStr) -> Option<JStr> {
 	Some(clean_cls_name)
 }
 
+/// `NameMapper.isValidIdentifier(str)` with a nullable `str`: `notEmpty(null)` is false.
+fn is_valid_identifier_nullable(str: Option<&JStr>) -> bool {
+	str.is_some_and(name_mapper::is_valid_identifier)
+}
+
+/// `NameMapper.isAllCharsPrintable(str)` with a nullable `str`: `str.length()` throws on null.
+fn is_all_chars_printable_nullable(str: Option<&JStr>) -> bool {
+	name_mapper::is_all_chars_printable(str.expect("NPE: NameMapper.isAllCharsPrintable(null)"))
+}
+
 /// Java `private static void checkFields(IAliasProvider aliasProvider, ClassNode cls, JadxArgs args)`.
 /// `args` is `root.get_args()` (see `check_names`).
 fn check_fields(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNode, cls: ClassId) {
-	let mut names: HashSet<JStr> = HashSet::new();
+	// JAVA: `Set<String>`; the alias is null after a `UserRenames` rename with a null new name.
+	let mut names: HashSet<Option<JStr>> = HashSet::new();
 	// cls.getFields() is not structurally changed by renames/attrs.
 	let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
 	for &field in fields.iter() {
 		let field_info = FieldNode::get_field_info(root, field);
-		let field_name = FieldInfo::get_alias(root, field_info);
+		let field_name: Option<JStr> = FieldInfo::get_alias_nullable(root, field_info);
 		let not_unique = !names.add(field_name.clone());
-		let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&field_name);
+		let not_valid = root.get_args().is_rename_valid() && !is_valid_identifier_nullable(field_name.as_ref());
 		let not_printable =
-			root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&field_name);
+			root.get_args().is_rename_printable() && !is_all_chars_printable_nullable(field_name.as_ref());
 		if not_unique || not_valid || not_printable {
-			// Rust FieldNode::rename takes a non-null alias.
-			let alias = alias_for_field(alias_provider, root, field)
-				.expect("NPE: RenameVisitor.java:187: field.rename(aliasProvider.forField(field))");
+			// JAVA: a null alias from the provider is stored as is (PORTING.md 28 j).
+			let alias = alias_for_field(alias_provider, root, field);
 			FieldNode::rename(root, field, alias);
 			let attr = RenameReasonAttr::new_attr_node_boolean_boolean(
 				&root.arenas.fields[field].notification_attr_node.line_attr_node.attr_node,
@@ -364,13 +374,12 @@ fn check_methods(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNod
 		}
 	}
 	for &mth in methods.iter() {
-		let alias = MethodNode::get_alias(root, mth);
-		let not_valid = root.get_args().is_rename_valid() && !name_mapper::is_valid_identifier(&alias);
-		let not_printable = root.get_args().is_rename_printable() && !name_mapper::is_all_chars_printable(&alias);
+		let alias: Option<JStr> = MethodNode::get_alias_nullable(root, mth);
+		let not_valid = root.get_args().is_rename_valid() && !is_valid_identifier_nullable(alias.as_ref());
+		let not_printable = root.get_args().is_rename_printable() && !is_all_chars_printable_nullable(alias.as_ref());
 		if not_valid || not_printable {
-			// Rust MethodNode::rename takes a non-null name.
-			let new_alias = alias_for_method(alias_provider, root, mth)
-				.expect("NPE: RenameVisitor.java:208: mth.rename(aliasProvider.forMethod(mth))");
+			// JAVA: a null alias from the provider is stored as is (PORTING.md 28 j).
+			let new_alias = alias_for_method(alias_provider, root, mth);
 			MethodNode::rename(root, mth, new_alias);
 			let attr = RenameReasonAttr::new_attr_node_boolean_boolean(
 				&root.arenas.methods[mth].notification_attr_node.line_attr_node.attr_node,
@@ -387,9 +396,8 @@ fn check_methods(alias_provider: &Shared<dyn IAliasProvider>, root: &mut RootNod
 			let signature =
 				MethodInfo::make_signature_boolean_boolean(root, MethodNode::get_method_info(root, mth), true, false);
 			if !names.add(signature) && can_rename(root, mth) {
-				// Rust MethodNode::rename takes a non-null name.
-				let new_alias = alias_for_method(alias_provider, root, mth)
-					.expect("NPE: RenameVisitor.java:217: mth.rename(aliasProvider.forMethod(mth))");
+				// JAVA: a null alias from the provider is stored as is (PORTING.md 28 j).
+				let new_alias = alias_for_method(alias_provider, root, mth);
 				MethodNode::rename(root, mth, new_alias);
 				add_method_attr(
 					root,
@@ -438,10 +446,10 @@ fn process_root_packages(alias_provider: &Shared<dyn IAliasProvider>, root: &mut
 		for &cls in classes.iter() {
 			let fields: Vec<FieldId> = ClassNode::get_fields(root, cls).to_vec();
 			for &field in fields.iter() {
-				if root_pkgs.contains(&FieldNode::get_alias(root, field)) {
-					// Rust FieldNode::rename takes a non-null alias.
-					let alias = alias_for_field(alias_provider, root, field)
-						.expect("NPE: RenameVisitor.java:250: field.rename(aliasProvider.forField(field))");
+				// JAVA: `rootPkgs.contains(null)` is false (the set has no null).
+				if FieldNode::get_alias_nullable(root, field).is_some_and(|alias| root_pkgs.contains(&alias)) {
+					// JAVA: a null alias from the provider is stored as is (PORTING.md 28 j).
+					let alias = alias_for_field(alias_provider, root, field);
 					FieldNode::rename(root, field, alias);
 					add_field_attr(
 						root,

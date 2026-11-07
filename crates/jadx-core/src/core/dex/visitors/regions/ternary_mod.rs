@@ -87,6 +87,8 @@ impl IRegionVisitor for TernaryMod {
 	}
 }
 
+crate::java_object!(TernaryMod, "jadx.core.dex.visitors.regions.TernaryMod");
+
 impl IRegionIterativeVisitor for TernaryMod {
 	/// Java `@Override public boolean visitRegion(MethodNode mth, IRegion region)`.
 	fn visit_region(&mut self, cx: &mut Ctx<'_>, mth: MethodId, region: RegionId) -> bool {
