@@ -23,6 +23,18 @@ Normalization (applied to both sides, so it is symmetric):
      they are real jadx-rs bugs. ERROR blocks are never collapsed (addErrors distinct() by
      message already makes them unique in Java).
 
+One-way tolerance (compare_dirs only, after normalization; not symmetric): HotSpot's
+OmitStackTraceInFastThrow replaces a hot implicit ArrayIndexOutOfBoundsException (an array index
+the JIT compiled) with a preallocated instance without message, so Java prints the bare
+`java.lang.ArrayIndexOutOfBoundsException` or `...: Index N out of bounds for length M` depending
+on when C2 compiled the site in that JVM run (JAVA-NONDET, DIVERGENCES.md `DebugInfoParser`).
+jadx-rs always prints the message and does not emulate the omission. A file that still differs
+compares equal when every differing line pair, aligned position by position, is a bare AIOOBE
+line in ref (optionally `Caused by: `-prefixed) against the same line plus the implicit-exception
+message `: Index <i> out of bounds for length <n>` in rs. Fast-throw only drops the whole message,
+so a ref line that carries a message must match exactly (other numbers, or an explicit message
+such as System.arraycopy's, still differ), and the normalized line counts must be equal.
+
 Usage:
   normalize.py FILE                 print FILE normalized
   normalize.py REF_DIR RS_DIR [-u]  list files that still differ after normalization
@@ -38,6 +50,10 @@ MORE_RE = re.compile(r'^\s*\t\.\.\. \d+ more\s*$')
 # JDK 14+ helpful NullPointerException messages (JEP 358): "Cannot <action> ... because ..." or
 # "Cannot <action> ..." alone (e.g. `Cannot throw exception`).
 HELPFUL_NPE_RE = re.compile(r'(java\.lang\.NullPointerException): Cannot .*$')
+# One-way AIOOBE tolerance: the whole line is an AIOOBE print (not code such as
+# `catch (ArrayIndexOutOfBounds...`); ref bare, rs with the implicit-exception message.
+AIOOBE_BARE_RE = re.compile(r'^\s*(?:Caused by: )?java\.lang\.ArrayIndexOutOfBoundsException$')
+AIOOBE_IMPLICIT_MSG = re.compile(r': Index -?\d+ out of bounds for length \d+$')
 COMMENT_START_RE = re.compile(r'^\s*/\*\s+JADX (WARN|ERROR|INFO|DEBUG)\b')
 WARN_START_RE = re.compile(r'^\s*/\*\s+JADX WARN\b')
 
@@ -89,6 +105,21 @@ def normalize_text(text):
 	return '\n'.join(out)
 
 
+def _fast_throw_equal(ref_lines, rs_lines):
+	"""One-way AIOOBE tolerance (module doc): the lists differ only where ref has a bare AIOOBE
+	line and rs has that line plus the implicit-exception message."""
+	if len(ref_lines) != len(rs_lines):
+		return False
+	for a, b in zip(ref_lines, rs_lines):
+		if a == b:
+			continue
+		if not AIOOBE_BARE_RE.match(a) or not b.startswith(a):
+			return False
+		if not AIOOBE_IMPLICIT_MSG.fullmatch(b[len(a):]):
+			return False
+	return True
+
+
 def _read(path):
 	with open(path, encoding='utf-8', errors='surrogateescape') as f:
 		return f.read()
@@ -111,7 +142,7 @@ def compare_dirs(ref_dir, rs_dir, unified=False):
 				continue
 			na = normalize_text(a)
 			nb = normalize_text(b)
-			if na == nb:
+			if na == nb or _fast_throw_equal(na.split('\n'), nb.split('\n')):
 				continue
 			differing += 1
 			print(f'Differ: {rel}')

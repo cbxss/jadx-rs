@@ -26,6 +26,7 @@ use crate::core::utils::{block_utils, insn_remover, list_utils};
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, FieldId, FieldInfoId, InsnId, InsnTree, MethodId, MethodInfoId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
+use crate::java::lang::aset;
 use crate::java::{JList, JResult, JStr, JStrBuilder};
 
 /// Java annotation on the class:
@@ -240,9 +241,10 @@ impl InlineMethods {
 				let reg_nums: Vec<i32> = mia.get().get_args_regs_nums().to_vec();
 				for i in 0..reg_nums.len() {
 					let arg: ArgId = InsnNode::get_arg(cx, insn, i as i32);
-					// JAVA: out-of-range index throws ArrayIndexOutOfBoundsException; Rust indexing
-					// panics (a negative i32 cast to usize is out of range too).
-					regs[reg_nums[i] as usize] = Some(arg);
+					// JAVA: `regs[regNums[i]] = arg` (InlineMethods.java:111), an `InsnArg[]` store: an
+					// out-of-range register (either direction) throws ArrayIndexOutOfBoundsException,
+					// caught at :141. `regNums[i]` is in range by the loop bound.
+					aset(&mut regs, reg_nums[i], Some(arg));
 				}
 				// replace args
 				let mut inl_args: JList<ArgId> = JList::new();

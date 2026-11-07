@@ -57,6 +57,7 @@ use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, FieldInfoId, InsnId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
+use crate::java::lang::aset;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 
 pub struct InsnDecoder {
@@ -135,9 +136,9 @@ impl InsnDecoder {
 				Err(e) => throw(e),
 			}
 			InsnNode::set_offset(cx, insn, offset);
-			// JAVA: instructions[offset] = insn; a negative offset wraps to a huge index, so the
-			// standard index-out-of-bounds panic stands in for ArrayIndexOutOfBoundsException.
-			instructions[offset as usize] = Some(insn);
+			// JAVA: `instructions[offset] = insn` (InsnDecoder.java:63), an `InsnNode[]` store: an
+			// out-of-range offset (either direction) throws ArrayIndexOutOfBoundsException.
+			aset(&mut instructions, offset, Some(insn));
 		});
 		instructions.into_boxed_slice()
 	}

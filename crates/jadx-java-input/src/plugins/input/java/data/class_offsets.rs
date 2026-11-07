@@ -1,5 +1,7 @@
 // Ported from jadx-plugins/jadx-java-input/src/main/java/jadx/plugins/input/java/data/ClassOffsets.java
 
+use jadx_java::java::lang::aget;
+
 use crate::plugins::input::java::data::constant_type::ConstantType;
 use crate::plugins::input::java::data::data_reader::DataReader;
 
@@ -96,9 +98,9 @@ impl ClassOffsets {
 
 	/// Java `public int getOffsetOfConstEntry(int num)`.
 	pub fn get_offset_of_const_entry(&self, num: i32) -> i32 {
-		// JAVA: out-of-range `num` throws ArrayIndexOutOfBoundsException -> indexing panic
-		// (a negative index wraps to a huge usize and also panics).
-		self.const_pool_offsets[num as usize]
+		// JAVA: `constPoolOffsets[num]` (ClassOffsets.java:73), an `int[]`: out of range (either
+		// direction) throws ArrayIndexOutOfBoundsException.
+		*aget(&self.const_pool_offsets[..], num)
 	}
 
 	/// Java `public int getAccessFlagsOffset()`.

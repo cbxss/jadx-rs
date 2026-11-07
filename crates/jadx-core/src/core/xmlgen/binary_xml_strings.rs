@@ -1,8 +1,8 @@
 // Ported from jadx-core/src/main/java/jadx/core/xmlgen/BinaryXMLStrings.java
 
 use crate::core::xmlgen::parser_stream::{STRING_CHARSET_UTF16, STRING_CHARSET_UTF8};
-use crate::java::exceptions::ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION;
 use crate::java::io::new_string;
+use crate::java::lang::aget;
 use crate::java::nio::{ByteBuffer, ByteOrder};
 use crate::java::util::Arrays;
 use crate::java::JStr;
@@ -115,13 +115,13 @@ fn extract_string8(str_array: &[i8], offset: i32) -> JStr {
 		return JStr::from(INVALID_STRING_PLACEHOLDER);
 	}
 	let mut start = offset.wrapping_add(skip_str_len8(str_array, offset));
-	let mut len = aget(str_array, start) as i32;
+	let mut len = *aget(str_array, start) as i32;
 	start = start.wrapping_add(1);
 	if len == 0 {
 		return JStr::new();
 	}
 	if (len & 0x80) != 0 {
-		len = ((len & 0x7F) << 8) | (aget(str_array, start) as i32 & 0xFF);
+		len = ((len & 0x7F) << 8) | (*aget(str_array, start) as i32 & 0xFF);
 		start = start.wrapping_add(1);
 	}
 	let arr: Vec<i8> = Arrays::copy_of_range(str_array, start, start.wrapping_add(len));
@@ -140,7 +140,7 @@ fn extract_string16(str_array: &[i8], offset: i32) -> JStr {
 		if end.wrapping_add(1) >= len {
 			break;
 		}
-		if aget(str_array, end) == 0 && aget(str_array, end.wrapping_add(1)) == 0 {
+		if *aget(str_array, end) == 0 && *aget(str_array, end.wrapping_add(1)) == 0 {
 			break;
 		}
 		end = end.wrapping_add(2);
@@ -150,18 +150,9 @@ fn extract_string16(str_array: &[i8], offset: i32) -> JStr {
 }
 
 fn skip_str_len8(str_array: &[i8], offset: i32) -> i32 {
-	if (aget(str_array, offset) as i32 & 0x80) == 0 { 1 } else { 2 }
+	if (*aget(str_array, offset) as i32 & 0x80) == 0 { 1 } else { 2 }
 }
 
 fn skip_str_len16(str_array: &[i8], offset: i32) -> i32 {
-	if (aget(str_array, offset.wrapping_add(1)) as i32 & 0x80) == 0 { 2 } else { 4 }
-}
-
-/// Java `byte[]` element read: an index out of range in either direction throws
-/// ArrayIndexOutOfBoundsException with the JDK's message.
-fn aget(arr: &[i8], i: i32) -> i8 {
-	if i < 0 || i as usize >= arr.len() {
-		jthrow!(ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION, "Index {} out of bounds for length {}", i, arr.len());
-	}
-	arr[i as usize]
+	if (*aget(str_array, offset.wrapping_add(1)) as i32 & 0x80) == 0 { 2 } else { 4 }
 }

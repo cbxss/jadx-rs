@@ -4,6 +4,7 @@
 
 use jadx_input_api::api::plugins::input::data::i_local_var::ILocalVar;
 use jadx_input_api::api::plugins::input::data::impl_::debug_info::DebugInfo;
+use jadx_java::java::lang::{aget, aget_mut, aset};
 use jadx_java::java::util::HashMap;
 use jadx_java::java::{JList, JStr};
 
@@ -108,13 +109,13 @@ impl DebugInfoParser {
 			let name = self.ext.get_string(name_id);
 			if let Some(name) = name {
 				if i < args_count {
-					let reg = self.arg_regs.as_ref().expect("NPE: argRegs")[i as usize];
+					let reg = *aget(self.arg_regs.as_ref().expect("NPE: argRegs"), i);
 					let type_ = self.arg_types.as_ref().expect("NPE: argTypes")[i as usize].clone();
 					let param_var = DexLocalVar::new_int_string_string(reg, Some(name), Some(type_));
 					self.start_var(param_var, addr);
 					// Java calls `paramVar.markAsParameter()` on the same object now held in
 					// `locals[regNum]` (set by `startVar`).
-					self.locals[reg as usize].as_mut().expect("NPE: paramVar").mark_as_parameter();
+					aget_mut(&mut self.locals, reg).as_mut().expect("NPE: paramVar").mark_as_parameter();
 					vars_info_found = true;
 				}
 			}
@@ -162,7 +163,7 @@ impl DebugInfoParser {
 				}
 				DBG_END_LOCAL => {
 					let reg_num = self.in_.read_uleb128();
-					if self.locals[reg_num as usize].is_some() {
+					if aget(&self.locals, reg_num).is_some() {
 						self.end_var(reg_num, addr);
 					}
 					vars_info_found = true;
@@ -214,9 +215,9 @@ impl DebugInfoParser {
 
 	/// Java `private void restartVar(int regNum, int addr)`.
 	fn restart_var(&mut self, reg_num: i32, addr: i32) {
-		if self.locals[reg_num as usize].is_some() {
+		if aget(&self.locals, reg_num).is_some() {
 			self.end_var(reg_num, addr);
-			let prev = self.locals[reg_num as usize].as_ref().expect("NPE: prev");
+			let prev = aget(&self.locals, reg_num).as_ref().expect("NPE: prev");
 			let new_var = DexLocalVar::new_int_string_string_string(
 				reg_num,
 				prev.get_name().cloned(),
@@ -230,11 +231,11 @@ impl DebugInfoParser {
 	/// Java `private void startVar(DexLocalVar newVar, int addr)`.
 	fn start_var(&mut self, mut new_var: DexLocalVar, addr: i32) {
 		let reg_num = new_var.get_reg_num();
-		if self.locals[reg_num as usize].is_some() {
+		if aget(&self.locals, reg_num).is_some() {
 			self.end_var(reg_num, addr);
 		}
 		new_var.start(addr);
-		self.locals[reg_num as usize] = Some(new_var);
+		aset(&mut self.locals, reg_num, Some(new_var));
 	}
 
 	/// Java `private void endVar(DexLocalVar var, int addr)`.
@@ -242,7 +243,7 @@ impl DebugInfoParser {
 	/// Every Java call site passes `locals[regNum]` (non-null), so the var is addressed by its
 	/// register slot here.
 	fn end_var(&mut self, reg_num: i32, addr: i32) {
-		let var = self.locals[reg_num as usize].as_mut().expect("NPE: var");
+		let var = aget_mut(&mut self.locals, reg_num).as_mut().expect("NPE: var");
 		if var.end(addr) {
 			// JAVA: Java adds the same object held in `locals[regNum]`; a snapshot is pushed instead
 			// of a `Shared<DexLocalVar>` handle (see the struct comment for why no later mutation can

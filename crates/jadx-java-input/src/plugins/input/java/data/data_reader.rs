@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 
+use jadx_java::java::lang::aget;
 use jadx_java::java::{Arrays, JList, JStr};
 
 use crate::plugins::input::java::data::const_pool_reader::ConstPoolReader;
@@ -70,10 +71,10 @@ impl DataReader {
 		self.set_offset(self.get_offset().wrapping_add(size));
 	}
 
-	// JAVA: `data[pos]`: a negative index wraps to a huge usize, so it panics like
-	// ArrayIndexOutOfBoundsException.
+	// JAVA: `data[pos]` / `d[pos++]` (DataReader.java:40, 47, 54-55, 63-64, 72-75, 83-86): a Java
+	// `byte[]` index, so out of range (either direction) throws ArrayIndexOutOfBoundsException.
 	fn byte_at(&self, pos: i32) -> i8 {
-		self.data[pos as usize]
+		*aget(&self.data[..], pos)
 	}
 
 	/// Java `public int readS1()`.

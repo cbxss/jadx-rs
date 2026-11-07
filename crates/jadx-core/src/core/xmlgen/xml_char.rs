@@ -9,6 +9,7 @@
 
 use std::sync::LazyLock;
 
+use crate::java::lang::aget;
 use crate::java::JStr;
 
 //
@@ -677,11 +678,10 @@ fn init_chars() -> Box<[i8]> {
 	chars
 } // <clinit>()
 
-/// Java `CHARS[c]` (byte promoted to int); a negative or too-large `c` panics like Java's
-/// ArrayIndexOutOfBoundsException.
+/// Java `CHARS[c]` (byte promoted to int; XMLChar.java:800-895), a `byte[]`: a negative or
+/// too-large `c` throws ArrayIndexOutOfBoundsException.
 fn chars_at(c: i32) -> i32 {
-	let idx = usize::try_from(c).expect("ArrayIndexOutOfBoundsException: XMLChar.CHARS");
-	CHARS[idx] as i32
+	*aget(&CHARS[..], c) as i32
 }
 
 //

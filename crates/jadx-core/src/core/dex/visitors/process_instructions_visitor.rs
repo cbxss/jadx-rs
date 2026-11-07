@@ -25,6 +25,7 @@ use crate::core::utils::insn_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, InsnId, MethodId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
+use crate::java::lang::aget;
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
 
 /// Java annotation on the class:
@@ -242,8 +243,9 @@ fn merge_move_result(cx: &mut Ctx<'_>, mth: MethodId, offset: i32, insn: InsnId,
 /// the array is `mth`'s instruction array (see `insns`).
 fn add_jump(cx: &mut Ctx<'_>, mth: MethodId, offset: i32, target: i32) {
 	match java_try(|| {
-		// Java: insnByOffset[target] -> AIOOBE (negative/too large index) or NPE (gap), both caught.
-		let target_insn = insns(cx, mth)[target as usize].expect("NPE: insnByOffset[target] is null");
+		// Java: `insnByOffset[target]` (ProcessInstructionsVisitor.java:153), an `InsnNode[]`:
+		// ArrayIndexOutOfBoundsException (negative/too large index) or NPE (gap), both caught.
+		let target_insn = (*aget(insns(cx, mth), target)).expect("NPE: insnByOffset[target] is null");
 		cx.body_of_mut(mth).insns[target_insn]
 			.add_attr_i_jadx_attr_type_t(&a_type::JUMP, JumpInfo::new(offset, target));
 		Ok(())
@@ -283,8 +285,9 @@ fn get_insn_at_offset(cx: &Ctx<'_>, insn_by_offset: &[Option<InsnId>], offset: i
 	let len = insn_by_offset.len() as i32;
 	let mut i = offset;
 	while i < len {
-		// Java: a negative offset throws ArrayIndexOutOfBoundsException here
-		let insn_node = insn_by_offset[i as usize];
+		// Java: `insnByOffset[i]` (ProcessInstructionsVisitor.java:174), an `InsnNode[]`: a negative
+		// offset throws ArrayIndexOutOfBoundsException here
+		let insn_node = *aget(insn_by_offset, i);
 		if let Some(insn_node) = insn_node {
 			if InsnNode::get_type(cx, insn_node) != InsnType::NOP {
 				return Some(insn_node);
