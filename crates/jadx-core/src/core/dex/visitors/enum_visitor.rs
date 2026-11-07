@@ -903,8 +903,11 @@ impl EnumVisitor {
 					let ctr_call: InsnId = cast_to_constructor_insn(cx, insn);
 					if ConstructorInsn::is_super(cx, ctr_call)
 						&& InsnNode::get_args_count(cx, ctr_call) != 0
-						&& MethodInfo::get_raw_full_id(cx.root, ConstructorInsn::get_call_mth(cx, ctr_call))
-							== ENUM_SUPER_CONSTRUCTOR_ID
+						&& MethodInfo::raw_full_id_equals(
+							cx.root,
+							ConstructorInsn::get_call_mth(cx, ctr_call),
+							ENUM_SUPER_CONSTRUCTOR_ID,
+						)
 					{
 						return Some(ctr_call);
 					}

@@ -208,9 +208,7 @@ impl UsageInfo {
 
 	/// Add method usage: {@code useMth} occurrence found in {@code mth} code
 	pub fn unresolved_method_use(&mut self, root: &RootNode, mth: MethodId, use_mth: MethodInfoId) {
-		static OBJECT_INIT_RAW_FULL_ID: std::sync::LazyLock<JStr> =
-			std::sync::LazyLock::new(|| JStr::from("java.lang.Object.<init>()V"));
-		if MethodInfo::get_raw_full_id(root, use_mth) == *OBJECT_INIT_RAW_FULL_ID {
+		if MethodInfo::raw_full_id_equals(root, use_mth, "java.lang.Object.<init>()V") {
 			// ignore default object constructor (called in every constructor)
 			return;
 		}

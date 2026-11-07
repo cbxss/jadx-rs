@@ -55,7 +55,7 @@ pub struct FieldNode {
 	pub(crate) java_node: Option<Box<JavaField>>,
 }
 
-const _: () = assert!(std::mem::size_of::<FieldNode>() == 88);
+const _: () = assert!(std::mem::size_of::<FieldNode>() == 80);
 
 /// Java `public static FieldNode build(ClassNode cls, IFieldData fieldData)`.
 /// The new node is allocated in `root.arenas.fields` (Java `new`).

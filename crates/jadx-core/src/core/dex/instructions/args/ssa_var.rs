@@ -45,7 +45,7 @@ pub struct SSAVar {
 }
 
 // Layout check (PORTING.md 23 M2, M4): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`
-const _: () = assert!(std::mem::size_of::<SSAVar>() == 96);
+const _: () = assert!(std::mem::size_of::<SSAVar>() == 88);
 
 impl SSAVar {
     pub fn new(cx: &mut Ctx<'_>, reg_num: i32, v: i32, assign: ArgId) -> SsaVarId {

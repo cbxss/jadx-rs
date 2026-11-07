@@ -57,7 +57,17 @@ pub struct RootArenas {
 	/// entry is. Written by `Unit::put_body` in the same operation that appends the slot, never on
 	/// read; `BodySlot::NONE` (also past the end) for a method that has no entry in any unit.
 	pub method_body_slot: IdVec<MethodId, BodySlot>,
+	/// Column (PORTING.md 26 B2): the interned `ClassInfo.makeRawFullName()` string that the
+	/// `MethodInfo`s of the class share (`method_info::intern_raw_cls_name`).
+	pub class_raw_name: IdVec<ClassInfoId, Option<crate::java::JStr>>,
+	/// Column (PORTING.md 26 B4): the `METHOD_DETAILS` attribute object of each `MethodNode`.
+	/// Java stores the `MethodNode` itself as the attribute value, one object per method; this is
+	/// that object's identity, created at its first `addAttr` (`MethodDetails::into_attr`).
+	pub method_details_attr: IdVec<MethodId, Option<crate::ir::AttrRef<MethodDetailsAttr>>>,
+	/// Column (PORTING.md 26 B4): as `method_details_attr`, for each `ClspMethod`.
+	pub clsp_method_details_attr: IdVec<ClspMethodId, Option<crate::ir::AttrRef<MethodDetailsAttr>>>,
 }
+use crate::core::dex::nodes::i_method_details::MethodDetailsAttr;
 
 /// Location of a method's most recent body entry: its unit and the slot index in that unit's
 /// `bodies` (PORTING.md 21a "Method bodies"). The `MULTI` bit marks a method that also has an
@@ -261,19 +271,29 @@ pub struct Unit {
 	/// A `CodeVarId` is held by a body of this unit (an `SSAVar`, a `DeclareVariablesAttr` of a
 	/// region), transiently during a pass, or by a `ForeignSsaVar` of an `InsnTree` copied out of
 	/// one of this unit's bodies (`MethodInlineAttr` / `FieldInitInsnAttr`, pinned attributes that
-	/// outlive the body). When no body is left and no tree holds one (`code_vars_escaped`), the
+	/// outlive the body). When no body is left and no tree holds one (`escaped_code_vars` empty), the
 	/// CodeVars are unreachable (Java: collected) and `reset_code_vars_if_no_body` drops them; IDs
 	/// are not reused (`GenArena`, PORTING.md 23 M3).
 	pub code_vars: GenArena<CodeVarId, CodeVar>,
-	/// Not Java (PORTING.md 23 M3): set once an `InsnTree` records a `CodeVarId` of this unit
-	/// (`InsnTree::copy_from`). Java keeps such a CodeVar alive through the pinned attribute's
-	/// `InsnNode -> RegisterArg -> SSAVar -> CodeVar` chain, and `RegisterArg.toString()` of the
-	/// copy reads its name, so this unit's CodeVars are then never dropped.
-	code_vars_escaped: bool,
+	/// Not Java (PORTING.md 23 M3, 26 B3): every `CodeVarId` of this unit that an `InsnTree`
+	/// recorded (`InsnTree::copy_from`), sorted, no duplicates. Java keeps such a CodeVar alive
+	/// through the pinned attribute's `InsnNode -> RegisterArg -> SSAVar -> CodeVar` chain, and
+	/// `RegisterArg.toString()` of the copy (or of a register materialized from it in any body of
+	/// any unit, `MethodBody::s_var_view`) reads its name. Those holders are not all reachable from
+	/// this unit, so these CodeVars are sweep roots, and while the list is non-empty this unit's
+	/// CodeVars are never dropped as a whole (`reset_code_vars_if_no_body`).
+	escaped_code_vars: Vec<CodeVarId>,
 	/// Not Java (PORTING.md 25 L1): number of `ProcessClass.process` calls running on this unit
 	/// (nested ones included). A pass up the stack may hold body IDs of this unit in locals, so
 	/// `sweep` runs only in the outermost one.
 	pub busy: u32,
+	/// Not Java (PORTING.md 26 B3): set while `ProcessClass.generateCode` processes the
+	/// dependencies of a class of this unit. A dependency linked into this unit (e.g. a
+	/// `$$ExternalSyntheticLambda` top-level class) is processed on it, and sweeping the whole
+	/// unit after each of them repeats the full mark; the sweep is recorded in `sweep_pending`
+	/// instead and runs once after the dependency loops, before the class's codegen.
+	pub defer_sweep: bool,
+	pub sweep_pending: bool,
 }
 
 /// One `Unit.bodies` slot: the method, its current body, and the pins/retired bodies of that
@@ -305,22 +325,33 @@ struct BodyPins {
 impl Unit {
 	/// A unit with no body entries (`RootNode.get_class_unit`; the `with_unit` placeholder).
 	pub fn new(id: UnitId, top: ClassId) -> Unit {
-		Unit { id, top, bodies: Vec::new(), code_vars: GenArena::new(), code_vars_escaped: false, busy: 0 }
+		Unit {
+			id,
+			top,
+			bodies: Vec::new(),
+			code_vars: GenArena::new(),
+			escaped_code_vars: Vec::new(),
+			busy: 0,
+			defer_sweep: false,
+			sweep_pending: false,
+		}
 	}
 
-	/// Not Java (PORTING.md 23 M3): a `CodeVarId` of this unit was stored outside its bodies (see
-	/// `code_vars_escaped`); the CodeVars stay for the rest of the run.
-	pub fn mark_code_vars_escaped(&mut self) {
-		self.code_vars_escaped = true;
+	/// Not Java (PORTING.md 23 M3, 26 B3): `cv`, a `CodeVarId` of this unit, was stored outside its
+	/// bodies (see `escaped_code_vars`); it stays for the rest of the run.
+	pub fn mark_code_var_escaped(&mut self, cv: CodeVarId) {
+		if let Err(i) = self.escaped_code_vars.binary_search_by_key(&cv.0, |c| c.0) {
+			self.escaped_code_vars.insert(i, cv);
+		}
 	}
 
 	/// Not Java (PORTING.md 23 M3): `MethodNode.unload` calls this after dropping a body. When no
 	/// slot of this unit has a loaded body or a retired (pinned) one, and no `InsnTree` holds one
-	/// of its CodeVars (`code_vars_escaped`), nothing references this unit's CodeVars any more, so
+	/// of its CodeVars (`escaped_code_vars`), nothing references this unit's CodeVars any more, so
 	/// they are dropped (Java: garbage collected). IDs continue after
 	/// the dropped ones, so identity-hash order is unchanged and a stale ID panics.
 	pub fn reset_code_vars_if_no_body(&mut self) {
-		if self.code_vars.is_empty() || self.code_vars_escaped {
+		if self.code_vars.is_empty() || !self.escaped_code_vars.is_empty() {
 			return;
 		}
 		// Reverse: unload runs in slot order, so a still-loaded body is usually near the end.
@@ -348,13 +379,13 @@ impl Unit {
 	/// insns, args, SSA vars, regions, conditions, compares) and of its `code_vars` that is not
 	/// reachable from the unit's roots (see `ir/sweep.rs`): Java's garbage collector frees these.
 	/// Called where a class stays loaded after processing, with no pass of this unit on the stack.
-	/// Skipped while any body of the unit is pinned or retired. Returns the number of objects freed,
-	/// or `None` when the sweep was skipped or abandoned.
+	/// A pinned current body is swept like any other: its pin holders (`FieldReplaceAttr`s on the
+	/// fields of its own class) are traced with the unit's class and field nodes. Retired bodies
+	/// are never swept (PORTING.md 26 B3); every object in them is a root for the CodeVars and
+	/// `BodyRef`s it holds. Returns the number of objects freed, or `None` when the sweep was
+	/// skipped or abandoned.
 	pub fn sweep(&mut self, root: &RootNode) -> Option<usize> {
 		use crate::ir::sweep::{BodyMarks, Kind, Marker, Trace};
-		if self.bodies.iter().any(|e| e.pins.as_deref().is_some_and(|p| !p.pinned.is_empty() || !p.retired.is_empty())) {
-			return None;
-		}
 		let audit = sweep_audit();
 		let n = self.bodies.len();
 		let mut marks: Vec<Option<BodyMarks>> = Vec::with_capacity(n);
@@ -370,6 +401,7 @@ impl Unit {
 						b.regions.len(),
 						b.conds.len(),
 						b.compares.len(),
+						b.rare.as_deref().map_or(0, |r| r.loops.len()),
 					])));
 					slot_keys.push(Some((e.mth, b.epoch)));
 					by_mth.push((e.mth, i as u32));
@@ -445,16 +477,20 @@ impl Unit {
 				}
 			}
 		}
-		m.cur = None;
-		if self.code_vars_escaped {
-			// An `InsnTree` holds CodeVars of this unit: every CodeVar is a root.
-			let base = self.code_vars.base();
-			for i in 0..cv_len {
-				let id = CodeVarId::from_index(base + i);
-				if self.code_vars.try_get(id).is_some() {
-					m.code_var(id);
+		// Retired (pinned, replaced) bodies: not swept; every object in them is a root. Their bare
+		// IDs name no swept object (`NO_BODY`); their CodeVars and `BodyRef`s are marked.
+		m.cur = Some(crate::ir::sweep::NO_BODY);
+		for e in self.bodies.iter() {
+			if let Some(p) = e.pins.as_deref() {
+				for (_, b) in p.retired.iter() {
+					b.trace_all(&mut m);
 				}
 			}
+		}
+		m.cur = None;
+		// CodeVars an `InsnTree` recorded (their holders may be in other units).
+		for &cv in &self.escaped_code_vars {
+			m.code_var(cv);
 		}
 		loop {
 			if let Some((slot, kind, id)) = m.work.pop() {
@@ -467,6 +503,7 @@ impl Unit {
 					Kind::Region => b.regions.try_get(RegionId(id)).map(|x| x.trace(&mut m)),
 					Kind::Cond => b.conds.try_get(CondId(id)).map(|x| x.trace(&mut m)),
 					Kind::Compare => b.compares.try_get(CompareId(id)).map(|x| x.trace(&mut m)),
+					Kind::Loop => b.rare.as_deref().and_then(|r| r.loops.try_get(LoopId(id))).map(|x| x.trace(&mut m)),
 				};
 				if found.is_none() {
 					m.fail(format!("reachable {:?} {} in slot {} was already swept", kind, id, slot));
@@ -498,6 +535,9 @@ impl Unit {
 				freed += b.regions.sweep(&mk.bits[Kind::Region as usize], audit);
 				freed += b.conds.sweep(&mk.bits[Kind::Cond as usize], audit);
 				freed += b.compares.sweep(&mk.bits[Kind::Compare as usize], audit);
+				if let Some(r) = b.rare.as_deref_mut() {
+					freed += r.loops.sweep(&mk.bits[Kind::Loop as usize], audit);
+				}
 			}
 		}
 		freed += self.code_vars.sweep(&m.cv_bits, audit);
@@ -656,35 +696,63 @@ pub struct MethodBody {
 	// ---- `MethodNode` fields with scope `body(MethodBody)` (OWNERSHIP.tsv) ----
 	// `blocks` and `loops` name the arenas, so the Java lists `blocks` / `loops` are
 	// `basic_blocks` / `loops_list`.
+	/// Java `MethodNode.blocksMaxCId`.
+	pub blocks_max_c_id: i32,
 	/// Java `MethodNode.thisArg` (null for static methods).
-	pub this_arg: Option<ArgId>,
+	pub this_arg: OptId<ArgId>,
 	/// Java `MethodNode.argsList` (null until `initArguments` assigns it).
 	pub args_list: Option<JList<ArgId>>,
 	/// Java `MethodNode.instructions`: indexed by offset with gaps; nulled by `unloadInsnArr`.
 	pub instructions: Option<Box<[Option<InsnId>]>>,
 	/// Java `MethodNode.blocks` (null between load and BlockSplitter).
 	pub basic_blocks: Option<JList<BlockId>>,
-	/// Java `MethodNode.blocksMaxCId`.
-	pub blocks_max_c_id: i32,
 	/// Java `MethodNode.enterBlock`.
-	pub enter_block: Option<BlockId>,
+	pub enter_block: OptId<BlockId>,
 	/// Java `MethodNode.exitBlock`.
-	pub exit_block: Option<BlockId>,
+	pub exit_block: OptId<BlockId>,
 	/// Java `MethodNode.sVars` (`emptyList()` when unloaded, never null).
 	pub s_vars: JList<SsaVarId>,
-	/// Java `MethodNode.exceptionHandlers` (`emptyList()` when unloaded, never null).
-	pub exception_handlers: JList<HandlerId>,
-	/// Java `MethodNode.loops` (`emptyList()` when unloaded; `lockList` makes it immutable).
-	pub loops_list: JList<LoopId>,
 	/// Java `MethodNode.region`.
-	pub region: Option<RegionId>,
+	pub region: OptId<RegionId>,
+	// Java `MethodNode.exceptionHandlers` / `loops` are in `RareArenas` (PORTING.md 26 B5):
+	// `exception_handlers()` / `loops_list()`.
 }
 
-const _: () = assert!(std::mem::size_of::<MethodBody>() == 448);
+// PORTING.md 26 B5: 448 -> 256 B (`Store` 32 -> 16 B, `OptId`, the handler / loop lists in
+// `RareArenas`).
+const _: () = assert!(std::mem::size_of::<MethodBody>() <= 256);
+
+/// Not Java (PORTING.md 26 B5): a nullable body-scope ID in 4 B (`Option<I>` takes 8). `u32::MAX`
+/// is null; arena IDs never reach it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OptId<I>(u32, std::marker::PhantomData<I>);
+
+impl<I: crate::ir::arena::ArenaId> OptId<I> {
+	/// `null`.
+	pub const NONE: Self = OptId(u32::MAX, std::marker::PhantomData);
+
+	pub fn new(id: Option<I>) -> Self {
+		match id {
+			None => Self::NONE,
+			Some(id) => {
+				let i = u32::try_from(id.index()).ok().filter(|&i| i != u32::MAX).expect("OptId overflow");
+				OptId(i, std::marker::PhantomData)
+			}
+		}
+	}
+
+	pub fn some(id: I) -> Self {
+		Self::new(Some(id))
+	}
+
+	#[inline]
+	pub fn get(self) -> Option<I> {
+		if self.0 == u32::MAX { None } else { Some(I::from_index(self.0 as usize)) }
+	}
+}
 
 /// The body arenas that most methods leave empty (no loops, no try/catch, no `InsnContainer`s),
 /// boxed out of `MethodBody` so an empty set costs one null pointer (PORTING.md 23 M2).
-#[derive(Default)]
 pub struct RareArenas {
 	pub insn_containers: Arena<InsnContainerId, InsnContainer>,
 	pub loops: Arena<LoopId, LoopInfo>,
@@ -695,6 +763,26 @@ pub struct RareArenas {
 	/// by `InsnTree::copy_into` with fresh IDs). Kept out of the arg so `InsnArg` stays 48 B; read
 	/// only by `RegisterArg.toString()` through `MethodBody::s_var_view`.
 	pub s_var_views: Vec<(ArgId, std::sync::Arc<crate::ir::insn_tree::ForeignSsaVar>)>,
+	/// Java `MethodNode.exceptionHandlers` (`emptyList()` when unloaded, never null). Here because
+	/// a non-empty list holds `handlers` IDs (PORTING.md 26 B5); see `MethodBody::exception_handlers`.
+	pub exception_handlers: JList<HandlerId>,
+	/// Java `MethodNode.loops` (`emptyList()` when unloaded; `lockList` makes it immutable). Here
+	/// because a non-empty list holds `loops` IDs (PORTING.md 26 B5); see `MethodBody::loops_list`.
+	pub loops_list: JList<LoopId>,
+}
+
+impl Default for RareArenas {
+	fn default() -> Self {
+		RareArenas {
+			insn_containers: Arena::new(),
+			loops: Arena::new(),
+			handlers: Arena::new(),
+			try_blocks: Arena::new(),
+			s_var_views: Vec::new(),
+			exception_handlers: JList::empty_list(),
+			loops_list: JList::empty_list(),
+		}
+	}
 }
 
 impl MethodBody {
@@ -711,6 +799,62 @@ impl MethodBody {
 		self.rare.get_or_insert_with(Box::default)
 	}
 
+	/// Java `MethodNode.exceptionHandlers` for reading (empty without rare arenas).
+	#[inline]
+	pub fn exception_handlers(&self) -> &[HandlerId] {
+		match self.rare.as_deref() {
+			Some(r) => &r.exception_handlers,
+			None => &[],
+		}
+	}
+
+	/// Java `MethodNode.exceptionHandlers` for writing (`add` / `removeIf`); creates the rare arenas.
+	pub fn exception_handlers_mut(&mut self) -> &mut JList<HandlerId> {
+		&mut self.rare_mut().exception_handlers
+	}
+
+	/// `exceptionHandlers = list`. Without rare arenas an empty list is not stored: the field
+	/// stays the unload value `emptyList()`. Every Java writer of the field replaces an empty list
+	/// before adding (`addExceptionHandler`), and `removeIf` on any empty list is `false`, so the
+	/// kind of an empty list is never observed (PORTING.md 26 B5).
+	pub fn set_exception_handlers(&mut self, list: JList<HandlerId>) {
+		if list.is_empty() && self.rare.is_none() {
+			return;
+		}
+		self.rare_mut().exception_handlers = list;
+	}
+
+	/// Java `MethodNode.loops` for reading (empty without rare arenas).
+	#[inline]
+	pub fn loops_list(&self) -> &[LoopId] {
+		match self.rare.as_deref() {
+			Some(r) => &r.loops_list,
+			None => &[],
+		}
+	}
+
+	/// Java `MethodNode.loops` for writing (`add`); creates the rare arenas.
+	pub fn loops_list_mut(&mut self) -> &mut JList<LoopId> {
+		&mut self.rare_mut().loops_list
+	}
+
+	/// `loops = list`; an empty list without rare arenas is not stored, as in
+	/// `set_exception_handlers` (`registerLoop` replaces an empty list before adding).
+	pub fn set_loops_list(&mut self, list: JList<LoopId>) {
+		if list.is_empty() && self.rare.is_none() {
+			return;
+		}
+		self.rare_mut().loops_list = list;
+	}
+
+	/// `std::mem::take` of `loops` (an empty `ArrayList` is left, as `take` of the field did).
+	pub fn take_loops_list(&mut self) -> JList<LoopId> {
+		match self.rare.as_deref_mut() {
+			Some(r) => std::mem::take(&mut r.loops_list),
+			None => JList::empty_list(),
+		}
+	}
+
 	/// Not Java (PORTING.md 25 L3): the `ForeignSsaVar` of `arg` (a register copied from another
 	/// body's stored insn), if it has one (see `RareArenas.s_var_views`).
 	pub fn s_var_view(&self, arg: ArgId) -> Option<&std::sync::Arc<crate::ir::insn_tree::ForeignSsaVar>> {
@@ -719,19 +863,20 @@ impl MethodBody {
 	}
 
 	/// Not Java (PORTING.md 25 L1): the sweep roots of this body: the `MethodNode` body fields,
-	/// and every block and rare-arena object (those arenas are never swept).
+	/// and every block and rare-arena object except `LoopInfo`s (those arenas are never swept;
+	/// loops are, PORTING.md 26 B3).
 	pub fn trace_roots(&self, m: &mut crate::ir::sweep::Marker) {
 		use crate::ir::sweep::Trace;
-		self.this_arg.trace(m);
+		self.this_arg.get().trace(m);
 		self.args_list.trace(m);
 		self.instructions.trace(m);
 		self.basic_blocks.trace(m);
-		self.enter_block.trace(m);
-		self.exit_block.trace(m);
+		self.enter_block.get().trace(m);
+		self.exit_block.get().trace(m);
 		self.s_vars.trace(m);
-		self.exception_handlers.trace(m);
-		self.loops_list.trace(m);
-		self.region.trace(m);
+		self.exception_handlers().trace(m);
+		self.loops_list().trace(m);
+		self.region.get().trace(m);
 		for id in self.blocks.ids() {
 			self.blocks[id].trace(m);
 		}
@@ -739,15 +884,36 @@ impl MethodBody {
 			for id in rare.insn_containers.ids() {
 				rare.insn_containers[id].trace(m);
 			}
-			for id in rare.loops.ids() {
-				rare.loops[id].trace(m);
-			}
 			for id in rare.handlers.ids() {
 				rare.handlers[id].trace(m);
 			}
 			for id in rare.try_blocks.ids() {
 				rare.try_blocks[id].trace(m);
 			}
+		}
+	}
+
+	/// Not Java (PORTING.md 26 B3): trace every live object of this body (a retired body, which is
+	/// never swept: all of its objects are roots).
+	fn trace_all(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace;
+		fn all<I: crate::ir::arena::ArenaId, T: Trace>(a: &Arena<I, T>, m: &mut crate::ir::sweep::Marker) {
+			for id in a.ids() {
+				if let Some(x) = a.try_get(id) {
+					x.trace(m);
+				}
+			}
+		}
+		// `trace_roots` covers the blocks and the never-swept rare arenas.
+		self.trace_roots(m);
+		all(&self.insns, m);
+		all(&self.args, m);
+		all(&self.ssa_vars, m);
+		all(&self.regions, m);
+		all(&self.conds, m);
+		all(&self.compares, m);
+		if let Some(rare) = self.rare.as_deref() {
+			all(&rare.loops, m);
 		}
 	}
 
@@ -784,17 +950,15 @@ impl MethodBody {
 			conds: Arena::new(),
 			compares: Arena::new(),
 			rare: None,
-			this_arg: None,
+			this_arg: OptId::NONE,
 			args_list: None,
 			instructions: None,
 			basic_blocks: None,
 			blocks_max_c_id: 0,
-			enter_block: None,
-			exit_block: None,
+			enter_block: OptId::NONE,
+			exit_block: OptId::NONE,
 			s_vars: JList::empty_list(),
-			exception_handlers: JList::empty_list(),
-			loops_list: JList::empty_list(),
-			region: None,
+			region: OptId::NONE,
 		}
 	}
 }

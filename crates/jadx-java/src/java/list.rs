@@ -15,7 +15,10 @@
 //! `JList::empty_list()` / `JList::singleton_list(e)` / `JList::unmodifiable(..)`: mutators throw
 //! `UnsupportedOperationException` exactly where the JDK's do (see each method).
 
+use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
 use std::ops::Deref;
+use std::ptr::NonNull;
 
 use super::exceptions::{
 	throw, JavaThrowable, CONCURRENT_MODIFICATION_EXCEPTION, NO_SUCH_ELEMENT_EXCEPTION, UNSUPPORTED_OPERATION_EXCEPTION,
@@ -33,17 +36,114 @@ enum Kind {
 	Unmodifiable,
 }
 
-#[derive(Clone, Debug)]
+/// Layout (not Java; PORTING.md 26 B6): the elements are the raw parts of a `Vec<T>` (buffer
+/// pointer plus `u32` length and capacity), so a list is 24 B instead of 32 (a `Vec` plus the
+/// modCount and kind). Every mutation goes through `with_vec`, which lends the buffer out as the
+/// `Vec` it is and stores its parts back afterwards (also when the operation unwinds), so growth,
+/// order and panic behavior are `Vec`'s.
 pub struct JList<T> {
-	items: Vec<T>,
+	ptr: NonNull<T>,
+	len: u32,
+	cap: u32,
 	mod_count: u32,
 	kind: Kind,
+	_own: PhantomData<T>,
+}
+
+const _: () = assert!(std::mem::size_of::<JList<u32>>() == 24);
+
+// The list owns its elements, as `Vec<T>` does.
+unsafe impl<T: Send> Send for JList<T> {}
+unsafe impl<T: Sync> Sync for JList<T> {}
+
+/// Writes the `Vec` lent out by `JList::with_vec` back into the list, also on unwind.
+struct VecLoan<'a, T> {
+	list: &'a mut JList<T>,
+	v: ManuallyDrop<Vec<T>>,
+}
+
+impl<T> Drop for VecLoan<'_, T> {
+	fn drop(&mut self) {
+		let v = &mut *self.v;
+		self.list.len = u32::try_from(v.len()).expect("JList length overflow");
+		self.list.cap = u32::try_from(v.capacity()).expect("JList capacity overflow");
+		self.list.ptr = NonNull::new(v.as_mut_ptr()).expect("Vec buffer is non-null");
+	}
+}
+
+impl<T> JList<T> {
+	#[inline]
+	fn from_parts(items: Vec<T>, mod_count: u32, kind: Kind) -> Self {
+		const { assert!(std::mem::size_of::<T>() != 0, "JList of a zero-sized type") };
+		let mut v = ManuallyDrop::new(items);
+		JList {
+			len: u32::try_from(v.len()).expect("JList length overflow"),
+			cap: u32::try_from(v.capacity()).expect("JList capacity overflow"),
+			ptr: NonNull::new(v.as_mut_ptr()).expect("Vec buffer is non-null"),
+			mod_count,
+			kind,
+			_own: PhantomData,
+		}
+	}
+
+	#[inline(always)]
+	fn slice(&self) -> &[T] {
+		// SAFETY: `ptr` / `len` are the buffer and length of a `Vec<T>` this list owns.
+		unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
+	}
+
+	#[inline(always)]
+	fn slice_mut(&mut self) -> &mut [T] {
+		// SAFETY: as `slice`; `&mut self` makes the borrow unique.
+		unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize) }
+	}
+
+	/// Runs `f` on the elements as the `Vec` they are stored as.
+	#[inline]
+	fn with_vec<R>(&mut self, f: impl FnOnce(&mut Vec<T>) -> R) -> R {
+		// SAFETY: `ptr` / `len` / `cap` are the raw parts of a `Vec<T>` this list owns. The
+		// `ManuallyDrop` never frees it; `VecLoan` stores the (possibly reallocated) parts back.
+		let v = unsafe { Vec::from_raw_parts(self.ptr.as_ptr(), self.len as usize, self.cap as usize) };
+		let mut loan = VecLoan { list: self, v: ManuallyDrop::new(v) };
+		f(&mut loan.v)
+	}
+
+	/// Moves the elements out as their `Vec`, leaving nothing to drop.
+	#[inline]
+	fn take_vec(self) -> Vec<T> {
+		let this = ManuallyDrop::new(self);
+		// SAFETY: as `with_vec`; `this` is never dropped, so the buffer is owned once.
+		unsafe { Vec::from_raw_parts(this.ptr.as_ptr(), this.len as usize, this.cap as usize) }
+	}
+}
+
+impl<T> Drop for JList<T> {
+	fn drop(&mut self) {
+		// SAFETY: as `with_vec`; the parts are dropped once, here.
+		drop(unsafe { Vec::from_raw_parts(self.ptr.as_ptr(), self.len as usize, self.cap as usize) });
+	}
+}
+
+impl<T: Clone> Clone for JList<T> {
+	fn clone(&self) -> Self {
+		JList::from_parts(self.slice().to_vec(), self.mod_count, self.kind)
+	}
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for JList<T> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("JList")
+			.field("items", &self.slice())
+			.field("mod_count", &self.mod_count)
+			.field("kind", &self.kind)
+			.finish()
+	}
 }
 
 /// `List.equals`: same elements in order; the list class and modCount don't matter.
 impl<T: PartialEq> PartialEq for JList<T> {
 	fn eq(&self, other: &Self) -> bool {
-		self.items == other.items
+		self.slice() == other.slice()
 	}
 }
 
@@ -51,13 +151,13 @@ impl<T: Eq> Eq for JList<T> {}
 
 impl<T> Default for JList<T> {
 	fn default() -> Self {
-		JList { items: Vec::new(), mod_count: 0, kind: Kind::ArrayList }
+		JList::from_parts(Vec::new(), 0, Kind::ArrayList)
 	}
 }
 
 impl<T> From<Vec<T>> for JList<T> {
 	fn from(items: Vec<T>) -> Self {
-		JList { items, mod_count: 0, kind: Kind::ArrayList }
+		JList::from_parts(items, 0, Kind::ArrayList)
 	}
 }
 
@@ -69,7 +169,7 @@ fn unsupported() -> ! {
 impl<T> Deref for JList<T> {
 	type Target = [T];
 	fn deref(&self) -> &[T] {
-		&self.items
+		self.slice()
 	}
 }
 
@@ -79,24 +179,24 @@ impl<T> JList<T> {
 	}
 
 	pub fn with_capacity(cap: usize) -> Self {
-		JList { items: Vec::with_capacity(cap), mod_count: 0, kind: Kind::ArrayList }
+		JList::from_parts(Vec::with_capacity(cap), 0, Kind::ArrayList)
 	}
 
 	/// `Collections.emptyList()`.
 	pub fn empty_list() -> Self {
-		JList { items: Vec::new(), mod_count: 0, kind: Kind::Empty }
+		JList::from_parts(Vec::new(), 0, Kind::Empty)
 	}
 
 	/// `Collections.singletonList(e)`.
 	pub fn singleton_list(e: T) -> Self {
-		JList { items: vec![e], mod_count: 0, kind: Kind::Singleton }
+		JList::from_parts(vec![e], 0, Kind::Singleton)
 	}
 
 	/// `Collections.unmodifiableList(list)` / `List.of(..)` / `stream().toList()`: an unmodifiable
 	/// copy. (Java's `unmodifiableList` is a view; if a caller relies on seeing later changes of the
 	/// source, keep the source behind `Shared` and report it.)
 	pub fn unmodifiable(items: impl Into<Vec<T>>) -> Self {
-		JList { items: items.into(), mod_count: 0, kind: Kind::Unmodifiable }
+		JList::from_parts(items.into(), 0, Kind::Unmodifiable)
 	}
 
 	/// True for lists whose `add` throws `UnsupportedOperationException`.
@@ -118,21 +218,21 @@ impl<T> JList<T> {
 	pub fn add(&mut self, e: T) {
 		self.check_mutable();
 		self.mod_count = self.mod_count.wrapping_add(1);
-		self.items.push(e);
+		self.with_vec(|v| v.push(e));
 	}
 
 	/// `add(index, e)`.
 	pub fn insert(&mut self, i: usize, e: T) {
 		self.check_mutable();
 		self.mod_count = self.mod_count.wrapping_add(1);
-		self.items.insert(i, e);
+		self.with_vec(|v| v.insert(i, e));
 	}
 
 	/// `remove(int index)`.
 	pub fn remove_at(&mut self, i: usize) -> T {
 		self.check_mutable();
 		self.mod_count = self.mod_count.wrapping_add(1);
-		self.items.remove(i)
+		self.with_vec(|v| v.remove(i))
 	}
 
 	/// `remove(Object)` with Java `equals` given as `eq`: removes the first match. `emptyList` /
@@ -142,7 +242,7 @@ impl<T> JList<T> {
 		if self.kind == Kind::Unmodifiable {
 			unsupported();
 		}
-		match self.items.iter().position(&mut eq) {
+		match self.slice().iter().position(&mut eq) {
 			Some(i) => {
 				self.remove_at(i);
 				true
@@ -160,9 +260,9 @@ impl<T> JList<T> {
 			Kind::Empty => return false,
 			Kind::Singleton | Kind::Unmodifiable => unsupported(),
 		}
-		let before = self.items.len();
-		self.items.retain(|e| !pred(e));
-		let removed = self.items.len() != before;
+		let before = self.len;
+		self.with_vec(|v| v.retain(|e| !pred(e)));
+		let removed = self.len != before;
 		if removed {
 			self.mod_count = self.mod_count.wrapping_add(1);
 		}
@@ -172,13 +272,13 @@ impl<T> JList<T> {
 	/// `set(i, e)`: not a structural modification.
 	pub fn set(&mut self, i: usize, e: T) -> T {
 		self.check_mutable();
-		std::mem::replace(&mut self.items[i], e)
+		std::mem::replace(&mut self.slice_mut()[i], e)
 	}
 
 	/// Mutable element access (stands for `set(i, ..)`), so immutable lists throw.
 	pub fn get_mut(&mut self, i: usize) -> &mut T {
 		self.check_mutable();
-		&mut self.items[i]
+		&mut self.slice_mut()[i]
 	}
 
 	/// `clear()`: `emptyList` ignores it (`AbstractList.removeRange(0, 0)`); other immutable lists throw.
@@ -189,7 +289,7 @@ impl<T> JList<T> {
 			Kind::Singleton | Kind::Unmodifiable => unsupported(),
 		}
 		self.mod_count = self.mod_count.wrapping_add(1);
-		self.items.clear();
+		self.with_vec(|v| v.clear());
 	}
 
 	/// `addAll(c)`: immutable lists throw only if `c` is non-empty (`AbstractCollection.addAll`) —
@@ -207,7 +307,7 @@ impl<T> JList<T> {
 			Kind::Unmodifiable => unsupported(),
 		}
 		self.mod_count = self.mod_count.wrapping_add(1);
-		self.items.extend(it);
+		self.with_vec(|v| v.extend(it));
 	}
 
 	/// `List.sort`: Java's TimSort step for step (`super::tim_sort`), so comparators that are not a
@@ -219,18 +319,14 @@ impl<T> JList<T> {
 			Kind::Unmodifiable => unsupported(),
 		}
 		self.mod_count = self.mod_count.wrapping_add(1);
-		super::tim_sort::sort_by(&mut self.items, cmp);
-	}
-
-	pub fn as_vec(&self) -> &Vec<T> {
-		&self.items
+		self.with_vec(|v| super::tim_sort::sort_by(v, cmp));
 	}
 
 	/// Move the elements out (consumes the list). For Java code that copies element references
 	/// from a list it then drops, e.g. `target.addAll(source)` with an owned `source`, without a
 	/// `T: Clone` bound.
 	pub fn into_items(self) -> Vec<T> {
-		self.items
+		self.take_vec()
 	}
 }
 
@@ -238,7 +334,7 @@ impl<T> IntoIterator for JList<T> {
 	type Item = T;
 	type IntoIter = std::vec::IntoIter<T>;
 	fn into_iter(self) -> Self::IntoIter {
-		self.items.into_iter()
+		self.take_vec().into_iter()
 	}
 }
 
@@ -246,7 +342,7 @@ impl<'a, T> IntoIterator for &'a JList<T> {
 	type Item = &'a T;
 	type IntoIter = std::slice::Iter<'a, T>;
 	fn into_iter(self) -> Self::IntoIter {
-		self.items.iter()
+		self.slice().iter()
 	}
 }
 
@@ -349,17 +445,17 @@ impl ArrayListItr {
 	}
 
 	pub fn has_next<T>(&self, list: &JList<T>) -> bool {
-		self.cursor != list.items.len()
+		self.cursor != list.len as usize
 	}
 
 	pub fn next<T: Clone>(&mut self, list: &JList<T>) -> T {
 		if list.mod_count != self.expected_mod_count {
 			throw(JavaThrowable::without_message(&CONCURRENT_MODIFICATION_EXCEPTION));
 		}
-		if self.cursor >= list.items.len() {
+		if self.cursor >= list.len as usize {
 			throw(JavaThrowable::without_message(&NO_SUCH_ELEMENT_EXCEPTION));
 		}
-		let e = list.items[self.cursor].clone();
+		let e = list.slice()[self.cursor].clone();
 		self.cursor += 1;
 		e
 	}

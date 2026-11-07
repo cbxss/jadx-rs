@@ -144,14 +144,14 @@ impl InlineMethods {
 		Self::write_back_shared_conditions(cx, mia, inl_copy);
 		if replaced {
 			// Java: IMethodDetails methodDetailsAttr = inlCopy.get(AType.METHOD_DETAILS);
-			let method_details_attr: Option<MethodDetails> = cx.body().insns[inl_copy]
-			.get::<crate::core::dex::nodes::i_method_details::MethodDetailsAttr>(&crate::core::dex::attributes::a_type::METHOD_DETAILS)
-			.map(|a| a.get_ref().0.clone());
+			// The handle itself is kept, so the same attribute object is re-added, as in Java.
+			let method_details_attr: Option<AttrRef<crate::core::dex::nodes::i_method_details::MethodDetailsAttr>> = cx.body().insns[inl_copy]
+			.get::<crate::core::dex::nodes::i_method_details::MethodDetailsAttr>(&crate::core::dex::attributes::a_type::METHOD_DETAILS);
 			// replaceInsn replaces the attributes as well, make sure to preserve METHOD_DETAILS
 			if block_utils::replace_insn_method_node_block_node_insn_node_insn_node(cx, mth, block, insn, inl_copy) {
 				if let Some(method_details_attr) = method_details_attr {
 					// Java: inlCopy.addAttr(methodDetailsAttr);
-					cx.body_mut().insns[inl_copy].add_attr_i_jadx_attribute(method_details_attr.into_attr());
+					cx.body_mut().insns[inl_copy].add_attr_i_jadx_attribute(method_details_attr.upcast(|a| a as _));
 				}
 				// Java: updateUsageInfo(mth, callMth, mia.getInsn());
 				// The guard is held across the call; update_usage_info never touches this attribute.

@@ -146,7 +146,7 @@ pub struct InsnNode {
 
 // PORTING.md 25 L3: 6.8M live insns on Spotify.
 const _: () = assert!(std::mem::size_of::<InsnNodeKind>() == 16);
-const _: () = assert!(std::mem::size_of::<InsnNode>() == 88);
+const _: () = assert!(std::mem::size_of::<InsnNode>() == 80);
 
 /// Java `new ArrayList<>(argsCount)`: negative capacity throws.
 fn new_array_list(args_count: i32) -> JList<ArgId> {
@@ -1006,6 +1006,9 @@ impl InsnNode {
 	/// Must be used after altering instructions.
 	/// Java `public void rebindArgs()` (overridden by TernaryInsn).
 	pub fn rebind_args(cx: &mut Ctx<'_>, this: InsnId) {
+		// JVM StackOverflowError: TernaryInsn.rebindArgs recurses without bound when a condition
+		// register's parent is the ternary itself (PORTING.md 26 B1).
+		crate::java::stack::check();
 		match &cx.body().insns[this].kind {
 			InsnNodeKind::TernaryInsn(_) => TernaryInsn::rebind_args(cx, this),
 			_ => Self::rebind_args_base(cx, this),

@@ -16,6 +16,40 @@ pub struct InfoStorage {
 	methods: HashMap<i32, MethodInfoId>,
 
 	packages: HashMap<JStr, PackageInfo>,
+
+	/// Not Java (PORTING.md 26 B2): one shared copy of each distinct `MethodInfo` name and short
+	/// id and `FieldInfo` name string (`intern_str`). Never iterated, so its order is irrelevant.
+	strings: std::collections::HashSet<JStr, std::hash::BuildHasherDefault<StrHasher>>,
+}
+
+/// Hasher of the `strings` interner: FxHash-style mixing of the UTF-16 bytes, 8 at a time.
+#[derive(Default)]
+pub(crate) struct StrHasher(u64);
+
+impl std::hash::Hasher for StrHasher {
+	#[inline]
+	fn write(&mut self, bytes: &[u8]) {
+		const K: u64 = 0xf135_7aea_2e62_a9c5;
+		let mut h = self.0;
+		let mut chunks = bytes.chunks_exact(8);
+		for c in &mut chunks {
+			h = (h ^ u64::from_le_bytes(c.try_into().expect("8 bytes"))).wrapping_mul(K).rotate_left(26);
+		}
+		for &b in chunks.remainder() {
+			h = (h ^ u64::from(b)).wrapping_mul(K).rotate_left(26);
+		}
+		self.0 = h;
+	}
+
+	#[inline]
+	fn write_usize(&mut self, n: usize) {
+		self.0 = (self.0 ^ n as u64).wrapping_mul(0xf135_7aea_2e62_a9c5).rotate_left(26);
+	}
+
+	#[inline]
+	fn finish(&self) -> u64 {
+		self.0
+	}
 }
 
 impl InfoStorage {
@@ -27,7 +61,18 @@ impl InfoStorage {
 			unique_methods: HashMap::new(),
 			methods: HashMap::new(),
 			packages: HashMap::new(),
+			strings: Default::default(),
 		}
+	}
+
+	/// Not Java (PORTING.md 26 B2): the shared copy of a string equal to `s` (`s` itself the first
+	/// time). Strings are immutable values, so sharing one copy is not observable.
+	pub(crate) fn intern_str(&mut self, s: JStr) -> JStr {
+		if let Some(prev) = self.strings.get(&s) {
+			return prev.clone();
+		}
+		self.strings.insert(s.clone());
+		s
 	}
 
 	pub fn get_cls(&self, type_: &ArgType) -> Option<ClassInfoId> {

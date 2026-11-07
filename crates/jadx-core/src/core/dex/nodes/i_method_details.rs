@@ -296,9 +296,28 @@ pub fn implementor_to_attr_string(cx: &Ctx<'_>, this: &MethodDetails) -> JStr {
 pub struct MethodDetailsAttr(pub MethodDetails);
 
 impl MethodDetails {
-	/// Java `n.addAttr(md)`: wraps the value for `add_attr_i_jadx_attribute` (PORTING 17g).
-	pub fn into_attr(self) -> AttrRef<dyn Attr> {
-		AttrRef::new(MethodDetailsAttr(self)).upcast(|a| a as _)
+	/// Java `n.addAttr(md)`: the attribute object for `add_attr_i_jadx_attribute` (PORTING 17g).
+	///
+	/// Java's attribute value is the implementor object itself. A `MethodNode` / `ClspMethod` is
+	/// one object per method, so every insn that gets it holds the same object: its handle is the
+	/// root column `method_details_attr` / `clsp_method_details_attr` (PORTING.md 26 B4), created
+	/// the first time the method is added. `SimpleMethodDetails` / `MutableMethodDetails` values
+	/// are new objects per creation in Java and are wrapped per call here.
+	pub fn into_attr(self, root: &mut RootNode) -> AttrRef<dyn Attr> {
+		let attr: AttrRef<MethodDetailsAttr> = match self {
+			MethodDetails::Mth(id) => root
+				.arenas
+				.method_details_attr
+				.get_or_insert_with(id, || AttrRef::new(MethodDetailsAttr(MethodDetails::Mth(id))))
+				.clone(),
+			MethodDetails::Clsp(id) => root
+				.arenas
+				.clsp_method_details_attr
+				.get_or_insert_with(id, || AttrRef::new(MethodDetailsAttr(MethodDetails::Clsp(id))))
+				.clone(),
+			other => AttrRef::new(MethodDetailsAttr(other)),
+		};
+		attr.upcast(|a| a as _)
 	}
 }
 

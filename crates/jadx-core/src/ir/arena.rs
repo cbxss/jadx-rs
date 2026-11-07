@@ -2,6 +2,7 @@
 //! by explicit `reset` (MethodNode.unload drops the whole MethodBody instead).
 
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 use std::ops::{Index, IndexMut};
 
 pub trait ArenaId: Copy + Eq {
@@ -11,16 +12,27 @@ pub trait ArenaId: Copy + Eq {
 
 /// Object storage of `Arena` / `GenArena`, indexed by slot (ID, or ID - base).
 ///
-/// Not Java (PORTING.md 25 L1): dense (`sparse` is `None`) while nothing was swept: `items[i]` is
-/// the object of slot `i`. After a sweep freed unreachable objects (`sweep`), `items` is empty and
-/// `sparse` holds the live objects in ascending slot order plus `map[i]` = their index (`DEAD` for
+/// Not Java (PORTING.md 25 L1): dense while nothing was swept: slot `i` is item `i` of the
+/// buffer. After a sweep freed unreachable objects (`sweep`), the store is sparse: a boxed
+/// `Sparse` holds the live objects in ascending slot order plus `map[i]` = their index (`DEAD` for
 /// a freed one). Slots are never renumbered. The read fast path is the dense bounds check alone
-/// (`i < items.len()`); a sparse store always fails it and takes the out-of-line lookup.
-#[derive(Clone, Debug)]
+/// (`i < len`); a sparse store has `len == 0`, so it always fails it and takes the out-of-line
+/// lookup.
+///
+/// Layout (PORTING.md 26 B5): 16 B instead of a `Vec` plus an `Option<Box<Sparse>>` (32 B), since
+/// `MethodBody` holds seven of them. Dense: `ptr` is the buffer of a `Vec<T>` with `len` items of
+/// `cap`. Sparse: `ptr` is a `Box<Sparse<T>>` with its low bit set (`T` is at least 2-aligned, so
+/// a buffer pointer never has it), and `len == cap == 0`.
 struct Store<T> {
-	items: Vec<T>,
-	sparse: Option<Box<Sparse<T>>>,
+	ptr: NonNull<u8>,
+	len: u32,
+	cap: u32,
+	_own: PhantomData<T>,
 }
+
+// The store owns its items (as `Vec<T>` / `Box<Sparse<T>>` do).
+unsafe impl<T: Send> Send for Store<T> {}
+unsafe impl<T: Sync> Sync for Store<T> {}
 
 #[derive(Clone, Debug)]
 struct Sparse<T> {
@@ -30,6 +42,9 @@ struct Sparse<T> {
 
 /// `Sparse.map` value of an object freed by a sweep.
 const DEAD: u32 = u32::MAX;
+
+/// Low bit of `Store.ptr` when it is a `Box<Sparse<T>>`.
+const SPARSE_TAG: usize = 1;
 
 /// A read of an object a sweep freed (PORTING.md 25 L1): some holder of it is not traced. Never
 /// aliases another object.
@@ -58,15 +73,151 @@ impl<T> Sparse<T> {
 
 impl<T> Default for Store<T> {
 	fn default() -> Self {
-		Store { items: Vec::new(), sparse: None }
+		Self::empty()
+	}
+}
+
+impl<T> Drop for Store<T> {
+	fn drop(&mut self) {
+		match self.take_sparse() {
+			Some(s) => drop(s),
+			None => drop(self.take_dense()),
+		}
+	}
+}
+
+impl<T: Clone> Clone for Store<T> {
+	fn clone(&self) -> Self {
+		let mut s = Self::empty();
+		match self.sparse() {
+			Some(sp) => s.put_sparse(Box::new(sp.clone())),
+			None => s.put_dense(self.dense().to_vec()),
+		}
+		s
+	}
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Store<T> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self.sparse() {
+			Some(s) => f.debug_struct("Store").field("sparse", s).finish(),
+			None => f.debug_struct("Store").field("items", &self.dense()).finish(),
+		}
 	}
 }
 
 impl<T> Store<T> {
+	/// An empty dense store (no buffer).
+	#[inline]
+	fn empty() -> Self {
+		const {
+			assert!(std::mem::size_of::<T>() != 0, "arena of a zero-sized type");
+			assert!(std::mem::align_of::<T>() >= 2, "arena item alignment leaves no tag bit");
+		}
+		Store { ptr: NonNull::<T>::dangling().cast(), len: 0, cap: 0, _own: PhantomData }
+	}
+
+	#[inline(always)]
+	fn is_sparse(&self) -> bool {
+		self.ptr.as_ptr().addr() & SPARSE_TAG != 0
+	}
+
+	#[inline(always)]
+	fn sparse(&self) -> Option<&Sparse<T>> {
+		if self.is_sparse() {
+			// SAFETY: a tagged `ptr` is a live `Box<Sparse<T>>` owned by this store.
+			Some(unsafe { &*self.ptr.as_ptr().map_addr(|a| a & !SPARSE_TAG).cast::<Sparse<T>>() })
+		} else {
+			None
+		}
+	}
+
+	#[inline(always)]
+	fn sparse_mut(&mut self) -> Option<&mut Sparse<T>> {
+		if self.is_sparse() {
+			// SAFETY: as `sparse`; `&mut self` makes the borrow unique.
+			Some(unsafe { &mut *self.ptr.as_ptr().map_addr(|a| a & !SPARSE_TAG).cast::<Sparse<T>>() })
+		} else {
+			None
+		}
+	}
+
+	/// The items of a dense store (empty for a sparse one).
+	#[inline(always)]
+	fn dense(&self) -> &[T] {
+		if self.is_sparse() {
+			&[]
+		} else {
+			// SAFETY: dense `ptr` is a `Vec<T>` buffer with `len` initialized items.
+			unsafe { std::slice::from_raw_parts(self.ptr.as_ptr().cast::<T>(), self.len as usize) }
+		}
+	}
+
+	#[inline(always)]
+	fn dense_mut(&mut self) -> &mut [T] {
+		if self.is_sparse() {
+			&mut []
+		} else {
+			// SAFETY: as `dense`; `&mut self` makes the borrow unique.
+			unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr().cast::<T>(), self.len as usize) }
+		}
+	}
+
+	/// Moves the buffer of a dense store out as a `Vec` (empty for a sparse one), leaving the store
+	/// empty and dense. A sparse store keeps its box.
+	fn take_dense(&mut self) -> Vec<T> {
+		if self.is_sparse() {
+			return Vec::new();
+		}
+		// SAFETY: dense `ptr`/`len`/`cap` are the raw parts of a `Vec<T>` this store owns; the
+		// store is reset to empty before the `Vec` is handed out, so it is owned once.
+		let v = unsafe { Vec::from_raw_parts(self.ptr.as_ptr().cast::<T>(), self.len as usize, self.cap as usize) };
+		self.ptr = NonNull::<T>::dangling().cast();
+		self.len = 0;
+		self.cap = 0;
+		v
+	}
+
+	/// Moves the box of a sparse store out, leaving the store empty and dense.
+	fn take_sparse(&mut self) -> Option<Box<Sparse<T>>> {
+		if !self.is_sparse() {
+			return None;
+		}
+		// SAFETY: a tagged `ptr` is a `Box<Sparse<T>>` from `put_sparse`; the store is reset to
+		// empty before the box is handed out, so it is owned once.
+		let b = unsafe { Box::from_raw(self.ptr.as_ptr().map_addr(|a| a & !SPARSE_TAG).cast::<Sparse<T>>()) };
+		self.ptr = NonNull::<T>::dangling().cast();
+		self.len = 0;
+		self.cap = 0;
+		Some(b)
+	}
+
+	/// Makes `v` the items of an empty dense store.
+	fn put_dense(&mut self, v: Vec<T>) {
+		debug_assert!(!self.is_sparse() && self.cap == 0);
+		let len = u32::try_from(v.len()).expect("arena overflow");
+		let cap = u32::try_from(v.capacity()).expect("arena overflow");
+		let mut v = std::mem::ManuallyDrop::new(v);
+		self.ptr = NonNull::new(v.as_mut_ptr()).expect("Vec buffer is non-null").cast();
+		self.len = len;
+		self.cap = cap;
+	}
+
+	/// Makes `s` the contents of an empty dense store.
+	fn put_sparse(&mut self, s: Box<Sparse<T>>) {
+		debug_assert!(!self.is_sparse() && self.cap == 0);
+		let p = Box::into_raw(s).cast::<u8>().map_addr(|a| a | SPARSE_TAG);
+		self.ptr = NonNull::new(p).expect("Box is non-null");
+		self.len = 0;
+		self.cap = 0;
+	}
+
 	#[inline(always)]
 	fn get(&self, i: usize) -> &T {
-		if i < self.items.len() {
-			&self.items[i]
+		if i < self.len as usize {
+			// SAFETY: `i < len` only holds for a dense store, whose first `len` items are
+			// initialized.
+			unsafe { &*self.ptr.as_ptr().cast::<T>().add(i) }
 		} else {
 			self.get_slow(i)
 		}
@@ -75,16 +226,17 @@ impl<T> Store<T> {
 	#[cold]
 	#[inline(never)]
 	fn get_slow(&self, i: usize) -> &T {
-		match self.sparse.as_deref() {
+		match self.sparse() {
 			Some(s) => &s.items[s.index(i)],
-			None => out_of_bounds(i, self.items.len()),
+			None => out_of_bounds(i, self.len as usize),
 		}
 	}
 
 	#[inline(always)]
 	fn get_mut(&mut self, i: usize) -> &mut T {
-		if i < self.items.len() {
-			&mut self.items[i]
+		if i < self.len as usize {
+			// SAFETY: as `get`; `&mut self` makes the borrow unique.
+			unsafe { &mut *self.ptr.as_ptr().cast::<T>().add(i) }
 		} else {
 			self.get_mut_slow(i)
 		}
@@ -93,8 +245,8 @@ impl<T> Store<T> {
 	#[cold]
 	#[inline(never)]
 	fn get_mut_slow(&mut self, i: usize) -> &mut T {
-		let len = self.items.len();
-		match self.sparse.as_deref_mut() {
+		let len = self.len as usize;
+		match self.sparse_mut() {
 			Some(s) => {
 				let j = s.index(i);
 				&mut s.items[j]
@@ -104,8 +256,8 @@ impl<T> Store<T> {
 	}
 
 	fn try_get(&self, i: usize) -> Option<&T> {
-		match self.sparse.as_deref() {
-			None => self.items.get(i),
+		match self.sparse() {
+			None => self.dense().get(i),
 			Some(s) => match s.map.get(i) {
 				Some(&j) if j != DEAD => Some(&s.items[j as usize]),
 				_ => None,
@@ -115,12 +267,12 @@ impl<T> Store<T> {
 
 	fn get2_mut(&mut self, a: usize, b: usize) -> (&mut T, &mut T) {
 		assert_ne!(a, b, "get2_mut on the same object");
-		let (items, ai, bi) = match self.sparse.as_deref_mut() {
-			None => (&mut self.items, a, b),
-			Some(s) => {
-				let (ai, bi) = (s.index(a), s.index(b));
-				(&mut s.items, ai, bi)
-			}
+		let (items, ai, bi): (&mut [T], usize, usize) = if self.is_sparse() {
+			let s = self.sparse_mut().expect("sparse");
+			let (ai, bi) = (s.index(a), s.index(b));
+			(&mut s.items, ai, bi)
+		} else {
+			(self.dense_mut(), a, b)
 		};
 		if ai < bi {
 			let (l, r) = items.split_at_mut(bi);
@@ -134,8 +286,8 @@ impl<T> Store<T> {
 	/// Slots handed out (freed ones included).
 	#[inline]
 	fn len(&self) -> usize {
-		match self.sparse.as_deref() {
-			None => self.items.len(),
+		match self.sparse() {
+			None => self.len as usize,
 			Some(s) => s.map.len(),
 		}
 	}
@@ -143,10 +295,27 @@ impl<T> Store<T> {
 	/// Append; returns the new slot.
 	#[inline]
 	fn push(&mut self, v: T) -> usize {
-		match self.sparse.as_deref_mut() {
+		if self.len < self.cap {
+			// Dense with room (a sparse store has `cap == 0`).
+			let i = self.len as usize;
+			// SAFETY: slot `len` is inside the buffer of `cap` items and uninitialized.
+			unsafe { self.ptr.as_ptr().cast::<T>().add(i).write(v) };
+			self.len += 1;
+			i
+		} else {
+			self.push_slow(v)
+		}
+	}
+
+	#[inline(never)]
+	fn push_slow(&mut self, v: T) -> usize {
+		match self.sparse_mut() {
 			None => {
-				self.items.push(v);
-				self.items.len() - 1
+				let mut items = self.take_dense();
+				items.push(v);
+				let i = items.len() - 1;
+				self.put_dense(items);
+				i
 			}
 			Some(s) => {
 				s.map.push(u32::try_from(s.items.len()).expect("arena overflow"));
@@ -159,24 +328,24 @@ impl<T> Store<T> {
 	fn sweep(&mut self, live: &[u64], audit: bool) -> usize {
 		let n = self.len();
 		let is_live = |i: usize| live.get(i / 64).is_some_and(|w| w & (1u64 << (i % 64)) != 0);
-		let dead = match self.sparse.as_deref() {
+		let dead = match self.sparse() {
 			None => (0..n).filter(|&i| !is_live(i)).count(),
 			Some(s) => (0..n).filter(|&i| s.map[i] != DEAD && !is_live(i)).count(),
 		};
 		if dead == 0 {
 			return 0;
 		}
-		if self.sparse.is_none() && !audit && dead.saturating_mul(std::mem::size_of::<T>()) < n.saturating_mul(4) {
+		if !self.is_sparse() && !audit && dead.saturating_mul(std::mem::size_of::<T>()) < n.saturating_mul(4) {
 			// The map would cost more than the freed slots.
 			return 0;
 		}
 		if audit {
 			// Mark dead without freeing: the objects stay at their slots (`map[i] == i`).
-			if self.sparse.is_none() {
-				let items = std::mem::take(&mut self.items);
-				self.sparse = Some(Box::new(Sparse { items, map: (0..n as u32).collect() }));
+			if !self.is_sparse() {
+				let items = self.take_dense();
+				self.put_sparse(Box::new(Sparse { items, map: (0..n as u32).collect() }));
 			}
-			let s = self.sparse.as_deref_mut().expect("sparse");
+			let s = self.sparse_mut().expect("sparse");
 			for i in 0..n {
 				if !is_live(i) {
 					s.map[i] = DEAD;
@@ -184,8 +353,8 @@ impl<T> Store<T> {
 			}
 			return dead;
 		}
-		let (old_items, old_map) = match self.sparse.take() {
-			None => (std::mem::take(&mut self.items), None),
+		let (old_items, old_map) = match self.take_sparse() {
+			None => (self.take_dense(), None),
 			Some(s) => {
 				let s = *s;
 				(s.items, Some(s.map))
@@ -210,18 +379,28 @@ impl<T> Store<T> {
 			}
 		}
 		debug_assert!(old.next().is_none());
-		self.sparse = Some(Box::new(Sparse { items, map }));
+		self.put_sparse(Box::new(Sparse { items, map }));
 		dead
 	}
 
 	fn shrink_exact(&mut self) {
-		shrink_vec_exact(&mut self.items);
-		if let Some(s) = self.sparse.as_deref_mut() {
-			shrink_vec_exact(&mut s.items);
-			shrink_vec_exact(&mut s.map);
+		match self.sparse_mut() {
+			Some(s) => {
+				shrink_vec_exact(&mut s.items);
+				shrink_vec_exact(&mut s.map);
+			}
+			None => {
+				if self.cap > self.len {
+					let mut items = self.take_dense();
+					shrink_vec_exact(&mut items);
+					self.put_dense(items);
+				}
+			}
 		}
 	}
 }
+
+const _: () = assert!(std::mem::size_of::<Store<u32>>() == 16);
 
 /// Moves the items into a buffer of exactly `len`. `Vec::shrink_to_fit` is not enough: mimalloc
 /// keeps a block in place when the new size is at least half the old one.

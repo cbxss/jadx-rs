@@ -20,13 +20,13 @@
 //!
 //! Field names assumed in `MethodBody` (completed in phase 4; `blocks` and `loops` are already
 //! taken by the body arenas, so the two Java lists get distinct names):
-//! `this_arg: Option<ArgId>`, `args_list: Option<JList<ArgId>>` (Java null until `initArguments`
+//! `this_arg: OptId<ArgId>`, `args_list: Option<JList<ArgId>>` (Java null until `initArguments`
 //! assigns it, also inside a loaded body when `initArguments` throws),
 //! `instructions: Option<Box<[Option<InsnId>]>>`, `basic_blocks: Option<JList<BlockId>>`,
-//! `blocks_max_c_id: i32`, `enter_block: Option<BlockId>`, `exit_block: Option<BlockId>`,
-//! `s_vars: JList<SsaVarId>`, `exception_handlers: JList<HandlerId>`,
-//! `loops_list: JList<LoopId>`, `region: Option<RegionId>`, built by
-//! `MethodBody::new(epoch)` with the Java `unload()` values.
+//! `blocks_max_c_id: i32`, `enter_block: OptId<BlockId>`, `exit_block: OptId<BlockId>`,
+//! `s_vars: JList<SsaVarId>`, `region: OptId<RegionId>`, and `exceptionHandlers` / `loops` in the
+//! rare arenas (`exception_handlers()` / `loops_list()` and their `_mut` / `set_` twins,
+//! PORTING.md 26 B5), built by `MethodBody::new(epoch)` with the Java `unload()` values.
 //!
 //! Calling convention: members reading only root data take `root` + `this: MethodId`; members
 //! touching the body take `cx` + `this`. Delegated body-scope calls into other files read
@@ -91,7 +91,7 @@ use crate::core::dex::visitors::init_code_variables;
 use crate::core::utils::exceptions::decode_exception::{self, DECODE_EXCEPTION};
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
-use crate::ir::context::{Attr, Ctx, JavaToStringNoCx, MethodBody};
+use crate::ir::context::{Attr, Ctx, JavaToStringNoCx, MethodBody, OptId};
 use crate::ir::{ArgId, AttrRef, BlockId, ClassId, Epoch, HandlerId, InsnId, LoopId, MethodId, MethodInfoId, RegionId, Shared, SsaVarId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 use crate::java::thin_vec::ThinVec;
@@ -218,7 +218,7 @@ pub struct MethodNode {
 	pub(crate) body_epoch: Epoch,
 }
 
-const _: () = assert!(std::mem::size_of::<MethodNode>() == 168);
+const _: () = assert!(std::mem::size_of::<MethodNode>() == 160);
 
 /// Java `public static MethodNode build(ClassNode classNode, IMethodData methodData)`.
 /// The new node is allocated in `root.arenas.methods` (Java `new`).
@@ -440,7 +440,7 @@ impl MethodNode {
 		let mut pos = MethodNode::get_args_start_pos(&*cx.root, this, args);
 		// JAVA: TypeUtils typeUtils = root().getTypeUtils(); (fetched at each use below)
 		if cx.root.arenas.methods[this].acc_flags.is_static() {
-			cx.body_of_mut(this).this_arg = None;
+			cx.body_of_mut(this).this_arg = OptId::NONE;
 		} else {
 			let parent_class = cx.root.arenas.methods[this].parent_class;
 			let parent_type = ClassNode::get_type(&*cx.root, parent_class);
@@ -450,7 +450,7 @@ impl MethodNode {
 			pos = pos.wrapping_add(1);
 			cx.body_of_mut(this).args[arg].add_a_flag(AFlag::THIS);
 			cx.body_of_mut(this).args[arg].add_a_flag(AFlag::IMMUTABLE_TYPE);
-			cx.body_of_mut(this).this_arg = Some(arg);
+			cx.body_of_mut(this).this_arg = OptId::some(arg);
 		}
 		if args.is_empty() {
 			cx.body_of_mut(this).args_list = Some(JList::empty_list());
@@ -611,7 +611,7 @@ impl MethodNode {
 
 	/// Java `@Nullable public RegisterArg getThisArg()`.
 	pub fn get_this_arg(cx: &Ctx<'_>, this: MethodId) -> Option<ArgId> {
-		body_opt(cx, this).and_then(|b| b.this_arg)
+		body_opt(cx, this).and_then(|b| b.this_arg.get())
 	}
 
 	/// Java `public void skipFirstArgument()`.
@@ -680,8 +680,8 @@ impl MethodNode {
 		let body = cx.body_of_mut(this);
 		let blocks = body.basic_blocks.take().expect("NPE: blocks");
 		body.basic_blocks = Some(utils::lock_list(blocks));
-		let loops = std::mem::take(&mut body.loops_list);
-		body.loops_list = utils::lock_list(loops);
+		let loops = body.take_loops_list();
+		body.set_loops_list(utils::lock_list(loops));
 		// JAVA: blocks.forEach(BlockNode::lock); lock() does not change the block list.
 		let blocks: Vec<BlockId> = body.basic_blocks.as_ref().expect("NPE: blocks").to_vec();
 		for block in blocks {
@@ -723,22 +723,22 @@ impl MethodNode {
 
 	/// Java `public BlockNode getEnterBlock()`.
 	pub fn get_enter_block(cx: &Ctx<'_>, this: MethodId) -> Option<BlockId> {
-		body_opt(cx, this).and_then(|b| b.enter_block)
+		body_opt(cx, this).and_then(|b| b.enter_block.get())
 	}
 
 	/// Java `public void setEnterBlock(BlockNode enterBlock)`.
 	pub fn set_enter_block(cx: &mut Ctx<'_>, this: MethodId, enter_block: BlockId) {
-		cx.body_of_mut(this).enter_block = Some(enter_block);
+		cx.body_of_mut(this).enter_block = OptId::some(enter_block);
 	}
 
 	/// Java `public BlockNode getExitBlock()`.
 	pub fn get_exit_block(cx: &Ctx<'_>, this: MethodId) -> Option<BlockId> {
-		body_opt(cx, this).and_then(|b| b.exit_block)
+		body_opt(cx, this).and_then(|b| b.exit_block.get())
 	}
 
 	/// Java `public void setExitBlock(BlockNode exitBlock)`.
 	pub fn set_exit_block(cx: &mut Ctx<'_>, this: MethodId, exit_block: BlockId) {
-		cx.body_of_mut(this).exit_block = Some(exit_block);
+		cx.body_of_mut(this).exit_block = OptId::some(exit_block);
 	}
 
 	/// Java `public List<BlockNode> getPreExitBlocks()` (`exitBlock.getPredecessors()`, read from
@@ -772,18 +772,18 @@ impl MethodNode {
 
 	/// Java `public void resetLoops()`.
 	pub fn reset_loops(cx: &mut Ctx<'_>, this: MethodId) {
-		cx.body_of_mut(this).loops_list = JList::new();
+		cx.body_of_mut(this).set_loops_list(JList::new());
 	}
 
 	/// Java `public void registerLoop(LoopInfo loop)`.
 	pub fn register_loop(cx: &mut Ctx<'_>, this: MethodId, loop_: LoopId) {
 		let cx: &mut Ctx<'_> = &mut cx.for_mth(this);
-		if body_mut_or_create(cx, this).loops_list.is_empty() {
-			cx.body_of_mut(this).loops_list = JList::with_capacity(5);
+		if body_mut_or_create(cx, this).loops_list().is_empty() {
+			*cx.body_of_mut(this).loops_list_mut() = JList::with_capacity(5);
 		}
-		let size = cx.body_of(this).loops_list.len() as i32;
+		let size = cx.body_of(this).loops_list().len() as i32;
 		LoopInfo::set_id(cx, loop_, size);
-		cx.body_of_mut(this).loops_list.add(loop_);
+		cx.body_of_mut(this).loops_list_mut().add(loop_);
 	}
 
 	/// Java `@Nullable public LoopInfo getLoopForBlock(BlockNode block)` (loops read from this
@@ -833,7 +833,7 @@ impl MethodNode {
 	/// Java `public Iterable<LoopInfo> getLoops()`.
 	pub fn get_loops<'a>(cx: &'a Ctx<'_>, this: MethodId) -> &'a [LoopId] {
 		match body_opt(cx, this) {
-			Some(b) => &b.loops_list,
+			Some(b) => b.loops_list(),
 			None => &[],
 		}
 	}
@@ -841,10 +841,10 @@ impl MethodNode {
 	/// Java `public ExceptionHandler addExceptionHandler(ExceptionHandler handler)`.
 	pub fn add_exception_handler(cx: &mut Ctx<'_>, this: MethodId, handler: HandlerId) -> HandlerId {
 		let body = body_mut_or_create(cx, this);
-		if body.exception_handlers.is_empty() {
-			body.exception_handlers = JList::with_capacity(2);
+		if body.exception_handlers().is_empty() {
+			*body.exception_handlers_mut() = JList::with_capacity(2);
 		}
-		body.exception_handlers.add(handler);
+		body.exception_handlers_mut().add(handler);
 		handler
 	}
 
@@ -857,14 +857,19 @@ impl MethodNode {
 		}
 		// removeIf(ExceptionHandler::isRemoved): the predicate only reads, so it is evaluated
 		// first, in list order, then applied in the same order.
+		if cx.body_of(this).exception_handlers().is_empty() {
+			// JAVA: removeIf on an empty list -> false (`exception_handlers_mut` would create the
+			// rare arenas, PORTING.md 26 B5).
+			return false;
+		}
 		let removed: Vec<bool> = cx
 			.body_of(this)
-			.exception_handlers
+			.exception_handlers()
 			.iter()
 			.map(|&h| ExceptionHandler::is_removed(cx, h))
 			.collect();
 		let mut i = 0;
-		cx.body_of_mut(this).exception_handlers.remove_if(|_| {
+		cx.body_of_mut(this).exception_handlers_mut().remove_if(|_| {
 			let r = removed[i];
 			i += 1;
 			r
@@ -874,7 +879,7 @@ impl MethodNode {
 	/// Java `public Iterable<ExceptionHandler> getExceptionHandlers()`.
 	pub fn get_exception_handlers<'a>(cx: &'a Ctx<'_>, this: MethodId) -> &'a [HandlerId] {
 		match body_opt(cx, this) {
-			Some(b) => &b.exception_handlers,
+			Some(b) => b.exception_handlers(),
 			None => &[],
 		}
 	}
@@ -1077,12 +1082,12 @@ impl MethodNode {
 
 	/// Java `public Region getRegion()`.
 	pub fn get_region(cx: &Ctx<'_>, this: MethodId) -> Option<RegionId> {
-		body_opt(cx, this).and_then(|b| b.region)
+		body_opt(cx, this).and_then(|b| b.region.get())
 	}
 
 	/// Java `public void setRegion(Region region)`.
 	pub fn set_region(cx: &mut Ctx<'_>, this: MethodId, region: RegionId) {
-		body_mut_or_create(cx, this).region = Some(region);
+		body_mut_or_create(cx, this).region = OptId::some(region);
 	}
 
 	/// Java `@Override public RootNode root()`: the node belongs to the caller's root.

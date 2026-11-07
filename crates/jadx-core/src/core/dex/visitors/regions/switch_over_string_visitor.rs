@@ -747,7 +747,7 @@ fn get_str_hashcode_invoke_insn(cx: &Ctx<'_>, arg: ArgId) -> Option<InsnId> {
 		if InsnNode::get_type(cx, insn) == InsnType::INVOKE {
 			let inv_insn: InsnId = insn;
 			let call_mth = InvokeNode::get_call_mth(cx, inv_insn);
-			if MethodInfo::get_raw_full_id(cx.root, call_mth) == JStr::from("java.lang.String.hashCode()I") {
+			if MethodInfo::raw_full_id_equals(cx.root, call_mth, "java.lang.String.hashCode()I") {
 				return Some(inv_insn);
 			}
 		}
@@ -763,8 +763,11 @@ fn is_if_string_equals_insn(cx: &Ctx<'_>, if_insn: Option<InsnId>) -> bool {
 			return match wrapped {
 				Some(w) => {
 					InsnNode::get_type(cx, w) == InsnType::INVOKE
-						&& MethodInfo::get_raw_full_id(cx.root, InvokeNode::get_call_mth(cx, w))
-							== JStr::from("java.lang.String.equals(Ljava/lang/Object;)Z")
+						&& MethodInfo::raw_full_id_equals(
+							cx.root,
+							InvokeNode::get_call_mth(cx, w),
+							"java.lang.String.equals(Ljava/lang/Object;)Z",
+						)
 				}
 				None => false,
 			};
