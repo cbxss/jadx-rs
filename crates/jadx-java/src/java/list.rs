@@ -65,9 +65,14 @@ struct VecLoan<'a, T> {
 impl<T> Drop for VecLoan<'_, T> {
 	fn drop(&mut self) {
 		let v = &mut *self.v;
-		self.list.len = u32::try_from(v.len()).expect("JList length overflow");
-		self.list.cap = u32::try_from(v.capacity()).expect("JList capacity overflow");
+		// Check both counts before writing anything: a half-written list would keep a freed
+		// buffer (use after free / double free). There is no valid state to restore, so abort.
+		let (Ok(len), Ok(cap)) = (u32::try_from(v.len()), u32::try_from(v.capacity())) else {
+			std::process::abort()
+		};
 		self.list.ptr = NonNull::new(v.as_mut_ptr()).expect("Vec buffer is non-null");
+		self.list.len = len;
+		self.list.cap = cap;
 	}
 }
 
@@ -75,10 +80,12 @@ impl<T> JList<T> {
 	#[inline]
 	fn from_parts(items: Vec<T>, mod_count: u32, kind: Kind) -> Self {
 		const { assert!(std::mem::size_of::<T>() != 0, "JList of a zero-sized type") };
+		let len = u32::try_from(items.len()).expect("JList length overflow");
+		let cap = u32::try_from(items.capacity()).expect("JList capacity overflow");
 		let mut v = ManuallyDrop::new(items);
 		JList {
-			len: u32::try_from(v.len()).expect("JList length overflow"),
-			cap: u32::try_from(v.capacity()).expect("JList capacity overflow"),
+			len,
+			cap,
 			ptr: NonNull::new(v.as_mut_ptr()).expect("Vec buffer is non-null"),
 			mod_count,
 			kind,
