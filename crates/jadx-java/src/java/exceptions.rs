@@ -152,7 +152,8 @@ macro_rules! jthrow {
 /// converting non-Java Rust panics to the Java exception they stand for.
 ///
 /// Guard conflicts (`re-entrant Shared access …`, std `already borrowed` / `already mutably
-/// borrowed`) and reads of swept arena objects (`swept object: …`, PORTING.md 25 L1) are port
+/// borrowed`), reads of swept arena objects (`swept object: …`, PORTING.md 25 L1) and of dropped
+/// method bodies (`dropped body: …`, PORTING.md 27) are port
 /// bugs, never Java exceptions (PORTING.md 18g): they are re-raised with `resume_unwind` so no
 /// Java catch block (including `catch (Throwable)`) can swallow them.
 pub fn java_try<T>(body: impl FnOnce() -> JResult<T>) -> JResult<T> {
@@ -225,7 +226,8 @@ fn is_explicit_java_exception_msg(msg: &str) -> bool {
 }
 
 /// Not Java: whether a panic payload is a port bug no Java catch may swallow: a borrow-guard
-/// conflict (PORTING.md 18g) or a read of a swept arena object (PORTING.md 25 L1).
+/// conflict (PORTING.md 18g), a read of a swept arena object (PORTING.md 25 L1) or of a dropped
+/// method body (PORTING.md 27).
 fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 	let msg: &str = match payload.downcast_ref::<String>() {
 		Some(s) => s.as_str(),
@@ -240,6 +242,9 @@ fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 		// PORTING.md 25 L1: a read of an arena object a sweep freed (`ir/arena.rs` `swept_object`)
 		// is a tracing hole in the port, never a Java exception: fail the run, not the class.
 		|| msg.starts_with("swept object: ")
+		// PORTING.md 27: a read of a body the K2 body drop freed (`ir/body_drop.rs`) is a hole in
+		// the keep rules, never a Java exception: fail the run, not the class.
+		|| msg.starts_with("dropped body: ")
 }
 
 fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {

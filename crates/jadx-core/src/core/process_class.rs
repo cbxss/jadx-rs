@@ -8,7 +8,11 @@ use crate::core::codegen::code_gen;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
+use crate::core::dex::attributes::nodes::anonymous_class_attr::AnonymousClassAttr;
 use crate::core::dex::attributes::nodes::decompile_mode_override_attr::DecompileModeOverrideAttr;
+use crate::core::dex::attributes::nodes::inlined_attr::InlinedAttr;
+use crate::core::dex::attributes::nodes::method_throws_attr::MethodThrowsAttr;
+use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::load_stage::LoadStage;
 use crate::core::dex::nodes::method_node::MethodNode;
@@ -21,6 +25,7 @@ use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::jadx;
 use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::utils;
+use crate::ir::body_drop;
 use crate::ir::context::Ctx;
 use crate::ir::{ClassId, MethodId, Shared, UnitId};
 use crate::java::exceptions::{java_try, throw, JavaThrowable, EXCEPTION, STACK_OVERFLOW_ERROR};
@@ -109,9 +114,13 @@ impl ProcessClass {
 		// JAVA: synchronized (cls.getClassInfo()) — the class's unit is checked out for the block
 		// (re-entrant when `cx` already holds it).
 		with_class_unit(cx, cls, |cx| {
+			// Not Java (PORTING.md 27): the drop audit classifies reads by this frame's top.
+			let _frame = body_drop::enter_frame(cx.root, cls);
 			// Not Java (PORTING.md 25 L1): see `Unit.busy`.
 			cx.unit.busy += 1;
 			let r = java_try(|| {
+				// Not Java (PORTING.md 27): a dependency that was already generated (K2).
+				let was_generated = ClassNode::get_state(cx.root, cls) == GENERATED_AND_UNLOADED;
 				if cx.root.arenas.classes[cls].contains_a_flag(AFlag::CLASS_DEEP_RELOAD) {
 					cx.root.arenas.classes[cls].remove_a_flag(AFlag::CLASS_DEEP_RELOAD);
 					ClassNode::deep_unload(cx, cls);
@@ -156,6 +165,9 @@ impl ProcessClass {
 						retained_unit(cx, 1);
 					}
 					return Ok(Some(code));
+				}
+				if was_generated && cx.root.is_drop_completed_bodies() && ClassNode::get_state(cx.root, cls) == PROCESS_COMPLETE {
+					drop_completed_bodies(cx, cls);
 				}
 				retained_unit(cx, 1);
 				Ok(None)
@@ -474,6 +486,16 @@ fn retained_unit(cx: &mut Ctx<'_>, busy: u32) {
 		return;
 	}
 	cx.unit.sweep_pending = false;
+	if !unit_on_stack(cx, busy) {
+		cx.unit.sweep(cx.root);
+	}
+	cx.unit.compact_bodies();
+}
+
+/// Not Java (PORTING.md 25 L1): whether a frame up the stack may hold body IDs of the current
+/// unit: another `process` runs on it (`Unit.busy` is not `busy`), or it is parked further up the
+/// re-entry stack (A -> B -> A).
+fn unit_on_stack(cx: &Ctx<'_>, busy: u32) -> bool {
 	let mut on_stack = cx.unit.busy != busy;
 	let mut o = cx.outer_unit();
 	while let Some(u) = o {
@@ -483,10 +505,138 @@ fn retained_unit(cx: &mut Ctx<'_>, busy: u32) {
 		on_stack = u.id == cx.unit.id;
 		o = u.parent();
 	}
-	if !on_stack {
-		cx.unit.sweep(cx.root);
+	on_stack
+}
+
+/// Not Java (PORTING.md 27 d, the K2 body drop): `cls` was generated and unloaded before, and has
+/// just been re-processed as a dependency of another class (`PROCESS_COMPLETE`). With the drop
+/// enabled (CLI batch save only, `RootNode::set_drop_completed_bodies`) its own codegen never runs
+/// again, so Java's retained IR of it is read only by the cross-class readers of PORTING.md 27 b.
+/// Drop the loaded body of every method of `cls` and of its inner classes (recursively) in this
+/// unit, unless a keep rule says such a reader can reach it (`keep_rule`, `codegen_host_elsewhere`)
+/// or a holder pinned it (rule (6), retention only: a pinned drop would free nothing).
+/// Every rule is decided from data that does not change afterwards, and a read of a dropped body
+/// panics (`Unit::body`), so a hole in the rules fails loudly instead of changing output.
+/// Root attributes, IDs and slots are untouched; the sweep that follows (`retained_unit`) frees the
+/// CodeVars only the dropped bodies held. `JADX_DROP_AUDIT=1` marks instead of dropping
+/// (`ir/body_drop.rs`).
+fn drop_completed_bodies(cx: &mut Ctx<'_>, cls: ClassId) {
+	// Same guard as the sweep: no frame up the stack may hold IDs of this unit's bodies.
+	if unit_on_stack(cx, 1) {
+		body_drop::count_guard_skip();
+		return;
 	}
-	cx.unit.compact_bodies();
+	body_drop::count_class();
+	let audit = body_drop::is_audit();
+	let top: ClassId = ClassNode::get_top_parent_class(cx.root, cls);
+	let mut classes: Vec<ClassId> = vec![cls];
+	let mut k = 0;
+	while k < classes.len() {
+		let c = classes[k];
+		k += 1;
+		classes.extend_from_slice(ClassNode::get_inner_classes(cx.root, c));
+	}
+	for c in classes {
+		// Rule (4), one decision per class.
+		let host_kind: Option<u8> = codegen_host_elsewhere(cx.root, c, top);
+		let mths: Vec<MethodId> = ClassNode::get_methods(cx.root, c).to_vec();
+		for m in mths {
+			if cx.unit.raw_body(cx.root, m).is_none() {
+				continue;
+			}
+			// (6) A body pinned at its current epoch (a `BodyRef` holder, e.g. FIELD_REPLACE) is kept:
+			// dropping it would only move it whole to `retired`, where no sweep or shrink reaches it.
+			let kind: u8 = keep_rule(cx.root, m, host_kind)
+				.or_else(|| cx.unit.is_pinned_current(cx.root, m).then_some(body_drop::KIND_PINNED))
+				.unwrap_or(body_drop::KIND_DROP);
+			body_drop::count_decision(kind);
+			if audit {
+				cx.unit.mark_body(cx.root, m, kind);
+			} else if kind == body_drop::KIND_DROP {
+				cx.unit.drop_body(&mut cx.root.arenas.method_body_slot, m);
+			}
+		}
+	}
+}
+
+/// PORTING.md 27 d: the first keep rule that holds for method `m` of a K2 class (rules (1)-(3) are
+/// the entry conditions of readers 1-3 of b; `host_kind` is rule (4) for `m`'s class; (5) is the
+/// values-provider test of reader 5), as a `body_drop::KIND_*`; `None` = drop.
+fn keep_rule(root: &RootNode, m: MethodId, host_kind: Option<u8>) -> Option<u8> {
+	let n = &root.arenas.methods[m];
+	// (1) MarkMethodsForInline.process (InlineMethods) reads the body while there is no
+	// METHOD_INLINE yet.
+	if n.contains_a_flag(AFlag::METHOD_CANDIDATE_FOR_INLINE) && !n.contains_i_jadx_attr_type(&a_type::METHOD_INLINE) {
+		return Some(body_drop::KIND_INLINE);
+	}
+	// (2) MethodThrowsVisitor.visit(cMth) from a caller reads the body until the attribute is
+	// visited.
+	match n.get::<MethodThrowsAttr>(&a_type::METHOD_THROWS) {
+		Some(a) if a.get().is_visited() => {}
+		_ => return Some(body_drop::KIND_THROWS),
+	}
+	// (3) ProcessVariables.isArgUnused reads `getArgRegs()` of a constructor with skipped args.
+	if n.contains_i_jadx_attr_type(&a_type::SKIP_MTH_ARGS) {
+		return Some(body_drop::KIND_SKIP_ARGS);
+	}
+	// (4) The class's code is generated from another top (inlined anonymous / lambda class, at any
+	// depth).
+	if host_kind.is_some() {
+		return host_kind;
+	}
+	// (5) EnumVisitor.extractEnumFieldsFromInvoke reads the pre-exit blocks of the method whose
+	// result fills `$VALUES`: a non-void method returning an array. Structural (signature and
+	// current return type), so it cannot change after this decision, unlike `useIn`.
+	if n.ret_type.is_array() || MethodInfo::get_return_type(root, n.mth_info).is_array() {
+		return Some(body_drop::KIND_ARRAY_RET);
+	}
+	None
+}
+
+/// PORTING.md 27 d(4): `codegen_host(c)` is reached by following `ANONYMOUS_CLASS.outer` or
+/// `INLINED.inlineCls` when `c` has one, else the parent class when `c` is inner, until a top
+/// class with neither. When that host is not `top`, another top's codegen generates `c`'s code
+/// (InsnGen.inlineAnonymousConstructor -> ClassGen.addClassBody, inner classes included) and reads
+/// its bodies: keep them all. Returns `KIND_HOST_OWN` when `c`'s own attribute already leads to
+/// another top, `KIND_HOST_CHAIN` when only the chain above `c` does, `None` when the host is
+/// `top`. The walk is step-bounded (a loop cannot occur after ProcessAnonymous's
+/// `undoAnonymousMark`, but it must not hang); exceeding the bound keeps the class.
+fn codegen_host_elsewhere(root: &RootNode, c: ClassId, top: ClassId) -> Option<u8> {
+	let own_next: Option<ClassId> = codegen_link(root, c);
+	if let Some(n) = own_next {
+		if ClassNode::get_top_parent_class(root, n) != top {
+			return Some(body_drop::KIND_HOST_OWN);
+		}
+	}
+	let mut cur = c;
+	// Bounded by the number of classes: a walk longer than that has repeated a class.
+	let mut steps = root.arenas.classes.len() + 1;
+	loop {
+		let next = match codegen_link(root, cur) {
+			Some(n) => n,
+			None if ClassNode::is_inner(root, cur) => ClassNode::get_parent_class(root, cur),
+			None => break,
+		};
+		cur = next;
+		steps -= 1;
+		if steps == 0 {
+			return Some(body_drop::KIND_HOST_CHAIN);
+		}
+	}
+	if cur != top { Some(body_drop::KIND_HOST_CHAIN) } else { None }
+}
+
+/// The class `c`'s code is generated into, per its own attribute: `ANONYMOUS_CLASS.outer`, else
+/// `INLINED.inlineCls`.
+fn codegen_link(root: &RootNode, c: ClassId) -> Option<ClassId> {
+	let n = &root.arenas.classes[c];
+	if let Some(a) = n.get::<AnonymousClassAttr>(&a_type::ANONYMOUS_CLASS) {
+		return Some(a.get().get_outer_cls());
+	}
+	if let Some(a) = n.get::<InlinedAttr>(&a_type::INLINED) {
+		return Some(a.get().get_inline_cls());
+	}
+	None
 }
 
 /// Java `synchronized (cls.getClassInfo()) { .. }`: runs `f` with the unit of `cls` checked out.
@@ -506,4 +656,360 @@ fn with_class_unit<R>(cx: &mut Ctx<'_>, cls: ClassId, f: impl FnOnce(&mut Ctx<'_
 	// Unit lookup: `RootNode::get_class_unit` (the unit of `cls`'s top parent).
 	let unit_id: UnitId = cx.root.get_class_unit(cls);
 	cx.with_unit(unit_id, f)
+}
+
+#[cfg(test)]
+mod tests {
+	//! PORTING.md 27 f(1): the K2 body drop's keep rules and its `Dropped` slot marker.
+	use super::*;
+	use crate::core::dex::attributes::nodes::anonymous_class_attr::InlineType;
+	use crate::core::dex::attributes::nodes::field_replace_attr::FieldReplaceAttr;
+	use crate::core::dex::attributes::nodes::notification_attr_node::NotificationAttrNode;
+	use crate::core::dex::info::access_info::{AFType, AccessInfo};
+	use crate::core::dex::info::{field_info, method_info};
+	use crate::core::dex::instructions::args::arg_type::{self, ArgType};
+	use crate::core::dex::instructions::args::literal_arg;
+	use crate::core::dex::nodes::class_node::add_synthetic_class_root_node_string_int;
+	use crate::core::dex::nodes::field_node::FieldNode;
+	use crate::ir::context::{MethodBody, Unit};
+	use crate::ir::{AttrRef, BodyRef, Epoch, FieldId};
+	use crate::java::util::HashSet;
+	use crate::java::JList;
+	use crate::api::jadx_args::JadxArgs;
+
+	fn cls(root: &mut RootNode, name: &str, parent: Option<ClassId>) -> ClassId {
+		let c = add_synthetic_class_root_node_string_int(root, &JStr::from(name), 0);
+		if let Some(p) = parent {
+			root.arenas.classes[c].parent_class = p;
+			ClassNode::add_inner_class(root, p, c);
+		}
+		c
+	}
+
+	/// A method whose readers 1-3 are done (no inline candidate, METHOD_THROWS visited, no
+	/// SKIP_MTH_ARGS), so only rules (4) and (5) can keep it.
+	fn mth(root: &mut RootNode, c: ClassId, name: &str, ret: ArgType) -> MethodId {
+		let ci = ClassNode::get_class_info(root, c);
+		let info = method_info::from_details(root, ci, JStr::from(name), JList::new(), ret.clone());
+		let m = root.arenas.methods.alloc(MethodNode {
+			notification_attr_node: NotificationAttrNode::new(),
+			mth_info: info,
+			parent_class: c,
+			acc_flags: AccessInfo::new(0, AFType::METHOD),
+			code_reader: None,
+			insns_count: 0,
+			no_code: true,
+			regs_count: 0,
+			args_start_reg: 0,
+			loaded: true,
+			ret_type: ret,
+			arg_types: Some(Box::new([])),
+			type_parameters: crate::java::thin_vec::ThinVec::new(),
+			use_in: JList::empty_list(),
+			unresolved_used: crate::java::thin_vec::ThinVec::new(),
+			methods_used: None,
+			calls_self: false,
+			java_node: None,
+			body_epoch: Epoch::default(),
+		});
+		root.arenas.classes[c].methods.as_mut().expect("methods").add(m);
+		let throws: AttrRef<MethodThrowsAttr> = AttrRef::new(MethodThrowsAttr::new(HashSet::new()));
+		throws.get().set_visited(true);
+		root.arenas.methods[m].add_attr_i_jadx_attribute(throws.upcast(|a| a as _));
+		m
+	}
+
+	fn anonymous(root: &mut RootNode, c: ClassId, outer: ClassId) {
+		let base = ClassNode::get_type(root, c);
+		root.arenas.classes[c].add_attr_i_jadx_attribute(
+			AttrRef::new(AnonymousClassAttr::new(outer, base, InlineType::CONSTRUCTOR)).upcast(|a| a as _),
+		);
+	}
+
+	struct Fixture {
+		root: RootNode,
+		unit: Unit,
+		top: ClassId,
+		/// T.run (void): dropped.
+		run: MethodId,
+		/// T.values (String[]): kept by rule (5).
+		values: MethodId,
+		/// A = anonymous class of T inlined into the other top X: kept, own attribute.
+		a: MethodId,
+		/// B = anonymous class of A: kept, inherited from the chain.
+		b: MethodId,
+		/// C = named inner class of A: kept, inherited from the chain.
+		c: MethodId,
+		/// D = anonymous class of T inlined into T: dropped.
+		d: MethodId,
+		/// E = named inner class of T: dropped.
+		e: MethodId,
+		/// T.f: a field whose FIELD_REPLACE VAR holds a pinned `BodyRef` into T.run.
+		field: FieldId,
+	}
+
+	#[allow(deprecated)]
+	fn fixture() -> Fixture {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let x = cls(&mut root, "p.X", None);
+		let top = cls(&mut root, "p.T", None);
+		let ca = cls(&mut root, "p.T_1", Some(top));
+		anonymous(&mut root, ca, x);
+		let cb = cls(&mut root, "p.T_1_1", Some(ca));
+		anonymous(&mut root, cb, ca);
+		let cc = cls(&mut root, "p.T_1_Named", Some(ca));
+		let cd = cls(&mut root, "p.T_2", Some(top));
+		anonymous(&mut root, cd, top);
+		let ce = cls(&mut root, "p.T_Inner", Some(top));
+		let void = arg_type::VOID.clone();
+		let run = mth(&mut root, top, "run", void.clone());
+		let values = mth(&mut root, top, "values", arg_type::array_arg_type(&arg_type::STRING));
+		let a = mth(&mut root, ca, "a", void.clone());
+		let b = mth(&mut root, cb, "b", void.clone());
+		let c = mth(&mut root, cc, "c", void.clone());
+		let d = mth(&mut root, cd, "d", void.clone());
+		let e = mth(&mut root, ce, "e", void);
+		let ci = ClassNode::get_class_info(&root, top);
+		let fi = field_info::from(&mut root, ci, JStr::from("f"), arg_type::INT.clone());
+		let fnode = FieldNode::new(&root, top, fi, 0);
+		let field = root.arenas.fields.alloc(fnode);
+		let mut unit = Unit::new(UnitId(0), top);
+		for m in [run, values, a, b, c, d, e] {
+			unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		}
+		Fixture { root, unit, top, run, values, a, b, c, d, e, field }
+	}
+
+	/// The values `codegen_host_elsewhere` and `keep_rule` give each class / method of the fixture.
+	#[test]
+	fn k2_keep_rules() {
+		let f = fixture();
+		let r = &f.root;
+		let kind = |m: MethodId| {
+			let c = MethodNode::get_parent_class(r, m);
+			keep_rule(r, m, codegen_host_elsewhere(r, c, f.top)).unwrap_or(body_drop::KIND_DROP)
+		};
+		assert_eq!(kind(f.run), body_drop::KIND_DROP);
+		assert_eq!(kind(f.values), body_drop::KIND_ARRAY_RET);
+		assert_eq!(kind(f.a), body_drop::KIND_HOST_OWN);
+		assert_eq!(kind(f.b), body_drop::KIND_HOST_CHAIN);
+		assert_eq!(kind(f.c), body_drop::KIND_HOST_CHAIN);
+		assert_eq!(kind(f.d), body_drop::KIND_DROP);
+		assert_eq!(kind(f.e), body_drop::KIND_DROP);
+	}
+
+	/// b4: a nested anonymous class (B) and a named inner class (C) of an anonymous class (A) of the
+	/// K2 top that is inlined into another top keep their bodies; b5: a values provider keeps its
+	/// body; everything else is dropped, and its slot stays (`has_body`).
+	#[test]
+	fn k2_drop_keeps_nested_cross_top_and_values_provider() {
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		drop_completed_bodies(&mut cx, f.top);
+		for m in [f.values, f.a, f.b, f.c] {
+			assert!(cx.unit.raw_body(cx.root, m).is_some(), "kept");
+			assert!(!cx.unit.is_dropped(cx.root, m));
+			// A kept body is read as before.
+			assert_eq!(cx.body_of(m).epoch, Epoch(0));
+		}
+		for m in [f.run, f.d, f.e] {
+			assert!(cx.unit.is_dropped(cx.root, m), "dropped");
+			assert!(cx.unit.raw_body(cx.root, m).is_none());
+			assert!(cx.unit.has_body(cx.root, m));
+		}
+	}
+
+	/// The sweep guard: with another `process` of the unit on the stack nothing is dropped.
+	#[test]
+	fn k2_drop_skipped_when_unit_busy() {
+		let mut f = fixture();
+		f.unit.busy = 2;
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		drop_completed_bodies(&mut cx, f.top);
+		assert!(!cx.unit.is_dropped(cx.root, f.run));
+		assert!(cx.unit.raw_body(cx.root, f.run).is_some());
+	}
+
+	/// Keep rule (6): a body pinned at its current epoch (here by a FIELD_REPLACE VAR, as
+	/// AnonymousClassVisitor makes it) is not dropped; the `BodyRef` reads it as before.
+	#[test]
+	fn k2_pinned_current_body_is_kept() {
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		let run = f.run;
+		let arg = literal_arg::make(&mut cx.for_mth(run), 7, Some(arg_type::INT.clone()));
+		let epoch = cx.pin_body(run);
+		assert!(cx.unit.is_pinned_current(cx.root, run));
+		drop_completed_bodies(&mut cx, f.top);
+		assert!(!cx.unit.is_dropped(cx.root, run));
+		assert!(cx.unit.raw_body(cx.root, run).is_some());
+		assert_eq!(cx.with_body_at(run, epoch, |c| literal_arg::LiteralArg::get_literal(c, arg)), 7);
+		assert_eq!(cx.body_of(run).epoch, epoch);
+		// Unpinned again: the next decision drops it.
+		cx.unpin_body(run, epoch);
+		assert!(!cx.unit.is_pinned_current(cx.root, run));
+		drop_completed_bodies(&mut cx, f.top);
+		assert!(cx.unit.is_dropped(cx.root, run));
+	}
+
+	/// An unpinned `BodyRef` into a dropped body at its epoch (EnumField.constr_insn, CodeVar
+	/// ssa_vars) has no retired copy: `body_at` / `with_body_at` / `with_body_at_view` panic
+	/// "dropped body", and `java_try` re-raises it (never the catchable "stale body reference").
+	#[test]
+	fn k2_unpinned_epoch_read_of_dropped_body_panics() {
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		let run = f.run;
+		let epoch = cx.body_of(run).epoch;
+		drop_completed_bodies(&mut cx, f.top);
+		assert!(cx.unit.is_dropped(cx.root, run));
+		let expect_dropped = |r: std::thread::Result<()>| {
+			let p = r.expect_err("a read of a dropped body panics");
+			let msg = p.downcast_ref::<String>().cloned().unwrap_or_default();
+			assert!(msg.starts_with("dropped body: p.T.run"), "{}", msg);
+		};
+		expect_dropped(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			let _ = cx.body_at(run, epoch);
+		})));
+		expect_dropped(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			let _ = java_try(|| {
+				cx.with_body_at_view(run, epoch, |c| {
+					let _ = c.body().epoch;
+				});
+				Ok(())
+			});
+		})));
+		expect_dropped(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			let _ = java_try(|| {
+				cx.with_body_at(run, epoch, |c| {
+					let _ = c.body().epoch;
+				});
+				Ok(())
+			});
+		})));
+		// The marker survives the failed reads.
+		assert!(cx.unit.is_dropped(cx.root, run));
+	}
+
+	/// A pinned `BodyRef` into a dropped body (only reachable when a body is dropped while pinned,
+	/// which rule (6) prevents in `drop_completed_bodies`; `Unit::drop_body` itself allows it) is
+	/// read from the retired copy through `body_at` / `with_body_at`, as InsnGen.instanceField
+	/// does, without a panic; afterwards the slot is still dropped.
+	#[test]
+	fn k2_pinned_body_ref_read_through_body_at() {
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		let run = f.run;
+		let arg = literal_arg::make(&mut cx.for_mth(run), 7, Some(arg_type::INT.clone()));
+		let epoch = cx.pin_body(run);
+		cx.root.arenas.fields[f.field]
+			.add_attr_i_jadx_attribute(AttrRef::new(FieldReplaceAttr::new_insn_arg(BodyRef { mth: run, epoch, id: arg })).upcast(|a| a as _));
+		cx.unit.drop_body(&mut cx.root.arenas.method_body_slot, run);
+		assert!(cx.unit.is_dropped(cx.root, run));
+		let var_ref = cx.root.arenas.fields[f.field]
+			.get::<FieldReplaceAttr>(&a_type::FIELD_REPLACE)
+			.expect("FIELD_REPLACE")
+			.get_ref()
+			.get_var_ref();
+		// `body()` of a view with an epoch reads `body_at`.
+		let n = cx.with_body_at_view(var_ref.mth, var_ref.epoch, |c| {
+			assert_eq!(c.body().epoch, epoch);
+			c.body().args.len()
+		});
+		assert_eq!(n, 1);
+		assert_eq!(cx.body_at(var_ref.mth, var_ref.epoch).epoch, epoch);
+		let lit = cx.with_body_at(var_ref.mth, var_ref.epoch, |c| literal_arg::LiteralArg::get_literal(c, var_ref.id));
+		assert_eq!(lit, 7);
+		// The marker is back after `with_body_at`.
+		assert!(cx.unit.is_dropped(cx.root, run));
+		assert!(cx.unit.raw_body(cx.root, run).is_none());
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.body_of(run).epoch));
+		assert!(r.is_err());
+	}
+
+	/// A lookup of a dropped body panics with "dropped body", and `java_try` re-raises it instead of
+	/// turning it into a Java exception.
+	#[test]
+	fn k2_dropped_body_lookup_panics() {
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		drop_completed_bodies(&mut cx, f.top);
+		let run = f.run;
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.unit.body(cx.root, run).is_some()));
+		let msg = r.expect_err("body() of a dropped body panics");
+		let msg = msg.downcast_ref::<String>().cloned().unwrap_or_default();
+		assert!(msg.starts_with("dropped body: p.T.run"), "{}", msg);
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.unit.body_mut(cx.root, run).is_some()));
+		assert!(r.is_err());
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			java_try(|| {
+				let _ = MethodNode::get_basic_blocks(&cx, run);
+				Ok(())
+			})
+			.is_err()
+		}));
+		assert!(r.is_err(), "java_try must re-raise, not catch");
+		// A put (unload / load) replaces the dropped slot.
+		cx.unit.replace_body(&mut cx.root.arenas.method_body_slot, run, None);
+		assert!(!cx.unit.is_dropped(cx.root, run));
+		assert!(cx.unit.body(cx.root, run).is_none());
+	}
+
+	/// Audit: an epoch-accessor read of a would-be-dropped body that no holder pinned at that epoch
+	/// (it would panic after a real drop) is recorded as a dropped-body read, through `body_at`,
+	/// `with_body_at_view` and `with_body_at` alike.
+	#[test]
+	fn k2_audit_records_unpinned_epoch_read() {
+		for how in 0..3 {
+			let mut f = fixture();
+			let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+			let run = f.run;
+			let epoch = cx.body_of(run).epoch;
+			cx.unit.mark_body(cx.root, run, body_drop::KIND_DROP);
+			// Process-wide counters, other tests may add to them too: only an increase is asserted.
+			let before = body_drop::dropped_reads();
+			match how {
+				0 => assert_eq!(cx.body_at(run, epoch).epoch, epoch),
+				1 => assert_eq!(cx.with_body_at_view(run, epoch, |c| c.body().epoch), epoch),
+				_ => assert_eq!(cx.with_body_at(run, epoch, |c| c.body().epoch), epoch),
+			}
+			assert!(body_drop::dropped_reads() > before, "unpinned epoch read {} recorded", how);
+			assert!(cx.unit.raw_body(cx.root, run).is_some());
+		}
+	}
+
+	/// `JADX_DROP_AUDIT=1` marks instead of dropping: a marked body stays loaded for every reader
+	/// (recorded by `body_drop::marked_read`), keeps its mark across `with_body_at`, and a put
+	/// (unload / load) clears the mark and hands the body back.
+	#[test]
+	fn k2_audit_mark_keeps_body_readable() {
+		// (The epoch reads below are pinned, so `Unit::epoch_read` records nothing; the read
+		// counters are process-wide statistics and not asserted on.)
+		let mut f = fixture();
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		let run = f.run;
+		let arg = literal_arg::make(&mut cx.for_mth(run), 9, Some(arg_type::INT.clone()));
+		let epoch = cx.pin_body(run);
+		cx.unit.mark_body(cx.root, run, body_drop::KIND_DROP);
+		assert!(!cx.unit.is_dropped(cx.root, run));
+		assert!(cx.unit.raw_body(cx.root, run).is_some());
+		assert_eq!(literal_arg::LiteralArg::get_literal(&cx.for_mth(run), arg), 9);
+		assert!(cx.unit.body_mut(cx.root, run).is_some());
+		assert_eq!(cx.body_at(run, epoch).epoch, epoch);
+		assert_eq!(cx.with_body_at(run, epoch, |c| literal_arg::LiteralArg::get_literal(c, arg)), 9);
+		// Still marked, still readable; the sweep sees it as loaded.
+		assert_eq!(cx.body_of(run).epoch, epoch);
+		// (`arg` is held by no traced holder, so the sweep frees it as it would unmarked.)
+		cx.unit.sweep(cx.root);
+		assert_eq!(cx.body_of(run).epoch, epoch);
+		assert!(cx.unit.raw_body(cx.root, run).is_some());
+		let old = cx.unit.put_body(&mut cx.root.arenas.method_body_slot, run, None);
+		assert_eq!(old.map(|b| b.epoch), Some(epoch));
+		assert!(cx.unit.body(cx.root, run).is_none());
+	}
 }

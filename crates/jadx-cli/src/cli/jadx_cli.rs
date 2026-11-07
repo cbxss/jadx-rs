@@ -198,15 +198,28 @@ impl ProgressListener for SaveProgressListener {
 }
 
 /// Java `private static void save(JadxDecompiler jadx)`.
+///
+/// Not Java (PORTING.md 27): the batch save generates each class exactly once (NoOp code cache)
+/// and nothing here asks for code afterwards, so the K2 body drop is enabled for it
+/// (`jadx_core::ir::body_drop`) and disabled again after it, even when it throws.
 fn save(jadx: &Shared<JadxDecompiler>) {
-	if log_helper::get_log_level() == Some(LogLevelEnum::QUIET) {
-		JadxDecompiler::save(jadx);
-	} else {
-		tracing::info!("processing ...");
-		JadxDecompiler::save_int_progress_listener(jadx, 500, &SaveProgressListener);
-		// dumb line clear :)
-		print!("                                                             \r");
-		let _ = std::io::stdout().flush();
+	jadx.get().get_root_mut().set_drop_completed_bodies(true);
+	let r = java_try(|| {
+		if log_helper::get_log_level() == Some(LogLevelEnum::QUIET) {
+			JadxDecompiler::save(jadx);
+		} else {
+			tracing::info!("processing ...");
+			JadxDecompiler::save_int_progress_listener(jadx, 500, &SaveProgressListener);
+			// dumb line clear :)
+			print!("                                                             \r");
+			let _ = std::io::stdout().flush();
+		}
+		Ok(())
+	});
+	jadx.get().get_root_mut().set_drop_completed_bodies(false);
+	jadx_core::ir::body_drop::report();
+	if let Err(e) = r {
+		throw(e);
 	}
 }
 

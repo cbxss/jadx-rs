@@ -168,6 +168,10 @@ pub struct RootNode {
 	/// Not a Java field: `Object.hashCode()` identity (`InMemoryUsageInfoCache` compares
 	/// `root.hashCode()`; PORTING.md "Identity hash of non-arena objects").
 	java_identity: ObjectIdentity,
+
+	/// Not a Java field (PORTING.md 27): the K2 body drop is enabled (`ir/body_drop.rs`). Off by
+	/// default; set only by the CLI batch save, where no class is generated twice.
+	drop_completed_bodies: bool,
 }
 
 crate::java_object!(RootNode, "jadx.core.dex.nodes.RootNode", identity = java_identity);
@@ -261,6 +265,7 @@ impl RootNode {
 			decompiler,
 			manifest_attributes: None,
 			java_identity: ObjectIdentity::new(),
+			drop_completed_bodies: false,
 		};
 		// JAVA: this.methodUtils = new MethodUtils(this);
 		let method_utils = MethodUtils::new(&root);
@@ -281,6 +286,20 @@ impl RootNode {
 	pub fn put_unit(&mut self, unit: Unit) {
 		let id = unit.id;
 		self.units[id] = Some(unit);
+	}
+
+	/// Not a Java member (PORTING.md 27): enable or disable the K2 body drop
+	/// (`ir/body_drop.rs`). Only a caller that never generates a completed class again may enable
+	/// it: the CLI batch save (`JadxDecompiler.save` with a NoOp code cache and no `getCode`
+	/// afterwards). API and plugin use must leave it off: regenerating a class whose bodies were
+	/// dropped panics.
+	pub fn set_drop_completed_bodies(&mut self, enabled: bool) {
+		self.drop_completed_bodies = enabled;
+	}
+
+	/// Not a Java member (PORTING.md 27): whether the K2 body drop is enabled.
+	pub fn is_drop_completed_bodies(&self) -> bool {
+		self.drop_completed_bodies
 	}
 
 	/// Not a Java member: read access to a unit held by root (`None` while it is checked out).

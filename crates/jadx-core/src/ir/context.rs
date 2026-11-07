@@ -300,9 +300,68 @@ pub struct Unit {
 /// method in this unit (see `BodyPins`).
 struct BodyEntry {
 	mth: MethodId,
+	/// Not Java (PORTING.md 27): the slot's drop mark (`ir/body_drop.rs`), only looked at when
+	/// `body` is `None` (so the loaded-body path of `Unit::body` is unchanged): 0 for an ordinary
+	/// slot; `DROPPED` when the K2 body drop freed the body (`Unit::body` / `body_mut` panic); or an
+	/// audit mark (`JADX_DROP_AUDIT=1`): the body is kept in `BodyPins.audit` and `Unit::body` /
+	/// `body_mut` record the read and return it. Every `put_body` resets it (an audit body goes back
+	/// into `body` first). A `Cell` so that `Unit::body(&self)` can record an audit read; it fits in
+	/// the slot's padding (the entry stays 24 B).
+	mark: Cell<u8>,
 	body: Option<Box<MethodBody>>,
 	/// `None` until the first `pin_body` of this method in this unit (most methods never get one).
 	pins: Option<Box<BodyPins>>,
+}
+
+const _: () = assert!(std::mem::size_of::<BodyEntry>() == 24);
+
+impl BodyEntry {
+	/// The slot's loaded body for unit-internal code (sweep, compaction, `raw_body`): the current
+	/// body, or the audit-marked one in `BodyPins.audit` (it is loaded, only parked so that its
+	/// reads take the marked path). `None` for an unloaded or dropped body.
+	#[inline]
+	fn live(&self) -> Option<&MethodBody> {
+		match self.body.as_deref() {
+			Some(b) => Some(b),
+			None => self.audit_body(),
+		}
+	}
+
+	fn live_mut(&mut self) -> Option<&mut MethodBody> {
+		match self.body {
+			Some(ref mut b) => Some(&mut **b),
+			None => self.pins.as_deref_mut().and_then(|p| p.audit.as_deref_mut()),
+		}
+	}
+
+	#[cold]
+	fn audit_body(&self) -> Option<&MethodBody> {
+		self.pins.as_deref().and_then(|p| p.audit.as_deref())
+	}
+
+	/// Clear the mark; an audit-marked body goes back into `body`. Returns the old mark.
+	fn take_mark(&mut self) -> u8 {
+		let mark = self.mark.replace(0);
+		if mark != 0 && mark & crate::ir::body_drop::DROPPED == 0 {
+			if let Some(b) = self.pins.as_deref_mut().and_then(|p| p.audit.take()) {
+				self.body = Some(b);
+			}
+		}
+		mark
+	}
+
+	/// Put `mark` back (after `take_mark`); an audit mark parks the body in `BodyPins.audit` again.
+	fn set_mark(&mut self, mark: u8) {
+		if mark == 0 {
+			return;
+		}
+		if mark & crate::ir::body_drop::DROPPED == 0 {
+			if let Some(b) = self.body.take() {
+				self.pins.get_or_insert_with(Default::default).audit = Some(b);
+			}
+		}
+		self.mark.set(mark);
+	}
 }
 
 /// Not a Java type. In Java, an object of a method body that a node outside that body still
@@ -319,6 +378,9 @@ struct BodyPins {
 	/// `(epoch, holder count)`; count > 0.
 	pinned: Vec<(Epoch, usize)>,
 	retired: Vec<(Epoch, Box<MethodBody>)>,
+	/// Not Java (PORTING.md 27, `JADX_DROP_AUDIT=1` only): the loaded body of an audit-marked slot
+	/// (see `BodyEntry.mark`).
+	audit: Option<Box<MethodBody>>,
 }
 
 
@@ -356,7 +418,7 @@ impl Unit {
 		}
 		// Reverse: unload runs in slot order, so a still-loaded body is usually near the end.
 		let any_body = self.bodies.iter().rev().any(|e| {
-			e.body.is_some() || e.pins.as_deref().is_some_and(|p| !p.retired.is_empty())
+			e.live().is_some() || e.pins.as_deref().is_some_and(|p| !p.retired.is_empty())
 		});
 		if !any_body {
 			self.code_vars.reset_keep_ids();
@@ -368,7 +430,7 @@ impl Unit {
 	/// processing (`ProcessClass.process`); layout only, IDs and contents are unchanged.
 	pub fn compact_bodies(&mut self) {
 		for entry in self.bodies.iter_mut() {
-			if let Some(body) = entry.body.as_deref_mut() {
+			if let Some(body) = entry.live_mut() {
 				body.shrink_arenas();
 			}
 		}
@@ -392,7 +454,7 @@ impl Unit {
 		let mut slot_keys = Vec::with_capacity(n);
 		let mut by_mth: Vec<(MethodId, u32)> = Vec::new();
 		for (i, e) in self.bodies.iter().enumerate() {
-			match e.body.as_deref() {
+			match e.live() {
 				Some(b) => {
 					marks.push(Some(BodyMarks::new([
 						b.insns.len(),
@@ -432,7 +494,7 @@ impl Unit {
 		// Roots: each loaded body's `MethodNode` fields, its blocks and rare-arena objects (never
 		// swept), and the attributes of its `MethodNode`.
 		for (i, e) in self.bodies.iter().enumerate() {
-			if let Some(b) = e.body.as_deref() {
+			if let Some(b) = e.live() {
 				m.cur = Some(i as u32);
 				b.trace_roots(&mut m);
 				root.arenas.methods[e.mth].attr_node().trace(&mut m);
@@ -494,7 +556,7 @@ impl Unit {
 		}
 		loop {
 			if let Some((slot, kind, id)) = m.work.pop() {
-				let b: &MethodBody = self.bodies[slot as usize].body.as_deref().expect("marked slot has a body");
+				let b: &MethodBody = self.bodies[slot as usize].live().expect("marked slot has a body");
 				m.cur = Some(slot);
 				let found = match kind {
 					Kind::Insn => b.insns.try_get(InsnId(id)).map(|x| x.trace(&mut m)),
@@ -528,7 +590,7 @@ impl Unit {
 		}
 		let mut freed = 0usize;
 		for (e, marks) in self.bodies.iter_mut().zip(m.marks.iter()) {
-			if let (Some(b), Some(mk)) = (e.body.as_deref_mut(), marks.as_ref()) {
+			if let (Some(b), Some(mk)) = (e.live_mut(), marks.as_ref()) {
 				freed += b.insns.sweep(&mk.bits[Kind::Insn as usize], audit);
 				freed += b.args.sweep(&mk.bits[Kind::Arg as usize], audit);
 				freed += b.ssa_vars.sweep(&mk.bits[Kind::Ssa as usize], audit);
@@ -585,23 +647,113 @@ impl Unit {
 		self.bodies.iter().position(|e| e.mth == mth).map(|i| i as u32)
 	}
 
-	/// Java-map `containsKey`: `mth` has an entry here, loaded or not.
+	/// Java-map `containsKey`: `mth` has an entry here, loaded or not (a dropped body's slot too,
+	/// PORTING.md 27).
 	#[inline]
 	pub fn has_body(&self, root: &RootNode, mth: MethodId) -> bool {
 		self.slot_of(root, mth).is_some()
 	}
 
 	/// The loaded body of `mth` in this unit, `None` when it has no entry or is unloaded.
+	///
+	/// PORTING.md 27: panics ("dropped body", never a Java exception, `java_try` re-raises it) when
+	/// the body was dropped by the K2 body drop; Java still holds that body, so a read of it here
+	/// is a hole in the keep rules (`core/process_class.rs` `drop_completed_bodies`). The mark is
+	/// only looked at on the no-body path, so a loaded body is returned exactly as before.
 	#[inline]
 	pub fn body(&self, root: &RootNode, mth: MethodId) -> Option<&MethodBody> {
 		let slot = self.slot_of(root, mth)?;
-		self.bodies[slot as usize].body.as_deref()
+		let e = &self.bodies[slot as usize];
+		match e.body.as_deref() {
+			Some(b) => Some(b),
+			None => Unit::marked_body(root, mth, e),
+		}
 	}
 
+	/// `body` on a slot without a current body: `None`, unless it is marked (panic on a dropped
+	/// body; an audit read is recorded and the audit-marked body returned).
+	#[cold]
+	#[inline(never)]
+	fn marked_body<'u>(root: &RootNode, mth: MethodId, e: &'u BodyEntry) -> Option<&'u MethodBody> {
+		if e.mark.get() == 0 {
+			return None;
+		}
+		crate::ir::body_drop::marked_read(root, mth, &e.mark);
+		e.audit_body()
+	}
+
+	/// `&mut` twin of `body` (same panic on a dropped body).
 	#[inline]
 	pub fn body_mut(&mut self, root: &RootNode, mth: MethodId) -> Option<&mut MethodBody> {
 		let slot = self.slot_of(root, mth)?;
-		self.bodies[slot as usize].body.as_deref_mut()
+		let e = &mut self.bodies[slot as usize];
+		if e.body.is_none() && e.mark.get() != 0 {
+			crate::ir::body_drop::marked_read(root, mth, &e.mark);
+			return e.live_mut();
+		}
+		e.body.as_deref_mut()
+	}
+
+	/// Not Java (PORTING.md 27): the raw probe for unit-internal code (the drop loop, `body_at`):
+	/// the loaded body of `mth` here, `None` for no entry, an unloaded body or a dropped one. Never
+	/// panics and records no audit read.
+	#[inline]
+	pub fn raw_body(&self, root: &RootNode, mth: MethodId) -> Option<&MethodBody> {
+		let slot = self.slot_of(root, mth)?;
+		self.bodies[slot as usize].live()
+	}
+
+	/// Not Java (PORTING.md 27): whether the body of `mth` here was dropped (`drop_body`). Never
+	/// panics.
+	pub fn is_dropped(&self, root: &RootNode, mth: MethodId) -> bool {
+		self.slot_of(root, mth)
+			.is_some_and(|s| self.bodies[s as usize].mark.get() & crate::ir::body_drop::DROPPED != 0)
+	}
+
+	/// Not Java (PORTING.md 27): whether a holder pinned `mth`'s loaded body here at its current
+	/// epoch (keep rule (6): dropping it would only move it, unswept and unshrunk, to `retired`).
+	/// Never panics.
+	pub fn is_pinned_current(&self, root: &RootNode, mth: MethodId) -> bool {
+		let Some(slot) = self.slot_of(root, mth) else { return false };
+		let e = &self.bodies[slot as usize];
+		match (e.live(), e.pins.as_deref()) {
+			(Some(b), Some(p)) => p.pinned.iter().any(|&(x, _)| x == b.epoch),
+			_ => false,
+		}
+	}
+
+	/// Not Java (PORTING.md 27, `JADX_DROP_AUDIT=1`): an epoch-accessor read (`Ctx::body_at` /
+	/// `with_body_at`) of the marked loaded body `e` of `mth` at `epoch`. Unless a holder pinned
+	/// that epoch (then a real drop's retired copy would serve it) it is recorded as a read
+	/// (`body_drop::marked_read`): after a real drop there is no copy to read.
+	#[cold]
+	#[inline(never)]
+	fn epoch_read(root: &RootNode, mth: MethodId, e: &BodyEntry, epoch: Epoch) {
+		if !e.pins.as_deref().is_some_and(|p| p.pinned.iter().any(|&(x, _)| x == epoch)) {
+			crate::ir::body_drop::marked_read(root, mth, &e.mark);
+		}
+	}
+
+	/// Not Java (PORTING.md 27): the K2 body drop of `mth`'s loaded body. The body is freed, or
+	/// moves to `retired` when a holder pinned it (as on unload, `replace_body`; the drop never
+	/// does this, keep rule (6) keeps a pinned body), and the slot keeps a `DROPPED` mark:
+	/// `has_body` stays true, `Unit::body` / `body_mut` panic, `Ctx::body_at` / `with_body_at`
+	/// read a retired copy or panic "dropped body". Root IDs, slots and CodeVar IDs are not touched.
+	pub fn drop_body(&mut self, column: &mut IdVec<MethodId, BodySlot>, mth: MethodId) {
+		self.replace_body(column, mth, None);
+		let slot = self.find_slot(column, mth).expect("body slot");
+		self.bodies[slot as usize].mark.set(crate::ir::body_drop::DROPPED);
+	}
+
+	/// Not Java (PORTING.md 27, `JADX_DROP_AUDIT=1`): mark `mth`'s loaded slot with an audit
+	/// `kind` without dropping its body. The body is parked in `BodyPins.audit` so that a read takes
+	/// the marked path of `body` / `body_mut` and is recorded (`body_drop::marked_read`); the sweep
+	/// and every other unit-internal reader see it as loaded (`BodyEntry::live`).
+	pub fn mark_body(&mut self, root: &RootNode, mth: MethodId, kind: u8) {
+		let slot = self.slot_of(root, mth).expect("body slot");
+		let e = &mut self.bodies[slot as usize];
+		e.take_mark();
+		e.set_mark(kind);
 	}
 
 	/// Java-map `put(mth, body)`: replace the body in `mth`'s slot, or append a slot (and write
@@ -613,10 +765,14 @@ impl Unit {
 		body: Option<Box<MethodBody>>,
 	) -> Option<Box<MethodBody>> {
 		if let Some(slot) = self.find_slot(column, mth) {
-			return std::mem::replace(&mut self.bodies[slot as usize].body, body);
+			let e = &mut self.bodies[slot as usize];
+			// PORTING.md 27: a put replaces whatever the slot held (an audit-marked body is the
+			// current one; a dropped body is gone).
+			e.take_mark();
+			return std::mem::replace(&mut e.body, body);
 		}
 		let slot = u32::try_from(self.bodies.len()).ok().filter(|&s| s < BodySlot::MULTI).expect("body slot overflow");
-		self.bodies.push(BodyEntry { mth, body, pins: None });
+		self.bodies.push(BodyEntry { mth, mark: Cell::new(0), body, pins: None });
 		let loc: &mut BodySlot = column.slot_or_default(mth);
 		// Any earlier entry is in another unit (this unit had none): from now on `mth` has entries
 		// in more than one unit.
@@ -1052,30 +1208,71 @@ impl<'a> Ctx<'a> {
 	}
 
 	/// The body of `mth` at `epoch`: the current body, or the pinned body it replaced.
+	///
+	/// PORTING.md 27: a dropped current body is a non-matching one (the raw probe, no panic): a
+	/// pinned copy is read from `retired`. Without one (an unpinned `BodyRef` into the dropped body,
+	/// which Java still serves) this panics "dropped body" (`java_try` re-raises it), never the
+	/// catchable "stale body reference". An audit-marked body's unpinned read is recorded
+	/// (`Unit::epoch_read`).
 	pub fn body_at(&self, mth: MethodId, epoch: Epoch) -> &MethodBody {
-		if let Some(b) = self.unit.body(self.root, mth) {
-			if b.epoch == epoch {
+		if let Some(slot) = self.unit.slot_of(self.root, mth) {
+			let e = &self.unit.bodies[slot as usize];
+			if let Some(b) = e.live() {
+				if b.epoch == epoch {
+					if e.mark.get() != 0 {
+						Unit::epoch_read(self.root, mth, e, epoch);
+					}
+					return b;
+				}
+			}
+			if let Some(b) = e.pins.as_deref().and_then(|p| p.retired(epoch)) {
 				return b;
 			}
+			if e.mark.get() & crate::ir::body_drop::DROPPED != 0 {
+				crate::ir::body_drop::dropped_read(self.root, mth);
+			}
 		}
-		match self.unit.pins(self.root, mth).and_then(|p| p.retired(epoch)) {
-			Some(b) => b,
-			None => panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch),
-		}
+		panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch)
 	}
 
 	/// Run `f` with `mth` as the current method, its body being the version at `epoch` (the current
 	/// body, or the pinned body it replaced, swapped in for the duration of `f` and restored after,
 	/// even when `f` throws).
+	///
+	/// PORTING.md 27: a dropped current body is a non-matching one (raw probe, no panic); the slot's
+	/// mark (`DROPPED`, or an audit mark) is cleared while `f` reads the body at `epoch` and put
+	/// back after it, so `f` sees exactly what it sees without the drop.
 	pub fn with_body_at<R>(&mut self, mth: MethodId, epoch: Epoch, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
-		let current = matches!(self.unit.body(self.root, mth), Some(b) if b.epoch == epoch);
+		let current = matches!(self.unit.raw_body(self.root, mth), Some(b) if b.epoch == epoch);
 		if current {
-			return f(&mut self.for_mth(mth));
+			let mark: u8 = match self.unit.slot_of(self.root, mth) {
+				Some(slot) => {
+					let e = &mut self.unit.bodies[slot as usize];
+					if e.mark.get() != 0 {
+						Unit::epoch_read(&*self.root, mth, e, epoch);
+					}
+					e.take_mark()
+				}
+				None => 0,
+			};
+			if mark == 0 {
+				return f(&mut self.for_mth(mth));
+			}
+			let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.for_mth(mth))));
+			self.restore_mark(mth, mark);
+			return match r {
+				Ok(v) => v,
+				Err(payload) => std::panic::resume_unwind(payload),
+			};
 		}
 		let old: Box<MethodBody> = match self.unit.pins_mut(&*self.root, mth).and_then(|p| p.take_retired(epoch)) {
 			Some(b) => b,
+			// PORTING.md 27: see `body_at`.
+			None if self.unit.is_dropped(&*self.root, mth) => crate::ir::body_drop::dropped_read(&*self.root, mth),
 			None => panic!("stale body reference: {:?} {:?} was not pinned", mth, epoch),
 		};
+		// `take_retired` succeeded, so `mth` has a slot here.
+		let mark: u8 = self.unit.bodies[self.unit.slot_of(self.root, mth).expect("body slot") as usize].mark.get();
 		// Swapped inside `mth`'s slot (appended if this unit has none, as Java-map `put` would).
 		let cur: Option<Box<MethodBody>> = self.unit.put_body(&mut self.root.arenas.method_body_slot, mth, Some(old));
 		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.for_mth(mth))));
@@ -1085,9 +1282,18 @@ impl<'a> Ctx<'a> {
 			let slot = self.unit.slot_of(root, mth).expect("body slot");
 			self.unit.bodies[slot as usize].pins.get_or_insert_with(Default::default).put_retired(epoch, old);
 		}
+		self.restore_mark(mth, mark);
 		match r {
 			Ok(v) => v,
 			Err(payload) => std::panic::resume_unwind(payload),
+		}
+	}
+
+	/// `with_body_at`: put the slot's drop mark back (`put_body` / `take_mark` reset it).
+	fn restore_mark(&mut self, mth: MethodId, mark: u8) {
+		if mark != 0 {
+			let slot = self.unit.slot_of(self.root, mth).expect("body slot");
+			self.unit.bodies[slot as usize].set_mark(mark);
 		}
 	}
 

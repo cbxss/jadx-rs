@@ -3,6 +3,7 @@
 //! RootArenas) references ported types and is wired into the crate in phase 4.
 
 pub mod arena;
+pub mod body_drop;
 pub mod context;
 pub mod ids;
 pub mod insn_tree;
