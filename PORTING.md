@@ -3263,7 +3263,392 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        - **Not planned.** Lowering the thread stack to Java's 1 MB depth. That would change the
          large-stack outputs DIVERGENCES records (e.g. AuroraStore `GridLayoutManager`).
          Allocator purge tuning for the 7% RSS slack is still rejected (25d).
-
+27. **Retained dependency classes (design study, revised once after review).** The question: Java
+    (and jadx-rs, faithfully) keeps the full IR of every dependency class that reached
+    `PROCESS_COMPLETE`. Can jadx-rs keep only what later readers actually read, with byte-identical
+    output, no caches, and get Uber Eats and DoorDash to finish at `-j 1` under 8 GB? **Answer: yes
+    for one part of the retention, under the corrected keep rules in d.** That part (K2 below) is
+    the dependency classes that were re-processed *after* their own codegen. It is about 40-47% of the
+    mid-run growth, not most of it. A prototype that drops them finishes both apps (Uber Eats
+    6,569,704 KB = 6.27 GiB, DoorDash 6,171,712 KB = 5.89 GiB max RSS, same boot, THP makes no
+    difference). Output was identical wherever it could be diffed, and no run read a dropped body.
+    The prototype's keep rules have two holes (b4, b5) that these APKs never hit; the design in d
+    closes them. This is a design study (worktree `wf/study` at c047ea2). The instrumentation and
+    the prototype are removed from the tree and saved in
+    `/home/cbass/Code/jadx-rs-wt/artifacts/study/`: `study-instrumentation-and-k2-drop-prototype.patch` (everything; `git apply` on c047ea2),
+    `k2-drop-prototype-process_class-only.patch`, `tmp_study.rs`, and the first-round run logs.
+    The review round's same-binary runs are in `artifacts/study/r2/` (`run.sh` = the run protocol:
+    8G scope, `/usr/bin/time -v`, cgroup `memory.peak`, THP mode; `nothp.py` = THP off for the
+    process via `prctl(PR_SET_THP_DISABLE)`; logs and diff summaries).
+    a. *Three kinds of retained class.* `ProcessClass.process(cls, false)` leaves a class at
+       `PROCESS_COMPLETE` and loaded (ProcessClass.java:80-96). A top class is retained in one of
+       three ways:
+       - **K1, not generated yet.** The class was processed as a transitive dependency
+         before its own batch (DecompilerScheduler.java:50-88 only pulls a class's *direct*
+         dependencies into its batch). Its own `generateCode` later finds `PROCESS_COMPLETE`, so
+         the passes are skipped and codegen reads the whole retained IR, then unloads it. This
+         must stay whole until that codegen. Re-processing it instead is the ~36% extra work that
+         changes output (22a).
+       - **K2, re-processed after its own codegen.** The class was `GENERATED_AND_UNLOADED`,
+         then `process(dep, false)` reloaded and re-processed it (ProcessClass.java:64-66) for a
+         later class. Nothing unloads it again. In a CLI run, its own codegen never runs again:
+         each class is generated once from the save loop (`JadxDecompiler.save` batches, NoOp
+         code cache).
+       - **K3, `DONT_GENERATE` and never generated.** Anonymous classes, lambda classes and
+         similar, processed as a codegen dependency. Their outer class's codegen reads them.
+    b. *Reader map.* These are the places where processing or codegen of class X reads state of
+       another class Y that is already complete. Java file:line, then the Rust counterpart.
+       **How complete it is.** The list comes from a Java grep for body accessors
+       (`getBasicBlocks`, `getRegion`, `getArgRegs`, `getPreExitBlocks`, ...) called on a method
+       other than `mth`, plus the dynamic audit (c, e). A Rust grep cannot prove it complete:
+       besides `Ctx::with_unit` (18e), a foreign body is also read through a *linked* unit
+       (`RootNode::link_units`, root_node.rs:336) or a unit that is already current or parked
+       (`with_anon_unit` insn_gen.rs skips `with_unit` when `anon_unit == None`;
+       `enum_visitor.rs` `with_body_unit` / `with_class_init_body` read directly when
+       `cx.unit.has_body`). Those reads are plain `cx.unit.body()` calls, the same as a read of
+       the class's own body. So completeness rests on the audit, and the audit classifies a read
+       by the top of the innermost `ProcessClass.process` frame (processing or codegen), not by
+       unit. The first version of this section claimed the call-site list was complete for Rust;
+       that was wrong, and b4 below is a hole that the static list missed.
+       - **State only, no IR:** `process(dep, false)` `PROCESS_COMPLETE` check
+         (ProcessClass.java:48, `process_class.rs` `process`); `checkProcessed` / `ensureProcessed`
+         (ClassNode.java:298-308); `isProcessComplete` of `useIn` tops (ClassGen.java:374,
+         `class_gen.rs:598`).
+       - **Root-node attributes (a small summary that Java keeps on the `MethodNode` /
+         `ClassNode` / `FieldNode` anyway).** None of these reads touches a body:
+         - `METHOD_INLINE` (MethodInlineAttr, an insn-tree copy) in InlineMethods, InsnGen and
+           FixAccessModifiers.java:76.
+         - `METHOD_THROWS` once visited.
+         - `SKIP_MTH_ARGS` (ModVisitor.java:518, MethodUtils.java:64, InsnGen.java:1127,
+           ClassGen.java:542).
+         - `ENUM_CLASS` fields (FixSwitchOverEnum.java:118, `fix_switch_over_enum.rs:244`).
+         - `ENUM_MAP` (FixSwitchOverEnum.java:199, `:373`).
+         - `ANONYMOUS_CLASS` (TypeInferenceVisitor.java:260, EnumVisitor.java:460).
+         - `FIELD_REPLACE` / `FIELD_INIT_INSN` (InsnGen.java:190/220, `insn_gen.rs:389/435`;
+           pinned `BodyRef` or `InsnTree`).
+         - Callee `MethodNode` types (MethodInvokeVisitor, TypeInference).
+         - CodeVar names through `ForeignSsaVar` (`register_arg.rs:347`, the unit's
+           `escaped_code_vars`, not a body).
+       - **Reads of another class's method body**, each with its entry condition:
+         1. `InlineMethods` -> `MarkMethodsForInline.process(callMth)` (InlineMethods.java:60-70,
+            MarkMethodsForInline.java:45-63; `inline_methods.rs:468`,
+            `mark_methods_for_inline.rs:96`). Reads the body only if the method has
+            `METHOD_CANDIDATE_FOR_INLINE` (set once by the prepare pass
+            ProcessMethodsForInline.java:35) and no `METHOD_INLINE` yet. The pass visits every
+            method of a completed class and always leaves the attribute (`inlineNotNeeded`
+            included), except methods skipped by `DepthTraversal` (`JADX_ERROR`).
+         2. `MethodThrowsVisitor.visit(cMth)` from a caller (MethodThrowsVisitor.java:60-68,
+            112-136; `method_throws_visitor.rs:306-340`). Reads the body only while `METHOD_THROWS`
+            is missing or not visited, which again means `JADX_ERROR` methods.
+         3. `ProcessVariables.isArgUnused` (ProcessVariables.java:134-153;
+            `process_variables.rs:217-235`). Reads `resolveMth.getArgRegs()` (REMOVE flag and
+            type) of a constructor with `SKIP_MTH_ARGS`. `SKIP_MTH_ARGS` is only added by the
+            constructor's own class's passes (ClassModifier.java:221/229,
+            AnonymousClassVisitor.java:67, EnumVisitor.java:655).
+         4. Codegen of an inlined anonymous or lambda class from the class it is inlined into,
+            **including everything nested in it** (InsnGen.java:806-847
+            `inlineAnonymousConstructor` runs `new ClassGen(cls, ...).addClassBody(code, true)`;
+            `insn_gen.rs:1165`, `with_anon_unit`). Reads every body of the inlined class A. That
+            ClassGen also generates A's inner classes (ClassGen.java:297 `addInnerClass`), and a
+            `new B()` inside A's methods inlines B in turn (`makeConstructor`,
+            InsnGen.java:728-731), reading `ctor.getRegion()` (:819) and `getArgRegs()` (:829) of
+            B. So when A is inlined into a class X of another top, the codegen of X reads the
+            bodies of A, of anonymous classes whose outer is A, and of named or local inner
+            classes of A, transitively. ProcessAnonymous.java:89-109 (`addCodegenDep`) and
+            `mergeAnonymousDeps` / `updateDeps` (:127-190, chains of more than 2 levels) are Java's
+            own record of these chains. **The prototype checked only the class itself**
+            (`class_read_elsewhere` compares `top(ANONYMOUS_CLASS.outer)` /
+            `top(INLINED.inlineCls)` with the K2 top, per class), so it would drop B (whose
+            outer A has the same top) while X's codegen still reads B. These APKs never hit it
+            (0 dropped-body lookups, e), but the one cross-top anonymous class seen
+            (`AppRatingEntryPoint$1`, Uber Eats) shows the pattern exists, and an anonymous class
+            inside an anonymous class is common in Android code. Fixed rule in d (4).
+         5. `EnumVisitor.extractEnumFieldsFromInvoke` (EnumVisitor.java:303-322) reads
+            `valuesMth.getPreExitBlocks()` of whatever method the enum's `<clinit>` calls to fill
+            `$VALUES` (possibly in another class), and `searchEnumSuperCtrInsn` reads an external
+            anonymous constant class (EnumVisitor.java:455-495; `enum_visitor.rs:615/898`,
+            `with_body_unit`). The invoke result is stored straight into the `$VALUES` array
+            field (`getValuesInitInsn`, :327; a check-cast in between makes `getWrappedInsn` give
+            up), so the values method returns an array type.
+         - Same class only (not a cross-class read): FixSwitchOverEnum `initClsEnumMap`
+           (`visit(cls)`), ExtractFieldInit, EnumVisitor's own `<clinit>`, lambda inlining
+           (CustomLambdaCall.java:97-101: "inline only synthetic methods from same class"),
+           MethodGen fallback.
+       - **Monotone conditions.** Conditions 1-3 only change in one direction after the class
+         completes: no Java code removes `METHOD_INLINE` or `METHOD_THROWS` (grep), and
+         `METHOD_CANDIDATE_FOR_INLINE` / `SKIP_MTH_ARGS` are set before or during the class's own
+         passes. Attributes are dropped only by `unload`, which a K2 class never gets again.
+         **`useIn` is not monotone.** The prototype's condition (5) ("a `useIn` method is a
+         `<clinit>` of another top") is decided at completion, but `useIn` lists are rewritten
+         afterwards: `InlineMethods.updateUsageInfo` (InlineMethods.java:160-194) replaces an
+         inlined accessor with its caller in the callee's `useIn`
+         (`callMthNode.setUseIn(ListUtils.safeReplace(..., inlinedMth, mth))`). InlineMethods runs
+         before EnumVisitor (Jadx.java:164 / :193), so while enum E is processed, a values method
+         V in a K2 class, called from E's `<clinit>` only through a synthetic accessor of V's
+         top, gains `E.<clinit>` in `useIn` after V was dropped, and EnumVisitor then reads V's
+         pre-exit blocks. Fixed rule in d (5): a structural test that `useIn` cannot change.
+    c. *Measurement* (temporary instrumentation, `tmp_study.rs`):
+       - **What it hooks.** `Unit::body` / `body_mut` / `has_body` check a per-method bit "top
+         class is `PROCESS_COMPLETE`". A hit is classified against the innermost
+         `ProcessClass.process` frame: *own* (same top) or *foreign*. A foreign hit is keyed by
+         the innermost `with_unit` caller (`#[track_caller]`, or `same-unit` for linked / current
+         units) and sampled backtraces.
+       - **How bytes are measured.** A counting allocator. At the final sample, every retained
+         body is freed one arena at a time and the freed bytes are recorded by kind, by class kind
+         (K1/K2/K3), and by whether the body was ever read by a foreign reader. This is a
+         *destructive upper bound*: the last three buckets free more than the drop does.
+       - **Uber Eats, unmodified tree, stopped at n = 60,001** (`study-uber.log`; RSS 7,060 MB,
+         live 6,767 MB). MB freed:
+         | kind | K1 (234,676 bodies) | K2 (309,895 bodies) | K3 (2,283 bodies) |
+         |---|---|---|---|
+         | blocks | 436.4 | 443.7 | 3.4 |
+         | insns | 296.1 | 271.5 | 2.9 |
+         | args | 245.5 | 231.2 | 2.9 |
+         | SSA vars | 212.8 | 210.4 | 2.6 |
+         | regions | 78.1 | 66.7 | 0.7 |
+         | conds + compares + rare | 33.1 | 26.6 | 0.3 |
+         | `MethodBody` + lists | 72.4 | 89.4 | 0.7 |
+         | **body slots (rows above)** | **1,374.4** | **1,339.5** | **13.5** |
+         | unit (`drop(u)`: CodeVars, `escaped_code_vars`, retired bodies, slot vectors) | 89.4 | 93.6 | 0.0 |
+         | method attrs (non-keep) | 80.0 | 32.2 | 0.7 |
+         | class + field attrs | 10.7 | 5.1 | 0.2 |
+         | **destructive total** | **1,554.9** | **1,470.4** | **14.3** |
+         The drop frees the body slots (1,339.5 MB for K2) plus the part of the unit bucket that
+         the sweep can reach once those bodies are gone (CodeVars reachable only from them). It
+         does not free the attribute buckets (the drop keeps every attribute, d) or the rest of
+         the unit bucket. **Measured saving** at the same n, drop run vs baseline run (both
+         `TMP_STUDY=1`): live 6,767 -> 5,544 MB, **-1,223 MB** (83% of the destructive 1,470, 91%
+         of the slot bytes; 8,257 K2 bodies, 36 MB of slots, are still kept by d's rules then).
+       - **Foreign reads** (b, whole run up to n = 60,001):
+         - K2: **3 of 309,895 bodies**. MethodThrowsVisitor read one unvisited method (314
+           hits), and codegen read the two methods of one anonymous class of a K2 top that is
+           inlined into another top (`AppRatingEntryPoint$1`).
+         - K3: 1,539 of 2,283 bodies, by the outer class's codegen (about 978k hits, read within
+           one class of completion) and by `ProcessVariables.isArgUnused` on anonymous
+           constructors.
+         - K1: 4 bodies, by MethodThrowsVisitor. K1 bodies are read in full later by their own
+           codegen anyway.
+         - **The read subset of K2 is 0.1 MB.** AuroraStore at the end of its run gives the same
+           picture: K2 84,548 bodies (426 MB of slots), of which 10 were read.
+       - **Share of the growth.** Measured as same-n live deltas between the baseline run
+         (`study-uber.log`) and the drop run (`drop-uber.log`), live MB per 10k classes:
+         | n | baseline | drop | K2 part |
+         |---|---|---|---|
+         | 30k -> 40k | +556 | +338 | 218 (39%) |
+         | 40k -> 50k | +718 | +431 | 287 (40%) |
+         | 50k -> 60k | +818 | +432 | 386 (47%) |
+         So K2 is about 40-47% of the "~0.8-1.0 GB per 10k classes" of 26, and K1 plus everything
+         else is the other 53-60%, which stays with the drop. (The first version said "55% K2,
+         40% K1"; that came from scaling slot MB by the destructive totals, not from a
+         measurement.) K1 timeline (tops / bodies at each 10k step, baseline): 433 / 11k,
+         2,856 / 57k, 5,615 / 104k, 8,007 / 143k, 11,617 / 194k, 15,043 / 235k. K2 bodies: 5k,
+         43k, 95k, 156k, 224k, 310k.
+    d. *Design (K2 drop).* Only K2 bodies are dropped. K1 stays whole until its codegen, and K3
+       stays (see g).
+       - **Where.** In `ProcessClass.process`, take `was_generated = (state ==
+         GENERATED_AND_UNLOADED)` at entry. After the passes set `PROCESS_COMPLETE` on the
+         non-codegen path, and before `retained_unit` (the sweep), drop the body of every method
+         of the class and of its inner classes (recursively) that has a body in the current unit,
+         unless one of these holds:
+         - (1) `METHOD_CANDIDATE_FOR_INLINE` and no `METHOD_INLINE`;
+         - (2) `METHOD_THROWS` missing or not visited;
+         - (3) `SKIP_MTH_ARGS`;
+         - (4) **the class's codegen host is in another top.** `codegen_host(c)`: follow
+           `ANONYMOUS_CLASS.outer` or `INLINED.inlineCls` if `c` has one, else the parent class
+           if `c` is inner, until a top class; that top is the host (step-bounded; a loop is
+           impossible after ProcessAnonymous's `undoAnonymousMark`, but the walk must not hang).
+           All bodies of `c` are kept when `codegen_host(c) != top`. This covers b4 at any
+           depth: an anonymous class B whose outer is A, and named or local inner classes of A,
+           when A is inlined into another top. Equivalently: keep a class when any class on its
+           parent / anonymous-outer / inlined chain ends in a different top. The prototype only
+           looked at the class's own attribute (the hole in b4).
+         - (5) **structural values-provider test:** the method is non-void and returns an array
+           type. That is every method `extractEnumFieldsFromInvoke` can read (b5), and it depends
+           only on the method's signature, so it cannot change after the decision. This replaces
+           the prototype's `useIn` test (not monotone, b). Not measured: methods returning an
+           array are a small part of a class; at ~4.3 KB per K2 body, keeping even 2% more of the
+           310k K2 bodies at n = 60k would be ~27 MB. The implementation must count them.
+         - Every condition is decided from data that does not change afterwards (b, monotone),
+           and a lookup of a dropped body panics (below), so a hole in these rules fails loudly
+           instead of changing output.
+       - **Guard.** The same stack guard as the sweep: `Unit.busy == 1` and the unit is not
+         parked up the `with_unit` chain. Otherwise nothing is dropped (never hit: 0 skips).
+       - **The dropped slot.** The slot stays and holds a `Dropped` marker:
+         - `Unit::body` / `body_mut` (the non-epoch accessors used by `body_of` and the passes)
+           **panic** on `Dropped` ("dropped body"); `java_try` re-raises it like a swept object
+           (25e).
+         - `has_body` stays true, so unit lookup is unchanged.
+         - The epoch accessors `Ctx::body_at` / `with_body_at` (context.rs:1055-1080) must treat
+           `Dropped` like a non-matching current body and go straight to the pinned `retired`
+           copy. A pinned K2 body (EnumField `constr_insn`, FIELD_REPLACE VAR, FIELD_INIT_INSN
+           `BodyRef`s) moves to `retired` on the drop, as on unload (`Unit::replace_body`), and is
+           read there, as Java reads the still-reachable object. They must not call the
+           panicking `body()` first, as today's code does. `with_body_at` swaps the retired body
+           into the slot for `f` and must put `Dropped` back after it.
+         - Unit-internal code (unload, sweep roots, `reset_code_vars_if_no_body`,
+           `compact_bodies`, the drop loop itself) uses an internal `raw_slot` / `is_dropped`
+           probe that treats `Dropped` as no body and never panics.
+         - `MethodNode.loaded` stays true and the epoch is not bumped, so no load can run for it.
+         - Root attributes are not touched: they are exactly the summary the readers in b use,
+           and Java keeps them too.
+       - **Not a cache (21c).** Nothing is copied or added. The retained IR is freed, and what
+         stays is the root data Java already holds.
+       - **IDs.** Body arenas are per body and simply go away. Root IDs, CodeVar IDs
+         (`GenArena`) and slots are never renumbered or reused, so identity-hash order is
+         unchanged.
+       - **Sweep.** It runs right after the drop, so CodeVars reachable only from dropped bodies
+         are freed. `escaped_code_vars` (insn trees) stay roots.
+       - **Unload and re-processing.** Re-processing is unchanged: the class is still re-processed
+         when Java re-processes it, and the drop happens only after that. Nothing reloads a K2
+         class in a CLI run.
+       - **`-j`.** Same serial program; unaffected.
+       - **Cost.** One pass over the class's methods per K2 completion, plus the `codegen_host`
+         walk per class. Not measurable in the prototype: AuroraStore, same prof binary,
+         `TMP_DROP` unset vs 1, 13.89 / 13.95 s user (r2). The prof build is +7% over the clean
+         baseline because of its counting allocator and hooks, not because of the drop.
+    e. *Prototype results* (`TMP_DROP=1`; `TMP_DROP=audit` only marks). The prototype has the
+       first-round keep rules, not d's (4)/(5).
+       - **Audit.** A lookup of a dropped method's body through `Unit::body` / `body_mut` (`Some`
+         in audit mode, `None` after a real drop; the epoch accessors call `body()` first, so a
+         pinned dropped body read through `body_at` counts too) is recorded with a backtrace. The
+         count was **0** on oreo-a11y, AuroraStore, antennapod, Reddit, and over the **full**
+         runs of Uber Eats and DoorDash. Dropped / kept: AuroraStore 83,085 / 1,463, Reddit
+         474,588 / 7,552, DoorDash 662,930 / 9,835, Uber Eats 1,109,111 / 15,393. This 0 shows
+         only that no dropped body was read *on these APKs*; it does not prove the prototype's
+         rules (b4, b5 are holes these APKs never exercise).
+       - **Output.**
+         - The three DEV APKs are `diff -r`-identical to goldens built first from the unmodified
+           tree (`target/tmp/golden/<N>`, release `-j 1`). AuroraStore again in r2: same prof
+           binary, `TMP_DROP` 0 vs 1, THP on vs off, all four outputs identical to each other and
+           to the golden (9,203 `.java`).
+         - **Reddit** (r2, `reddit-diff.txt`): same prof binary, `TMP_DROP` 0 vs 1, full
+           output `diff -rq` empty (94,596 files, 416,112,946 bytes each). (The first round's
+           Reddit golden was deleted without a saved diff record; r2 replaces it.)
+         - **Uber Eats**: the first round compared 94,056 files a baseline wrote before it
+           stalled at the cap, all identical. Its log (`base-uber.log`) kept no time or
+           file-count output, so neither that count's kind nor "thrashed at 8.37 GB for 10
+           minutes" is backed by an artifact. r2 re-ran it (`uber-thpon-drop0-timeout.log`,
+           `uber-baseline-vs-drop.txt`): same prof binary, `TMP_DROP=0`; the kernel OOM-killed
+           the scope after 150 s (journal: `oom-kill`, 8G memory peak), having written 94,081
+           files (80,670 `.java`). All 94,081 are byte-identical to the drop run's, which wrote
+           143,509 files (130,098 `.java`). So the diff covers 62% of the `.java` files, and
+           about half of all drops (542,314 of 1,109,111 by n = 90k) happen after that range.
+           The THP-on and THP-off drop runs are identical to each other (r2).
+         - **DoorDash**: no baseline to diff (it OOMs under the cap, 26). THP-on and THP-off drop
+           runs: identical to each other (109,998 `.java`, r2).
+         - A full Uber Eats / DoorDash baseline needs more than the 8 GB cap, which the run rules
+           forbid on this machine, and Java `-Xmx6g` output is not byte-comparable (DIVERGENCES).
+           What carries the output claim for the remaining 28% / 100% is the argument: the drop
+           changes no attribute, ID or traversal order, and a run that reads no dropped body
+           (0 above; in the implementation, a run that does not panic) has the same inputs to
+           every pass as the baseline. With d's panicking marker every run checks this itself.
+       - **Peak RSS, `-j 1`, `MemoryMax=8G`, same prof binary and same boot** (r2;
+         `TMP_DROP` unset vs 1, `TMP_STUDY` unset; THP system setting `madvise`, "THP off" =
+         `nothp.py`). The first-round table mixed a release-binary baseline with a prof-binary
+         prototype, and two of its DEV numbers did not match the saved logs (AuroraStore
+         1,020,516 / 628,072 vs logs 996,232 / 633,712); it is replaced by:
+         | app | THP | baseline max RSS | K2 drop max RSS | cgroup `memory.peak` base -> drop |
+         |---|---|---|---|---|
+         | AuroraStore | on | 985,012 KB | 605,004 (-38.6%) | 1,098,711,040 -> 756,367,360 B |
+         | AuroraStore | off | 983,060 | 589,564 (-40.0%) | 1,091,293,184 -> 687,255,552 |
+         | Reddit | on | 6,763,640 (171.7 s) | 4,088,948 (170.1 s, -39.5%) | 7,131,779,072 -> 5,175,468,032 |
+         | **Uber Eats** | on | OOM-killed at 150 s, 80,670 `.java` (r2) | **6,569,704 = 6.27 GiB, 250.9 s** | - -> 7,321,419,776 |
+         | **Uber Eats** | off | | **6,567,036, 248.9 s** | - -> 6,972,653,568 |
+         | **DoorDash** | on | OOM (26) | **6,171,712 = 5.89 GiB, 376.8 s** | - -> 6,481,592,320 |
+         | **DoorDash** | off | | **6,141,396, 419.7 s** | - -> 6,436,634,624 |
+         Exit 3 everywhere; Uber Eats 979 errors, 130,098 `.java`; DoorDash 1,062 errors.
+         Max RSS does not depend on THP here (Uber Eats 6,569,704 vs 6,567,036 KB). The
+         first-round DEV logs at 15-76 KiB per fault came from a different boot; this boot faults
+         at ~4-7 KiB per fault with THP on and the same RSS. The cgroup peak includes page cache
+         of the written output (reclaimable under the cap, so not an OOM risk, but it is why
+         `memory.peak` sits above max RSS). Headroom of max RSS against 8 GiB (8,388,608 KB):
+         Uber Eats 21.7%, DoorDash 26.4%.
+       - **Uber Eats timeline with the drop** (`drop-uber.log`, `TMP_STUDY=1`; RSS / live MB,
+         gap = RSS - live; K1 bodies):
+         | n | RSS | live | gap | K1 bodies |
+         |---|---|---|---|---|
+         | 10k | 3,587 | 3,596 | -9 | 11k |
+         | 30k | 4,402 | 4,343 | 59 | 104k |
+         | 50k | 5,251 | 5,112 | 139 | 194k |
+         | 70k | 5,995 | 5,776 | 219 | 243k |
+         | 80k | 6,110 | 5,868 | 242 | 236k |
+         | 90k | 6,222 | **5,927** | 295 | 220k |
+         | 100k | 6,279 | 5,893 | 386 | 192k |
+         | 110k | 6,339 | 5,796 | 543 | 154k |
+         | 120k | 6,389 | 5,591 | 798 | 112k |
+         | 130k | 6,401 | 5,040 | 1,361 | 17k |
+         | end (max RSS) | 6,466 | - | - | 0 |
+         **Live peaks at 5.93 GB at n = 90k; RSS keeps climbing to the end while live falls**, so
+         the max RSS is set at or after n = 130k by allocator retention (the RSS - live slack grows
+         from 219 MB to 1,361 MB as K1 drains), not by the K1 hump. (The first version said the
+         peak was the K1 hump at n = 70-80k; that mixed up RSS and live, as 26 B2 warned.) There
+         is no end-of-run live sample; the implementation round must record one, and the gap at
+         every sample. K2 bodies left over the whole run: 15.4k (105 MB of slots). K3 grows to
+         31.8k bodies (148 MB of slots) by the end.
+       - Not run with the prototype: Spotify, WhatsApp, Airbnb, Duolingo, Candy Crush. Each of
+         them retains K2 the same way, so a drop is expected on all of them. That matters most for
+         Airbnb, which has 1.4% headroom today. Unmeasured.
+       - Timing: 4.2 / 6.3 min wall on Uber Eats / DoorDash with the prof binary; Reddit and
+         AuroraStore show no time cost (above). A clean (uninstrumented) build should be timed in
+         the implementation round.
+    f. *Risks.*
+       - (1) **Completeness is by reader map plus audit, not by types or grep** (b). A reader
+         missing from b, or one these APKs never exercise (b4's nested case and b5's accessor
+         case were two), would read a dropped body. Required for the implementation:
+         - The `Dropped` marker of d: `body` / `body_mut` panic, the epoch accessors fall through
+           to `retired`, internal code uses `is_dropped` / `raw_slot`.
+         - A `JADX_DROP_AUDIT=1` mode that marks without dropping and reports kept-vs-read per
+           keep condition, with (4) split into "own attribute" and "inherited from the chain"
+           (nested classes), classified by the `ProcessClass` frame's top.
+         - Unit tests that re-process a generated class and then run each reader of b on it:
+           an anonymous class nested in a cross-top anonymous class (b4, inlined codegen of X
+           must not panic), a values method reached through a synthetic accessor (b5), and a
+           pinned FIELD_INIT_INSN / EnumField `constr_insn` on a K2 class read through `body_at`
+           (must come from `retired`, must not panic).
+       - (2) **Paths that generate a complete class again.** With a NoOp code cache, the API
+         re-runs codegen of a `PROCESS_COMPLETE` class on its retained IR: `JavaClass` /
+         `ClassNode.decompile`, `MethodNode.getCodeStr` / `collectArgNodes` (the mapping
+         exporter), `decompileWithMode`. With dropped bodies that is a panic per (1), not Java's
+         output. So the drop must be enabled only by the CLI batch save (`JadxDecompiler.save`
+         when nothing calls `getCode` afterwards), with a root flag, and off for API and plugin
+         use. (`reloadCode` / `unloadCode` deep-unload first and are safe.)
+       - (3) Pinned K2 bodies stay as retired bodies (rare; 25e/B3).
+       - (4) Keep conditions (2), (4) and (5) are broader than the reads seen (3 bodies). The
+         prototype kept about 1.4% of K2 bodies; d's (4)/(5) keep somewhat more, unmeasured.
+       - (5) **Headroom is RSS slack, not live.** The Uber Eats max RSS is end-of-run allocator
+         retention on top of a falling live set (e). 21.7% headroom was measured on this boot
+         with THP on and off; it has not been measured with other apps running alongside, and
+         the cgroup peak with page cache is 7.32 GB of the 8 GiB cap.
+       - (6) The first-round baseline and goldens were built with the toolchain from before a
+         mid-session `rustup` update (rustc 1.99.1 after it), and the prototype with the new one.
+         The identical outputs cover that too; the r2 A/B pairs use one binary.
+    g. *Not done, next levers (unmeasured for readers).*
+       - **K1.** About 1.4-1.6 GB at the Uber Eats live peak, read only by its own codegen and the
+         rare readers 1-2. A K1 body could drop what no reader touches after completion (block
+         dominance sets `doms`, `domFrontier`, `postDoms`, `TypeInfo` bounds, SSA use lists);
+         each field needs its own reader audit (codegen, MethodThrowsVisitor, `DotGraphVisitor`
+         under `--cfg`). **It is not a proven RSS lever.** It would lower the live peak at
+         n = 70-90k, but the max RSS is set at the end of the run by the RSS - live slack
+         (1.36 GB at n = 130k), and freeing K1 sooner may not lower that high-water mark by its
+         byte count. It must be judged by an A/B max RSS run, not by freed bytes.
+       - **Allocator slack** (the actual end-of-run driver) is still out of scope (25d rejected
+         purge tuning); recorded here only because it, not K1, is what sets the Uber Eats peak.
+       - **K3.** Bodies whose outer top is K2-complete or already generated and will not be
+         processed again (148 MB of slots at the end of Uber Eats). Reader 3 needs only the
+         constructor's argument registers; reader 4 needs d (4)'s chain rule.
+    h. *Go / no-go:* **GO for the K2 drop as the next implementation round, with d's corrected
+       keep rules (4) chain / (5) structural, not the prototype's.** It is the smallest retained
+       form: K2 bodies dropped after re-processing, readers served by the root attributes Java
+       already keeps. No run read a dropped body, and output was identical on every APK that
+       could be diffed (three DEV goldens, AuroraStore and Reddit same-binary A/B, 62% of Uber
+       Eats (`.java`)). Uber Eats and DoorDash finish at `-j 1` under the 8 GiB cap with 21.7% / 26.4%
+       max-RSS headroom, THP on or off. The headroom is end-of-run allocator slack over a falling
+       live set, so it should be re-checked on the clean build. The implementation must include
+       f(1) (panicking `Dropped` marker that spares the epoch accessors, audit mode per keep
+       condition, the three unit tests) and f(2) (CLI save only). Then re-run all eight play apps
+       and the seven goldens under the 21e protocol, recording max RSS, cgroup `memory.peak`,
+       THP mode, and live / gap at every timeline sample and at the end. K1 trimming is not
+       justified as the next RSS lever until an A/B run shows it lowers max RSS (g).
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written
