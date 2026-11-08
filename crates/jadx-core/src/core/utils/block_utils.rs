@@ -1106,6 +1106,238 @@ pub fn is_path_exists_block_node_block_node(cx: &Ctx<'_>, start: BlockId, end: B
 	traverse_successors_until_block_node_block_node_bit_set_boolean(cx, start, end, &mut BitSet::new(), true)
 }
 
+/// Not Java (PORTING.md 29 H1): answers `isPathExists(start, end)` for many `end` with one
+/// fixed `start`, from the clean-successor reachability of `start`, built once up front.
+///
+/// Scratch of one algorithm run (21c, not a cache): built eagerly by its caller, never filled by
+/// a query, dropped with the caller's frame. It borrows `cx` (`'a`) for its whole life, so the
+/// borrow checker rejects any `&mut Ctx` use, and hence any CFG change, while it is alive.
+///
+/// `traverseSuccessorsUntil(start, end, new BitSet(), true)` with the always-true predicate
+/// returns true iff some block `s` of `R` (the blocks reachable from `start` over one or more
+/// clean edges that are not self-loops; `start` is in `R` only through a longer cycle) has
+/// `s == end` or `end.isDominator(s)`: its `visited` pruning only skips repeats, and it has no
+/// other effect. `reach_id` holds `R` by identity, `reach_pos` holds `{pos(s) : s in R}`, so
+/// the DFS answer is `reach_id[end] || reach_pos.intersects(doms(end))`.
+///
+/// When the build meets a block whose `cleanSuccessors` is null, a negative pos, or two blocks of
+/// `R` with the same pos (where the DFS's pos-keyed `visited` would alias them), `sets` is `None`
+/// and every query runs the original DFS, so its exceptions and answers stay those of Java. A
+/// query whose `end` has null or `EmptyBitSet` doms does the same (Java throws the NPE inside the
+/// DFS, after earlier `s == end` hits).
+pub(crate) struct CleanReach<'a> {
+	start: BlockId,
+	sets: Option<(BitSet, BitSet)>,
+	_cx: std::marker::PhantomData<&'a ()>,
+}
+
+/// `R` of `start` (see `CleanReach`) over clean (`clean`) or all successors, by identity and by
+/// pos; `None` when a block of the traversal has null `cleanSuccessors`, a negative pos, or a pos
+/// shared with another block of `R`. One iterative traversal; never throws.
+fn build_reach(cx: &Ctx<'_>, start: BlockId, clean: bool) -> Option<(BitSet, BitSet)> {
+	let blocks = &cx.body().blocks;
+	let mut reach_id = BitSet::new();
+	let mut reach_pos = BitSet::new();
+	let mut stack: Vec<BlockId> = vec![start];
+	while let Some(from) = stack.pop() {
+		let nodes = if clean { blocks[from].try_clean_successors_of()? } else { blocks[from].successors_of() };
+		for &s in nodes {
+			if s == from {
+				// self loop: the DFS skips it
+				continue;
+			}
+			let id = s.0 as i32;
+			if reach_id.get_int(id) {
+				continue;
+			}
+			let pos = blocks[s].pos_of();
+			if pos < 0 || reach_pos.get_int(pos) {
+				return None;
+			}
+			reach_id.set_int(id);
+			reach_pos.set_int(pos);
+			stack.push(s);
+		}
+	}
+	Some((reach_id, reach_pos))
+}
+
+/// The DFS answer from a valid `build_reach` result (see `CleanReach`), or `None` when `end`'s
+/// doms are null or `EmptyBitSet` (the caller then runs the DFS).
+#[inline]
+fn reach_answer(cx: &Ctx<'_>, sets: &Option<(BitSet, BitSet)>, end: BlockId) -> Option<bool> {
+	let (reach_id, reach_pos) = sets.as_ref()?;
+	let doms = BlockNode::get_doms_nullable(cx, end)?;
+	if doms.is_empty_kind() {
+		return None;
+	}
+	Some(reach_id.get_int(end.0 as i32) || reach_pos.intersects(doms))
+}
+
+impl<'a> CleanReach<'a> {
+	/// One iterative traversal over the clean successors of `start`.
+	pub(crate) fn new(cx: &'a Ctx<'_>, start: BlockId) -> CleanReach<'a> {
+		CleanReach { start, sets: build_reach(cx, start, true), _cx: std::marker::PhantomData }
+	}
+
+	/// Same value, exceptions and (no) side effects as
+	/// `is_path_exists_block_node_block_node(cx, self.start, end)`.
+	pub(crate) fn is_path_exists(&self, cx: &Ctx<'_>, end: BlockId) -> bool {
+		let start = self.start;
+		if start == end || list_contains_block(cx, BlockNode::get_clean_successors(cx, start), end) {
+			return true;
+		}
+		if let Some(answer) = reach_answer(cx, &self.sets, end) {
+			return answer;
+		}
+		traverse_successors_until_block_node_block_node_bit_set_boolean(cx, start, end, &mut BitSet::new(), true)
+	}
+
+	/// The fixed source.
+	pub(crate) fn start(&self) -> BlockId {
+		self.start
+	}
+}
+
+/// Not Java (PORTING.md 29 H3): `CleanReach` over all successors, for `isAnyPathExists(start,
+/// end)` with one fixed `start` and many `end`. Same scratch rules, build and fallbacks as
+/// `CleanReach`; Java's three pre-checks run unchanged before the reach answer.
+pub(crate) struct AnyReach<'a> {
+	start: BlockId,
+	sets: Option<(BitSet, BitSet)>,
+	_cx: std::marker::PhantomData<&'a ()>,
+}
+
+impl<'a> AnyReach<'a> {
+	/// One iterative traversal over the successors of `start`.
+	pub(crate) fn new(cx: &'a Ctx<'_>, start: BlockId) -> AnyReach<'a> {
+		AnyReach { start, sets: build_reach(cx, start, false), _cx: std::marker::PhantomData }
+	}
+
+	/// Same value, exceptions and (no) side effects as `is_any_path_exists(cx, self.start, end)`.
+	pub(crate) fn is_any_path_exists(&self, cx: &Ctx<'_>, end: BlockId) -> bool {
+		let start = self.start;
+		if start == end
+			|| BlockNode::is_dominator(cx, end, start)
+			|| list_contains_block(cx, BlockNode::get_successors(cx, start), end)
+		{
+			return true;
+		}
+		if let Some(answer) = reach_answer(cx, &self.sets, end) {
+			return answer;
+		}
+		traverse_successors_until_block_node_block_node_bit_set_boolean(cx, start, end, &mut BitSet::new(), false)
+	}
+
+	/// The fixed source.
+	pub(crate) fn start(&self) -> BlockId {
+		self.start
+	}
+}
+
+/// Not Java (PORTING.md 29 H3): answers Java's
+/// `for (t : targets) if (isPathExists(start, t)) return true; return false;` for one fixed
+/// target set and many `start`, with one early-exit traversal per `start` instead of one DFS per
+/// target. Scratch of one algorithm run (same rules as `CleanReach`).
+///
+/// It answers only when no query of that Java loop can throw, so the "any" value is all that is
+/// observable: `basic_blocks` is set; every listed block has `cid` equal to its arena index (so
+/// `BlockNode.equals` is identity), non-null `cleanSuccessors` that are all listed, and a
+/// non-negative pos that no other listed block has; every target has non-null doms and `cid`
+/// equal to its arena index; `start` is listed. Then `R(start)` (as in `CleanReach`) is inside
+/// the listed blocks, and each `isPathExists(start, t)` is `start == t || reach(t)` (the
+/// `cleanSuccessors.contains(t)` pre-check adds only `t == start` or `t in R`). So the loop's
+/// value is `start in T || exists s in R: s in T || pos(s) in U`, `U` being the union of the
+/// targets' doms (`EmptyBitSet` doms dominate nothing). Otherwise `any_path_exists` returns
+/// `None` and the caller runs the Java loop.
+pub(crate) struct CleanPathToAny<'a> {
+	/// (listed blocks by id, targets by id, union of the targets' doms by pos)
+	sets: Option<(BitSet, BitSet, BitSet)>,
+	_cx: std::marker::PhantomData<&'a ()>,
+}
+
+impl<'a> CleanPathToAny<'a> {
+	pub(crate) fn new(cx: &'a Ctx<'_>, targets: impl IntoIterator<Item = BlockId>) -> CleanPathToAny<'a> {
+		CleanPathToAny { sets: Self::build(cx, targets), _cx: std::marker::PhantomData }
+	}
+
+	fn build(cx: &Ctx<'_>, targets: impl IntoIterator<Item = BlockId>) -> Option<(BitSet, BitSet, BitSet)> {
+		let body = cx.body();
+		let blocks = &body.blocks;
+		let list = body.basic_blocks.as_ref()?;
+		let mut listed = BitSet::new();
+		let mut listed_pos = BitSet::new();
+		for &b in list.iter() {
+			let id = b.0 as i32;
+			if listed.get_int(id) {
+				continue;
+			}
+			let pos = blocks[b].pos_of();
+			if BlockNode::get_c_id(cx, b) != id || pos < 0 || listed_pos.get_int(pos) {
+				return None;
+			}
+			listed.set_int(id);
+			listed_pos.set_int(pos);
+		}
+		for &b in list.iter() {
+			for &s in blocks[b].try_clean_successors_of()? {
+				if !listed.get_int(s.0 as i32) {
+					return None;
+				}
+			}
+		}
+		let mut targets_id = BitSet::new();
+		let mut doms_union = BitSet::new();
+		for t in targets {
+			let doms = BlockNode::get_doms_nullable(cx, t)?;
+			if BlockNode::get_c_id(cx, t) != t.0 as i32 {
+				return None;
+			}
+			targets_id.set_int(t.0 as i32);
+			if !doms.is_empty_kind() {
+				doms_union.or(doms);
+			}
+		}
+		Some((listed, targets_id, doms_union))
+	}
+
+	/// `Some(any t: isPathExists(start, t))` when no such call can throw (see the type doc),
+	/// else `None`. One traversal from `start` that stops at the first block in `T` or in `U`.
+	pub(crate) fn any_path_exists(&self, cx: &Ctx<'_>, start: BlockId) -> Option<bool> {
+		let (listed, targets_id, doms_union) = self.sets.as_ref()?;
+		if !listed.get_int(start.0 as i32) {
+			return None;
+		}
+		if targets_id.get_int(start.0 as i32) {
+			return Some(true);
+		}
+		let blocks = &cx.body().blocks;
+		let mut visited = BitSet::new();
+		let mut stack: Vec<BlockId> = vec![start];
+		while let Some(from) = stack.pop() {
+			// listed, so non-null (checked by `build`)
+			for &s in blocks[from].clean_successors_of() {
+				if s == from {
+					continue;
+				}
+				let id = s.0 as i32;
+				if targets_id.get_int(id) {
+					return Some(true);
+				}
+				if visited.get_int(id) {
+					continue;
+				}
+				visited.set_int(id);
+				if doms_union.get_int(blocks[s].pos_of()) {
+					return Some(true);
+				}
+				stack.push(s);
+			}
+		}
+		Some(false)
+	}
+}
+
 pub fn is_any_path_exists(cx: &Ctx<'_>, start: BlockId, end: BlockId) -> bool {
 	if start == end
 		|| BlockNode::is_dominator(cx, end, start)
@@ -1184,6 +1416,54 @@ pub fn get_bottom_block_list_boolean(cx: &Ctx<'_>, blocks: &[BlockId], clean: bo
 				}
 			} else {
 				if bottom_candidate != from && !is_any_path_exists(cx, from, bottom_candidate) {
+					bottom = false;
+					break;
+				}
+			}
+		}
+		if bottom {
+			return Some(bottom_candidate);
+		}
+	}
+	None
+}
+
+/// Not Java (PORTING.md 29 H3): `get_bottom_block_list(cx, blocks)` (`getBottomBlock(blocks,
+/// false)`), where `reaches[i]` (when present) is an `AnyReach` of `blocks[i]` and answers that
+/// `from`'s `isAnyPathExists` queries of attempt 2. `AnyReach::is_any_path_exists` has the value,
+/// exceptions and (no) effects of the call it replaces, so the loops below are Java's, query for
+/// query.
+pub(crate) fn get_bottom_block_list_with_reaches(cx: &Ctx<'_>, blocks: &[BlockId], reaches: &[AnyReach<'_>]) -> Option<BlockId> {
+	if blocks.len() == 1 {
+		return Some(blocks[0]);
+	}
+	// attempt 1: look for a block dominated by every other block
+	for &bottom_candidate in blocks {
+		let mut bottom = true;
+		for &from in blocks {
+			if bottom_candidate != from && !BlockNode::is_dominator(cx, bottom_candidate, from) {
+				bottom = false;
+				break;
+			}
+		}
+		if bottom {
+			return Some(bottom_candidate);
+		}
+	}
+
+	// attempt 2: look for a block with a path from every other block
+	for &bottom_candidate in blocks {
+		let mut bottom = true;
+		for (i, &from) in blocks.iter().enumerate() {
+			if bottom_candidate != from {
+				let path = match reaches.get(i) {
+					Some(reach) => {
+						debug_assert!(reach.start() == from);
+						reach.is_any_path_exists(cx, bottom_candidate)
+					}
+					None => is_any_path_exists(cx, from, bottom_candidate),
+				};
+				if !path {
 					bottom = false;
 					break;
 				}
@@ -2011,4 +2291,376 @@ fn result_is_same_reg(cx: &Ctx<'_>, first: Option<ArgId>, second: Option<ArgId>)
 		return first == second;
 	};
 	RegisterArg::get_reg_num(cx, first) == RegisterArg::get_reg_num(cx, second)
+}
+
+#[cfg(test)]
+mod clean_reach_tests {
+	//! PORTING.md 29 H1 / H3: `CleanReach`, `AnyReach`, `CleanPathToAny`,
+	//! `get_bottom_block_list_with_reaches` and `region_utils::has_path_through_block_reach`
+	//! against the original Java-ported functions on random CFGs.
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::nodes::root_node::RootNode;
+	use crate::ir::context::{MethodBody, Unit};
+	use crate::core::dex::nodes::i_container::Container;
+	use crate::core::dex::regions::region::Region;
+	use crate::ir::{ClassId, Epoch, UnitId};
+
+	struct Rng(u64);
+	impl Rng {
+		fn next(&mut self) -> u64 {
+			self.0 ^= self.0 << 13;
+			self.0 ^= self.0 >> 7;
+			self.0 ^= self.0 << 17;
+			self.0
+		}
+		fn below(&mut self, n: u64) -> u64 {
+			self.next() % n
+		}
+	}
+
+	#[derive(Clone, Copy)]
+	enum Defect {
+		None,
+		NullDoms,
+		EmptyKindDoms,
+		NullClean,
+		DupPos,
+		NegPos,
+	}
+
+	/// Outcome of one query: the answer, or the panic message.
+	fn outcome<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+		std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|e| {
+			if let Some(s) = e.downcast_ref::<&str>() {
+				s.to_string()
+			} else if let Some(s) = e.downcast_ref::<String>() {
+				s.clone()
+			} else {
+				"<non-string panic>".to_string()
+			}
+		})
+	}
+
+	/// Checks run on one random graph: `(rng, cx, blocks, n) -> (checked, thrown)`.
+	type Check = fn(&mut Rng, &Ctx<'_>, &[BlockId], i32) -> (usize, usize);
+
+	fn run_graph(rng: &mut Rng, defect: Defect) -> (usize, usize) {
+		run_graph_with(rng, defect, check_clean_reach)
+	}
+
+	#[allow(deprecated)]
+	fn run_graph_with(rng: &mut Rng, defect: Defect, check: Check) -> (usize, usize) {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let m = MethodId(0);
+		let mut unit = Unit::new(UnitId(0), ClassId(0));
+		unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(m));
+
+		let n = 1 + rng.below(40) as i32;
+		let blocks: Vec<BlockId> = (0..n).map(|i| BlockNode::new(&mut cx, i, i, i)).collect();
+		let density = 1 + rng.below(4);
+		for &b in &blocks {
+			let deg = rng.below(density + 1);
+			for _ in 0..deg {
+				// self loops and duplicate edges included
+				let t = blocks[rng.below(n as u64) as usize];
+				BlockNode::get_successors_mut(&mut cx, b).add(t);
+			}
+			if rng.below(8) == 0 {
+				BlockNode::get_successors_mut(&mut cx, b).add(b);
+			}
+		}
+		for &b in &blocks {
+			let null_clean = matches!(defect, Defect::NullClean) && rng.below(6) == 0;
+			if !null_clean {
+				BlockNode::update_clean_successors(&mut cx, b);
+			}
+			let doms = match defect {
+				Defect::NullDoms if rng.below(5) == 0 => None,
+				Defect::EmptyKindDoms if rng.below(5) == 0 => Some(BitSet::new_empty_kind()),
+				_ => {
+					let mut d = BitSet::new();
+					let k = rng.below(4);
+					for _ in 0..k {
+						d.set_int(rng.below(n as u64 + 2) as i32);
+					}
+					if rng.below(2) == 0 {
+						d.set_int(BlockNode::get_pos(&cx, b));
+					}
+					Some(d)
+				}
+			};
+			BlockNode::set_doms(&mut cx, b, doms);
+		}
+		match defect {
+			Defect::DupPos if n > 1 => {
+				let b = blocks[rng.below(n as u64) as usize];
+				BlockNode::set_pos(&mut cx, b, rng.below(n as u64) as i32);
+			}
+			Defect::NegPos => {
+				let b = blocks[rng.below(n as u64) as usize];
+				BlockNode::set_pos(&mut cx, b, -1);
+			}
+			_ => {}
+		}
+		// `mth.getBasicBlocks()`: mostly every block; sometimes one is missing, listed twice, or
+		// the list is null (`CleanPathToAny` must then decline)
+		let mut list: Vec<BlockId> = blocks.clone();
+		match rng.below(10) {
+			0 => {
+				list.remove(rng.below(n as u64) as usize);
+			}
+			1 => list.push(blocks[rng.below(n as u64) as usize]),
+			_ => {}
+		}
+		cx.body_mut().basic_blocks = if rng.below(20) == 0 { None } else { Some(JList::from(list)) };
+		// regions for `has_path_through_block_reach`: sub-blocks are blocks (repeats allowed) and
+		// earlier regions (acyclic)
+		let nr = rng.below(8) as usize;
+		let mut regions: Vec<crate::ir::RegionId> = Vec::with_capacity(nr);
+		for _ in 0..nr {
+			let r = Region::new_opt(&mut cx, None);
+			for _ in 0..rng.below(5) {
+				let c = if !regions.is_empty() && rng.below(3) == 0 {
+					Container::AbstractRegion(regions[rng.below(regions.len() as u64) as usize])
+				} else {
+					Container::BlockNode(blocks[rng.below(n as u64) as usize])
+				};
+				Region::get_sub_blocks_mut(&mut cx, r).push(c);
+			}
+			regions.push(r);
+		}
+
+		check(rng, &cx, &blocks, n)
+	}
+
+	fn check_clean_reach(_rng: &mut Rng, cx: &Ctx<'_>, blocks: &[BlockId], n: i32) -> (usize, usize) {
+		let mut checked = 0;
+		let mut thrown = 0;
+		for &start in blocks {
+			let reach = CleanReach::new(cx, start);
+			for &end in blocks {
+				let expected = outcome(|| is_path_exists_block_node_block_node(cx, start, end));
+				let actual = outcome(|| reach.is_path_exists(cx, end));
+				assert_eq!(actual, expected, "start {start:?} end {end:?} n {n}");
+				checked += 1;
+				thrown += expected.is_err() as usize;
+			}
+		}
+		(checked, thrown)
+	}
+
+	/// PORTING.md 29 H3: `AnyReach::is_any_path_exists` against `is_any_path_exists`, every pair.
+	fn check_any_reach(_rng: &mut Rng, cx: &Ctx<'_>, blocks: &[BlockId], n: i32) -> (usize, usize) {
+		let mut checked = 0;
+		let mut thrown = 0;
+		for &start in blocks {
+			let reach = AnyReach::new(cx, start);
+			for &end in blocks {
+				let expected = outcome(|| is_any_path_exists(cx, start, end));
+				let actual = outcome(|| reach.is_any_path_exists(cx, end));
+				assert_eq!(actual, expected, "start {start:?} end {end:?} n {n}");
+				checked += 1;
+				thrown += expected.is_err() as usize;
+			}
+		}
+		(checked, thrown)
+	}
+
+	/// PORTING.md 29 H3: `CleanPathToAny` against Java's `for (t : targets) if (isPathExists(start,
+	/// t)) ..` loop. Returns (queries answered, queries declined); every answer must match a loop
+	/// that did not throw.
+	fn check_path_to_any(rng: &mut Rng, cx: &Ctx<'_>, blocks: &[BlockId], n: i32) -> (usize, usize) {
+		let mut answered = 0;
+		let mut declined = 0;
+		for _ in 0..6 {
+			// targets: a random subset (possibly empty), in a random order (Java HashSet order is
+			// arbitrary)
+			let mut targets: Vec<BlockId> = blocks.iter().copied().filter(|_| rng.below(3) == 0).collect();
+			for i in (1..targets.len()).rev() {
+				targets.swap(i, rng.below(i as u64 + 1) as usize);
+			}
+			let any = CleanPathToAny::new(cx, targets.iter().copied());
+			for &start in blocks {
+				let java = outcome(|| {
+					for &t in &targets {
+						if is_path_exists_block_node_block_node(cx, start, t) {
+							return true;
+						}
+					}
+					false
+				});
+				match any.any_path_exists(cx, start) {
+					Some(answer) => {
+						assert_eq!(Ok(answer), java, "start {start:?} targets {targets:?} n {n}");
+						answered += 1;
+					}
+					None => declined += 1,
+				}
+			}
+		}
+		(answered, declined)
+	}
+
+	/// PORTING.md 29 H3: `get_bottom_block_list_with_reaches` against `get_bottom_block_list` on
+	/// random lists (duplicates included), with reaches for a random prefix.
+	fn check_bottom_block(rng: &mut Rng, cx: &Ctx<'_>, blocks: &[BlockId], n: i32) -> (usize, usize) {
+		let mut checked = 0;
+		let mut thrown = 0;
+		for _ in 0..12 {
+			let len = 1 + rng.below(8) as usize;
+			let list: Vec<BlockId> = (0..len).map(|_| blocks[rng.below(n as u64) as usize]).collect();
+			let prefix = rng.below(len as u64 + 1) as usize;
+			let reaches: Vec<AnyReach<'_>> = list[..prefix].iter().map(|&b| AnyReach::new(cx, b)).collect();
+			let expected = outcome(|| get_bottom_block_list(cx, &list));
+			let actual = outcome(|| get_bottom_block_list_with_reaches(cx, &list, &reaches));
+			assert_eq!(actual, expected, "list {list:?} prefix {prefix} n {n}");
+			checked += 1;
+			thrown += expected.is_err() as usize;
+		}
+		(checked, thrown)
+	}
+
+	/// PORTING.md 29 H3: `region_utils::has_path_through_block_reach` against
+	/// `has_path_through_block`, for every (start, block or region container).
+	fn check_path_through_block(_rng: &mut Rng, cx: &Ctx<'_>, blocks: &[BlockId], n: i32) -> (usize, usize) {
+		use crate::core::utils::region_utils::{has_path_through_block, has_path_through_block_reach};
+		let mut conts: Vec<Container> = blocks.iter().map(|&b| Container::BlockNode(b)).collect();
+		conts.extend(cx.body().regions.ids().map(Container::AbstractRegion));
+		let mut checked = 0;
+		let mut thrown = 0;
+		for &start in blocks {
+			let reach = CleanReach::new(cx, start);
+			for &cont in &conts {
+				let expected = outcome(|| has_path_through_block(cx, start, cont));
+				let actual = outcome(|| has_path_through_block_reach(cx, &reach, cont));
+				assert_eq!(actual, expected, "start {start:?} cont {cont:?} n {n}");
+				checked += 1;
+				thrown += expected.is_err() as usize;
+			}
+		}
+		(checked, thrown)
+	}
+
+	#[test]
+	fn path_through_block_reach_matches_java() {
+		let hook = std::panic::take_hook();
+		std::panic::set_hook(Box::new(|_| {}));
+		let mut rng = Rng(0xA54F_F53A_5F1D_36F1);
+		let mut total = 0;
+		for _ in 0..1500 {
+			let (checked, thrown) = run_graph_with(&mut rng, Defect::None, check_path_through_block);
+			assert_eq!(thrown, 0);
+			total += checked;
+		}
+		assert!(total > 100_000);
+		for defect in [Defect::NullDoms, Defect::EmptyKindDoms, Defect::NullClean, Defect::DupPos, Defect::NegPos] {
+			for _ in 0..400 {
+				run_graph_with(&mut rng, defect, check_path_through_block);
+			}
+		}
+		std::panic::set_hook(hook);
+	}
+
+	#[test]
+	fn any_reach_matches_dfs_on_random_cfgs() {
+		let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+		let mut total = 0;
+		for _ in 0..1500 {
+			let (checked, thrown) = run_graph_with(&mut rng, Defect::None, check_any_reach);
+			assert_eq!(thrown, 0);
+			total += checked;
+		}
+		assert!(total > 100_000);
+	}
+
+	#[test]
+	fn any_reach_matches_dfs_with_defects() {
+		let hook = std::panic::take_hook();
+		std::panic::set_hook(Box::new(|_| {}));
+		let mut rng = Rng(0x6A09_E667_F3BC_C908);
+		for defect in [Defect::NullDoms, Defect::EmptyKindDoms, Defect::NullClean, Defect::DupPos, Defect::NegPos] {
+			let mut thrown = 0;
+			for _ in 0..400 {
+				thrown += run_graph_with(&mut rng, defect, check_any_reach).1;
+			}
+			// null doms / negative pos make some original queries throw (`isAnyPathExists` never
+			// reads `cleanSuccessors`)
+			let throws = matches!(defect, Defect::NullDoms | Defect::NegPos);
+			assert_eq!(thrown > 0, throws, "{}", defect as u8);
+		}
+		std::panic::set_hook(hook);
+	}
+
+	#[test]
+	fn path_to_any_matches_java_loop() {
+		let hook = std::panic::take_hook();
+		std::panic::set_hook(Box::new(|_| {}));
+		let mut rng = Rng(0xBB67_AE85_84CA_A73B);
+		let (mut answered, mut declined) = (0, 0);
+		for _ in 0..1500 {
+			let (a, d) = run_graph_with(&mut rng, Defect::None, check_path_to_any);
+			answered += a;
+			declined += d;
+		}
+		// most graphs list every block, so most queries are answered
+		assert!(answered > 50_000 && declined > 1_000, "answered {answered} declined {declined}");
+		for defect in [Defect::NullDoms, Defect::EmptyKindDoms, Defect::NullClean, Defect::DupPos, Defect::NegPos] {
+			for _ in 0..400 {
+				run_graph_with(&mut rng, defect, check_path_to_any);
+			}
+		}
+		std::panic::set_hook(hook);
+	}
+
+	#[test]
+	fn bottom_block_with_reaches_matches_java() {
+		let hook = std::panic::take_hook();
+		std::panic::set_hook(Box::new(|_| {}));
+		let mut rng = Rng(0x3C6E_F372_FE94_F82B);
+		let mut total = 0;
+		for _ in 0..1500 {
+			let (checked, thrown) = run_graph_with(&mut rng, Defect::None, check_bottom_block);
+			assert_eq!(thrown, 0);
+			total += checked;
+		}
+		assert!(total > 10_000);
+		for defect in [Defect::NullDoms, Defect::EmptyKindDoms, Defect::NullClean, Defect::DupPos, Defect::NegPos] {
+			for _ in 0..400 {
+				run_graph_with(&mut rng, defect, check_bottom_block);
+			}
+		}
+		std::panic::set_hook(hook);
+	}
+
+	#[test]
+	fn clean_reach_matches_dfs_on_random_cfgs() {
+		let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+		let mut total = 0;
+		for _ in 0..1500 {
+			let (checked, thrown) = run_graph(&mut rng, Defect::None);
+			assert_eq!(thrown, 0);
+			total += checked;
+		}
+		assert!(total > 100_000);
+	}
+
+	#[test]
+	fn clean_reach_matches_dfs_with_defects() {
+		// silence the expected NPE / IOOBE panic messages
+		let hook = std::panic::take_hook();
+		std::panic::set_hook(Box::new(|_| {}));
+		let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+		for defect in [Defect::NullDoms, Defect::EmptyKindDoms, Defect::NullClean, Defect::DupPos, Defect::NegPos] {
+			let mut thrown = 0;
+			for _ in 0..400 {
+				thrown += run_graph(&mut rng, defect).1;
+			}
+			// null doms / null cleanSuccessors / negative pos make some original queries throw
+			let throws = matches!(defect, Defect::NullDoms | Defect::NullClean | Defect::NegPos);
+			assert_eq!(thrown > 0, throws);
+		}
+		std::panic::set_hook(hook);
+	}
 }

@@ -4273,6 +4273,678 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          is exactly the 85 files that held a `FieldInfo#`: the 47 above, plus 38 that Java's
          truncated run never wrote. Each changed line is one old placeholder line (129 of them).
          Every other file is byte-identical. Duolingo, Spotify and WhatsApp had no such files.
+29. **Single-thread hot spots (profile and plan).** The owner's goal: cut `-j 1` CPU and wall
+    time where it grows faster than the app. In `artifacts/drop/play.md`, WhatsApp takes 15:01
+    (887 s user) for 105k files, Airbnb and DoorDash 6:00 each, and Duolingo only 2:02 for 79k
+    files. The rules of 21, 22 and 24 apply unchanged:
+    - output byte-identical to the goldens;
+    - no caches or memo tables;
+    - no parallel class processing;
+    - only the algorithm and the data layout may change, never the results, side effects or
+      exceptions of the ported Java.
+    This section is the measurement (worktree `wf/hot` at b0a136c), the plan, and the outcome
+    of each implemented item (e).
+    a. *Baseline.* Unmodified release build, `artifacts/hot/jadx-rs-baseline`. Goldens at `-j 1`
+       are in `target/tmp/golden/<N>` for the 14 corpus APKs and for WhatsApp, Airbnb and
+       Duolingo. Timings are in `artifacts/hot/baseline/timings.txt`. Every corpus `.list`
+       (`artifacts/hot/baseline`) equals `artifacts/javaplay/final/<n>.list`, with no
+       differences. Wall / user / max RSS for single runs:
+
+       | APK | wall | user s | max RSS KB |
+       |---|---|---|---|
+       | vlc-3.7.2 | 0:36.9 | 35.0 | 1,186,156 |
+       | candycrush | 0:43.9 | 40.6 | 1,457,556 |
+       | connectbot-1.11.1 | **2:43.3** | **159.3** | 2,952,360 |
+       | duolingo | 2:03.9 | 115.5 | 3,119,236 |
+       | airbnb | 6:06.6 | 354.4 | 5,087,408 |
+       | whatsapp | 15:07.8 | 892.1 | 4,814,328 |
+
+       connectbot-1.11.1 has 5.2k files but runs longer than Duolingo. It is the same pathology
+       as WhatsApp in a small app (b).
+    b. *How it was measured.* `perf record` cannot open a sampling event in this environment
+       (`perf stat` works, `perf record` fails with EACCES even for `cycles:u`). Two kinds of
+       temporary instrumentation took its place. Both were removed afterwards, and `git status`
+       is clean.
+       - **Per pass and per method:** a timer around `visitor.visit_method_node` /
+         `visit_class_node` in `depth_traversal.rs`, enabled by the `JADX_HOTTMP` variable. It
+         prints every method visit of 2 ms or more and every class visit of 5 ms or more, with
+         the method size: dex insns, blocks, and the insn / arg / region / SSA-var arena
+         lengths. Nested visits (`processMethodUntilVisitor`) are counted inside their outer
+         pass too.
+       - **Sampling profiler:** an in-process sampler in `jadx-cli/src/main.rs`, enabled by
+         `JADX_SAMPLE`. A `SIGPROF` interval timer runs every 5 ms of process CPU, on the
+         alternate signal stack, and only on the Java main thread. It walks the frame-pointer
+         chain inside the thread's stack mapping and writes the raw IPs with `write(2)`. The
+         run used the `target/prof` build (line tables, frame pointers).
+         `scripts/symfold.py` symbolizes the IPs through the `nm` symbol table and writes the
+         self, inclusive, per-pass and folded tables. `callers.py` and `callsite.py` give the
+         chain above a function and the inlined source line of a call site (`llvm-symbolizer
+         --inlines`).
+       The sampled outputs are byte-identical to the goldens. Temporary counters then measured
+       the call counts in the slowest methods (c). Summaries are in `artifacts/hot/profile/`:
+       `<app>.{self,incl,pass_outermost,pass_innermost,folded.top200,passes,top_methods}.txt`
+       and `counters-*.txt`.
+    c. *Where the time goes.* Each table entry gives the share of samples, with time from the
+       instrumented pass totals.
+
+       | pass (outermost visitor frame) | whatsapp (183.8k samples) | airbnb (73.1k) | duolingo (25.3k) |
+       |---|---|---|---|
+       | RegionMakerVisitor | **42.1%** (367 s) | 9.4% (56 s) | 6.4% |
+       | ProcessVariables | **23.0%** (209 s) | 10.8% (36 s) | 1.5% |
+       | MarkFinallyVisitor | 6.2% (108 s) | 1.7% | 3.8% |
+       | IfRegionVisitor | 5.7% (46 s) | 5.9% (12 s) | 1.3% |
+       | EnumVisitor (class visit) | 0.0% | **19.5%** (71 s) | 0.0% |
+       | not under a visitor | 11.0% | 20.1% | 28.3% |
+
+       Self time on WhatsApp:
+       - `block_utils::traverse_successors_until` (Java `traverseSuccessorsUntil`, the DFS of
+         `isPathExists` / `isAnyPathExists`): **42.5%**;
+       - `region_utils::is_region_contains_region_in`: **19.6%**;
+       - `Ctx::body`: 7.0%;
+       - `BitSet::set_int`: 4.1%;
+       - `process_variables::is_all_use_after`: 2.5%.
+
+       Self time on Airbnb:
+       - `traverse_successors_until`: 13.5%;
+       - `FieldInfo::java_equals`: **8.5%**;
+       - `is_region_contains_region_in`: 6.5%.
+
+       On Duolingo (the control), `traverse_successors_until` has 5.0% self time and nothing
+       else is above 2.1% outside the allocator and `Ctx::body`. Where the DFS is called from
+       (the outermost DFS frame, with its inlined source line), as a share of all samples:
+
+       | call site | whatsapp | airbnb | duolingo |
+       |---|---|---|---|
+       | `IfRegionMaker.isCandidateForOutBlock` (`isPathExists(thenBlock/elseBlock, pred)`, via `findOutBlock` ← `restructureIf`) | **40.2%** | 0.4% | 2.7% |
+       | `TryCatchBlockAttr.exploreTryPath` `isPathExists(successor, searchBlock)` | 4.9% | 0.3% | 0.5% |
+       | `BlockUtils.getBottomBlockList` attempt 2 `isAnyPathExists` (mostly from `exploreTryPath`) | 4.1% | 0.7% | 2.7% |
+       | `RegionUtils.hasPathThroughBlock` ← `ProcessTryCatchRegions.wrapBlocks` | 0.0% | **7.0%** | 0.3% |
+
+       Under ProcessVariables, `is_all_use_after` is 22.7% inclusive of WhatsApp. 19.5% of
+       that is `isContainerContainsUsePlace` → `isRegionContainsRegion` parent walks.
+       Under EnumVisitor, 8.0% of Airbnb is `java_equals` ← `ClassNode.searchField` ←
+       `searchFieldPutInsn` ← `processEnumFieldByField`.
+
+       The slowest methods (`top_methods.txt`). Columns: pass, s, dex insns, blocks, region
+       arena, SSA vars. `X.HQ4.A06` is a large switch over strings, and Java reports "Code
+       decompiled incorrectly" for it too. It is processed once; most other methods are
+       processed twice (unload/reload).
+
+       | pass | s | insns | blocks | regions | vars | method |
+       |---|---|---|---|---|---|---|
+       | RegionMakerVisitor | 358.6 | 14,712 | 4,069 | 575,899 | 4,287 | whatsapp `X.HQ4.A06(Context, Gvw, String)` |
+       | ProcessVariables | 153.2 | 14,712 | 4,069 | 577,592 | 4,287 | same |
+       | MarkFinallyVisitor | 53.8 | 20,406 | 1,985 | – | 5,628 | whatsapp `X.27u.BpU(Bundle)` |
+       | IfRegionVisitor | 29.3 | 14,712 | 4,069 | 577,591 | 4,287 | whatsapp `X.HQ4.A06` |
+       | ProcessVariables | 9.1 ×2 | 572 | 158 | 32,617 | 159 | whatsapp `X.AeD.A02` |
+       | IfRegionVisitor | 4.5 ×2 | 8,098 | 1,868 | 75,328 | 2,416 | whatsapp `SendE2eStatusJob.A0M()` |
+       | ProcessVariables | 4.1 ×2 | 5,266 | 943 | 48,980 | 1,451 | whatsapp `MatroskaExtractor.CSf` |
+       | MarkFinallyVisitor | 4.1 ×2 | 7,094 | 1,281 | – | 1,926 | whatsapp `X.HQ6.A05` |
+       | ProcessVariables | 3.9 ×2 | 8,098 | 1,868 | 75,328 | 2,416 | whatsapp `SendE2eStatusJob.A0M()` |
+       | MarkFinallyVisitor | 3.4 | 4,691 | 891 | – | 1,437 | whatsapp `X.NMn.CDa` |
+       | ProcessVariables | 3.0 | 16,294 | 2,489 | 26,685 | 4,626 | whatsapp `X.0uK.run()` |
+       | ProcessVariables | 2.7 | 7,856 | 1,420 | 40,143 | 2,328 | whatsapp `X.Hzb.run()` |
+       | IfRegionVisitor / ProcessVariables | 2.3 / 2.0 ×2 | 4,512 | 1,203 | 54,584 | 1,268 | whatsapp `SendE2EMessageJob.A06` |
+       | MarkFinallyVisitor | 1.8 ×2 | 4,288 | 549 | – | 1,143 | whatsapp `X.OBZ.A0A()` |
+       | ProcessVariables | 1.7 | 3,618 | 765 | 59,808 | 1,210 | whatsapp `ContactsHubViewModel$loadContacts$1.invokeSuspend` |
+       | RegionMakerVisitor | 14.3 / 14.0 ×2 | 8,265 / 8,049 | 4,269 / 4,162 | 3,153 | 3,084 | airbnb `swd0.<clinit>` / `rwd0.<clinit>` |
+       | EnumVisitor (class) | 2.3 each, ~31 classes ×2 | | | | | airbnb `gtd0`, `htd0`, `etd0`, `ysd0`, `itd0`, ... |
+       | ProcessVariables | 70.6 ×2 | 7,750 | 1,276 | 165,453 | 3,143 | connectbot-1.11.1 `TerminalKt.TerminalWithAccessibility` |
+
+       Counters, measured on the unmodified code (`--single-class`, temporary counters):
+       - **`X.HQ4.A06`, RegionMaker:** 225,468 `restructureIf`; 117,499 `findOutBlock` reach
+         attempt two; 302,822 `isCandidateForOutBlock`; 33.6M `isPathExists` from it; **36.0G
+         DFS steps** (`traverseSuccessorsUntil` invocations), about 1,070 per query on 4,069
+         blocks.
+       - **`X.HQ4.A06`, ProcessVariables:** 320,355 `isAllUseAfter`; on average 2.1 sub-blocks
+         and **5,714 use places** in `toCheck` per call (1.83G `HashSet` inserts); 2.21G
+         `isContainerContainsUsePlace`; **54.5G parent steps** (24.6 per check).
+       - **connectbot `TerminalWithAccessibility`, ProcessVariables:** 323,935 calls; 35
+         sub-blocks and 1,675 use places per call; 4.70G checks; 47.3G parent steps.
+       - **`X.27u.BpU`, MarkFinally:** 8.56M `isPathExists(successor, searchBlock)` from
+         `exploreTryPath`; 5.15G DFS steps.
+       - **airbnb `swd0.<clinit>`, RegionMaker:** 2.23M `isPathExists` from
+         `hasPathThroughBlock`; 1.03G DFS steps.
+       - **airbnb enum `gtd0`, EnumVisitor:** 1.00M `searchField` calls from
+         `searchFieldPutInsn`; each one scans the field list (2.33 s per class).
+
+       Verdict on the earlier suspicion. `ProcessVariables.isAllUseAfter` is confirmed, but it
+       is second. The biggest cost is `isPathExists` called once per query in
+       `findOutBlock`. All these sites share one cause. Java answers many path or containment
+       queries against the same source, or the same use-place list. Each query is a fresh walk
+       of the graph (DFS over blocks, parent chain over regions). The number of queries
+       grows with the method's size (preds × dom-frontier candidates, use places × candidates,
+       fields × SPUTs), and so does each walk. One huge method is enough to dominate an app.
+       Not planned:
+       - `IfRegionVisitor` / `TernaryMod` cost comes from `DepthRegionTraversal.traverseIterative`
+         restarting the whole traversal after each change. A resumed traversal can see a
+         different region tree, so equivalence cannot be proved locally.
+       - `RegionMaker`'s 575k regions for `X.HQ4.A06` are Java's own duplication, bounded by
+         `regionsLimit`. The count is behavior and stays.
+    d. *Plan* (biggest saving first; one W item each, protocol of 21e). Every item keeps the
+       Java call structure and the query semantics. It changes only how one call computes its
+       answer. The extra structures are scratch, local to one algorithm run (21c "not
+       caches"): they are built eagerly at the start of the run and dropped at its end, never
+       filled on a query, never kept across calls or passes.
+       - **H1. `IfRegionMaker.findOutBlock`: answer all `isPathExists(thenBlock, pred)` /
+         `isPathExists(elseBlock, pred)` of attempt two from one reachability set per
+         branch.**
+         - *Semantics.* `isPathExists(start, end)` is `start == end`, or else
+           `traverseSuccessorsUntil(start, end, new BitSet(), clean=true)` (the
+           `getCleanSuccessors().contains(end)` pre-check is a special case). The DFS has no
+           side effects except its local `visited` set. It returns true iff some block `s`
+           reachable from `start` in one or more clean edges satisfies `s == end` or
+           `end.isDominator(s)` (`doms(end)[pos(s)]`).
+           - Self-loop edges are skipped (`s == from`), and a self-loop adds no reachability.
+           - `start` itself counts only when it is reached again through a longer cycle.
+           - `pred` is always true here.
+           - The `visited` pruning only cuts repeats, so the DFS covers all of `Reach+(start)`
+             unless it returns early.
+         - *Design.* `block_utils` gets `CleanReach { start, reach: BitSet }`, built by one
+           iterative traversal over clean successors from `start` that skips self-loop edges.
+           Its query is `reaches(cx, end) = start == end || reach[pos(end)] ||
+           reach.intersects(doms(end))`.
+           - In `find_out_block` the two sets (then, else) are built right before the
+             attempt-two candidate loop. They are built only when some union candidate has two
+             or more predecessors, so methods that never query pay nothing. They are passed to
+             `is_candidate_for_out_block`, which calls `reaches` in place of
+             `is_path_exists_block_node_block_node`.
+           - The CFG cannot change during the loop: `is_candidate_for_out_block` takes `&Ctx`,
+             and the loop only sets bits in a local `candidates`.
+           - When `doms(end)` is `None`, the original DFS is called for that query. That keeps
+             Java's NPE ordering: Java throws at the first newly visited block, after earlier
+             `s == end` hits.
+         - *Equivalence.* Same booleans for every query, from the reachability argument above.
+           Same coverage bits and candidate set, so the same `getBottomBlock` /
+           `getPathCross` input. No observable state changes.
+         - *Expected saving.* On `X.HQ4.A06`, the 36.0G DFS steps become about 117k × 2 ×
+           4,069 ≈ 1.0G traversal steps, plus 33.6M bitset intersections of 64 words. That is
+           ~340 s of WhatsApp's 887 s user (40.2% of samples). Airbnb gains ~1–2 s and Duolingo
+           ~3 s.
+         - *Files:* `core/utils/block_utils.rs`, `core/dex/visitors/regions/maker/if_region_maker.rs`.
+       - **H2. `ProcessVariables`: hoist the use-place set, test region containment in O(1),
+         stop at the first use place that is not covered.**
+         - *Semantics.* `isAllUseAfter(checkPlace, usePlaces)` returns `blockFound && ∀ p ∈
+           toCheck ∃ i ≥ k: contains(sub_i, p)`. Here `toCheck` is `new HashSet<>(usePlaces)`
+           (first of each `UsePlace.equals` class), and `k` is the index of the first sub-block
+           `== checkPlace.block`. The `removeIf` loop with its early `return true` computes
+           exactly that: removal order is not observable, and an empty set at index `i ≥ k`
+           means every element was covered.
+           - `contains(sub, p)` is `sub == p.block`, or (`sub` is a region and
+             `isRegionContainsRegion(sub, p.region)`).
+           - `isRegionContainsRegion(sub, r)` is true iff `sub` is on the parent chain of `r`
+             (`r` included). Otherwise, when the chain ends (null parent) at a root that has
+             `EXC_HANDLER`, the answer is `isRegionContainsExcHandlerRegion(sub, root)`.
+           - None of these calls has side effects.
+         - *Design.*
+           - (1) `declareVar` builds the deduplicated lists of `mergedUsage.getAssigns()` and
+             `getUses()` once, with the same key and first-wins rule as today. It hands them to
+             `checkDeclareAtAssign` → `canDeclareAt` → `isAllUseAfter` for every candidate.
+             This is loop-invariant code motion: nothing in the candidate loop modifies
+             `mergedUsage`, and the loop ends at the first successful candidate.
+           - (2) After `CollectUsageRegionVisitor` and before the `declareVar` loop, the visit
+             builds a `RegionForest` over `body.regions` parent links. It holds children in CSR
+             form, and `tin` / `tout` / `root` per `RegionId` from one iterative DFS. Then
+             "`a` is on the parent chain of `b`" is `tin[a] <= tin[b] && tout[b] <= tout[a]`.
+             The visit only adds attributes and flags; no region's `parent` changes during
+             it. If a parent cycle is found while building (Java would loop forever in its
+             walk), the forest is not used and the original walk runs.
+             (Superseded after review: a whole-body forest kept across the `declareVar` loop is
+             a snapshot of a live field. The landed design builds the forest per candidate
+             search, over the use-place chains only, under a shared borrow; see e.)
+           - (3) `isAllUseAfter` finds `k` as today. For each `p`, in list order, it checks
+             `∃ i ≥ k`: block identity, or an O(1) ancestor test for region sub-blocks. If that
+             fails and `root[p.region]` has `EXC_HANDLER`, it calls the unchanged
+             `isRegionContainsExcHandlerRegion(sub_i, root)` for the region sub-blocks. It
+             returns false at the first uncovered `p`. The `LoopRegion` check in `canDeclareAt`
+             uses the same ancestor test.
+         - *Equivalence.* Same boolean per call (the ∀∃ form above), the same exception-free
+           reads, and the same `DECLARE_VAR` / `setDeclared` / `DeclareVariablesAttr` effects
+           in the same order. Those effects come only from `checkDeclareAtAssign(var)` /
+           `declareVarInRegion`, which are unchanged.
+         - *Expected saving.*
+           - `X.HQ4.A06`: the 54.5G parent steps and 1.83G inserts become about 2.2G O(1)
+             tests at most, plus one insert per merged use place per code var. That is ~150 s.
+           - WhatsApp in total: ~180 s (22.7% of samples).
+           - Airbnb: ~30 s. connectbot-1.11.1: ~130 of 159 s.
+         - *Files:* `core/dex/visitors/regions/variables/process_variables.rs`,
+           `core/utils/region_utils.rs` (forest type and an `_in`-style ancestor query).
+       - **H3. Multi-target path queries: `exploreTryPath`, `wrapBlocks` /
+         `hasPathThroughBlock`, `getBottomBlockList` attempt 2.**
+         - *Semantics.* By the H1 argument, `∃ t ∈ T: isPathExists(start, t)` equals one DFS
+           from `start` that stops at the first `s ∈ Reach+(start)` with `s ∈ T` or `s ∈
+           ∪_{t∈T} doms(t)`, or `start ∈ T`. One early-exit DFS replaces `|T|` of them and
+           visits no more blocks than the first of those DFSs does.
+         - *Sites.*
+           - (1) `TryCatchBlockAttr.exploreTryPath`: the `searchBlocks` loop (`HashSet`, only
+             "any" is observed) becomes one multi-target DFS. Its `∪ doms` is built once per
+             `exploreTryPath` run; `searchBlocks` is a parameter that never changes during the
+             run.
+           - (2) `ProcessTryCatchRegions.wrapBlocks`: every `hasPathThroughBlock(dominator,
+             cont)` has the same source. One `CleanReach` for `dominator` (H1) is built before
+             the sub-block loop. Regions are mutated inside the loop (`Region::add`), but
+             blocks and edges are not. `hasPathThroughBlock` keeps its recursion order, its
+             `cont == block` and `InsnContainer` cases and its unknown-container throw, and
+             swaps only the leaf `isPathExists`.
+           - (3) `getBottomBlockList` attempt 2: when `blocks.len()` is at least a measured
+             threshold, one `CleanReach` (or the non-clean `AnyReach` for `isAnyPathExists`,
+             with its `end.isDominator(start)` pre-check kept) per `from` is built up front.
+             The candidate × from loop then runs unchanged on O(N/64) answers. Below the
+             threshold the code stays as it is. Both paths give the same answers.
+             (Landed differently: one `AnyReach` per try block for the whole `exploreTryPath`
+             run, no threshold; and `wrapBlocks` runs its tests in a read-only phase. See e.)
+         - *Equivalence.* Same booleans, and therefore the same edges, bottom blocks and
+           wrapped regions, in the same order.
+         - *Expected saving.* `X.27u.BpU` (8.56M queries, 5.15G steps) drops most of its
+           54 s. That is ~70 s of WhatsApp (explore_try_path is 8.9% inclusive), ~25 s of
+           Airbnb (`swd0` / `rwd0.<clinit>` 14 s each, two loads) and ~3 s of Duolingo.
+         - *Files:* `core/dex/trycatch/try_catch_block_attr.rs`,
+           `core/dex/visitors/regions/process_try_catch_regions.rs`,
+           `core/utils/region_utils.rs`, `core/utils/block_utils.rs`.
+       - **H4. `EnumVisitor.searchFieldPutInsn`: one `FieldInfo.equals` per SPUT instead of
+         `searchField`.**
+         - *Semantics.* Java tests `Objects.equals(cls.searchField(f), enumFieldNode)`.
+           `searchField` returns the first field in `cls.fields` with `F.info.equals(f)`, and
+           `FieldNode.equals` compares `fieldInfo`. `enumFieldNode` is itself in `fields`: it
+           came from `searchField` on the same list, and the list only grows (`addField` of
+           fake fields). So, because `FieldInfo.equals` is an equivalence relation (name
+           `String.equals`, `ArgType.equals`, `ClassInfo.equals`), the test is
+           `enumFieldNode.info.equals(f)`. A null `f` gives false in both forms. The
+           `index_as_field_info` cast is kept, so a non-field index fails the same way.
+         - *Design.* `search_field_put_insn` compares `FieldInfo::java_equals(cx.root,
+           enum_field_info, f)`. W4 first checks that `ArgType.equals` is symmetric and
+           transitive for the field types involved (for example `ObjectType` against
+           `GenericObject` in both directions), and adds a debug assertion run over the corpus
+           that compares the two forms.
+         - *Equivalence.* Same SPUT returned, and no other effect (`searchField` is pure).
+         - *Expected saving.* gtd0-class enums go from 1.00M field-list scans to 1.00M
+           compares: ~65 s of Airbnb (19.5%), nothing on WhatsApp.
+         - *Files:* `core/dex/visitors/enum_visitor.rs`.
+       - **Total expected.**
+         - WhatsApp: ~590 s of 887 s user, to about 5 minutes wall.
+         - Airbnb: ~120 s of 354 s.
+         - Duolingo: ~7 s.
+         - connectbot-1.11.1: ~130 s.
+         - DoorDash was not profiled. Check it after H1–H4.
+       - **Per item.** Module tests; a unit test that compares the new query with the original
+         DFS / walk on random CFGs and region trees (including self-loops, unreachable blocks,
+         exception-handler roots and duplicate use places); every golden (14 corpus APKs plus
+         WhatsApp, Airbnb and Duolingo) `diff -r` identical; WhatsApp, Airbnb and Duolingo
+         timed at `-j 1`; RSS within noise. The per-call scratch sets are about 4k bits per
+         query source, and the region forest is 3 × `u32` per region.
+    e. *Outcome* (one entry per item; timings in `artifacts/hot/<item>/timings.txt`).
+       - **H1 landed.** `block_utils::CleanReach` (`new(cx, start)`, `is_path_exists(cx, end)`);
+         `find_out_block` builds one for `thenBlock` and one for `elseBlock` right before the
+         attempt-two loop, only when some union candidate has two or more predecessors, and
+         passes them to `is_candidate_for_out_block` (new last parameter; `None` keeps the plain
+         `isPathExists` calls). `BlockNode::try_clean_successors_of` is the non-throwing read of
+         `cleanSuccessors` the build needs.
+         - *Exact equivalence, including the throwing cases.* `CleanReach::is_path_exists`
+           keeps the Java pre-check unchanged (`start == end ||
+           getCleanSuccessors(start).contains(end)`, with its `equals` and its NPE on a null
+           list) and replaces only `traverseSuccessorsUntil(start, end, new BitSet(), true)`.
+           The build keeps `R` by identity (`reach_id`, arena index) and by pos (`reach_pos`).
+           The answer is `reach_id[end] || reach_pos.intersects(doms(end))`, which is the DFS's
+           `s == until` hit (identity) or `until.isDominator(s)` hit (pos) over `R`. The DFS
+           itself is called instead, so its exact answer and exception come back, when the
+           build met one of these: a null `cleanSuccessors`, a negative pos, or two blocks
+           of `R` sharing a pos (the DFS's pos-keyed `visited` would alias them and its result
+           would depend on visit order). It is also called when `end` has null or `EmptyBitSet`
+           doms. So the build never throws, and no query throws or answers differently from Java.
+         - *Tests.* `block_utils::clean_reach_tests`: 1,500 random CFGs (1–40 blocks, self
+           loops, duplicate edges, cycles through `start`, unreachable blocks, random doms with
+           out-of-range bits), with every (start, end) pair compared to
+           `is_path_exists_block_node_block_node`. Then 2,000 more with defects (null doms,
+           `EmptyBitSet` doms, null `cleanSuccessors`, duplicate pos, negative pos), comparing
+           answers or panic messages. It asserts that the throwing defects do throw. A
+           mutation (dropping the `intersects` term) makes the first test fail.
+         - *Output.* `diff -r` against `target/tmp/golden/<N>` is empty for every golden, with the
+           same exit code as the baseline run (0 for mini, 3 for the rest):
+           - `-j 1`: all 14 corpus APKs (mini, connectbot-1.8.7-2015, k9mail-5.208-2017,
+             shatteredpd-4.0.2, opencamera-1.56.2, oreo-a11y, antennapod-3.12.3, libretube-32.1,
+             seal-1.13.1, newpipe-0.29.1, AuroraStore-4.8.1, vlc-3.7.2, candycrush,
+             connectbot-1.11.1), WhatsApp, Airbnb (3 runs) and Duolingo. oreo-a11y,
+             AuroraStore-4.8.1 and antennapod-3.12.3 ran 3 times each.
+           - default `-j`: all 14 corpus APKs and Duolingo. WhatsApp and Airbnb were not run at
+             the default `-j`: class processing is single-threaded in both modes (22), and only
+             the writer thread differs.
+           The run log is `artifacts/hot/h1/verify.txt`, written by `scripts/verify_one.sh`.
+         - *Time* (`-j 1`, wall / user s, release; H1 binary `artifacts/hot/jadx-rs-h1`):
+
+           | APK | baseline | H1 | change |
+           |---|---|---|---|
+           | whatsapp (1 run) | 15:07.8 / 892.1 | **9:20.5 / 548.4** | **−344 s user (−38.5%)** |
+           | airbnb (min of 3) | 5:57.8 / 346.0 | 5:58.8 / 346.2 | noise (expected 1–2 s) |
+           | AuroraStore-4.8.1 (min of 3) | 13.94 / 13.05 | 13.94 / 13.01 | noise |
+           | antennapod-3.12.3 (min of 3) | 9.38 / 8.85 | 9.44 / 8.87 | noise |
+           | oreo-a11y (min of 3) | 3.32 / 3.19 | 3.31 / 3.18 | noise |
+
+           | connectbot-1.11.1 (1 run each mode) | 2:43.3 / 159.3 | 2:42.5 / 157.9 (default `-j` 2:40.6 / 157.1) | noise |
+           | duolingo (1 run each mode) | 2:03.9 / 115.5 | 2:01.5 / 113.1 (default `-j` 1:57.2 / 112.9) | −2.4 s user (expected ~3 s) |
+           | vlc-3.7.2 / candycrush (1 run) | 36.9 / 35.0, 43.9 / 40.6 | 37.3 / 34.7, 43.4 / 39.5 | noise |
+
+           Max RSS for WhatsApp is 4,820,200 KB, against 4,814,328 KB before. The saving matches
+           the plan (~340 s, the 40.2% `isCandidateForOutBlock` share).
+           connectbot-1.11.1 is not expected to drop under H1. Its "same pathology" (a) is one huge
+           method, and the cost in that method is `ProcessVariables` (`TerminalWithAccessibility`,
+           70.6 s ×2 in c), not `findOutBlock`. H2 addresses it.
+       - **H2 landed** (second design, after review; the first design and why it was replaced are
+         under *Review* below). In `ProcessVariables`: `DeclareSearch` (`new(cx, mergedUsage)`,
+         `can_declare_at`, `is_all_use_after`), `ChainForest` (`new(&regions, starts)`,
+         `contains`), `dedupe_use_places`. Java's `can_declare_at` / `is_all_use_after` /
+         `isRegionContainsRegion` are kept line for line; they are the fallback and the reference of
+         the tests. `region_utils::is_region_contains_exc_handler_region` is now `pub(crate)`.
+         - *Where.* `checkDeclareAtAssign(list, mergedUsage)` keeps its `assigns.isEmpty()` early
+           return. It then builds one `DeclareSearch` and runs its unchanged candidate loop on
+           `DeclareSearch::can_declare_at`. The loop only reads (`canDeclareAt` takes `&Ctx`) until
+           the first success. The search is then dropped, and only after that does
+           `checkDeclareAtAssign(var)` take `&mut Ctx`. When `DeclareSearch::new` returns `None`,
+           the loop runs Java's `can_declare_at`, call for call.
+         - *What the search holds.* (1) `isAllUseAfter`'s `new HashSet<>(usePlaces)` of
+           `mergedUsage.getAssigns()` and of `getUses()` (`dedupe_use_places`: first of each
+           `UsePlace.equals` class, in list order), each use place paired with its forest node.
+           (2) `ChainForest`: the parent chains `r, r.getParent(), ..., root` of the regions of
+           every use place in both lists. They are walked once each, and a walk stops when it
+           reaches a region an earlier walk added. The resulting forest gets children in CSR form
+           and one iterative DFS per root, which assigns `tin` (preorder), `last` (greatest
+           preorder in the subtree) and `root` (the region whose `getParent()` is null). The size
+           is the union of those chains, not the body's region count.
+         - *Why it is exact.* Every chain in the forest is complete up to its root, and chains
+           are disjoint below their join points. So for a use-place region `r` (node `b`), "`a`
+           is on `r`'s chain, `r` included" is "`a` is in the forest and `tin[a] <= tin[b] <=
+           last[a]`". A region not in the forest is on no use-place chain. That is exactly the set
+           of `container` for which Java's walk `while (container != parent)` (after its
+           `container == region` check) ends true. When the walk does not end true, it reaches
+           the null parent at `root[b]`, and Java then returns
+           `isRegionContainsExcHandlerRegion(container, root)` if the root has `EXC_HANDLER`, else
+           false. `ChainForest::contains` returns the same: the interval test, else the unchanged
+           exc-handler search on the same root, else false. The walk's other reads are
+           `getParent()` and the root's attribute test, and none of them has a side effect.
+           `new` returns `None` when a walk reads a freed region (`try_get`) or comes back to a
+           region of its own walk (a parent cycle). In those cases Java's walks would panic or
+           might not end, so Java's code runs instead. A chain start that is not in the forest
+           cannot occur: every `p.region` of both lists is a start.
+         - *Equivalence of `isAllUseAfter`.* Java's `removeIf` loop with its early `return true`
+           returns `blockFound && ∀ p ∈ toCheck ∃ i ≥ k: isContainerContainsUsePlace(sub_i, p)`.
+           Removal order is not observable. The set is empty at some `i` iff every element was
+           removed at some index `≥ k`, and an empty `toCheck` with the block found is true at
+           index `k`, as in Java. `DeclareSearch::is_all_use_after` evaluates that formula `p` by
+           `p` in list order. For each `p` it tries `sub_k, sub_{k+1}, ...` with
+           `isContainerContainsUsePlace` (block identity, then `contains` for a region sub-block)
+           until one contains `p`. It returns false at the first `p` that none contains. Every
+           pair it evaluates is one Java evaluates too: Java tests each `p` against `sub_k`
+           onward until it is removed, and against all of them when it is never removed. The
+           calls are pure reads, so the answer is the same and there are no side effects to
+           compare. Java's own pair order follows `HashSet` order, which is identity-hash order
+           and not deterministic, so no output can depend on it. `canDeclareAt`'s `LoopRegion`
+           check walks the raw `getAssigns()` list in order with the same early `return false`,
+           and only the containment test inside it changed.
+         - *Equivalence of the hoisted sets.* Both lists and the `UsePlace.equals` key (region
+           identity plus `BlockNode.cid` / `InsnContainer` identity) are fixed while the candidate
+           loop runs, so building the two sets once is loop-invariant code motion. `DECLARE_VAR`,
+           `setDeclared` and `DeclareVariablesAttr` still come only from the unchanged
+           `checkDeclareAtAssign(var)` and `declareVarInRegion`, in the same order.
+         - *Not a cache (21c).* `DeclareSearch` is scratch data of one algorithm run, the candidate
+           search of one `checkDeclareAtAssign(list, mergedUsage)` call. It is built eagerly
+           before the first query, no query ever fills it, and it is dropped before the call's
+           first write. Its data is derived from the region arena, but it cannot be stale:
+           `ChainForest<'a>` holds `&'a Arena<RegionId, AbstractRegion>`, so the borrow checker
+           rejects any `&mut Ctx` use, and hence any region or parent change, while it is alive.
+           The same argument is accepted for `NameGen`'s borrowed outer (21c W8). It is the same
+           kind of structure as `TypeSearch`'s compiled constraints (21c), and as Java's own
+           per-call `HashSet`.
+         - *Review (first design replaced).* The first version (`region_utils::RegionForest`)
+           numbered the parent links of the whole body once in `ProcessVariables::visit`. It kept
+           that numbering across the whole `declareVar` loop, including the `&mut Ctx` writes of
+           `checkDeclareAtAssign(var)` and `declareVarInRegion`. The review pointed out that this
+           is a snapshot of a live field (`AbstractRegion.parent`). Only a comment kept it valid,
+           and `set_parent` did not maintain it, which is a cache under 21c ("snapshots of state
+           that is still reachable"; "if unsure, it is one"). It was deleted. A design without
+           any derived structure was tried first: one parent walk per use place per call, with a
+           per-call map of `after`'s first indices. It was byte-identical, but connectbot-1.11.1
+           took 46.7 s / 42.8 s user (65% of samples in that walk; the else-if chains are deep),
+           against 19.2 s with the forest. Keeping the numbering inside the region arena,
+           updated in `set_parent` and at creation, was rejected. Parents change in many places
+           (`updateParent`, try/catch and synchronized wrapping, `SwitchOverStringVisitor`), and
+           moving a subtree would renumber all of it. The per-search forest above has the
+           first design's query cost, and its lifetime is bounded by a borrow.
+         - *Tests.* `process_variables::h2_tests`: 1,500 random bodies, each with 1–50 regions.
+           The bodies mix `Region` and `LoopRegion`, roots with and without `EXC_HANDLER`, and
+           `ELSE_IF_CHAIN` flags. Sub-block lists hold repeated blocks and later regions that need
+           not be children, and some blocks share a `cid`. Per body, 60 random use-place lists
+           with duplicates each get one `DeclareSearch`, and 480 `isAllUseAfter` (assigns and
+           uses) and `canDeclareAt` calls are compared with Java's functions (> 500k
+           comparisons, > 20k true answers). `parent_cycle_takes_java_loop` checks that a parent
+           cycle on a use-place chain makes `DeclareSearch::new` return `None`, and that a list
+           off the cycle answers as Java. Two mutations make the first test fail: the
+           `EXC_HANDLER` branch answering false, and a strict `tin` comparison (which drops "`b`
+           included").
+         - *Output.* `diff -r` against `target/tmp/golden/<N>` is empty at `-j 1`, with the
+           baseline exit code (0 for mini, 3 for the rest), on all 14 corpus APKs and WhatsApp.
+           Log: `artifacts/hot/h2b/verify.txt`. The first design's runs (also identical: all 14
+           corpus APKs, WhatsApp, Airbnb ×3) are in `artifacts/hot/h2/verify.txt`, and the
+           walk-only attempt's are in `artifacts/hot/h2b/verify-chainwalk-attempt.txt`.
+         - *Time* (`-j 1`, wall / user s, release; binary `artifacts/hot/jadx-rs-h2` = H1 + H2;
+           `artifacts/hot/h2/timings.txt`):
+
+           | APK | baseline | H1 | H1 + H2 | H2 change vs H1 |
+           |---|---|---|---|---|
+           | whatsapp (1 run) | 15:07.8 / 892.1 | 9:20.5 / 548.4 | **5:34.6 / 323.2** | **−225 s user (−41%)** |
+           | airbnb (min of 3) | 5:57.8 / 346.0 | 5:58.8 / 346.2 | **5:22.1 / 311.1** | **−35 s user (−10%)** |
+           | connectbot-1.11.1 (1 run) | 2:43.3 / 159.3 | 2:42.5 / 157.9 | **0:19.2 / 15.5** | **−142 s user (−90%)** |
+           | AuroraStore-4.8.1 (min of 3) | 13.65 / 13.05 | 13.94 / 13.01 | 13.42 / 12.81 | −0.2 s (noise level) |
+           | antennapod-3.12.3 (min of 3) | 9.22 / 8.86 | 9.44 / 8.87 | 9.17 / 8.84 | noise |
+           | oreo-a11y (min of 3) | 3.27 / 3.16 | 3.31 / 3.18 | 3.26 / 3.15 | noise |
+
+           For the three small APKs, the baseline column is the same binary rerun in this round,
+           interleaved with the H2 runs. Max RSS is unchanged: WhatsApp 4,822,836 KB, Airbnb
+           5,085,188 KB, connectbot-1.11.1 2,948,332 KB. The forest is 3 × `u32` per region,
+           plus the CSR arrays while it is built. All three APKs gained more than planned
+           (WhatsApp ~180 s, Airbnb ~30 s, connectbot-1.11.1 ~130 s): the first-failure exit
+           also cuts the `HashSet` work and the walks on false answers. WhatsApp is now 36% of
+           its baseline user time.
+         - *Time, landed (second) design* (`-j 1`; binary `artifacts/hot/jadx-rs-h2b` = H1 + H2
+           per-search forest; `artifacts/hot/h2b/timings.txt`). The table above measured the
+           first design. The landed one matches it within noise: WhatsApp 5:40.1 / 326.1 (1 run,
+           +3 s user against the first design), Airbnb 5:23.1 / 310.9 (1 run), connectbot-1.11.1
+           0:19.3 / 15.6, and min of 3 for AuroraStore-4.8.1 13.35 / 12.72, antennapod-3.12.3
+           9.14 / 8.80 and oreo-a11y 3.28 / 3.18. Max RSS: WhatsApp 4,841,504 KB, Airbnb
+           5,057,680 KB, connectbot-1.11.1 2,962,816 KB.
+       - **H3 landed.** All three sites. Site (3) uses a different design from d: one reach set
+         per try block for the whole `exploreTryPath` run, not per `getBottomBlock` call, and no
+         size threshold. New in `block_utils`:
+         - `AnyReach` (non-clean `CleanReach`);
+         - `CleanPathToAny` (multi-target);
+         - `get_bottom_block_list_with_reaches`;
+         - a shared `build_reach` / `reach_answer`, which `CleanReach` now uses too.
+
+         New elsewhere:
+         - `region_utils::has_path_through_block_reach`;
+         - `try_catch_block_attr::ExploreScratch`.
+
+         `CleanReach` and the two new reach types now carry a lifetime `'a` taken from
+         `new(cx: &'a Ctx)`. While one is alive, the borrow checker rejects any `&mut Ctx` use,
+         and so any CFG change. This is the same argument as H2's `ChainForest`. H1's call site
+         compiles unchanged.
+         - *(1) `exploreTryPath`, `isPathToAnySearchBlock`.*
+           - `getFallthroughTryEdges(edges, ..)` builds one `ExploreScratch` right before its
+             `exploreTryPath(.., sourceBlock, searchBlocks, ..)`. The whole recursion of that run
+             gets the same scratch.
+           - Every nested `getFallthroughTryEdges(nestedTry, ..)` builds its own scratch, for its
+             own `searchBlocks`.
+           - The run takes `&Ctx` only, and `searchBlocks` / `getBlocks()` are fixed for the run.
+           - `CleanPathToAny::any_path_exists(successor)` returns `Some(any)` or `None`. On
+             `None`, Java's `for (searchBlock : searchBlocks)` loop runs unchanged.
+         - *When it answers.* `CleanPathToAny::new` checks, once per run, that no call of Java's
+           loop can throw:
+           - `basic_blocks` is set.
+           - Every listed block has `cid` equal to its arena index, so `BlockNode.equals` is
+             identity.
+           - Every listed block has a non-null `cleanSuccessors` list, and every entry of it is
+             listed.
+           - Every listed block has a non-negative pos that no other listed block has.
+           - Every target has non-null doms and `cid` equal to its arena index.
+           - Each query also checks that `successor` is listed.
+           The checks cost O(blocks + clean edges) per run, plus one `or` per target.
+         - *Why the answer is the same.* The listed set is closed under clean successors, so
+           `R(successor)` (H1) contains only listed blocks. By H1's argument, each Java call
+           `isPathExists(successor, t)` then returns `successor == t || exists s in R: s == t ||
+           doms(t)[pos(s)]`, and none of them throws. The pre-check
+           `cleanSuccessors.contains(t)` adds only `t == successor` or `t in R`. The loop's value
+           is the OR of these over T:
+           `successor in T || exists s in R: s in T || pos(s) in U`, with `U` the union of the
+           targets' doms. `EmptyBitSet` doms answer `get` with false, so they add nothing.
+           - Java's `break` at the first true and the `HashSet` order do not matter. No call
+             throws or has an effect, so only the value is observable.
+           - The new traversal walks `R` iteratively and stops at the first block in `T` or `U`.
+             Its `visited` set is keyed by identity, which is the same as by pos here, because
+             pos values are unique among listed blocks.
+         - *(3) `getBottomBlock(allBlocksWithCurrent)` in the same run.* The list is
+           `getBlocks()` plus `successor`.
+           - `ExploreScratch` holds one `AnyReach` per `getBlocks()` entry, in list order. It is
+             built with the scratch, so each try block is traversed once per run, not once per
+             exit `successor`.
+           - `get_bottom_block_list_with_reaches` runs Java's attempt 1 and attempt 2 loops with
+             no change. It differs only in attempt 2: for `from = blocks[i]` it calls
+             `reaches[i].is_any_path_exists(candidate)`, and for the last `from` (`successor`) it
+             calls `isAnyPathExists(from, candidate)` as Java does.
+           - Equivalence is per query, with no argument about the loop.
+             `AnyReach::is_any_path_exists` runs Java's three pre-checks first:
+             `start == end`, `end.isDominator(start)` (with its NPE / IOOBE), and
+             `getSuccessors().contains(end)`. Only after them does it give the reach answer.
+           - The reach answer falls back to the DFS exactly where `CleanReach` does: a negative
+             or duplicate pos in `R`, or null / `EmptyBitSet` doms of `end`. A non-clean
+             successor list is never null.
+           - So every call has the value, exception and (lack of) effect of the call it
+             replaces, and the loops make the same calls in the same order.
+           - The threshold of d is not needed. Building the reaches eagerly costs `|getBlocks()|`
+             traversals per run. A run has at least one exit in practice, and Java's attempt 2
+             already pays about one traversal per candidate on every exit. The small APKs show no
+             cost (below).
+         - *(2) `wrapBlocks`.*
+           - `region_utils::has_path_through_block_reach(reach, cont)` is
+             `hasPathThroughBlock(reach.start(), cont)` with no change except the leaf
+             `isPathExists(block, (BlockNode) cont)`, which goes to `CleanReach::is_path_exists`.
+             That call is exact per query, by H1.
+           - So that the reach lives only under a shared borrow, the loop is split into two
+             phases:
+             1. Under `&Ctx`, Java's tests (`hasPathThroughBlock`, then `isHandlerPath`) run in
+                Java's order and collect the containers Java adds.
+             2. `Region::add` runs on them, in the same order.
+           - The order change is safe because no test reads anything an add writes. The tests
+             read sub-block lists, blocks, the CFG and `tb`'s handlers. The adds write
+             `cont.parent` (`updateParent`) and append to the fresh `tryRegion`, which is not a
+             descendant of any container.
+           - If a test throws at `cont_j`, phase 1 runs inside `catch_unwind`. The adds Java made
+             for `cont_<j` are made, and then the original payload continues with
+             `resume_unwind`. So the region state and the exception are Java's.
+           - The panic hook ran once, at the throw, as before. It only decides whether to print
+             to stderr. `JavaTryDepth` is untouched, because this is a plain `catch_unwind`, not
+             a `java_try`.
+         - *Not a cache (21c).* Every structure here is scratch of one algorithm run. Each is
+           built eagerly before the run's first query, never filled by a query, and dropped at
+           the end of the run. Each borrows `cx` immutably for its whole life.
+         - *Tests* (`block_utils::clean_reach_tests`, on the H1 random-CFG generator). The
+           generator now also sets `basic_blocks` (sometimes missing a block, listing one twice,
+           or null) and builds up to 8 regions over blocks and earlier regions.
+           - `any_reach_matches_dfs_*`: every pair against `is_any_path_exists`, with no defects
+             and with every defect. Answers or panic messages are compared. Null doms and
+             negative pos must throw.
+           - `path_to_any_matches_java_loop`: random target subsets in random order. Every
+             `Some` must equal the Java loop, and that loop must not have thrown. Over 50k
+             queries are answered and over 1k declined.
+           - `bottom_block_with_reaches_matches_java`: random lists with duplicates, with reaches
+             for a random prefix, against `get_bottom_block_list`, including the panics.
+           - `path_through_block_reach_matches_java`: every (start, block or region container),
+             including the panics.
+           - A mutation that drops the `U` test in `CleanPathToAny` makes
+             `path_to_any_matches_java_loop` fail.
+         - *Output.* At `-j 1`, `diff -r` against `target/tmp/golden/<N>` is empty for all 14
+           corpus APKs, WhatsApp, Airbnb (3 runs) and Duolingo. Exit codes match the goldens (0
+           for mini, 3 for the rest). oreo-a11y, AuroraStore-4.8.1 and antennapod-3.12.3 ran 3
+           times each. The log is `artifacts/hot/h3/verify.txt`.
+         - *Time* (`-j 1`, wall / user s, release; binary `artifacts/hot/jadx-rs-h3` = H1 + H2b +
+           H3; `artifacts/hot/h3/timings.txt`):
+
+           | APK | baseline | H1 + H2b | H1 + H2b + H3 | H3 change |
+           |---|---|---|---|---|
+           | whatsapp (1 run) | 15:07.8 / 892.1 | 5:40.1 / 326.1 | **3:58.3 / 226.8** | **−99 s user (−30%)** |
+           | airbnb (min of 3) | 5:57.8 / 346.0 | 5:23.1 / 310.9 | **4:25.5 / 253.0** | **−58 s user (−19%)** |
+           | duolingo (1 run) | 2:03.9 / 115.5 | (H1) 2:01.5 / 113.1 | 1:55.2 / 106.7 | −6 s user |
+           | connectbot-1.11.1 (1 run) | 2:43.3 / 159.3 | 0:19.3 / 15.6 | 0:17.7 / 15.1 | −0.5 s |
+           | AuroraStore-4.8.1 (min of 3) | 13.42 / 12.92 | 13.17 / 12.64 | 13.08 / 12.54 | −0.1 s (noise level) |
+           | antennapod-3.12.3 (min of 3) | 9.14 / 8.76 | 9.13 / 8.75 | 9.08 / 8.73 | noise |
+           | oreo-a11y (min of 3) | 3.28 / 3.16 | 3.27 / 3.16 | 3.28 / 3.16 | noise |
+
+           - The three small APKs ran interleaved: baseline, H2b and H3 binaries in turn, 3
+             rounds.
+           - Max RSS is unchanged: WhatsApp 4,823,376 KB, Airbnb 5,055,988 KB.
+           - WhatsApp gained more than planned (~70 s). The plan counted only the
+             `searchBlocks` loop, but the per-run try-block reaches also remove the
+             `getBottomBlock` DFSs, which were 4.4% of baseline samples.
+           - Airbnb gained more than planned (~25 s) for the same reason (`swd0` /
+             `rwd0.<clinit>` and the try-edge queries).
+           - WhatsApp is now 25% of its baseline user time, and Airbnb 73%. Airbnb's next item
+             is H4 (EnumVisitor).
+       - **H4 landed** as planned in d. `search_field_put_insn` reads `enumFieldNode`'s
+         `fieldInfo` once, then calls `sput_targets_field(root, enum_field_info, f)` for each
+         SPUT. That function is `FieldInfo::java_equals(root, enum_field_info, f)`. The
+         `index_as_field_info` cast and the loop order are unchanged.
+         - *Why the answer is the same.* Write `~` for `FieldInfo.equals`. Java's test is
+           `Objects.equals(cls.searchField(f), E)`. `FieldNode.equals` compares `fieldInfo`, so
+           the test is "the first `F` in `cls.fields` with `F.info ~ f` exists and
+           `F.info ~ E.info`".
+           - `~` is an equivalence relation. It is identity, or else equal `name` (`String`),
+             equal `type` and `ClassInfo.equals` of `declClass`. `ClassInfo.equals` is identity
+             or `type` equality. `ArgType.equals` is identity, or else equal hash, the same
+             concrete class and `internalEquals`. Every `internalEquals` compares only fields
+             with equality (strings, `PrimitiveType`, `WildcardBound`, nested `ArgType`s and
+             lists of them), so each is an equivalence relation. Equal hash and the same class
+             are equivalences too, and their conjunction is one. The identity shortcuts change
+             nothing, because the structural test is reflexive. The class check comes before
+             `internalEquals`, so mixed pairs such as `ObjectType` against `GenericObject` are
+             false in both directions and never reach the `ClassCastException` branch.
+           - Old true means `F ~ f` and `F ~ E`, which gives `E ~ f`.
+           - New true means `E ~ f`. `E` is in `cls.fields`: the only caller,
+             `processEnumFieldByField`, got it from `cls.searchField` on the same list just
+             before, and nothing in between removes fields. So the scan stops at some `F ~ f`
+             (at `E` at the latest), and `F ~ f ~ E` gives `F ~ E`.
+           - `searchField` and `equals` are pure and cannot throw on these inputs (a typed
+             non-null `FieldInfoId`). The same SPUT is returned and nothing else changes.
+           - In this port every `FieldInfo` is interned on (name, type, declClass type), which
+             are exactly the fields `~` reads. So `~` is in fact `FieldInfoId` equality. The
+             argument above does not depend on that.
+         - *Not a cache (21c).* No new structure. One field read per call, then one compare per
+           SPUT.
+         - *Tests.* `enum_visitor::tests::sput_targets_field_matches_search_field_form` builds a
+           class with duplicate field infos. The infos cover the same names with `ObjectType`,
+           two `GenericObject`s, `GenericType`, an array, `int` and the class type, and two
+           declaring classes. It then compares a direct port of Java's form with the new one for
+           every field `E` of the class against every queried info, including infos no field
+           has.
+         - *Corpus check.* A temporary build (`artifacts/hot/jadx-rs-h4verify`) computed both
+           forms for every SPUT and aborted on a mismatch. On all 14 corpus APKs, Airbnb and
+           Duolingo at `-j 1` there was no mismatch, and `diff -r` against the goldens was empty
+           (`artifacts/hot/h4/verifybuild.txt`). The check was removed before the timed build.
+         - *Output.* At `-j 1`, `diff -r` against `target/tmp/golden/<N>` is empty for WhatsApp,
+           Airbnb (3 runs), oreo-a11y, AuroraStore-4.8.1 and antennapod-3.12.3 (each 3 runs).
+           Exit codes match the goldens. The log is `artifacts/hot/h4/verify.txt`.
+         - *Time* (`-j 1`, wall / user s, release; binary `artifacts/hot/jadx-rs-h4` = H1 + H2b +
+           H3 + H4; `artifacts/hot/h4/timings.txt`):
+
+           | APK | baseline | H1 + H2b + H3 | H1 + H2b + H3 + H4 | H4 change |
+           |---|---|---|---|---|
+           | airbnb (min of 3) | 5:57.8 / 346.0 | 4:25.5 / 253.0 | **3:17.2 / 185.2** | **−68 s user (−27%)** |
+           | whatsapp (1 run) | 15:07.8 / 892.1 | 3:58.3 / 226.8 | 3:56.3 / 224.0 | −3 s (noise level) |
+           | AuroraStore-4.8.1 (min of 3) | 13.36 / 12.84 | 13.03 / 12.55 | 13.07 / 12.56 | noise |
+           | antennapod-3.12.3 (min of 3) | 9.11 / 8.75 | 9.07 / 8.74 | 9.09 / 8.75 | noise |
+           | oreo-a11y (min of 3) | 3.28 / 3.18 | 3.25 / 3.13 | 3.27 / 3.17 | noise |
+
+           - The three small APKs ran interleaved: baseline, H3 and H4 binaries in turn, 3 rounds.
+           - Max RSS is unchanged: Airbnb 5,059,708 KB, WhatsApp 4,854,152 KB.
+           - The Airbnb saving matches the plan (~65 s). Airbnb is now 54% of its baseline user
+             time, and WhatsApp 25%.
+           - DoorDash has still not been measured after H1–H4.
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

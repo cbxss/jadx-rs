@@ -235,6 +235,17 @@ fn with_class_init_body<R>(cx: &mut Ctx<'_>, class_init_mth: MethodId, f: impl F
 }
 
 /// Java `(FieldInfo) ((IndexInsnNode) insn).getIndex()` (both casts).
+/// Java `Objects.equals(cls.searchField(f), enumFieldNode)` in `searchFieldPutInsn`, given that
+/// `enumFieldNode` (with `fieldInfo` `enum_field_info`) is an element of `cls.fields`
+/// (PORTING.md 29 H4). `searchField` returns the first `F` with `F.fieldInfo.equals(f)` and
+/// `FieldNode.equals` compares `fieldInfo`; `FieldInfo.equals` (identity, or name `String.equals`
+/// and `ArgType.equals` and `ClassInfo.equals`, each an equivalence relation) is reflexive,
+/// symmetric and transitive. So `F ~ f` and `F ~ E` give `E ~ f`; and `E ~ f` makes the scan
+/// stop at some `F ~ f` (at the latest at `E`), with `F ~ f ~ E`.
+fn sput_targets_field(root: &RootNode, enum_field_info: FieldInfoId, f: FieldInfoId) -> bool {
+	FieldInfo::java_equals(root, enum_field_info, f)
+}
+
 fn index_as_field_info(cx: &Ctx<'_>, insn: InsnId) -> FieldInfoId {
 	if !matches!(cx.body().insns[insn].kind, InsnNodeKind::IndexInsnNode(..)) {
 		panic!("ClassCastException: InsnNode cannot be cast to IndexInsnNode");
@@ -936,18 +947,22 @@ impl EnumVisitor {
 	}
 
 	/// `cx` is scoped to `data.classInitMth` (the blocks in `data.staticBlocks`).
+	///
+	/// Not Java in form (PORTING.md 29 H4): Java tests `Objects.equals(data.cls.searchField(f),
+	/// enumFieldNode)` per SPUT, a scan of the whole field list each time. Here that is one
+	/// `enumFieldNode.fieldInfo.equals(f)` per SPUT ([`sput_targets_field`]). Same result:
+	/// `FieldInfo.equals` is an equivalence relation, and `enumFieldNode` is in `data.cls.fields`
+	/// (the only caller got it from `searchField` on that list just before).
 	fn search_field_put_insn(&self, cx: &mut Ctx<'_>, data: &EnumData, enum_field_node: FieldId) -> Option<InsnId> {
+		let enum_field_info: FieldInfoId = FieldNode::get_field_info(cx.root, enum_field_node);
 		for &block in data.static_blocks.iter() {
 			for &sput_insn in BlockNode::get_instructions(cx, block) {
 				// JAVA: `sputInsn != null` always true (block instruction lists hold no nulls).
 				if InsnNode::get_type(cx, sput_insn) == InsnType::SPUT {
 					let f: FieldInfoId = index_as_field_info(cx, sput_insn);
-					let field_node: Option<FieldId> = ClassNode::search_field(cx.root, data.cls, f);
-					// Java `Objects.equals(fieldNode, enumFieldNode)`
-					if let Some(field_node) = field_node {
-						if FieldNode::java_equals(cx.root, field_node, enum_field_node) {
-							return Some(sput_insn);
-						}
+					// Java `Objects.equals(data.cls.searchField(f), enumFieldNode)` (see the doc comment)
+					if sput_targets_field(cx.root, enum_field_info, f) {
+						return Some(sput_insn);
 					}
 				}
 			}
@@ -1321,5 +1336,78 @@ fn process_enum_cls(root: &mut RootNode, cls: ClassId, field: &mut EnumField, in
 		// not inner
 		ClassNode::add_inlined_class(root, cls, inner_cls);
 		root.arenas.classes[inner_cls].add_a_flag(AFlag::DONT_GENERATE);
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+
+	/// The original `searchFieldPutInsn` test, ported directly: `Objects.equals(cls.searchField(f),
+	/// enumFieldNode)`.
+	fn old_form(root: &RootNode, cls: ClassId, enum_field_node: FieldId, f: FieldInfoId) -> bool {
+		match ClassNode::search_field(root, cls, f) {
+			Some(field_node) => FieldNode::java_equals(root, field_node, enum_field_node),
+			None => false,
+		}
+	}
+
+	/// PORTING.md 29 H4: for every field `E` of the class (the precondition: the caller found it
+	/// with `searchField` on the same list) and every queried `FieldInfo`, the one-compare form
+	/// gives the same answer as the field-list scan. The class mixes duplicate field infos, the
+	/// same name with object / generic-object / generic-type / array / primitive types, other
+	/// declaring classes, and queries that match no field.
+	#[test]
+	#[allow(deprecated)]
+	fn sput_targets_field_matches_search_field_form() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let cls_info = class_info::from_name(&mut root, &JStr::from("a.b.En"));
+		let other_info = class_info::from_name(&mut root, &JStr::from("a.b.Other"));
+		let cls = crate::core::dex::nodes::class_node::add_synthetic_class_root_node_class_info_int(&mut root, cls_info, 0);
+		let x = arg_type::object(&JStr::from("a.b.X"));
+		let types: Vec<ArgType> = vec![
+			x.clone(),
+			arg_type::generic_string_arg_type(&JStr::from("a.b.X"), &arg_type::STRING),
+			arg_type::generic_string_arg_type(&JStr::from("a.b.X"), &arg_type::OBJECT),
+			arg_type::generic_type_string(&JStr::from("a.b.X")),
+			arg_type::array_arg_type(&x),
+			arg_type::INT.clone(),
+			arg_type::object(&JStr::from("a.b.En")),
+		];
+		let names = ["A", "B", "$VALUES"];
+		let mut infos: Vec<FieldInfoId> = Vec::new();
+		for decl in [cls_info, other_info] {
+			for name in names {
+				for t in types.iter() {
+					infos.push(field_info::from(&mut root, decl, JStr::from(name), t.clone()));
+				}
+			}
+		}
+		// Fields of `cls`: a deterministic spread over the infos (both declaring classes), with
+		// duplicates (two FieldNodes sharing one FieldInfo).
+		let mut fields: Vec<FieldId> = Vec::new();
+		let mut seed: u32 = 0x9e37_79b9;
+		for i in 0..infos.len() * 2 {
+			seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+			if (seed >> 28) < 9 || i % 7 == 0 {
+				let info = infos[(seed as usize >> 8) % infos.len()];
+				let node = FieldNode::new(&root, cls, info, 0);
+				let fld = root.arenas.fields.alloc(node);
+				ClassNode::add_field(&mut root, cls, fld);
+				fields.push(fld);
+			}
+		}
+		assert!(fields.len() > 10);
+		let mut matches = 0usize;
+		for &e in fields.iter() {
+			let e_info = FieldNode::get_field_info(&root, e);
+			for &f in infos.iter() {
+				let new = sput_targets_field(&root, e_info, f);
+				assert_eq!(old_form(&root, cls, e, f), new);
+				matches += new as usize;
+			}
+		}
+		assert!(matches >= fields.len());
 	}
 }

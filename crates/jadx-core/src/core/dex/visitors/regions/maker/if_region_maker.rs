@@ -30,7 +30,7 @@ use crate::core::utils::block_utils;
 use crate::core::utils::block_utils::{
 	bit_set_to_blocks, bit_set_to_one_block, follow_empty_path_block_node_boolean, get_bottom_block_list_boolean,
 	get_path_cross_method_node_block_node_block_node, is_equal_paths, is_equal_return_blocks, is_path_exists_block_node_block_node,
-	new_blocks_bit_set,
+	new_blocks_bit_set, CleanReach,
 };
 use crate::core::utils::blocks::block_set::BlockSet;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
@@ -391,8 +391,17 @@ pub(crate) fn find_out_block(
 	// Attempt two: look for a suitable block in the union.
 	let mut candidates: BitSet = new_blocks_bit_set(cx, mth);
 	let union_blocks = bit_set_to_blocks(cx, mth, Some(&union));
+	// Not Java (PORTING.md 29 H1): the `isPathExists(thenBlock, pred)` /
+	// `isPathExists(elseBlock, pred)` queries of the loop below are answered from one clean
+	// reachability set per branch, built here only when some candidate will query (>1 pred).
+	// The loop reads `cx` only, so the CFG is the same for every query.
+	let reach = if union_blocks.iter().any(|&c| BlockNode::get_predecessors(cx, c).len() >= 2) {
+		Some((CleanReach::new(cx, then_block), CleanReach::new(cx, else_block)))
+	} else {
+		None
+	};
 	for &candidate in union_blocks.iter() {
-		if is_candidate_for_out_block(cx, mth, then_block, else_block, candidate) {
+		if is_candidate_for_out_block(cx, mth, then_block, else_block, candidate, reach.as_ref()) {
 			candidates.set_int(BlockNode::get_pos(cx, candidate));
 		}
 	}
@@ -414,6 +423,9 @@ pub(crate) fn is_candidate_for_out_block(
 	then_block: BlockId,
 	else_block: BlockId,
 	candidate: BlockId,
+	// Not Java (PORTING.md 29 H1): reachability of (thenBlock, elseBlock), `None` for the plain
+	// `isPathExists` calls.
+	reach: Option<&(CleanReach<'_>, CleanReach<'_>)>,
 ) -> bool {
 	// a candidate block requires:
 	// - >1 predecessor
@@ -436,12 +448,16 @@ pub(crate) fn is_candidate_for_out_block(
 	}
 
 	let preds: Vec<BlockId> = BlockNode::get_predecessors(cx, candidate).to_vec();
+	let path_exists = |cx: &Ctx<'_>, branch: Option<&CleanReach<'_>>, start: BlockId, end: BlockId| match branch {
+		Some(r) => r.is_path_exists(cx, end),
+		None => is_path_exists_block_node_block_node(cx, start, end),
+	};
 	for pred in preds {
-		if is_path_exists_block_node_block_node(cx, then_block, pred) {
+		if path_exists(cx, reach.map(|r| &r.0), then_block, pred) {
 			coverage_then_preds.set_int(BlockNode::get_pos(cx, pred));
 		}
 
-		if is_path_exists_block_node_block_node(cx, else_block, pred) {
+		if path_exists(cx, reach.map(|r| &r.1), else_block, pred) {
 			coverage_else_preds.set_int(BlockNode::get_pos(cx, pred));
 		}
 	}
