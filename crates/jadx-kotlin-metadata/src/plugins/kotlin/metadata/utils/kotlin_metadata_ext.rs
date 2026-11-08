@@ -4,8 +4,9 @@
 // receiver first (PORTING.md 19m); `private fun` -> private fn (19a).
 
 use jadx_core::core::dex::attributes::i_attribute_node::IAttributeNode;
+use jadx_core::core::dex::info::field_info::FieldInfo;
 use jadx_core::core::dex::nodes::root_node::RootNode;
-use jadx_core::ir::ClassId;
+use jadx_core::ir::{ClassId, FieldInfoId};
 use jadx_input_api::api::plugins::input::data::annotations::encoded_type::EncodedType;
 use jadx_input_api::api::plugins::input::data::annotations::encoded_value::{EncodedVal, EncodedValue};
 use jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation;
@@ -30,8 +31,8 @@ pub fn get_metadata(root: &RootNode, cls: ClassId) -> Option<Metadata> {
 
 	let k = get_param_as_int(annotation, &KOTLIN_METADATA_K_PARAMETER);
 	let mv_array = get_param_as_int_array(annotation, &KOTLIN_METADATA_MV_PARAMETER);
-	let d1_array = get_param_as_string_array(annotation, &KOTLIN_METADATA_D1_PARAMETER);
-	let d2_array = get_param_as_string_array(annotation, &KOTLIN_METADATA_D2_PARAMETER);
+	let d1_array = get_param_as_string_array(root, annotation, &KOTLIN_METADATA_D1_PARAMETER);
+	let d2_array = get_param_as_string_array(root, annotation, &KOTLIN_METADATA_D2_PARAMETER);
 	let xs = get_param_as_string(annotation, &KOTLIN_METADATA_XS_PARAMETER);
 	let pn = get_param_as_string(annotation, &KOTLIN_METADATA_PN_PARAMETER);
 	let xi = get_param_as_int(annotation, &KOTLIN_METADATA_XI_PARAMETER);
@@ -55,12 +56,25 @@ fn get_params_as_list<'a>(this: &'a dyn IAnnotation, param_name: &JStr) -> Optio
 }
 
 /// Kotlin `private fun IAnnotation.getParamAsStringArray(paramName: String): Array<String>?`.
-fn get_param_as_string_array(this: &dyn IAnnotation, param_name: &JStr) -> Option<Vec<JStr>> {
+/// `root` is the extra parameter needed to print a core `FieldInfo` value (see below).
+fn get_param_as_string_array(root: &RootNode, this: &dyn IAnnotation, param_name: &JStr) -> Option<Vec<JStr>> {
 	let list = get_params_as_list(this, param_name)?;
 	// JAVA: `.map(EncodedValue::getValue).onEach { if (it != null && it !is String) return@onEach }`
 	// -- the onEach body only skips to the next element, so it has no effect; then
 	// `.map { "$it" }` = String.valueOf(value) ("null" for null) and `.toTypedArray()`.
-	Some(list.iter().map(|it| it.get_value().to_jstring()).collect())
+	// ModVisitor.replaceConstValue (it runs before the plugin's passes read the metadata) replaces
+	// a d1/d2 String equal to a constant field's value with that field's core `FieldInfo`, so
+	// String.valueOf prints FieldInfo.toString() (declClass + "." + name + ' ' + type): rendered
+	// through the root, as the cx-free `EncodedVal::to_jstring` cannot. d1/d2 are `String[]`, so a
+	// FieldInfo only ever replaces a top-level element (never one nested in an array value).
+	Some(
+		list.iter()
+			.map(|it| match it.get_value() {
+				EncodedVal::CoreFieldInfo(idx) => FieldInfo::to_jstring(root, FieldInfoId(*idx)),
+				value => value.to_jstring(),
+			})
+			.collect(),
+	)
 }
 
 /// Kotlin `private fun IAnnotation.getParamAsIntArray(paramName: String): IntArray?`.
