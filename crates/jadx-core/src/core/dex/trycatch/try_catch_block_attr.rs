@@ -93,6 +93,27 @@ fn list_contains_try(cx: &Ctx<'_>, list: &[TryBlockId], o: TryBlockId) -> bool {
 	list.iter().any(|&e| TryCatchBlockAttr::java_equals(cx, o, e))
 }
 
+/// Not Java (PORTING.md 29 H3): scratch of one `exploreTryPath` run, the recursion started by one
+/// `getFallthroughTryEdges(edges, exploredBlocks, exploredTrys)` call. Its `searchBlocks` and
+/// `getBlocks()` are fixed for the whole run, and the run only reads `cx` (`&Ctx`), so the CFG is
+/// too; the borrow (`'a`) makes the compiler check that. Built eagerly before the run, never filled
+/// by a query, dropped when the call returns (21c scratch, not a cache).
+struct ExploreScratch<'a> {
+	/// `isPathToAnySearchBlock` for every `successor`.
+	to_search: block_utils::CleanPathToAny<'a>,
+	/// One `AnyReach` per `getBlocks()` entry, in list order: the `from`s of every
+	/// `getBottomBlock(allBlocksWithCurrent)` of the run, which starts with `getBlocks()`.
+	block_reaches: Vec<block_utils::AnyReach<'a>>,
+}
+
+impl<'a> ExploreScratch<'a> {
+	fn new(cx: &'a Ctx<'_>, this: TryBlockId, search_blocks: &java_util::HashSet<BlockKey>) -> ExploreScratch<'a> {
+		let to_search = block_utils::CleanPathToAny::new(cx, search_blocks.iter().map(|k| k.block));
+		let block_reaches = TryCatchBlockAttr::get_blocks(cx, this).iter().map(|&b| block_utils::AnyReach::new(cx, b)).collect();
+		ExploreScratch { to_search, block_reaches }
+	}
+}
+
 impl TryCatchBlockAttr {
 	/// Java `public TryCatchBlockAttr(int id, List<ExceptionHandler> handlers, List<BlockNode> blocks)`.
 	///
@@ -347,7 +368,8 @@ impl TryCatchBlockAttr {
 		let source_block: Option<BlockId> = block_utils::get_top_block(cx, &search_list);
 		if let Some(source_block) = source_block {
 			explored_trys.add(this);
-			Self::explore_try_path(cx, this, edges, source_block, &search_blocks, explored_blocks, explored_trys);
+			let scratch = ExploreScratch::new(cx, this, &search_blocks);
+			Self::explore_try_path(cx, this, edges, source_block, &search_blocks, &scratch, explored_blocks, explored_trys);
 		}
 	}
 
@@ -369,6 +391,8 @@ impl TryCatchBlockAttr {
 		edges: &mut JList<TryEdge>,
 		blk: BlockId,
 		search_blocks: &java_util::HashSet<BlockKey>,
+		// Not Java (PORTING.md 29 H3): built for this run's `searchBlocks` and `getBlocks()`.
+		scratch: &ExploreScratch<'_>,
 		explored_blocks: &mut JList<BlockId>,
 		explored_trys: &mut JList<TryBlockId>,
 	) {
@@ -410,13 +434,21 @@ impl TryCatchBlockAttr {
 				}
 			}
 
-			let mut is_path_to_any_search_block = false;
-			for search_block in search_blocks.iter() {
-				if block_utils::is_path_exists_block_node_block_node(cx, successor, search_block.block) {
-					is_path_to_any_search_block = true;
-					break;
+			// Not Java (PORTING.md 29 H3): one early-exit traversal answers the loop when none of its
+			// calls can throw; otherwise Java's loop runs.
+			let is_path_to_any_search_block = match scratch.to_search.any_path_exists(cx, successor) {
+				Some(any) => any,
+				None => {
+					let mut is_path_to_any_search_block = false;
+					for search_block in search_blocks.iter() {
+						if block_utils::is_path_exists_block_node_block_node(cx, successor, search_block.block) {
+							is_path_to_any_search_block = true;
+							break;
+						}
+					}
+					is_path_to_any_search_block
 				}
-			}
+			};
 			if !search_blocks.contains(&BlockKey::of(cx, successor)) && !is_path_to_any_search_block {
 				// This block is not contained within this try's block list. This can either be since it is an exit
 				// to the try or it is a block which leads to an exit (for example, an exception handler).
@@ -430,11 +462,13 @@ impl TryCatchBlockAttr {
 				let mut all_blocks_with_current: Vec<BlockId> = Vec::with_capacity(Self::get_blocks(cx, this).len() + 1);
 				all_blocks_with_current.extend(Self::get_blocks(cx, this).iter().copied());
 				all_blocks_with_current.push(successor);
-				let bottom_block: Option<BlockId> = block_utils::get_bottom_block_list(cx, &all_blocks_with_current);
+				// Not Java (PORTING.md 29 H3): `scratch.block_reaches[i]` is an `AnyReach` of `getBlocks().get(i)`.
+				let bottom_block: Option<BlockId> =
+					block_utils::get_bottom_block_list_with_reaches(cx, &all_blocks_with_current, &scratch.block_reaches);
 
 				if !(bottom_block.is_none() || bottom_block == Some(successor)) {
 					// This block leads to an exit.
-					Self::explore_try_path(cx, this, edges, successor, search_blocks, explored_blocks, explored_trys);
+					Self::explore_try_path(cx, this, edges, successor, search_blocks, scratch, explored_blocks, explored_trys);
 					continue;
 				}
 
@@ -512,7 +546,7 @@ impl TryCatchBlockAttr {
 					);
 				}
 			} else {
-				Self::explore_try_path(cx, this, edges, successor, search_blocks, explored_blocks, explored_trys);
+				Self::explore_try_path(cx, this, edges, successor, search_blocks, scratch, explored_blocks, explored_trys);
 			}
 		}
 	}

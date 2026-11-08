@@ -22,6 +22,7 @@ use crate::core::dex::trycatch::exception_handler::ExceptionHandler;
 use crate::core::dex::trycatch::try_catch_block_attr::TryCatchBlockAttr;
 use crate::core::dex::visitors::regions::depth_region_traversal;
 use crate::core::dex::visitors::regions::i_region_iterative_visitor::IRegionIterativeVisitor;
+use crate::core::utils::block_utils;
 use crate::core::utils::region_utils;
 use crate::ir::context::Ctx;
 use crate::ir::{BlockId, HandlerId, MethodId, RegionId, TryBlockId};
@@ -148,14 +149,36 @@ fn wrap_blocks(cx: &mut Ctx<'_>, replace_region: Option<RegionId>, tb: TryBlockI
 	// traverse the enclosing region for blocks that have a path from the dominator but don't have a
 	// path from any of the exception handlers i.e. they are not before the end of the try block so
 	// should be inside the try block.
-	for &cont in sub_blocks.iter() {
-		if region_utils::has_path_through_block(cx, dominator, cont) {
-			if is_handler_path(cx, tb, cont) {
-				// this block/region has a path from an exception handler so is after the end of the try block
-				continue;
+	//
+	// Not Java (PORTING.md 29 H3): every `hasPathThroughBlock(dominator, ..)` of the loop has the
+	// same source, so its leaf `isPathExists` queries are answered by one `CleanReach` of
+	// `dominator`. The loop is split in two phases so that the reach lives only under a shared
+	// borrow: (1) Java's tests, in order, collecting the containers Java adds; (2) the adds, in the
+	// same order. The tests read sub-block lists, blocks, the CFG and `tb`'s handlers; the adds
+	// write `cont.parent` and the fresh `tryRegion`'s list, which no test reads (`tryRegion` is no
+	// container's descendant). So the tests give the same answers in either order. When a test
+	// throws, the adds Java made before it are made first and then the same panic continues
+	// (`resume_unwind` of the original payload; the panic hook already ran at the throw), so the
+	// state and the exception are Java's.
+	let mut to_add: Vec<Container> = Vec::new();
+	let tests = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+		let cx: &Ctx<'_> = &*cx;
+		let reach = block_utils::CleanReach::new(cx, dominator);
+		for &cont in sub_blocks.iter() {
+			if region_utils::has_path_through_block_reach(cx, &reach, cont) {
+				if is_handler_path(cx, tb, cont) {
+					// this block/region has a path from an exception handler so is after the end of the try block
+					continue;
+				}
+				to_add.push(cont);
 			}
-			Region::add_i_container(cx, try_region, cont);
 		}
+	}));
+	for cont in to_add {
+		Region::add_i_container(cx, try_region, cont);
+	}
+	if let Err(payload) = tests {
+		std::panic::resume_unwind(payload);
 	}
 	if Region::get_sub_blocks(cx, try_region).is_empty() {
 		return false;

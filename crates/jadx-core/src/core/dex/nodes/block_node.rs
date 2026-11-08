@@ -186,6 +186,18 @@ impl BlockNode {
 		}
 	}
 
+	/// `cleanSuccessors`, or `None` while it is null (where `clean_successors_of` throws the
+	/// NPE). For `block_utils::CleanReach` (PORTING.md 29 H1), which must not throw where the
+	/// Java DFS it stands in for would not.
+	#[inline]
+	pub(crate) fn try_clean_successors_of(&self) -> Option<&[BlockId]> {
+		match &self.clean_own {
+			Some(list) => Some(&list[..]),
+			None if self.clean_set => Some(&self.successors),
+			None => None,
+		}
+	}
+
 	/// Store `cleanSuccessors`.
 	fn set_clean_successors(&mut self, clean: CleanSuccessors) {
 		let (set, own) = match clean {

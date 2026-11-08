@@ -671,7 +671,7 @@ pub fn get_loops_start_in_region(cx: &mut Ctx<'_>, mth: MethodId, r: RegionId) -
 
 /// Java `private static boolean isRegionContainsExcHandlerRegion(IContainer container, IRegion region)`.
 /// `container` is null when `isRegionContainsRegion` was given a null container.
-fn is_region_contains_exc_handler_region(cx: &Ctx<'_>, container: Option<Container>, region: RegionId) -> bool {
+pub(crate) fn is_region_contains_exc_handler_region(cx: &Ctx<'_>, container: Option<Container>, region: RegionId) -> bool {
 	if container == Some(Container::AbstractRegion(region)) {
 		return true;
 	}
@@ -818,6 +818,32 @@ pub fn has_path_through_block(cx: &Ctx<'_>, block: BlockId, cont: Container) -> 
 	if let Some(region) = as_i_region(cont) {
 		for c in i_region::sub_blocks(cx, region) {
 			if has_path_through_block(cx, block, c) {
+				return true;
+			}
+		}
+		return false;
+	}
+	throw_unknown_container_type(cx, Some(cont))
+}
+
+/// Not Java (PORTING.md 29 H3): `has_path_through_block(cx, reach.start(), cont)` with the leaf
+/// `isPathExists(block, (BlockNode) cont)` answered by `reach`, which has that call's value,
+/// exceptions and (no) effects. Recursion order, the `block == cont` and `IBlock` cases and the
+/// unknown-container throw are Java's.
+pub(crate) fn has_path_through_block_reach(cx: &Ctx<'_>, reach: &block_utils::CleanReach<'_>, cont: Container) -> bool {
+	let block = reach.start();
+	if cont == Container::BlockNode(block) {
+		return true;
+	}
+	if let Container::BlockNode(cont_block) = cont {
+		return reach.is_path_exists(cx, cont_block);
+	}
+	if as_i_block(cont).is_some() {
+		return false;
+	}
+	if let Some(region) = as_i_region(cont) {
+		for c in i_region::sub_blocks(cx, region) {
+			if has_path_through_block_reach(cx, reach, c) {
 				return true;
 			}
 		}
