@@ -135,9 +135,9 @@ pub fn from_details(
 	from_details_nullable(root, decl_class, Some(name), args, ret_type)
 }
 
-/// Java `fromDetails` with a nullable `name` (only `fromMethodProto` passes null, see the `name`
-/// field).
-fn from_details_nullable(
+/// Java `fromDetails` with a nullable `name` (`fromMethodProto`, and the callers that pass another
+/// MethodInfo's `getName()` through, see the `name` field).
+pub fn from_details_nullable(
 	root: &mut RootNode,
 	decl_class: ClassInfoId,
 	name: Option<JStr>,
@@ -237,10 +237,17 @@ impl MethodInfo {
 			&& m.short_id != other.short_id
 	}
 
-	/// Java `getName()`. Nullable in Java (see the `name` field); every Rust caller dereferences
-	/// the result, so a null name throws here.
+	/// Java `getName()` for the readers that dereference the result (`.equals`, `writeString`,
+	/// map keys, ...): a null name (see the `name` field) throws here, where Java's dereference
+	/// throws. Readers that tolerate null (string concatenation, `fromDetails`, `setName`,
+	/// `code.add(String)`) use `get_name_nullable`.
 	pub fn get_name(root: &RootNode, this: MethodInfoId) -> JStr {
 		root.arenas.method_infos[this].name.clone().expect("NPE: MethodInfo.getName() is null")
+	}
+
+	/// Java `getName()`, nullable (see the `name` field).
+	pub fn get_name_nullable(root: &RootNode, this: MethodInfoId) -> Option<&JStr> {
+		root.arenas.method_infos[this].name.as_ref()
 	}
 
 	pub fn get_full_name(root: &RootNode, this: MethodInfoId) -> JStr {

@@ -125,8 +125,7 @@ impl MethodInlineAttr {
 		};
 		let mut sb = JStrBuilder::new();
 		sb.append_str("INLINE: ");
-		// JAVA: insn (InsnNode.toString) -> InsnTree::to_jstring (DIVERGENCES.md "InsnTree debug_string")
-		sb.append(&insn.to_jstring(&*cx.root));
+		sb.append(&insn.to_jstring(cx));
 		sb.build()
 	}
 }

@@ -8,7 +8,7 @@ jadx.api.plugins.input.data.attributes.types.AnnotationDefaultAttr	value	Encoded
 jadx.api.plugins.input.data.attributes.types.AnnotationDefaultClassAttr	values	Map<String,EncodedValue>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::LinkedHashMap<JStr, EncodedValue>	pinned-attr		built from defAnnotation.getValues() (DexAnnotationsConvert), a LinkedHashMap from AnnotationsParser
 jadx.api.plugins.input.data.attributes.types.AnnotationMethodParamsAttr	paramList	List<AnnotationsAttr>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<AttrRef<AnnotationsAttr>>	pinned-attr		
 jadx.api.plugins.input.data.attributes.types.AnnotationsAttr	map	Map<String,IAnnotation>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, IAnnotation>	value		
-jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	List<String>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Option<JStr>>			null element: DexAnnotationsConvert `(String) ev.getValue()` of an ENCODED_NULL in a Throws array; ArgType.object(null) throws at the consumers (PORTING.md 28 h)
+jadx.api.plugins.input.data.attributes.types.ExceptionsAttr	list	List<String>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Option<JStr>>			null element: DexAnnotationsConvert `(String) ev.getValue()` of a null value (NO_INDEX string/type; ENCODED_NULL is the String "null") in a Throws array; ArgType.object(null) throws at the consumers (PORTING.md 28 h)
 jadx.api.plugins.input.data.attributes.types.InnerClassesAttr	map	Map<String,InnerClsInfo>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashMap<JStr, InnerClsInfo>	value		
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	innerCls	String		final		borrowed?	value		JStr			
 jadx.api.plugins.input.data.attributes.types.InnerClsInfo	outerCls	String		final	@Nullable	borrowed?	value		Option<JStr>			
@@ -17,7 +17,7 @@ jadx.api.plugins.input.data.attributes.types.InnerClsInfo	accessFlags	int		final
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr	list	List<Info>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<Info>	value		
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	accFlags	int		final		borrowed?	value		i32			
 jadx.api.plugins.input.data.attributes.types.MethodParametersAttr.Info	name	String		final		borrowed?	value		JStr			
-jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	String		final		borrowed?	pinned-attr	PinnedAttribute	Option<JStr>			real null: JavaSignatureAttr.reader() ConstPoolReader.getUtf8(0), DexAnnotationsConvert.extractSignature single ENCODED_NULL; SignatureParser.getSignature returns it (PORTING.md 28 h)
+jadx.api.plugins.input.data.attributes.types.SignatureAttr	signature	String		final		borrowed?	pinned-attr	PinnedAttribute	Option<JStr>			real null: JavaSignatureAttr.reader() ConstPoolReader.getUtf8(0), DexAnnotationsConvert.extractSignature single null-valued part (NO_INDEX string; ENCODED_NULL is the String "null"); SignatureParser.getSignature returns it (PORTING.md 28 h)
 jadx.api.plugins.input.data.attributes.types.SourceFileAttr	fileName	String		final		borrowed?	pinned-attr	PinnedAttribute	Option<JStr>			real null: JavaSourceFileAttr.reader() `new JavaSourceFileAttr(constPool.getUtf8(reader.readU2()))` (JavaSourceFileAttr.java:14), ConstPoolReader.getUtf8(0) returns null (ConstPoolReader.java:159-160)
 jadx.api.plugins.input.data.impl.CallSite	values	List<EncodedValue>		final		borrowed?	value		Vec<EncodedValue>	pinned-attr		
 jadx.api.plugins.input.data.impl.CatchData	handlers	int[]		final		borrowed?	value		Box<[i32]>			
@@ -561,7 +561,7 @@ jadx.core.dex.attributes.nodes.MethodInlineAttr	insn	InsnNode		final	null check	
 jadx.core.dex.attributes.nodes.MethodInlineAttr	argsRegNums	int[]		final		borrowed?	pinned-attr	PinnedAttribute	Box<[i32]>			
 jadx.core.dex.attributes.nodes.MethodOverrideAttr	overrideList	List<IMethodDetails>		final		borrowed?	pinned-attr	PinnedAttribute	Vec<MethodDetails>	ref-enum		enum Mth(MethodId)|Clsp(ClspMethodId)|Simple|Mutable, not AttrId
 jadx.core.dex.attributes.nodes.MethodOverrideAttr	relatedMthNodes	SortedSet<MethodNode>				borrowed?	pinned-attr	PinnedAttribute	BTreeSet/*java cmp*/<MethodId>	root	SORTED_NEEDS_JAVA_CMP	
-jadx.core.dex.attributes.nodes.MethodOverrideAttr	baseMethods	Set<IMethodDetails>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashSet<MethodDetails>	ref-enum	HASH_KEY_IDENTITY_JAVA	per-implementor Java equals/hashCode
+jadx.core.dex.attributes.nodes.MethodOverrideAttr	baseMethods	Set<IMethodDetails>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashSet<MethodDetailsKey>	ref-enum	HASH_KEY_IDENTITY_JAVA	key = MethodDetails + its Java hashCode() (MethodInfo.hash for MethodNode/ClspMethod), read with the root when the element is created: HashSet iteration order as Java (PORTING.md 28 l)
 jadx.core.dex.attributes.nodes.MethodReplaceAttr	replaceMth	MethodNode		final		borrowed?	pinned-attr	PinnedAttribute	MethodId	root		
 jadx.core.dex.attributes.nodes.MethodThrowsAttr	list	Set<String>		final		borrowed?	pinned-attr	PinnedAttribute	java_util::HashSet<JStr>			
 jadx.core.dex.attributes.nodes.MethodThrowsAttr	visited	boolean				borrowed?	pinned-attr	PinnedAttribute	bool			
@@ -602,7 +602,7 @@ jadx.core.dex.info.InfoStorage	fields	Map<FieldInfo,FieldInfo>	HashMap	final		ow
 jadx.core.dex.info.InfoStorage	uniqueMethods	Map<MethodInfo,MethodInfo>	HashMap	final		owned	value		java_util::HashMap<MethodInfoId, MethodInfoId>	root		
 jadx.core.dex.info.InfoStorage	methods	Map<Integer,MethodInfo>	HashMap	final		owned	value		java_util::HashMap<i32, MethodInfoId>	root		
 jadx.core.dex.info.InfoStorage	packages	Map<String,PackageInfo>	HashMap	final		owned	value		java_util::HashMap<JStr, PackageInfo>	value		
-jadx.core.dex.info.MethodInfo	name	String		final		borrowed?	root		Option<JStr>			real null: CustomRawCall/CustomLambdaCall `(String) values.get(1).getValue()` of an ENCODED_NULL into fromMethodProto; makeShortId/toString print "null", getName/getAlias callers dereference (PORTING.md 28 h)
+jadx.core.dex.info.MethodInfo	name	String		final		borrowed?	root		Option<JStr>			real null: CustomRawCall/CustomLambdaCall `(String) values.get(1).getValue()` of a null value (dex NO_INDEX string; ENCODED_NULL is the String "null") into fromMethodProto; makeShortId/toString print "null", getName/getAlias callers dereference (PORTING.md 28 h)
 jadx.core.dex.info.MethodInfo	retType	ArgType		final		borrowed?	root		ArgType	argtype		never null
 jadx.core.dex.info.MethodInfo	argTypes	List<ArgType>		final		borrowed?	root		Vec<ArgType>	argtype		
 jadx.core.dex.info.MethodInfo	declClass	ClassInfo		final		borrowed?	root		ClassInfoId	root		

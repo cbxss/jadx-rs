@@ -368,7 +368,8 @@ impl BodyEntry {
 /// references (e.g. the `InsnArg` held by a pinned `FieldReplaceAttr`) stays alive and usable after
 /// `MethodNode.unload()` / reload. Here unload drops the body, so the holder pins the body when it
 /// takes the reference (`Ctx::pin_body`). When a pinned body is replaced, it moves to `retired`
-/// under its epoch and stays readable through `Ctx::body_at` / `Ctx::with_body_at`.
+/// under its epoch and stays readable through `Ctx::body_at` / `Ctx::with_body_at` /
+/// `Ctx::with_body_at_view`.
 /// Pins are counted per holder; when the last holder lets go (`Ctx::unpin_body`, Java: the object
 /// becomes unreachable and is collected) the pin and its retired body are dropped.
 /// Stored in the method's body slot (PORTING.md 21a: the peak pinned count per unit is up to 100
@@ -1146,8 +1147,37 @@ pub struct Ctx<'a> {
 	/// stack), so it is reachable through `with_unit` / `with_outer_unit` at any depth.
 	outer_unit: Option<std::sync::Arc<OuterUnit>>,
 	/// Read-only view override of `mth` for `body()` (see `with_body_view`); with an epoch, the view
-	/// reads that version of the body (see `with_body_at_view`).
-	view_mth: Cell<Option<(MethodId, Option<Epoch>)>>,
+	/// reads that version of the body (see `with_body_at_view`); or a body owned by no unit (see
+	/// `with_detached_body_view`).
+	view_mth: Cell<Option<BodyView>>,
+}
+
+/// What `Ctx::body()` reads while a view is active.
+#[derive(Clone, Copy)]
+enum BodyView {
+	/// `with_body_view` (epoch `None`) / `with_body_at_view` (epoch `Some`).
+	Mth(MethodId, Option<Epoch>),
+	/// `with_detached_body_view`: a body borrowed for the duration of the call.
+	Detached(DetachedBody),
+}
+
+/// Pointer to the body of an active `with_detached_body_view`. Set and cleared on one thread
+/// around a call whose closure cannot keep a borrow of `Ctx` (higher-ranked lifetime), so the
+/// pointee outlives every `body()` reference made through it.
+#[derive(Clone, Copy)]
+struct DetachedBody(std::ptr::NonNull<MethodBody>);
+
+// SAFETY: see `DetachedBody` and `Ctx::with_detached_body_view`; the pointer is never read on another thread (it is only set inside
+// `with_detached_body_view`, which restores the previous view before it returns or unwinds).
+unsafe impl Send for DetachedBody {}
+
+/// Puts the previous view back when a `with_*_view` call returns or unwinds.
+struct RestoreView<'c>(&'c Cell<Option<BodyView>>, Option<BodyView>);
+
+impl Drop for RestoreView<'_> {
+	fn drop(&mut self) {
+		self.0.set(self.1);
+	}
 }
 
 impl<'a> Ctx<'a> {
@@ -1173,8 +1203,10 @@ impl<'a> Ctx<'a> {
 	#[inline(never)]
 	fn body_view_or_npe(&self) -> &MethodBody {
 		match self.view_mth.get() {
-			Some((mth, Some(epoch))) => self.body_at(mth, epoch),
-			Some((mth, None)) => self.body_of(mth),
+			Some(BodyView::Mth(mth, Some(epoch))) => self.body_at(mth, epoch),
+			Some(BodyView::Mth(mth, None)) => self.body_of(mth),
+			// SAFETY: see `DetachedBody`.
+			Some(BodyView::Detached(body)) => unsafe { body.0.as_ref() },
 			None => self.body_of(self.mth.expect("NPE: no current method")),
 		}
 	}
@@ -1299,14 +1331,25 @@ impl<'a> Ctx<'a> {
 
 	/// `with_body_view` for the version of `mth`'s body at `epoch` (see `body_at`).
 	pub fn with_body_at_view<R>(&self, mth: MethodId, epoch: Epoch, f: impl FnOnce(&Ctx<'a>) -> R) -> R {
-		struct Restore<'c>(&'c Cell<Option<(MethodId, Option<Epoch>)>>, Option<(MethodId, Option<Epoch>)>);
-		impl Drop for Restore<'_> {
-			fn drop(&mut self) {
-				self.0.set(self.1);
-			}
-		}
-		let prev = self.view_mth.replace(Some((mth, Some(epoch))));
-		let _restore = Restore(&self.view_mth, prev);
+		let prev = self.view_mth.replace(Some(BodyView::Mth(mth, Some(epoch))));
+		let _restore = RestoreView(&self.view_mth, prev);
+		f(self)
+	}
+
+	/// Read-only view of a body that belongs to no unit (`InsnTree::to_jstring`: a stored insn
+	/// laid out in a scratch body so the ordinary `&Ctx` readers render it, as Java's `toString`
+	/// renders the stored object). Inside `f`, `body()` reads `body`; `cx.mth` still names the
+	/// current method, so `f` must only read through `body()`.
+	///
+	/// # Safety
+	/// `f` must not let a reference returned by `body()` outlive the call. Through its own
+	/// argument it cannot (the closure's lifetime is higher-ranked); the caller must also not call
+	/// `body()` on this `Ctx` through a reference captured from outside and return or store the
+	/// result.
+	pub unsafe fn with_detached_body_view<R>(&self, body: &MethodBody, f: impl FnOnce(&Ctx<'a>) -> R) -> R {
+		let view = BodyView::Detached(DetachedBody(std::ptr::NonNull::from(body)));
+		let prev = self.view_mth.replace(Some(view));
+		let _restore = RestoreView(&self.view_mth, prev);
 		f(self)
 	}
 
@@ -1353,14 +1396,8 @@ impl<'a> Ctx<'a> {
 	/// object of another method through `toString()` and only a `&Ctx` is at hand. `cx.mth` itself
 	/// still names the current method, so `f` must only read through `body()`.
 	pub fn with_body_view<R>(&self, mth: MethodId, f: impl FnOnce(&Ctx<'a>) -> R) -> R {
-		struct Restore<'c>(&'c Cell<Option<(MethodId, Option<Epoch>)>>, Option<(MethodId, Option<Epoch>)>);
-		impl Drop for Restore<'_> {
-			fn drop(&mut self) {
-				self.0.set(self.1);
-			}
-		}
-		let prev = self.view_mth.replace(Some((mth, None)));
-		let _restore = Restore(&self.view_mth, prev);
+		let prev = self.view_mth.replace(Some(BodyView::Mth(mth, None)));
+		let _restore = RestoreView(&self.view_mth, prev);
 		f(self)
 	}
 

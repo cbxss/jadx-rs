@@ -1359,7 +1359,7 @@ impl MethodNode {
 		let mut sb = JStrBuilder::new();
 		sb.append(&ClassNode::to_jstring(root, m.parent_class));
 		sb.append_char('.' as u16);
-		sb.append(&MethodInfo::get_name(root, m.mth_info));
+		sb.append_nullable(MethodInfo::get_name_nullable(root, m.mth_info));
 		sb.append_char('(' as u16);
 		sb.append(&utils::list_to_string_iterable_function(
 			MethodNode::get_arg_types(root, this).iter(),

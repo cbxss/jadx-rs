@@ -695,8 +695,8 @@ impl InsnDecoder {
 		let args = utils::collection_map(proto.get_arg_types(), |t| arg_type::parse_string(t));
 		let return_type = arg_type::parse_string_nullable(proto.get_return_type().as_ref());
 		let decl_class = MethodInfo::get_decl_class(cx.root, call_mth);
-		let name = MethodInfo::get_name(cx.root, call_mth);
-		let effective_call_mth = method_info::from_details(cx.root, decl_class, name, args, return_type);
+		let name = MethodInfo::get_name_nullable(cx.root, call_mth).cloned();
+		let effective_call_mth = method_info::from_details_nullable(cx.root, decl_class, name, args, return_type);
 		InvokePolymorphicNode::new_method_info_insn_data_i_method_proto_method_info_boolean(
 			cx,
 			effective_call_mth,

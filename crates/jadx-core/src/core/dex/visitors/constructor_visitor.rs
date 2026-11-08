@@ -137,10 +137,10 @@ fn process_invoke(cx: &mut Ctx<'_>, mth: MethodId, block: BlockId, index_in_bloc
 		let decl_type: ArgType = ClassInfo::get_type(&*cx.root, decl_class).clone();
 		if !inst_type.java_equals(Some(&decl_type)) {
 			let inst_cls: ClassInfoId = class_info::from_type(&mut *cx.root, inst_type);
-			let name: JStr = MethodInfo::get_name(&*cx.root, call_mth);
+			let name: Option<JStr> = MethodInfo::get_name_nullable(&*cx.root, call_mth).cloned();
 			let args: JList<ArgType> = JList::from(MethodInfo::get_arguments_types(&*cx.root, call_mth).to_vec());
 			let ret_type: ArgType = MethodInfo::get_return_type(&*cx.root, call_mth);
-			call_mth = method_info::from_details(&mut *cx.root, inst_cls, name, args, ret_type);
+			call_mth = method_info::from_details_nullable(&mut *cx.root, inst_cls, name, args, ret_type);
 		}
 	}
 	let co: InsnId = ConstructorInsn::new_method_node_invoke_node_method_info(cx, mth, inv, call_mth);

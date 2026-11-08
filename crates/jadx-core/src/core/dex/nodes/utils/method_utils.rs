@@ -210,7 +210,7 @@ impl MethodUtils {
 			Some(attr) => attr,
 		};
 		// Java: Utils.getOne(overrideAttr.getBaseMethods()) (Collection overload).
-		let base_methods: Vec<MethodDetails> = override_attr.get().get_base_methods().iter().cloned().collect();
+		let base_methods: Vec<MethodDetails> = override_attr.get().get_base_methods().iter().map(|k| k.details().clone()).collect();
 		get_one_collection(Some(base_methods))
 	}
 

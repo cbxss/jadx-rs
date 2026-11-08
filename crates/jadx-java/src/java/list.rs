@@ -52,7 +52,9 @@ enum Kind {
 	Empty,
 	/// `Collections.singletonList(e)` (`SingletonList`).
 	Singleton,
-	/// `Collections.unmodifiableList(..)` / `List.of` / `stream().toList()`.
+	/// `Collections.unmodifiableList(..)` / `List.of` / `stream().toList()`: every mutator throws
+	/// `UnsupportedOperationException`, as in all three JDK classes. Their `get` messages differ
+	/// (see `java_get`).
 	Unmodifiable,
 }
 
@@ -265,10 +267,14 @@ impl<T> JList<T> {
 	}
 
 	/// `get(int index)` with the JDK's check and message for this list class (JDK 25):
-	/// `ArrayList` and the unmodifiable copies `Index I out of bounds for length L`
-	/// (`Objects.checkIndex`), `Collections.emptyList()` `Index: I`, `Collections.singletonList`
-	/// `Index: I, Size: 1`. Plain `list[i]` indexing gives only the first form, and a negative
-	/// index only through the panic mapping.
+	/// `ArrayList` and `Collections.unmodifiableList(arrayList)` `IndexOutOfBoundsException: Index
+	/// I out of bounds for length L` (`Objects.checkIndex`), `Collections.emptyList()` `Index: I`,
+	/// `Collections.singletonList` `Index: I, Size: 1`. Plain `list[i]` indexing gives only the
+	/// first form, and a negative index only through the panic mapping.
+	/// Not distinguished: `Kind::Unmodifiable` also stands for `List.of` / `stream().toList()`,
+	/// whose `get` differs (checked on JDK 25: `List.of` with 1 or 2 elements `Index: I Size: N`,
+	/// other `List.of` sizes and every `toList()` `ArrayIndexOutOfBoundsException: Index I out of
+	/// bounds for length L`); this gives the `unmodifiableList` form for all of them.
 	#[inline]
 	pub fn java_get(&self, i: i32) -> &T {
 		let s = self.slice();

@@ -111,8 +111,8 @@ fn add_methods(root: &mut RootNode, cls: ClassId, json_cls: &mut JsonClsMapping)
 		let mut json_method = JsonMthMapping::new();
 		let method_info = MethodNode::get_method_info(root, method);
 		json_method.set_signature(Some(MethodInfo::get_short_id(root, method_info).clone()));
-		json_method.set_name(Some(MethodInfo::get_name(root, method_info)));
-		json_method.set_alias(Some(MethodInfo::get_alias(root, method_info)));
+		json_method.set_name(MethodInfo::get_name_nullable(root, method_info).cloned());
+		json_method.set_alias(MethodInfo::get_alias_nullable(root, method_info));
 		let mut offset = JStrBuilder::new();
 		offset.append_str("0x");
 		offset.append_str(&long_to_hex_string(MethodNode::get_method_code_offset(root, method)));

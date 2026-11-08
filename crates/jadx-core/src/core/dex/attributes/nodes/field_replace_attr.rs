@@ -106,8 +106,9 @@ impl FieldReplaceAttr {
 	///
 	/// The body-scope argument is returned as its `BodyRef`. Java keeps using the same `InsnArg`
 	/// object after its method is unloaded and reloaded, so the body is pinned when the attribute
-	/// is created (`Ctx::pin_body`) and the reference is read through `Ctx::body_at` /
-	/// `Ctx::with_body_at`, which reach that version of the body. A `CLASS_INSTANCE` attribute
+	/// is created (`Ctx::pin_body`) and the reference is read through the epoch accessors
+	/// (`Ctx::with_body_at` in codegen, `Ctx::with_body_at_view` in `toString`, both over
+	/// `Ctx::body_at`), which reach that version of the body. A `CLASS_INSTANCE` attribute
 	/// holds a `ClassInfo`, so the cast throws ClassCastException.
 	pub fn get_var_ref(&self) -> BodyRef<ArgId> {
 		match self.replace_obj {
@@ -126,7 +127,7 @@ impl FieldReplaceAttr {
 	/// `replaceObj` for `CLASS_INSTANCE` is a `ClassInfo`, rendered by `ClassInfo.toString()`
 	/// (`getFullName()`), which reads the root. For `VAR` it is an `InsnArg` held as
 	/// `BodyRef<ArgId>`: `InsnArg::to_jstring(cx, id)` reads `cx.body()`, so it runs in a
-	/// read-only view of the referenced body (`Ctx::with_body_view`).
+	/// read-only view of the referenced version of the body (`Ctx::with_body_at_view`).
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("REPLACE: ");

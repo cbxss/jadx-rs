@@ -5,7 +5,7 @@ use jadx_input_api::api::plugins::input::data::attributes::i_jadx_attribute::IJa
 use jadx_input_api::api::plugins::input::data::attributes::pinned_attribute::PinnedAttribute;
 
 use crate::core::dex::attributes::a_type;
-use crate::core::dex::nodes::i_method_details::MethodDetails;
+use crate::core::dex::nodes::i_method_details::{MethodDetails, MethodDetailsKey};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::context::{Attr, Ctx, JavaToString};
@@ -25,15 +25,16 @@ use crate::java::{JStr, JStrBuilder};
 ///   (Java `!=` on the sets becomes `Shared::ptr_eq`). The Vec holds unique entries kept sorted by
 ///   Java `MethodNode.compareTo` (`MethodNode::compare_to`, i.e. `mthInfo.compareTo`); insert
 ///   through `sorted_set_add_all` to keep the TreeSet invariant.
-/// - `baseMethods` is `Set<IMethodDetails>` (final) -> `java_util::HashSet<MethodDetails>`
-///   (HASH_KEY_IDENTITY_JAVA: per-implementor Java equals/hashCode).
+/// - `baseMethods` is `Set<IMethodDetails>` (final) -> `java_util::HashSet<MethodDetailsKey>`
+///   (HASH_KEY_IDENTITY_JAVA: per-implementor Java equals/hashCode; the key carries the
+///   `hashCode()` that `MethodNode`/`ClspMethod` read from `MethodInfo.hash`).
 ///
 /// Stored as `AttrRef<MethodOverrideAttr>` (TYPES.tsv: equality `identity`, no `equals` /
 /// `hashCode` override, so no `PartialEq` is derived).
 pub struct MethodOverrideAttr {
 	override_list: Vec<MethodDetails>,
 	related_mth_nodes: Shared<Vec<MethodId>>,
-	base_methods: HashSet<MethodDetails>,
+	base_methods: HashSet<MethodDetailsKey>,
 }
 
 /// Java `TreeSet<MethodNode>.addAll(items)` (natural order, `MethodNode.compareTo`): each item is
@@ -54,7 +55,7 @@ impl MethodOverrideAttr {
 	pub fn new(
 		override_list: Vec<MethodDetails>,
 		related_mth_nodes: Shared<Vec<MethodId>>,
-		base_methods: HashSet<MethodDetails>,
+		base_methods: HashSet<MethodDetailsKey>,
 	) -> MethodOverrideAttr {
 		MethodOverrideAttr { override_list, related_mth_nodes, base_methods }
 	}
@@ -72,7 +73,7 @@ impl MethodOverrideAttr {
 	}
 
 	/// Java `public Set<IMethodDetails> getBaseMethods()`: the internal set, returned by reference.
-	pub fn get_base_methods(&self) -> &HashSet<MethodDetails> {
+	pub fn get_base_methods(&self) -> &HashSet<MethodDetailsKey> {
 		&self.base_methods
 	}
 
@@ -95,7 +96,9 @@ impl MethodOverrideAttr {
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("METHOD_OVERRIDE: ");
-		sb.append(&fmt::collection_to_string(self.get_base_methods().iter(), |mth: &MethodDetails| mth.java_to_string(cx)));
+		sb.append(&fmt::collection_to_string(self.get_base_methods().iter(), |mth: &MethodDetailsKey| {
+			mth.details().java_to_string(cx)
+		}));
 		sb.build()
 	}
 }
