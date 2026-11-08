@@ -40,7 +40,8 @@ chased during phase 3 — `cargo check` finds them in phase 4.
   Overloaded constructors: `new_<params>` from the same table; a single constructor is `new`.
 - Scope v1: jadx-input-api, jadx-zip, jadx-dex-input, jadx-core, jadx-cli; plus the jadx-cli
   runtime plugins jadx-java-input, jadx-xapk-input, jadx-apkm-input, jadx-apks-input,
-  jadx-kotlin-metadata, jadx-kotlin-source-debug-extension (resolved question 19).
+  jadx-kotlin-metadata, jadx-kotlin-source-debug-extension (resolved question 19); jadx-commons
+  jadx-analysis (`--call-graph`, 28 m).
 
 ## Shared core API (frozen — use, never re-invent)
 
@@ -4407,6 +4408,55 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          to `play-out/rs`, reddit differs by the 85 `FieldInfo#` files of 28 k only
          (`play-out/rs/reddit` predates 28 k; 47 now equal Java, 38 in Java's truncated region). Scoreboard:
          `artifacts/opts/final/scoreboard.md`.
+    m. **`--call-graph` ported (jadx-commons jadx-analysis).** On the owner's request, the
+       `--call-graph json|dot` `todo!`s in `jadx_cli.rs` (JadxCLI.java:150/157/161) are replaced.
+       Only this CLI `todo!`; `command_plugins.rs` and the others stay. `jadx.analysis.callgraph`
+       (12 files) is the new crate `crates/jadx-analysis` (`jadx_analysis::analysis::callgraph::…`,
+       rule 19 layout), one Rust file per Java file. `port-map.tsv` rows 816-827 come from
+       `scripts/port_map.py` logic run on the module alone. `TYPES.tsv` / `OWNERSHIP.tsv` /
+       `OVERLOADS.tsv` take only the delta of an `OwnershipGen` run with the module added to
+       `MODULES` (which is now in the repo): new rows, plus `CallGraphAttrNode` in the `AttrNode` /
+       `IAttributeNode` implementors. The hand-tuned rows are not regenerated (see 28 l).
+       - **Shapes.** The `api` interfaces are traits. Nodes are `Shared<dyn ICallGraphNode>`,
+         shared by edges and the builder map as Java references are. `edges()` is
+         `&JList<Box<dyn ICallGraphEdge>>`. `attributes()` has an `_mut` twin. Writers and
+         `writeToString` take `root` (`getRawFullId`); `toString` is `JavaToStringRoot`.
+         `JadxCallGraph.builder` is a module function. The builder's `HashMap<MethodInfo, ..>` is
+         lookup only. `MethodInfo` is interned (`InfoStorage.putMethod`), so `equals` is
+         identity there, and the map is an `IdVec<MethodInfoId, Option<..>>`: the same map, not a
+         cache. The exporters keep Java's `HashMap<Integer, Node>` and sort by id, and Gson is
+         built without `disableHtmlEscaping` (`\u003cinit\u003e`). Both writers throw
+         `RuntimeException("Failed to save JSON file: " + path)` on `IOException`; the DOT writer
+         says "JSON" too, as in Java.
+       - **Core change.** `forward_attribute_node!` is `#[macro_export]` so the
+         `CallGraphAttrNode extends AttrNode` port can forward `IAttributeNode`. Its input-api
+         paths go through `$crate::jadx_input_api` (a `#[doc(hidden)] pub use jadx_input_api` in
+         jadx-core's lib.rs), so jadx-analysis has no direct jadx-input-api dependency.
+       - **Tables.** The hand-chosen field shapes above (`CallGraph.args`/`edges`,
+         `CallGraphBuilder.decompiler`, `CallGraphEdge.from`/`to`, `CallGraphExportDot.args`/
+         `callGraph`, `CallGraphExportJson.callGraph`) are rows in `tools/ownership/overrides.tsv`,
+         and the matching `OWNERSHIP.tsv` rows carry the same rust/scope/override (as in 28 h).
+       - **Test.** `JadxCallGraphTest.simpleTest` → `crates/jadx-analysis/tests/java_unit`. Its
+         input is `simple.smali` assembled by smali 3.0.9 `Smali.assemble` with `apiLevel = 27`
+         (the smali-input default; same procedure as `test.smali.dex`, re-checked byte-identical
+         at api 15). It is not in `tests/java-unit-map.tsv`, which covers only jadx-core bridge
+         tests (the jadx-dex-input port has no row either). The DIVERGENCES.md `--call-graph` row
+         is removed.
+         Rust-only extra `unresolved_edges_extra`: `resolvedOnly(false)` with no package filter,
+         so the `hello -> PrintStream.println` edge (`"resolved":false`, a MethodInfo-only node)
+         is checked. The CLI and `simpleTest` never reach that path. The expected DOT/JSON strings
+         are Java's output for the same builder calls (pinned jars).
+       - **Result** (`jadx-rs-wt/artifacts/cg/port-check.txt`). With `-j 1 --call-graph json|dot`
+         on mini, connectbot-1.8.7-2015, and connectbot `--single-class
+         android.support.v4.app.ActivityCompat`, all 6 `callgraph.*` files are byte-identical to
+         Java's (`opts/confirm`). `normalize.py` on the whole tree: 0 lines for all 6. The log
+         line and the rc match Java's. The `simple.smali` graph equals Java's too.
+         Final (`artifacts/cg/final.txt`, `scoreboard.md`): fresh Java vs rs `callgraph.*` are
+         byte-identical for json and dot on k9mail-5.208-2017, oreo-a11y and antennapod-3.12.3,
+         and for json on Play duolingo (74 MB, no Java OOM). Two Java runs give the same output.
+         Default output is `diff -r` equal to main's binary on mini, connectbot and k9.
+         Duolingo `--call-graph json` vs default: +2.8 s wall, +6.5 MB max RSS (3.13 GB). The
+         graph is built after decompilation, so a streaming Gson writer was not needed.
 29. **Single-thread hot spots (profile and plan).** The owner's goal: cut `-j 1` CPU and wall
     time where it grows faster than the app. In `artifacts/drop/play.md`, WhatsApp takes 15:01
     (887 s user) for 105k files, Airbnb and DoorDash 6:00 each, and Duolingo only 2:02 for 79k
@@ -5111,7 +5161,8 @@ API's names in snake_case. External types have no `TYPES.tsv` row; this table is
 | jadx-java-convert (d8/dx/r8 + ASM: `.class`/`.jar` → DEX) | not ported: jadx-java-input loads `.class`/`.jar` directly; CLI = Java without the plugin (resolved question 19o, `DIVERGENCES.md`) |
 | jadx-smali-input (smali assembler) | not ported: `.smali` input unsupported in jadx-rs; CLI = Java without the plugin (resolved question 19o, `DIVERGENCES.md`) |
 | Kotlin stdlib (`kotlin.*`, `kotlin.collections.*`, `kotlin.text.*`) | resolved question 19 (std / `java::*`; missing string helpers `java::jstr::kt_*`) |
-| jadx-plugins-tools, jadx-analysis | not in `port-map.tsv`: call sites stay `todo!` |
+| jadx-plugins-tools | not in `port-map.tsv`: call sites stay `todo!` |
+| jadx-analysis (`jadx.analysis.callgraph.*`) | ported: crate `jadx-analysis` (`jadx_analysis::analysis::callgraph::…`, 28 m) |
 
 - **Gson** writer = port of Gson 2.14 `JsonWriter` pretty mode (2-space indent, `": "`, `[]`/`{}`
   for empty, no trailing newline, null-valued names dropped, Gson escaping incl. HTML mode and

@@ -20,6 +20,7 @@ jadx-aab-input = { path = "../jadx-aab-input" }
 jadx-apkm-input = { path = "../jadx-apkm-input" }
 jadx-apks-input = { path = "../jadx-apks-input" }
 jadx-app-commons = { path = "../jadx-app-commons" }
+jadx-analysis = { path = "../jadx-analysis" }
 tracing = "0.1"
 
 [[bin]]

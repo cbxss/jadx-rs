@@ -126,6 +126,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jadx-analysis"
+version = "0.1.0"
+dependencies = [
+ "jadx-core",
+ "jadx-dex-input",
+ "jadx-java",
+ "tracing",
+]
+
+[[package]]
 name = "jadx-apkm-input"
 version = "0.1.0"
 dependencies = [
@@ -162,6 +172,7 @@ name = "jadx-cli"
 version = "0.1.0"
 dependencies = [
  "jadx-aab-input",
+ "jadx-analysis",
  "jadx-apkm-input",
  "jadx-apks-input",
  "jadx-app-commons",
