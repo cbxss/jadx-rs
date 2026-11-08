@@ -280,7 +280,7 @@ impl<'a> MethodGen<'a> {
 		// JAVA: baseMethods.contains(mth) — HashSet lookup by MethodNode.equals: same class
 		// (MethodNode) and `mthInfo.equals(other.mthInfo)`; MethodInfo is interned, so ID equality.
 		let mth_info = MethodNode::get_method_info(root, mth);
-		let contains = override_attr.get().get_base_methods().iter().any(|md| match md {
+		let contains = override_attr.get().get_base_methods().iter().any(|md| match md.details() {
 			MethodDetails::Mth(m) => MethodNode::get_method_info(root, *m) == mth_info,
 			_ => false,
 		});

@@ -31,17 +31,15 @@ use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::instructions::args::insn_arg::{InsnArg, InsnArgKind};
 use crate::core::dex::instructions::args::ssa_var::SSAVar;
 use crate::core::dex::nodes::insn_node::InsnNode;
-use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::regions::conditions::compare::Compare;
 use crate::core::dex::regions::conditions::if_condition::IfCondition;
 use crate::core::dex::trycatch::catch_attr::{CatchAttr, ForeignHandler};
-use crate::core::utils::insn_utils;
 use crate::ir::arena::ArenaId;
-use crate::ir::context::{Ctx, JavaToStringRoot};
+use crate::ir::context::{Ctx, JavaToString, MethodBody};
 use crate::ir::{Arena, ArgId, AttrRef, Shared, CodeVarId, CompareId, CondId, Epoch, InsnId, MethodId, SsaVarId, UnitId};
-use crate::java::{JStr, JStrBuilder};
+use crate::java::JStr;
 
 /// ID translation used while copying an insn tree between a method body and an `InsnTree`.
 /// `DetachedCopy` implementors pass every ID field through exactly one of these methods.
@@ -449,7 +447,12 @@ impl InsnTree {
 	/// `cx.mth` is the source method at the same epoch.
 	pub fn copy_into(&self, cx: &mut Ctx<'_>) -> InsnId {
 		let same_body = cx.mth == Some(self.src_mth) && cx.body().epoch == self.src_epoch;
-		let body = cx.body();
+		self.attach_into(cx.body_mut(), same_body)
+	}
+
+	/// `copy_into` on `body`, appending to its arenas; `same_body`: `body` is the source body at
+	/// the source epoch (kept body IDs stay valid).
+	fn attach_into(&self, body: &mut MethodBody, same_body: bool) -> InsnId {
 		let mut attach = Attach {
 			insn_base: body.insns.len(),
 			arg_base: body.args.len(),
@@ -494,7 +497,6 @@ impl InsnTree {
 		let compares: Vec<Compare> =
 			self.compares.ids().map(|id| self.compares[id].detached_copy(&mut attach)).collect();
 		let root = attach.insn(self.root);
-		let body = cx.body_mut();
 		for insn in insns {
 			body.insns.alloc(insn);
 		}
@@ -557,40 +559,23 @@ impl InsnTree {
 		&self.insns[self.root]
 	}
 
-	/// `"" + insn` on the stored insn (`MethodInlineAttr`/`FieldInitInsnAttr.toString`). Debug-only
-	/// text (reaches only MethodNode/FieldNode attribute strings, consumed by DebugUtils): Java's
-	/// `InsnNode.toString` needs a body, so this renders `[<offset>: ]<INSN_TYPE>` plus the arg kinds
-	/// `(RegisterArg, LiteralArg, ...)`. DIVERGENCES.md: "InsnTree debug_string".
-	pub fn debug_string(&self, _root: &RootNode) -> JStr {
-		let insn = self.root_insn();
-		let mut sb = JStrBuilder::new();
-		if insn.offset != -1 {
-			sb.append(&insn_utils::format_offset(insn.offset));
-			sb.append_str(": ");
-		}
-		sb.append(&insn.insn_type.to_jstring());
-		if !insn.arguments.is_empty() {
-			sb.append_str(" (");
-			for (i, arg) in insn.arguments.iter().enumerate() {
-				if i != 0 {
-					sb.append_str(", ");
-				}
-				sb.append_str(self.args[*arg].kind.simple_name());
-			}
-			sb.append_char(u16::from(b')'));
-		}
-		sb.build()
-	}
-
-	/// Java `toString` of the stored insn (resolved question 11 tiers): `debug_string`.
-	pub fn to_jstring(&self, root: &RootNode) -> JStr {
-		self.debug_string(root)
+	/// Java `"" + insn` on the stored insn (`MethodInlineAttr` / `FieldInitInsnAttr.toString`):
+	/// `InsnNode.toString()` of the stored object. The tree is laid out in a scratch body as
+	/// `copy_into` lays it out in another method's body (registers that had an `sVar` read their
+	/// `ForeignSsaVar`, DIVERGENCES.md "RegisterArg.toString() of a stored insn's register"), and
+	/// the ordinary `InsnNode::to_jstring` renders it there (`Ctx::with_detached_body_view`).
+	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
+		let mut body = MethodBody::new(self.src_epoch);
+		let root = self.attach_into(&mut body, false);
+		// SAFETY: the closure reads the scratch body only through its own argument and returns
+		// an owned string.
+		unsafe { cx.with_detached_body_view(&body, |cx| InsnNode::to_jstring(cx, root)) }
 	}
 }
 
-impl JavaToStringRoot for InsnTree {
-	fn java_to_string_root(&self, root: &RootNode) -> JStr {
-		self.to_jstring(root)
+impl JavaToString for InsnTree {
+	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
+		self.to_jstring(cx)
 	}
 }
 
@@ -615,5 +600,85 @@ impl crate::ir::sweep::Trace for InsnTree {
 				self.conds[id].attr_node.trace(m);
 			}
 		});
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::instructions::args::{arg_type, insn_arg, literal_arg};
+	use crate::core::dex::instructions::insn_type::InsnType;
+	use crate::core::dex::nodes::root_node::RootNode;
+	use crate::ir::context::Unit;
+	use crate::ir::UnitId;
+	use crate::java::JList;
+
+	/// Java `"" + insn` on a stored insn: `InsnTree::to_jstring` gives `InsnNode.toString()` of the
+	/// stored object, the same text as the source insn, also while another method is current.
+	#[test]
+	#[allow(deprecated)]
+	fn to_jstring_renders_the_stored_insn_like_insn_node_to_string() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let (src, other) = (MethodId::from_index(0), MethodId::from_index(1));
+		let mut unit = Unit::new(UnitId(0), crate::ir::ClassId::from_index(0));
+		for m in [src, other] {
+			unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		}
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(src));
+		let reg = insn_arg::reg_int_arg_type(&mut cx, 3, Some(arg_type::INT.clone()));
+		let lit = literal_arg::make(&mut cx, 7, Some(arg_type::INT.clone()));
+		let insn = InsnNode::new_insn_type_list(&mut cx, InsnType::ARITH, JList::from(vec![reg, lit]));
+		let expected = InsnNode::to_jstring(&cx, insn);
+		assert!(expected.to_string().contains("(r3 I:int)"), "{}", expected);
+		let tree = InsnTree::copy_from(&mut cx, insn);
+		assert_eq!(tree.to_jstring(&cx), expected);
+		let other_cx = cx.for_mth(other);
+		assert_eq!(tree.to_jstring(&other_cx), expected);
+		// the scratch body is gone afterwards: `body()` reads the current method again
+		assert_eq!(other_cx.body().insns.len(), 0);
+	}
+
+	/// As above with SSA-bound registers (result and use, named through a `CodeVar`) and a wrapped
+	/// insn arg: the stored copy prints the `sVar` version, name and type from its `ForeignSsaVar`
+	/// snapshot, as Java's live `SSAVar` would, and the wrapped insn inline.
+	#[test]
+	#[allow(deprecated)]
+	fn to_jstring_renders_ssa_bound_and_wrapped_args() {
+		use crate::core::dex::instructions::args::code_var::CodeVar;
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let (src, other) = (MethodId::from_index(0), MethodId::from_index(1));
+		let mut unit = Unit::new(UnitId(0), crate::ir::ClassId::from_index(0));
+		for m in [src, other] {
+			unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		}
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(src));
+		let ssa_reg = |cx: &mut Ctx<'_>, reg_num: i32, version: i32, name: &str| {
+			let assign = insn_arg::reg_int_arg_type(cx, reg_num, Some(arg_type::INT.clone()));
+			let sv = SSAVar::new(cx, reg_num, version, assign);
+			let code_var = CodeVar::new(cx);
+			SSAVar::set_code_var(cx, sv, code_var);
+			SSAVar::set_type(cx, sv, arg_type::INT.clone());
+			SSAVar::set_name(cx, sv, Some(JStr::from(name)));
+			(assign, sv)
+		};
+		let (_, used_sv) = ssa_reg(&mut cx, 5, 2, "y");
+		let used = insn_arg::reg_int_arg_type(&mut cx, 5, Some(arg_type::INT.clone()));
+		SSAVar::use_(&mut cx, used_sv, used);
+		let (res, _) = ssa_reg(&mut cx, 1, 0, "x");
+		let inner_reg = insn_arg::reg_int_arg_type(&mut cx, 3, Some(arg_type::INT.clone()));
+		let lit = literal_arg::make(&mut cx, 7, Some(arg_type::INT.clone()));
+		let inner = InsnNode::new_insn_type_list(&mut cx, InsnType::ARITH, JList::from(vec![inner_reg, lit]));
+		let wrapped = insn_arg::wrap_arg(&mut cx, inner);
+		let insn = InsnNode::new_insn_type_list(&mut cx, InsnType::ARITH, JList::from(vec![wrapped, used]));
+		InsnNode::set_result(&mut cx, insn, Some(res));
+		let expected = InsnNode::to_jstring(&cx, insn);
+		let text = expected.to_string();
+		assert!(text.contains("(r1v0 'x' int)") && text.contains("(r5v2 'y' int)"), "{}", text);
+		assert!(text.contains("(wrap ??:ARITH (r3 I:int), (7 int) A[WRAPPED])"), "{}", text);
+		let tree = InsnTree::copy_from(&mut cx, insn);
+		assert_eq!(tree.to_jstring(&cx), expected);
+		let other_cx = cx.for_mth(other);
+		assert_eq!(tree.to_jstring(&other_cx), expected);
 	}
 }

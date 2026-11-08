@@ -124,7 +124,9 @@ impl SwitchInsn {
 			None => jthrow!(JADX_RUNTIME_EXCEPTION, "Switch data not yet attached"),
 			Some(sd) => sd,
 		};
-		let successors = BlockNode::get_successors(cx, cur_block);
+		// JAVA: `successors` is the block's live list; nothing here modifies it, so a snapshot
+		// taken in Java's evaluation order reads the same.
+		let successors: Vec<BlockId> = BlockNode::get_successors(cx, cur_block).to_vec();
 		let targets = SwitchData::get_targets(cx, switch_data);
 		let targets: Vec<i32> = targets.to_vec();
 		let len = targets.len();
@@ -132,13 +134,11 @@ impl SwitchInsn {
 		// for a target (or for `def` below), the array stays set with the unresolved slots null.
 		Self::data_mut(cx, this).target_blocks = Some(vec![None; len].into_boxed_slice());
 		for i in 0..len {
-			let successors = BlockNode::get_successors(cx, cur_block);
-			let block = get_block_by_offset(cx, targets[i], successors);
+			let block = get_block_by_offset(cx, targets[i], &successors);
 			Self::data_mut(cx, this).target_blocks.as_mut().expect("set above")[i] = Some(block);
 		}
 		let def = Self::data(cx, this).def;
-		let successors = BlockNode::get_successors(cx, cur_block);
-		let def_target_block = get_block_by_offset(cx, def, successors);
+		let def_target_block = get_block_by_offset(cx, def, &successors);
 		Self::data_mut(cx, this).def_target_block = Some(def_target_block);
 	}
 

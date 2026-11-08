@@ -12,7 +12,7 @@ use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::info::method_info::{self, MethodInfo};
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::nodes::class_node::ClassNode;
-use crate::core::dex::nodes::i_method_details::{self, MethodDetails};
+use crate::core::dex::nodes::i_method_details::{self, MethodDetails, MethodDetailsKey};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::nodes::utils::type_utils::TypeUtils;
@@ -110,7 +110,7 @@ impl OverrideMethodVisitor {
 			}
 			let as_attr: AttrRef<dyn Attr> = attr.clone().upcast(|a| a as _);
 			cx.root.arenas.methods[mth].add_attr_i_jadx_attribute(as_attr);
-			let base_methods: Vec<MethodDetails> = attr.get_ref().get_base_methods().iter().cloned().collect();
+			let base_methods: Vec<MethodDetails> = attr.get_ref().get_base_methods().iter().map(|k| k.details().clone()).collect();
 			let base_mth: Option<MethodDetails> = utils::get_one_collection(Some(base_methods));
 			if let Some(base_mth) = base_mth {
 				let mut updated: bool = self.fix_method_return_type(cx, mth, &base_mth, super_data);
@@ -140,7 +140,7 @@ impl OverrideMethodVisitor {
 		let signature: JStr =
 			MethodInfo::make_signature_boolean(&*cx.root, MethodNode::get_method_info(&*cx.root, mth), false);
 		let mut override_list: Vec<MethodDetails> = Vec::new();
-		let mut base_methods: HashSet<MethodDetails> = HashSet::new();
+		let mut base_methods: HashSet<MethodDetailsKey> = HashSet::new();
 		for super_type in super_data.get_super_types().iter() {
 			let class_node: Option<ClassId> = cx.root.resolve_class_arg_type(super_type);
 			if let Some(class_node) = class_node {
@@ -151,7 +151,7 @@ impl OverrideMethodVisitor {
 						let attr: Option<AttrRef<MethodOverrideAttr>> =
 							cx.root.arenas.methods[ovrd_mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
 						if let Some(attr) = attr {
-							self.add_base_method(super_data, &override_list, &mut base_methods, super_type);
+							self.add_base_method(&*cx.root, super_data, &override_list, &mut base_methods, super_type);
 							return self.build_override_attr(cx, mth, override_list, base_methods, Some(attr));
 						}
 					}
@@ -174,7 +174,7 @@ impl OverrideMethodVisitor {
 					}
 				}
 			}
-			self.add_base_method(super_data, &override_list, &mut base_methods, super_type);
+			self.add_base_method(&*cx.root, super_data, &override_list, &mut base_methods, super_type);
 		}
 		self.build_override_attr(cx, mth, override_list, base_methods, None)
 	}
@@ -183,15 +183,16 @@ impl OverrideMethodVisitor {
 	/// Set<IMethodDetails> baseMethods, ArgType superType)`.
 	fn add_base_method(
 		&self,
+		root: &RootNode,
 		super_data: &SuperTypesData,
 		override_list: &[MethodDetails],
-		base_methods: &mut HashSet<MethodDetails>,
+		base_methods: &mut HashSet<MethodDetailsKey>,
 		super_type: &ArgType,
 	) {
 		if super_data.get_end_types().contains(&super_type.get_object()) {
 			let last: Option<&MethodDetails> = utils::last_list(override_list);
 			if let Some(last) = last {
-				base_methods.add(last.clone());
+				base_methods.add(MethodDetailsKey::new(root, last.clone()));
 			}
 		}
 	}
@@ -250,7 +251,7 @@ impl OverrideMethodVisitor {
 		cx: &mut Ctx<'_>,
 		mth: MethodId,
 		override_list: Vec<MethodDetails>,
-		base_methods: HashSet<MethodDetails>,
+		base_methods: HashSet<MethodDetailsKey>,
 		attr: Option<AttrRef<MethodOverrideAttr>>,
 	) -> Option<AttrRef<MethodOverrideAttr>> {
 		if override_list.is_empty() && attr.is_none() {
@@ -269,8 +270,8 @@ impl OverrideMethodVisitor {
 		let merged_override_list: Vec<MethodDetails> =
 			utils::merge_lists(JList::from(override_list), JList::from(attr_override_list)).into_items();
 		let clean_override_list: Vec<MethodDetails> = distinct(&*cx.root, merged_override_list);
-		let attr_base_methods: HashSet<MethodDetails> = attr.get_ref().get_base_methods().clone();
-		let merged_base_methods: HashSet<MethodDetails> = utils::merge_sets(base_methods, attr_base_methods);
+		let attr_base_methods: HashSet<MethodDetailsKey> = attr.get_ref().get_base_methods().clone();
+		let merged_base_methods: HashSet<MethodDetailsKey> = utils::merge_sets(base_methods, attr_base_methods);
 		Some(self.apply_override_attr(cx, mth, clean_override_list, merged_base_methods, true))
 	}
 
@@ -286,7 +287,7 @@ impl OverrideMethodVisitor {
 		cx: &mut Ctx<'_>,
 		mth: MethodId,
 		override_list: Vec<MethodDetails>,
-		base_methods: HashSet<MethodDetails>,
+		base_methods: HashSet<MethodDetailsKey>,
 		update: bool,
 	) -> AttrRef<MethodOverrideAttr> {
 		// don't rename method if override list contains not resolved method

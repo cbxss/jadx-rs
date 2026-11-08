@@ -75,7 +75,9 @@ fn convert_system_annotations(
 	match ann_class_str.as_str() {
 		"Ldalvik/annotation/Signature;" => {
 			// JAVA: attributes.add(new SignatureAttr(extractSignature(annotation))) — extractSignature
-			// returns null for a single ENCODED_NULL part; the attribute keeps the null.
+			// returns null for a single null part (an ENCODED_STRING / ENCODED_TYPE with NO_INDEX;
+			// ENCODED_NULL is `EncodedValue.NULL`, whose value is the String "null"); the attribute
+			// keeps the null.
 			let attr: AttrRef<SignatureAttr> = Shared::new(SignatureAttr::new(extract_signature(annotation)));
 			attributes.add(attr.upcast(|a| a as _));
 		}
@@ -127,7 +129,12 @@ fn convert_system_annotations(
 					// JAVA: (IAnnotation) annValue.getValue()
 					let def_annotation: Shared<dyn IAnnotation> = match ann_value.get_value() {
 						EncodedVal::Annotation(a) => a.clone(),
-						_ => panic!("ClassCastException: ENCODED_ANNOTATION value is not IAnnotation"),
+						// JAVA: a null value casts; `defAnnotation.getValues()` then throws. Not produced
+						// by `EncodedValueParser` (an ENCODED_ANNOTATION value is never null).
+						EncodedVal::Null => panic!(
+							"NullPointerException: Cannot invoke \"jadx.api.plugins.input.data.annotations.IAnnotation.getValues()\" because \"defAnnotation\" is null"
+						),
+						other => other.throw_class_cast("jadx.api.plugins.input.data.annotations.IAnnotation"),
 					};
 					// JAVA: the map is shared by reference; cloned here (read-only afterwards).
 					let values = def_annotation.get().get_values().clone();
@@ -144,16 +151,22 @@ fn convert_system_annotations(
 					// JAVA: ((List<EncodedValue>) defaultValue.getValue()).stream().map(ev -> (String) ev.getValue())
 					let list: &Vec<EncodedValue> = match default_value.get_value() {
 						EncodedVal::Array(list) => list,
-						_ => panic!("ClassCastException: value is not List<EncodedValue>"),
+						// Not produced by `EncodedValueParser` (an array value is never null;
+						// ENCODED_NULL is the String "null", a CCE below).
+						EncodedVal::Null => panic!(
+							"NullPointerException: Cannot invoke \"java.util.List.stream()\" because the return value of \"jadx.api.plugins.input.data.annotations.EncodedValue.getValue()\" is null"
+						),
+						other => other.throw_class_cast("java.util.List"),
 					};
 					let excs: Vec<Option<JStr>> = list
 						.iter()
 						.map(|ev| match ev.get_value() {
 							EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
-							// JAVA: `(String) null` casts: an ENCODED_NULL element becomes a null list
-							// entry, kept in the attribute (consumers throw when they parse it).
+							// JAVA: `(String) null` casts: a NO_INDEX string / type element becomes a
+							// null list entry, kept in the attribute (consumers throw when they parse
+							// it). An ENCODED_NULL element is the String "null" (`EncodedValue.NULL`).
 							EncodedVal::Null => None,
-							_ => panic!("ClassCastException: value is not String"),
+							other => other.throw_class_cast("java.lang.String"),
 						})
 						.collect();
 					let attr: AttrRef<ExceptionsAttr> = Shared::new(ExceptionsAttr::new(excs));
@@ -181,16 +194,22 @@ fn convert_system_annotations(
 					let mut list: Vec<method_parameters_attr::Info> = Vec::with_capacity(size);
 					for i in 0..size {
 						// JAVA: (String) names.get(i).getValue()
-						// ENCODED_NULL -> null name (legal for unnamed/synthetic parameters).
+						// A NO_INDEX string -> null name. An ENCODED_NULL is the String "null"
+						// (`EncodedValue.NULL`), so the name is "null", as in Java.
 						let name: Option<JStr> = match names[i].get_value() {
 							EncodedVal::Null => None,
 							EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
-							_ => panic!("ClassCastException: value is not String"),
+							other => other.throw_class_cast("java.lang.String"),
 						};
 						// JAVA: (int) accFlags.get(i).getValue()
 						let acc_flag: i32 = match acc_flags[i].get_value() {
 							EncodedVal::Int(v) => *v,
-							_ => panic!("ClassCastException: value is not Integer"),
+							// JAVA: `(int)` on an Object is `(Integer)` + `intValue()`. Not produced by
+							// `EncodedValueParser` (an int value is never null).
+							EncodedVal::Null => panic!(
+								"NullPointerException: Cannot invoke \"java.lang.Integer.intValue()\" because the return value of \"jadx.api.plugins.input.data.annotations.EncodedValue.getValue()\" is null"
+							),
+							other => other.throw_class_cast("java.lang.Integer"),
 						};
 						list.push(method_parameters_attr::Info::new(acc_flag, name));
 					}
@@ -216,20 +235,25 @@ fn convert_system_annotations(
 }
 
 /// Java `private static String extractSignature(IAnnotation annotation)`. Returns `None` where
-/// Java returns null (a single ENCODED_NULL part).
+/// Java returns null (a single part whose value is null: an ENCODED_STRING / ENCODED_TYPE with
+/// NO_INDEX). A single ENCODED_NULL part returns the String "null" (`EncodedValue.NULL`).
 fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> Option<JStr> {
 	// JAVA: (List<EncodedValue>) annotation.getDefaultValue().getValue() — NPE if no default value.
 	let default_value: EncodedValue = annotation.get().get_default_value().cloned().expect("NPE: getDefaultValue() is null");
 	let values: &Vec<EncodedValue> = match default_value.get_value() {
 		EncodedVal::Array(list) => list,
-		_ => panic!("ClassCastException: value is not List<EncodedValue>"),
+		// Not produced by `EncodedValueParser` (an array value is never null).
+		EncodedVal::Null => {
+			panic!("NullPointerException: Cannot invoke \"java.util.List.size()\" because \"values\" is null")
+		}
+		other => other.throw_class_cast("java.util.List"),
 	};
 	if values.len() == 1 {
 		// JAVA: return (String) values.get(0).getValue();
 		return match values[0].get_value() {
 			EncodedVal::Null => None,
 			EncodedVal::String(s) | EncodedVal::Type(s) => Some(s.clone()),
-			_ => panic!("ClassCastException: value is not String"),
+			other => other.throw_class_cast("java.lang.String"),
 		};
 	}
 	let mut sb = JStrBuilder::new();
@@ -242,7 +266,7 @@ fn extract_signature(annotation: &Shared<dyn IAnnotation>) -> Option<JStr> {
 			EncodedVal::Null => {
 				sb.append_str("null");
 			}
-			_ => panic!("ClassCastException: value is not String"),
+			other => other.throw_class_cast("java.lang.String"),
 		}
 	}
 	Some(sb.build())

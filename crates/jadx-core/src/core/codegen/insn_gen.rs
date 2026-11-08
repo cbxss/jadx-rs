@@ -1348,7 +1348,22 @@ impl<'a> InsnGen<'a> {
 			attach_node_annotation(&mut *code.get(), CodeNodeRef::Method(call_mth_node));
 		}
 		if cx.body().insns[insn].contains_a_flag(AFlag::FORCE_RAW_NAME) {
-			code.get().add_string(&MethodInfo::get_name(&*cx.root, call_mth));
+			// JAVA: code.add(String) with a null name: SimpleCodeWriter appends "null"
+			// (StringBuilder.append); AnnotatedCodeWriter appends "null" and then NPEs on
+			// `str.length()`. SimpleCodeWriter (kind AnnotatedCodeWriter <=> metadata supported)
+			// is the only ICodeWriter.
+			match MethodInfo::get_name_nullable(&*cx.root, call_mth) {
+				Some(name) => {
+					code.get().add_string(name);
+				}
+				None => {
+					let mut w = code.get();
+					w.add_string(&JStr::from("null"));
+					if w.is_metadata_supported() {
+						panic!("NullPointerException: Cannot invoke \"String.length()\" because \"str\" is null");
+					}
+				}
+			};
 		} else {
 			match call_mth_node {
 				Some(call_mth_node) => {

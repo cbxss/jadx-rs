@@ -12,10 +12,8 @@ use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::methods::mutable_method_details::MutableMethodDetails;
 use crate::core::utils::utils::{list_to_string_iterable_function, not_empty_collection};
-use crate::ir::arena::ArenaId;
 use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::{AttrRef, ClspMethodId, MethodId, MethodInfoId};
-use crate::java::hash::identity_hash_stand_in;
 use crate::java::object::JavaObject;
 use crate::java::{JStr, JStrBuilder, JavaHash};
 
@@ -75,23 +73,58 @@ impl PartialEq for MethodDetails {
 
 impl Eq for MethodDetails {}
 
-/// Java `IMethodDetails.hashCode()` for `HashSet<IMethodDetails>` keys.
+/// Java `IMethodDetails.hashCode()`, dispatched to the implementor.
 ///
-/// JAVA: `MethodNode.hashCode()` / `ClspMethod.hashCode()` are `mthInfo.hashCode()`, which reads root
-/// data that a context-free `JavaHash` cannot reach; the arena index stands in
-/// (`identity_hash_stand_in`). `SimpleMethodDetails` / `MutableMethodDetails` use the JVM identity
-/// hash, which is run-dependent in Java; a per-variant constant stands in (no address hashing).
-/// Equality is unaffected; only `HashSet` iteration order differs from Java, which is observable
-/// only in `MethodOverrideAttr.toString()` ("METHOD_OVERRIDE: " + baseMethods) for sets with more
-/// than one element (DIVERGENCES.md "identity hash").
-impl JavaHash for MethodDetails {
+/// - `MethodNode.hashCode()` / `ClspMethod.hashCode()` are `mthInfo.hashCode()` /
+///   `methodInfo.hashCode()`: the `MethodInfo.hash` field set by its constructor
+///   (`calcHashCode()`), read here through the root exactly as Java does. Deterministic.
+/// - `SimpleMethodDetails` / `MutableMethodDetails` do not override `hashCode`: the JVM identity
+///   hash, which is run-dependent in Java; a per-variant constant stands in (no address hashing,
+///   DIVERGENCES.md "identity hash"). Neither kind is ever put in a `HashSet<IMethodDetails>` today
+///   (`MethodOverrideAttr.baseMethods` holds only `MethodNode` / `ClspMethod` entries).
+pub fn hash_code(root: &RootNode, this: &MethodDetails) -> i32 {
+    match this {
+        MethodDetails::Mth(id) => MethodInfo::java_hash(root, MethodNode::get_method_info(root, *id)),
+        MethodDetails::Clsp(id) => MethodInfo::java_hash(root, ClspMethod::get_method_info(root, *id)),
+        MethodDetails::Simple(_) => 1,
+        MethodDetails::Mutable(_) => 2,
+    }
+}
+
+/// An element of a Java `HashSet<IMethodDetails>` (`MethodOverrideAttr.baseMethods`): the details
+/// and the Java `hashCode()` of them (PORTING.md "Identity and equality": an `XKey` value struct
+/// holding the fields Java's `equals`/`hashCode` read). Java's `hashCode()` reads
+/// `MethodInfo.hash`, a final field, so the value never changes while the element is in the set;
+/// `HashMap.Node.hash` keeps it per entry in Java too. `new` reads it with the root when the
+/// element is created, before it is added (`hash_code`). `equals` is `MethodDetails`' own.
+#[derive(Clone)]
+pub struct MethodDetailsKey {
+    details: MethodDetails,
+    hash: i32,
+}
+
+impl MethodDetailsKey {
+    pub fn new(root: &RootNode, details: MethodDetails) -> MethodDetailsKey {
+        let hash = hash_code(root, &details);
+        MethodDetailsKey { details, hash }
+    }
+
+    pub fn details(&self) -> &MethodDetails {
+        &self.details
+    }
+}
+
+impl PartialEq for MethodDetailsKey {
+    fn eq(&self, other: &MethodDetailsKey) -> bool {
+        self.details == other.details
+    }
+}
+
+impl Eq for MethodDetailsKey {}
+
+impl JavaHash for MethodDetailsKey {
     fn java_hash(&self) -> i32 {
-        match self {
-            MethodDetails::Mth(id) => identity_hash_stand_in(id.index()),
-            MethodDetails::Clsp(id) => identity_hash_stand_in(id.index()),
-            MethodDetails::Simple(_) => 1,
-            MethodDetails::Mutable(_) => 2,
-        }
+        self.hash
     }
 }
 
@@ -349,4 +382,88 @@ impl Attr for MethodDetailsAttr {
 	fn to_attr_string_cx(&self, cx: &Ctx<'_>) -> JStr {
 		implementor_to_attr_string(cx, &self.0)
 	}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::jadx_args::JadxArgs;
+    use crate::core::dex::info::{class_info, method_info};
+    use crate::core::dex::instructions::args::arg_type;
+    use crate::java::JList;
+    use crate::java::util::HashSet;
+
+    /// `ClspMethod.hashCode()` / `MethodNode.hashCode()` are `MethodInfo.hashCode()`:
+    /// `shortId.hashCode() + 31 * declClass.hashCode()`, so a `HashSet<IMethodDetails>` iterates
+    /// in Java's order (DIVERGENCES.md "IMethodDetails hash").
+    #[test]
+    #[allow(deprecated)]
+    fn method_details_key_hash_is_method_info_hash() {
+        let mut root = RootNode::new_jadx_args(JadxArgs::new());
+        let cls = class_info::from_name(&mut root, &JStr::from("a.b.C"));
+        let mi = method_info::from_details(&mut root, cls, JStr::from("run"), JList::new(), arg_type::VOID.clone());
+        let clsp = root.arenas.clsp_methods.alloc(ClspMethod::new(mi, Vec::new(), arg_type::VOID.clone(), Vec::new(), Vec::new(), 0));
+        let expected = JStr::from("run()V")
+            .java_hash()
+            .wrapping_add(31i32.wrapping_mul(crate::core::dex::info::class_info::ClassInfo::java_hash(&root, cls)));
+        assert_eq!(MethodInfo::java_hash(&root, mi), expected);
+        let key = MethodDetailsKey::new(&root, MethodDetails::Clsp(clsp));
+        assert_eq!(key.java_hash(), expected);
+        assert!(key == MethodDetailsKey::new(&root, MethodDetails::Clsp(clsp)));
+    }
+
+    /// Java `HashMap` iteration order of keys added in `added` order to a table of `cap` buckets
+    /// (no resize, no treeify): bucket `(h ^ (h >>> 16)) & (cap - 1)` ascending, then insertion order.
+    fn java_order(added: &[(MethodDetails, i32)], cap: i32) -> Vec<MethodDetails> {
+        let mut v: Vec<(i32, usize, MethodDetails)> = added
+            .iter()
+            .enumerate()
+            .map(|(i, (d, h))| ((h ^ ((*h as u32) >> 16) as i32) & (cap - 1), i, d.clone()))
+            .collect();
+        v.sort_by_key(|(b, i, _)| (*b, *i));
+        v.into_iter().map(|(_, _, d)| d).collect()
+    }
+
+    /// A multi-element `baseMethods` (`HashSet<IMethodDetails>`), also after `Utils.mergeSets`,
+    /// iterates in Java's order for the elements' `MethodInfo` hashes; that order is what
+    /// `MethodOverrideAttr.toString()` prints.
+    #[test]
+    #[allow(deprecated)]
+    fn method_details_key_set_iterates_in_java_order() {
+        let mut root = RootNode::new_jadx_args(JadxArgs::new());
+        let cls = class_info::from_name(&mut root, &JStr::from("a.b.C"));
+        let other_cls = class_info::from_name(&mut root, &JStr::from("x.Y"));
+        let mut keys: Vec<(MethodDetails, i32)> = Vec::new();
+        for (i, name) in ["run", "onCreate", "get", "set", "toString", "a"].iter().enumerate() {
+            let c = if i % 2 == 0 { cls } else { other_cls };
+            let mi = method_info::from_details(&mut root, c, JStr::from(*name), JList::new(), arg_type::VOID.clone());
+            let clsp =
+                root.arenas.clsp_methods.alloc(ClspMethod::new(mi, Vec::new(), arg_type::VOID.clone(), Vec::new(), Vec::new(), 0));
+            let d = MethodDetails::Clsp(clsp);
+            keys.push((d.clone(), MethodInfo::java_hash(&root, mi)));
+        }
+        let (first_keys, second_keys) = keys.split_at(4);
+        let mut first: HashSet<MethodDetailsKey> = HashSet::new();
+        for (d, _) in first_keys {
+            first.add(MethodDetailsKey::new(&root, d.clone()));
+        }
+        let mut second: HashSet<MethodDetailsKey> = HashSet::new();
+        for (d, _) in second_keys {
+            second.add(MethodDetailsKey::new(&root, d.clone()));
+        }
+        // `new HashSet<>()`: 16 buckets on first put.
+        let first_order = java_order(first_keys, 16);
+        let second_order = java_order(second_keys, 16);
+        let iter_order = |set: &HashSet<MethodDetailsKey>| set.iter().map(|k| k.details().clone()).collect::<Vec<_>>();
+        assert!(iter_order(&first) == first_order);
+        assert!(iter_order(&second) == second_order);
+        // `mergeSets`: `new HashSet<>(4 + 2)` (8 buckets), addAll(first) then addAll(second).
+        let added: Vec<(MethodDetails, i32)> = first_order
+            .iter()
+            .chain(second_order.iter())
+            .map(|d| keys.iter().find(|(k, _)| k == d).unwrap().clone())
+            .collect();
+        let merged = crate::core::utils::utils::merge_sets(first, second);
+        assert!(iter_order(&merged) == java_order(&added, 8));
+    }
 }

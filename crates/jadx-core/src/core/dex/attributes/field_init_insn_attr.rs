@@ -45,8 +45,7 @@ impl FieldInitInsnAttr {
 	pub fn to_jstring(&self, cx: &Ctx<'_>) -> JStr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("INIT{");
-		// JAVA: insn (InsnNode.toString) -> InsnTree::to_jstring (DIVERGENCES.md "InsnTree debug_string")
-		sb.append(&self.insn.to_jstring(&*cx.root));
+		sb.append(&self.insn.to_jstring(cx));
 		sb.append_char('}' as u16);
 		sb.build()
 	}

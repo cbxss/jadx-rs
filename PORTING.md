@@ -307,7 +307,8 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
     - Exception: compile-time-`false` debug branches (pattern table). `DEBUG_EVENTS`
       (`Jadx.isDevVersion()`) is a runtime value and does not qualify.
     - `IJadxAttribute.toAttrString` stays cx-free (rule 17a). A detached `InsnTree` renders with
-      `InsnTree::debug_string(&self, root)`.
+      `InsnTree::to_jstring(&self, cx)` (Java's `InsnNode.toString()` over a scratch body,
+      28 l).
 12. **Multi-level subclasses with per-level fields** (`IfNode → GotoNode → TargetInsnNode →
     InsnNode`, `InvokeCustomNode → InvokeNode → BaseInvokeNode`, `LoopRegion → ConditionRegion →
     AbstractRegion`). Extends rules 2 and 5; the `<Base>Kind` enum stays flat.
@@ -4118,7 +4119,8 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        `artifacts/audfix/outcome-3-null-tolerance.md`.
        - Now nullable:
          - `VarNode.type` (`codeVar.getType()` before type inference).
-         - `MethodInfo.name` / `alias` (an ENCODED_NULL invoke-custom name). Readers:
+         - `MethodInfo.name` / `alias` (a null invoke-custom name: a NO_INDEX string value; dex ENCODED_NULL is
+           `EncodedValue.NULL`, the String "null"). Readers:
            - `makeShortId`, `toString` and the full names print "null".
            - `isConstructor`, `isClassInit`, `hasAlias` and `isOverloadedBy` throw
              `name.equals`'s NPE.
@@ -4127,7 +4129,8 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
            duplicate ordinal keys, now no throw).
          - `FilledNewArrayNode.elemType` (ReplaceNewArray with a non-array `new-array` type;
            `getArrayType` throws).
-         - `ExceptionsAttr.list` elements (an ENCODED_NULL in a dex Throws array; the attribute
+         - `ExceptionsAttr.list` elements (a NO_INDEX string / type in a dex Throws array; an ENCODED_NULL is the
+           String "null"; the attribute
            is kept, and `ArgType.object(null)` throws in MethodThrowsVisitor / `getThrows`, as
            in Java).
          - `SignatureAttr.signature` (class-file utf8 index 0; dex `extractSignature` null now
@@ -4273,6 +4276,137 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          is exactly the 85 files that held a `FieldInfo#`: the 47 above, plus 38 that Java's
          truncated run never wrote. Each changed line is one old placeholder line (129 of them).
          Every other file is byte-identical. Duolingo, Spotify and WhatsApp had no such files.
+    l. **Options round follow-up: `--cfg` attribute text, json frames, audit leftovers.** The
+       options round (`jadx-rs-wt/artifacts/opts/`: Java vs jadx-rs over about 40 non-default
+       CLI option sets, `cmp/summary.tsv`, `triage-{A,B,C}.md`, `confirm.md`, `bugs.md`) found the
+       Java source output equal except known nondeterminism, `--call-graph` (an unported CLI
+       `todo!`, left by the owner's decision, now a DIVERGENCES.md row), and two `--cfg` `.dot`
+       text gaps. On connectbot-1.8.7-2015 `--cfg --raw-cfg`, 9629 files differed: 9164 only by
+       `makeName` identity hashes and label attribute order, 419 also by the INLINE attribute
+       text, and 46 left over.
+       - **METHOD_OVERRIDE order (DIVERGENCES.md "IMethodDetails hash").** Java prints
+         `baseMethods`, a `HashSet<IMethodDetails>`, whose `MethodNode` / `ClspMethod` elements
+         hash as `MethodInfo.hashCode()`, the `hash` field the constructor sets (deterministic).
+         The port hashed them by arena index. `MethodInfo.hash` was already a field (as in Java);
+         the context-free `JavaHash for MethodDetails` could not reach it. Now the set holds
+         `MethodDetailsKey` (`i_method_details.rs`): the details plus `hash_code(root, &details)`,
+         taken with the root when the element is created (`addBaseMethod`). This is the `XKey`
+         pattern ("Identity and equality"): Java's `hashCode()` reads a final field, and Java's
+         `HashMap.Node.hash` keeps the same value per entry. It is not a cache. `Simple` /
+         `Mutable` keep their constants; neither kind ever enters `baseMethods`. Every reader
+         was checked: `getOne` (size 1 only), `MethodGen` `contains`, `merge_sets` and the
+         `OverrideMethodVisitor` reads do not depend on the order, so only `toString` changes.
+         OWNERSHIP.tsv row through `tools/ownership/overrides.tsv`. Note: re-running
+         `tools/ownership/run.sh` also rewrites 5 java-input / input-api rows (`CatchData.types`,
+         `CodeDecodeState`, `JavaInsnData.state`) that were edited by hand before and have no
+         override; only the `baseMethods` row was taken.
+       - **INLINE text (DIVERGENCES.md `MethodInlineAttr.toString`).** It was simplified to
+         `[<offset>: ]<TYPE> (RegisterArg, ...)` because every `InsnNode` / `InsnArg` `toString`
+         reads `cx.body()` and the stored insn is a detached `InsnTree` (17f), not in any body.
+         `InsnTree::to_jstring(cx)` now lays the tree out in a scratch `MethodBody` the way
+         `copy_into` lays it out in another method's body (`attach_into`, shared by both), and
+         renders it with the ordinary `InsnNode::to_jstring` through a new read-only view,
+         `Ctx::with_detached_body_view`. The view is a `BodyView::Detached` arm of `view_mth`;
+         `body()`'s hot path is unchanged. That gives Java's full text, e.g.
+         `INLINE: 0x0000: INVOKE \n  (r1 I:...BackStackRecord A[D('x0' ...)])\n ... DIRECT call:
+         ... A[MD:... (m)] (LINE:191)`. `FieldInitInsnAttr` (`INIT{..}`) uses the same printer.
+         INLINE templates are unbound (`unbindSsaVars`, no `sVar`); `INIT{}` trees may carry
+         `sVar`s, which print from the `ForeignSsaVar` snapshot (DIVERGENCES.md row on
+         `RegisterArg.toString()` of a stored insn; the `MethodInlineAttr.toString` row names the
+         third-body view case and its `foreign_name` panic path). Unit test
+         `to_jstring_renders_the_stored_insn_like_insn_node_to_string`.
+       - **Docs.** New DIVERGENCES.md rows: `DotGraphUtils.makeName` (the identity hash in
+         `cluster_<Region>_<hash>` / `Node_InsnContainer_<hash>`; the port prints the arena index)
+         and `--call-graph`. The hash-collections row now names the `.dot` label attribute order.
+         The `InlineMethods` ternary row now covers the json case (triage-C cluster 5, checked in
+         the Java source). `MarkMethodsForInline.inlineMth` stores `unWrapWithCopy()` /
+         `copyWithoutResult()`, which shares the body ternary's `IfCondition`
+         (`TernaryInsn.copy`). `JsonCodeGen.addMethods` skips only methods that are already
+         `DONT_GENERATE`, while `ClassGen.skipMethod` sets that flag on inlined methods only for
+         `.java` output. So json prints the inlined method's body with the callers' edits in
+         Java, and unmutated in jadx-rs.
+       - **`normalize.py` and json.** A `.json` file is now normalized inside the decoded JSON.
+         Each string value (class `declaration` WARN comments with `\n\tat` frames) is
+         normalized as a text. Each array of `{"code": ...}` line objects is normalized as the
+         lines of a text, so the line object of a frame line or of a collapsed WARN repeat is
+         dropped, as for `.java`. The result is compared re-serialized. `.java` handling is
+         unchanged: k9mail-5.208-2017 ref vs the default rs tree gives a byte-identical list
+         and `-u` output before and after. On the options-round json runs, the 11 files that
+         differed only by escaped frames now compare equal. Left: the 4 json-synthetic-inline-
+         ternary files (antennapod `MaterialDynamicColors`, `DBReader`,
+         `CollectionsKt___CollectionsKt`; oreo `CollectionsKt___CollectionsKt`) and the 5 TryEdge
+         JAVA-NONDET files that the `.java` runs show as well (antennapod
+         `AppLocalesStorageHelper`, `ProgressiveMediaPeriod`; oreo `AppLocalesStorageHelper`;
+         k9 `DiskLruCache`, `LocalKeyStore`).
+       - **Audit leftovers (round 28 f-j), each checked against Java.**
+         - `SwitchInsn.initBlocks`: fixed. The unused first `successors` read is gone; one
+           snapshot is taken in Java's evaluation order (nothing in the loop changes the list).
+           The array sites are all in range by construction (`toString` loops to
+           `switchData.getSize()` = `keys.length` = `targets.length` = `targetBlocks.length`,
+           and `getKey` / `modifyKey` callers loop over the keys). They keep plain indexing
+           (rule 28 a); no `aget` is needed.
+         - `DexAnnotationsConvert` casts: fixed. A wrong value type throws HotSpot's CCE text
+           (`EncodedVal::throw_class_cast`, to `java.util.List`, `java.lang.String`,
+           `java.lang.Integer`, `...annotations.IAnnotation`). For dex input a null value comes
+           only from an ENCODED_STRING / ENCODED_TYPE with NO_INDEX: ENCODED_NULL is
+           `EncodedValue.NULL`, whose value is the String "null" (in Java and in the port), so
+           Throws, MethodParameters and Signature get "null" for it, not null. The
+           `EncodedVal::Null` arms of the array / annotation / int casts (helpful NPE text) are
+           not produced by `EncodedValueParser`; they are marked so. These texts reach only
+           `LOG.warn`, or a load error for `Signature` / `AnnotationDefault`, and only with
+           malformed dex.
+         - Stale `body_at` docs: fixed. `FieldReplaceAttr.toString` named `with_body_view` but
+           uses `with_body_at_view`, and `get_var_ref` / `BodyPins` now name the readers they
+           actually have.
+         - `MethodInfo.getName()` nullability: fixed where Java tolerates null. New
+           `get_name_nullable` is used where Java passes the name on or prints it:
+           `InsnDecoder` invoke-polymorphic and `ConstructorVisitor` (`fromDetails`, now
+           `from_details_nullable`, which is public), `MethodNode.toString` (concatenation),
+           `InsnGen` `FORCE_RAW_NAME` (`code.add`: `SimpleCodeWriter` appends "null";
+           `AnnotatedCodeWriter`, used for json output, appends "null" and then throws
+           `str.length()`'s NPE) and `JsonMappingGen` (`setName`, and `setAlias` through
+           `get_alias_nullable`: the alias starts as the name, so it is null too). The other readers dereference as Java does (`.equals`, `writeString`).
+           `DotGraphUtils.unresolvedMethodFormatName`'s short form returning null is left as is
+           (debug-only text).
+         - `java/list.rs` `Unmodifiable` docs: corrected. `Kind::Unmodifiable` also stands for
+           `List.of` / `stream().toList()`, whose `get` messages differ (checked on JDK 25:
+           `List.of` with 1-2 elements gives `Index: I Size: N`, the other sizes and `toList()`
+           give `ArrayIndexOutOfBoundsException`). The doc now says this. Behaviour is unchanged.
+       - **Result.** `cargo check --workspace --tests` is clean (only the warnings that were
+         already there). `cargo test --workspace` passes, with 2 new unit tests (the one above
+         and `method_details_key_hash_is_method_info_hash`). Release `jadx-cli` is at
+         `artifacts/opts/jadx-rs-fix`. connectbot `--cfg --raw-cfg -j 1`: 9627 files differ
+         (`artifacts/opts/fix/cfg-connectbot.list`). `cfgcheck.py` gives 9623 id+order, no
+         INLINE bucket, and RESIDUAL 4. The 4 are label attribute order that the script misses:
+         it sorts `\l` tokens but not `|` record fields. Splitting on both makes all 9627
+         id+order. The 2 NestedScrollView METHOD_OVERRIDE files are now equal to Java. Only
+         `.dot` files changed, 461 of them. Re-runs of default and `--add-debug-lines
+         --comments-level debug` on all 5 round APKs, json on antennapod and oreo, and cfg on
+         mini give output byte-identical to the round's rs output. So do `-m simple` /
+         `-m fallback` on oreo and antennapod, old binary vs new (`fix/fixcheck*.txt`).
+         The `--add-debug-lines` re-run of mini and connectbot-1.8.7-2015 had no baseline
+         (`fixcheck.sh` counted diff's "No such file" error as 0; it now fails on a missing
+         baseline or diff exit status 2). In the final stage both baselines were rebuilt with
+         the round binary and compared with the final binary: byte-identical
+         (`final/opts/finalcheck.txt`).
+       - **Final stage (review fixes and re-check).** Review fixes: the `FORCE_RAW_NAME` null
+         name throws `AnnotatedCodeWriter.add`'s NPE for json output; `JsonMappingGen` reads
+         the alias nullable; the dex ENCODED_NULL docs (above); `normalize.py` decodes a json
+         file only when the raw text is exactly Gson's text of the value
+         (`gson_dumps`, no duplicate keys), else it compares the text, so a byte difference in
+         how the JSON is written still shows (every valid json file of the antennapod, oreo
+         and k9 Java and rs trees passes the check); `cfgcheck.py` splits label tokens on
+         `\l` and `|` (`cfgcheck-v1.py` is the old one). New unit tests:
+         `to_jstring_renders_ssa_bound_and_wrapped_args` (SSA-bound result and use, a
+         wrapped insn) and `method_details_key_set_iterates_in_java_order` (`HashSet` and
+         `merge_sets` order against Java's bucket order). Re-check with the final binary:
+         connectbot cfg 9627 differ, all id+order (v1 script: 9623 + 4 residual), mini 2
+         id+order; json 5 / 2 / 2 differ on antennapod / oreo / k9 (the 9 files above),
+         byte-identical to the round's rs json; every corpus APK's normalized list and `-u`
+         output equal `artifacts/hot/final`; Play duolingo, spotify, whatsapp byte-identical
+         to `play-out/rs`, reddit differs by the 85 `FieldInfo#` files of 28 k only
+         (`play-out/rs/reddit` predates 28 k; 47 now equal Java, 38 in Java's truncated region). Scoreboard:
+         `artifacts/opts/final/scoreboard.md`.
 29. **Single-thread hot spots (profile and plan).** The owner's goal: cut `-j 1` CPU and wall
     time where it grows faster than the app. In `artifacts/drop/play.md`, WhatsApp takes 15:01
     (887 s user) for 105k files, Airbnb and DoorDash 6:00 each, and Duolingo only 2:02 for 79k
