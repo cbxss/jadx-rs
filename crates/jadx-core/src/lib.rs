@@ -9,3 +9,6 @@ pub mod resources;
 pub use jadx_java::java;
 pub use jadx_java::jthrow;
 pub use jadx_java::java_object;
+/// Re-exported for `forward_attribute_node!` expansions in other crates (`$crate::jadx_input_api`).
+#[doc(hidden)]
+pub use jadx_input_api;

@@ -270,6 +270,10 @@ impl AttrNode {
 /// field (e.g. `mth.line_attr_node.attr_node.unload_attributes()`), so a subclass that defines its
 /// own method of the same name does not collide with a generated one.
 /// Arena callers still re-fetch node data by ID rather than retaining borrows across calls.
+/// Exported (`jadx_core::forward_attribute_node!`) for `AttrNode` subclasses in other crates
+/// (jadx-analysis `CallGraphAttrNode`). Input-API types are reached through `$crate::jadx_input_api`
+/// (re-exported in lib.rs) so callers need no direct jadx-input-api dependency.
+#[macro_export]
 macro_rules! forward_attribute_node {
 	($node:ty $(, $base:ident)* $(,)?) => {
 		impl $crate::core::dex::attributes::i_attribute_node::IAttributeNode for $node {
@@ -285,7 +289,7 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::add_attrs(&mut (*self)$(.$base)*, list);
 			}
 
-			fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey, obj: T)
+			fn add_attr_i_jadx_attr_type_t<T: 'static>(&mut self, type_: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey, obj: T)
 			where
 				Self: Sized,
 				$crate::core::dex::attributes::attr_list::AttrList<T>: $crate::ir::context::Attr,
@@ -297,11 +301,11 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::copy_attributes_from_attr_node(&mut (*self)$(.$base)*, attr_node);
 			}
 
-			fn copy_attribute_from(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
+			fn copy_attribute_from(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
 				$crate::core::dex::attributes::attr_node::AttrNode::copy_attribute_from(&mut (*self)$(.$base)*, attr_node, attr_type);
 			}
 
-			fn rewrite_attribute_from(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
+			fn rewrite_attribute_from(&mut self, attr_node: &$crate::core::dex::attributes::attr_node::AttrNode, attr_type: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
 				$crate::core::dex::attributes::attr_node::AttrNode::rewrite_attribute_from(&mut (*self)$(.$base)*, attr_node, attr_type);
 			}
 
@@ -309,22 +313,22 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::contains_a_flag(&(*self)$(.$base)*, flag)
 			}
 
-			fn contains_i_jadx_attr_type(&self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> bool {
+			fn contains_i_jadx_attr_type(&self, type_: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> bool {
 				$crate::core::dex::attributes::attr_node::AttrNode::contains_i_jadx_attr_type(&(*self)$(.$base)*, type_)
 			}
 
-			fn get<T: $crate::ir::context::Attr>(&self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> Option<$crate::ir::AttrRef<T>>
+			fn get<T: $crate::ir::context::Attr>(&self, type_: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> Option<$crate::ir::AttrRef<T>>
 			where
 				Self: Sized,
 			{
 				$crate::core::dex::attributes::attr_node::AttrNode::get::<T>(&(*self)$(.$base)*, type_)
 			}
 
-			fn get_annotation(&self, cls: &$crate::java::JStr) -> Option<$crate::ir::Shared<dyn jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation>> {
+			fn get_annotation(&self, cls: &$crate::java::JStr) -> Option<$crate::ir::Shared<dyn $crate::jadx_input_api::api::plugins::input::data::annotations::i_annotation::IAnnotation>> {
 				$crate::core::dex::attributes::attr_node::AttrNode::get_annotation(&(*self)$(.$base)*, cls)
 			}
 
-			fn get_all<T: 'static>(&self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> Option<$crate::ir::AttrRef<$crate::core::dex::attributes::attr_list::AttrList<T>>>
+			fn get_all<T: 'static>(&self, type_: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) -> Option<$crate::ir::AttrRef<$crate::core::dex::attributes::attr_list::AttrList<T>>>
 			where
 				Self: Sized,
 			{
@@ -335,7 +339,7 @@ macro_rules! forward_attribute_node {
 				$crate::core::dex::attributes::attr_node::AttrNode::remove_a_flag(&mut (*self)$(.$base)*, flag);
 			}
 
-			fn remove_i_jadx_attr_type(&mut self, type_: &jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
+			fn remove_i_jadx_attr_type(&mut self, type_: &$crate::jadx_input_api::api::plugins::input::data::attributes::i_jadx_attr_type::AttrTypeKey) {
 				$crate::core::dex::attributes::attr_node::AttrNode::remove_i_jadx_attr_type(&mut (*self)$(.$base)*, type_);
 			}
 
@@ -362,7 +366,7 @@ macro_rules! forward_attribute_node {
 	};
 }
 
-pub(crate) use forward_attribute_node;
+pub(crate) use crate::forward_attribute_node;
 forward_attribute_node!(AttrNode);
 
 /// PORTING.md 25 L1.

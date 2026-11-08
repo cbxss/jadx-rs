@@ -1,9 +1,9 @@
 // Ported from jadx-cli/src/main/java/jadx/cli/JadxCLI.java
 
-// GUIDE GAP (reported): `jadx.analysis.callgraph.JadxCallGraph` / `ICallGraph` (jadx-plugins
-// analysis module) and `jadx.plugins.tools.JadxExternalPluginsLoader` (jadx-plugins-tools) are not
-// in `port-map.tsv` or `TYPES.tsv`; their uses are `todo!` at each call site, keeping Java's
-// control flow. `Class<T>` (`JadxCLIArgs.class`) is `PhantomData<T>` (PORTING.md Gson row).
+// GUIDE GAP (reported): `jadx.plugins.tools.JadxExternalPluginsLoader` (jadx-plugins-tools) is not
+// in `port-map.tsv` or `TYPES.tsv` (see `build_args`). `jadx.analysis.callgraph` is ported in
+// crate jadx-analysis (PORTING.md 28 m). `Class<T>` (`JadxCLIArgs.class`) is `PhantomData<T>`
+// (PORTING.md Gson row).
 
 use std::io::Write;
 use std::marker::PhantomData;
@@ -19,7 +19,10 @@ use jadx_core::api::plugins::loader::jadx_base_plugin_loader::JadxBasePluginLoad
 use jadx_core::api::usage::impl_::empty_usage_info_cache::EmptyUsageInfoCache;
 use jadx_core::core::utils::exceptions::jadx_args_validate_exception::JADX_ARGS_VALIDATE_EXCEPTION;
 use jadx_core::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
+use jadx_analysis::analysis::callgraph::api::i_call_graph::ICallGraph;
+use jadx_analysis::analysis::callgraph::jadx_call_graph;
 use jadx_java::java::exceptions::{java_try, throw};
+use jadx_java::java::file::path::JPath;
 use jadx_java::java::{JStr, JavaThrowable};
 use jadx_java::shared::Shared;
 
@@ -232,21 +235,16 @@ fn write_call_graph(jadx: &JadxDecompiler, cli_args: &JadxCLIArgs) {
 		Some(m) => m,
 	};
 	let out_path: PathBuf = jadx.get_args().get_out_dir().expect("NPE: JadxArgs.outDir").to_path();
-	#[allow(unused_variables, unreachable_code)]
-	let call_graph = todo!(
-		"JadxCLI.java:150: needs JadxCallGraph.builder(jadx).resolvedOnly(true).build() -> ICallGraph (jadx analysis module, not in port-map or TYPES.tsv)"
-	);
-	#[allow(unreachable_code)]
+	let call_graph: Box<dyn ICallGraph> = jadx_call_graph::builder(jadx).resolved_only(true).build();
 	let cg_path: PathBuf;
-	#[allow(unreachable_code)]
 	match mode {
 		CallGraphSaveMode::JSON => {
-			cg_path = out_path.join("callgraph.json");
-			todo!("JadxCLI.java:157: needs ICallGraph.writeJson(Path) (not in TYPES.tsv)");
+			cg_path = out_path.resolve(&JStr::from("callgraph.json"));
+			call_graph.write_json(jadx.get_root(), &cg_path);
 		}
 		CallGraphSaveMode::DOT => {
-			cg_path = out_path.join("callgraph.dot");
-			todo!("JadxCLI.java:161: needs ICallGraph.writeDot(Path) (not in TYPES.tsv)");
+			cg_path = out_path.resolve(&JStr::from("callgraph.dot"));
+			call_graph.write_dot(jadx.get_root(), &cg_path);
 		}
 		_ => {
 			throw(JavaThrowable::new(
@@ -255,9 +253,5 @@ fn write_call_graph(jadx: &JadxDecompiler, cli_args: &JadxCLIArgs) {
 			));
 		}
 	}
-	#[allow(unreachable_code)]
-	{
-		let abs = std::path::absolute(&cg_path).unwrap_or_else(|_| cg_path.clone());
-		tracing::info!("Call graph saved: {}", abs.display());
-	}
+	tracing::info!("Call graph saved: {}", cg_path.to_absolute_path().to_jstring());
 }

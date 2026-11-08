@@ -814,3 +814,15 @@ order	java_path	rust_path	lines	deps
 813	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/ResTableProtoParserProvider.java	crates/jadx-aab-input/src/plugins/input/aab/res_table_proto_parser_provider.rs	27	5
 814	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/factories/ProtoXmlResContainerFactory.java	crates/jadx-aab-input/src/plugins/input/aab/factories/proto_xml_res_container_factory.rs	42	8
 815	jadx-plugins/jadx-aab-input/src/main/java/jadx/plugins/input/aab/AabInputPlugin.java	crates/jadx-aab-input/src/plugins/input/aab/aab_input_plugin.rs	38	11
+816	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraphAttrNode.java	crates/jadx-analysis/src/analysis/callgraph/call_graph_attr_node.rs	6	0
+817	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/api/ICallGraphNode.java	crates/jadx-analysis/src/analysis/callgraph/api/i_call_graph_node.rs	21	0
+818	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraphNode.java	crates/jadx-analysis/src/analysis/callgraph/call_graph_node.rs	60	2
+819	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/api/ICallGraphEdge.java	crates/jadx-analysis/src/analysis/callgraph/api/i_call_graph_edge.rs	14	1
+820	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraphEdge.java	crates/jadx-analysis/src/analysis/callgraph/call_graph_edge.rs	41	3
+821	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/api/ICallGraph.java	crates/jadx-analysis/src/analysis/callgraph/api/i_call_graph.rs	13	1
+822	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraphExportJson.java	crates/jadx-analysis/src/analysis/callgraph/call_graph_export_json.rs	97	3
+823	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/api/ICallGraphBuilder.java	crates/jadx-analysis/src/analysis/callgraph/api/i_call_graph_builder.rs	10	1
+824	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/JadxCallGraph.java	crates/jadx-analysis/src/analysis/callgraph/jadx_call_graph.rs	11	2
+825	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraph.java	crates/jadx-analysis/src/analysis/callgraph/call_graph.rs	34	4
+826	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraphBuilder.java	crates/jadx-analysis/src/analysis/callgraph/call_graph_builder.rs	92	6
+827	jadx-commons/jadx-analysis/src/main/java/jadx/analysis/callgraph/CallGraphExportDot.java	crates/jadx-analysis/src/analysis/callgraph/call_graph_export_dot.rs	92	4

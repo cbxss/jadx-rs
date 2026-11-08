@@ -870,3 +870,8 @@ jadx.plugins.input.aab.parsers.ResTableProtoParser	parse	[Package p]	parse_packa
 jadx.plugins.input.aab.parsers.ResXmlProtoParser	parse	[InputStream inputStream]	parse_input_stream
 jadx.plugins.input.aab.parsers.ResXmlProtoParser	decode	[XmlNode n]	decode_xml_node
 jadx.plugins.input.aab.parsers.ResXmlProtoParser	decode	[XmlElement e]	decode_xml_element
+jadx.analysis.callgraph.CallGraphBuilder	getCallGraphNode	[MethodNode mth, Map<MethodInfo, CallGraphNode> nodes, AtomicInteger nodeId]	get_call_graph_node_method_node_map_atomic_integer
+jadx.analysis.callgraph.CallGraphBuilder	getCallGraphNode	[MethodInfo mth, Map<MethodInfo, CallGraphNode> nodes, AtomicInteger nodeId]	get_call_graph_node_method_info_map_atomic_integer
+jadx.analysis.callgraph.CallGraphNode	<init>	[int id, MethodInfo mthInfo]	new_int_method_info
+jadx.analysis.callgraph.CallGraphNode	<init>	[int id, MethodNode mthNode]	new_int_method_node
+jadx.analysis.callgraph.CallGraphNode	<init>	[int id, MethodInfo mthInfo, @Nullable MethodNode mthNode]	new_int_method_info_method_node

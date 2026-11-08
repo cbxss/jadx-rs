@@ -1661,3 +1661,28 @@ jadx.plugins.input.aab.parsers.ResXmlProtoParser	rootNode	RootNode		final		borro
 jadx.plugins.input.aab.parsers.ResXmlProtoParser	currentTag	String			default null (not set in every constructor)		value	CommonProtoParser > ParserConstants	Option<JStr>			
 jadx.plugins.input.aab.parsers.ResXmlProtoParser	appPackageName	String			default null (not set in every constructor)	borrowed?	value	CommonProtoParser > ParserConstants	Option<JStr>			
 jadx.plugins.input.aab.parsers.ResXmlProtoParser	isPrettyPrint	boolean		final			value	CommonProtoParser > ParserConstants	bool			
+jadx.analysis.callgraph.CallGraph	args	JadxArgs		final		borrowed?	value		Shared<JadxArgs>	value		the decompiler's shared JadxArgs handle (JadxDecompiler.getArgs), aliased not copied (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraph	edges	List<ICallGraphEdge>		final		borrowed?	value		JList<Box<dyn ICallGraphEdge>>	value		interface-typed list elements owned by the graph; ICallGraph.getEdges returns the list (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphBuilder	decompiler	JadxDecompiler		final		borrowed?	value		&'a JadxDecompiler	value		borrowed from the caller (JadxCLI) for the builder's lifetime (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphBuilder	resolvedOnly	boolean				borrowed?	value		bool			
+jadx.analysis.callgraph.CallGraphBuilder	pkgFilter	String			@Nullable		value		Option<JStr>			
+jadx.analysis.callgraph.CallGraphEdge	from	ICallGraphNode		final		borrowed?	value		Shared<dyn ICallGraphNode>	value		node shared between edges and the builder's node map (computeIfAbsent reuse) (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphEdge	to	ICallGraphNode		final		borrowed?	value		Shared<dyn ICallGraphNode>	value		node shared between edges and the builder's node map (computeIfAbsent reuse) (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphEdge	attrNode	CallGraphAttrNode	CallGraphAttrNode	final		owned	value		CallGraphAttrNode	value		
+jadx.analysis.callgraph.CallGraphExportDot	args	JadxArgs		final		borrowed?	value		Shared<JadxArgs>	value		CallGraph.getArgs handle, aliased not copied (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphExportDot	callGraph	ICallGraph		final		borrowed?	value		&'a dyn ICallGraph	value		borrowed from the caller for the exporter's lifetime (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphExportDot.Node	id	int					value		i32			
+jadx.analysis.callgraph.CallGraphExportDot.Node	method	String			default null (not set in every constructor)		value		Option<JStr>			
+jadx.analysis.callgraph.CallGraphExportJson	callGraph	ICallGraph		final		borrowed?	value		&'a dyn ICallGraph	value		borrowed from the caller for the exporter's lifetime (PORTING.md 28 m)
+jadx.analysis.callgraph.CallGraphExportJson	gson	Gson		final			value		Gson			
+jadx.analysis.callgraph.CallGraphExportJson.RootNode	nodes	List<Node>			default null (not set in every constructor)		value		Option<Vec<Node>>	value		
+jadx.analysis.callgraph.CallGraphExportJson.RootNode	edges	List<Edge>			default null (not set in every constructor)		value		Option<Vec<Edge>>	value		
+jadx.analysis.callgraph.CallGraphExportJson.Node	id	int					value		i32			
+jadx.analysis.callgraph.CallGraphExportJson.Node	method	String			default null (not set in every constructor)		value		Option<JStr>			
+jadx.analysis.callgraph.CallGraphExportJson.Edge	from	int					value		i32			
+jadx.analysis.callgraph.CallGraphExportJson.Edge	to	int					value		i32			
+jadx.analysis.callgraph.CallGraphExportJson.Edge	resolved	boolean					value		bool			
+jadx.analysis.callgraph.CallGraphNode	id	int		final		borrowed?	value		i32			
+jadx.analysis.callgraph.CallGraphNode	mthInfo	MethodInfo		final		borrowed?	value		MethodInfoId	root		
+jadx.analysis.callgraph.CallGraphNode	mthNode	MethodNode		final	@Nullable	borrowed?	value		Option<MethodId>	root		
+jadx.analysis.callgraph.CallGraphNode	attrNode	CallGraphAttrNode	CallGraphAttrNode	final		owned	value		CallGraphAttrNode	value		

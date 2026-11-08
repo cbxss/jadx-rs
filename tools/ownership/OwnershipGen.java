@@ -25,7 +25,7 @@ public class OwnershipGen {
 	static final String[] MODULES = {
 			"jadx-plugins/jadx-input-api", "jadx-commons/jadx-zip", "jadx-plugins/jadx-dex-input", "jadx-core", "jadx-cli",
 			"jadx-plugins/jadx-java-input", "jadx-plugins/jadx-xapk-input", "jadx-plugins/jadx-rename-mappings",
-			"jadx-plugins/jadx-aab-input" };
+			"jadx-plugins/jadx-aab-input", "jadx-commons/jadx-analysis" };
 
 	static class Cls {
 		String fqcn, simple, pkg, module, kind, src;
