@@ -4238,6 +4238,41 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
            (`artifacts/audfix/after-5-review/counts.tsv`) equal the round baseline: no diff
            added, none fixed (malformed dex or API-only code data).
          - There is no `panicked` in any log.
+    k. **Kotlin metadata strings that ModVisitor replaced with a FieldInfo (Play apps).**
+       `ModVisitor.replaceConstValue` goes over every annotation that is not SYSTEM, `kotlin.Metadata`
+       and `SourceDebugExtension` included. It replaces a value equal to a constant field's
+       value with `new EncodedValue(ENCODED_FIELD, constField.getFieldInfo())`, which the port
+       carries as `EncodedVal::CoreFieldInfo(id)`. The Kotlin plugin's
+       `KotlinMetadataExt.getParamAsStringArray` then does `"$it"` on each d1/d2 element, which
+       is `FieldInfo.toString()` = `declClass + "." + name + ' ' + type`. Java prints
+       `event.com.appsflyer.sdk_base.referrer.Payload.TYPE java.lang.String` as a field name in
+       the Moshi adapters. The port called the cx-free `EncodedVal::to_jstring`, whose
+       `CoreFieldInfo` arm only prints a `FieldInfo#<id>` placeholder. Fix:
+       `kotlin_metadata_ext::get_param_as_string_array` takes the root and renders
+       `CoreFieldInfo` through `FieldInfo::to_jstring(root, id)`. That is Java's
+       `FieldInfo.toString`: `ClassInfo.toString` = `getFullName`, the raw `name` rather than the
+       alias, and the per-kind `ArgType.toString`. The cx-free placeholder stays.
+       Every other reader that can get a value after ModVisitor was checked:
+       - `smap/utils/extensions.rs` `get_source_debug_extension`, Java `Extensions.kt`
+         `getParamsAsList("value")?.get(0)?.value.toString()`: the same fix. No APK reaches it
+         yet (the text has to equal a constant).
+       - Already handled through the root: `AnnotationGen.encodeValue` (`instanceof FieldInfo`),
+         `PrepareForCodeGen`, `NonFinalResIdsVisitor`, `UsageInfoVisitor`.
+       - Java cannot reach these with a FieldInfo, so the placeholder is left alone.
+         `AnnotationGen.encodeValue` default branch (ENCODED_FIELD is handled before it).
+         `CustomStringConcat` and the invoke-custom utilities (call-site values that ModVisitor
+         does not touch). `RegionGen` `/* const */` comment (the field's CONSTANT_VALUE attribute,
+         not an annotation). `AnnotationDefaultAttr` (ModVisitor does not replace its values).
+         The `AnnotationsAttr` / `JadxAnnotation` / `EncodedValue` `toString`s (debug only:
+         `getAttributesString` is printed only for insns and register args, which never carry
+         annotation lists).
+       - **Result** (reddit `-j 1`, Java at `play-out/java/reddit`). No `FieldInfo#` is left in
+         the output. In the normalized list (`artifacts/javaplay/fix/reddit.list`) Differ
+         goes from 53 to 6: all 47 `reddit.fi2` files now match Java, and the rest of the list
+         is unchanged. `diff -rq` against the old jadx-rs output finds 85 changed files. That
+         is exactly the 85 files that held a `FieldInfo#`: the 47 above, plus 38 that Java's
+         truncated run never wrote. Each changed line is one old placeholder line (129 of them).
+         Every other file is byte-identical. Duolingo, Spotify and WhatsApp had no such files.
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written
