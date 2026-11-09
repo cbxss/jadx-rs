@@ -5129,6 +5129,187 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
            - The Airbnb saving matches the plan (~65 s). Airbnb is now 54% of its baseline user
              time, and WhatsApp 25%.
            - DoorDash has still not been measured after H1–H4.
+30. **Speed and memory round (wf/perf, measure + implement).** The owner's goal: lower CPU time and
+    memory with the rules of 21, 22, 24 and 29 unchanged: byte-identical output, no caches or memo
+    tables, no parallel or nondeterministic class processing. Inputs: `artifacts/perf/baseline.md`
+    (numbers already on record, not re-measured), three design studies
+    (`artifacts/perf/design-{algo,constant,memory}.md`, ids A*, K*, M-*), one measure stage, then
+    this implement stage.
+    a. *Toolchain.* `artifacts/perf/jadx-rs-main` and every binary of this round are built by
+       Fedora's `/usr/bin/cargo` (rustc 1.99.0, LLVM 22.1.8): systemd units only have `/usr/bin`
+       on PATH. The rustup toolchain is rustc 1.99.1 with LLVM 23.1.1. A/B binaries must come
+       from the same rustc, and a PGO profile must be merged by an `llvm-profdata` with the same
+       LLVM major version as rustc.
+    b. *Measurements* (`artifacts/perf/{pgo,memory,profile}/`; temporary instrumentation reverted):
+       - PGO: about -9 to -10% wall and user on three apps outside the training set (d). RSS
+         unchanged, output identical. `target-cpu=native` is within noise (-0.8% to +1.1% user).
+       - Uber Eats heap vs RSS (`memory/ubereats-mimalloc.md`). The allocator is mimalloc v3.3.2.
+         In-use peak is 5.9 GiB against 6.27 GiB peak RSS, so slack is at most about 0.4 GiB
+         (6%). `MIMALLOC_PURGE_DELAY=0` saves 46 MB (-0.7%) for +5.8% wall and +69% sys. The RSS
+         is live data. Huge allocations (big Vecs) total 22.4 GiB over the run with a 2.2 GiB
+         peak; their growth and spare capacity is the one allocator-side lead left.
+       - IfRegion restarts (`profile/ifregion-counters.md`). WhatsApp `X.HQ4.A06`:
+         RemoveRedundantElse takes 22.70 s, with 1,692 restarts and 483 M region pops. Airbnb:
+         12.3-15.0 s, 372 k restarts, 537 M pops, 405 M of them in 5 methods with 2^k-1 restart
+         counts. `insnsCount` takes 0.18 s (WhatsApp class) and 0.57 s (all of Airbnb, 0.3%).
+         TernaryMod takes 5.8 s on Airbnb with the same restart scheme; its restarts are not
+         counted yet.
+       - CPU profiles of DoorDash and Uber Eats (`profile/profile-summary.md`, 29 b sampler; its
+         frame-walk bound `bp + 16 <= hi` could wrap to 0 and is now `bp <= hi - 16`).
+         DoorDash: FixTypes 12.9% (multi-variable search; `compare_objects_no_pre_check` 5.0%,
+         `HashMap<JStr,ClspClassId>::find` 2.3% self), UsageInfo 6.9%, TypeInference 6.8%,
+         MarkFinally 5.9%, IfRegion 4.2%, mimalloc 12.6% self, `Ctx::body` 6.9%. Uber Eats:
+         UsageInfo 10.2%, TypeInference 8.9%, FixTypes 6.9%, BlockProcessor 5.6%, RenameVisitor
+         `check_names` 2.5%, load 16.8%, mimalloc 13.6%.
+    c. *Items implemented* (one change each; module tests added where the design asked):
+       - **A3 = K1 = M-A, resource names shared.** Java `BinaryXMLParser` holds
+         `resNames = constStorage.getResourcesNames()`, a reference, and passes the same object to
+         every `new ValuesParser(strings, resNames)`. The port deep-copied the map in
+         `BinaryXMLParser::new` and again for each XML file's string pool. Now
+         `ConstStorage.resources_names`, `BinaryXMLParser.res_names` and `ValuesParser.res_map`
+         are `Arc<HashMap<i32, JStr>>` handles to one map. `set_resources_names` wraps the new
+         map (Java replaces the reference), and the callers that build a fresh map
+         (`ResourceStorage.getResourcesNames()`) wrap it once. The map is never mutated after it
+         is set. The string pool was already cheap: its `ByteBuffer` is an `Arc` slice.
+       - **K3 + A4, one `nameMap` lookup per type.** The tail of
+         `TypeCompare.compareObjectsNoPreCheck` (`isInstanceOf` both ways, then `isClsKnown` of
+         both) made up to 6 name lookups of 2 names. It now looks each object type up once
+         (`ClspGraph::lookup_cls`). It evaluates the same tests in Java's order on the results
+         (`is_implements_looked_up` is `is_implements` with the lookups supplied), including
+         both `equals` checks. The second name is looked up eagerly where Java can skip it
+         (`isImplements` with no first class, `!isClsKnown(first) ||`); that is a pure read of
+         `nameMap`, always set in this phase, so nothing observable changes. `clsp_graph` tests
+         compare `is_implements_looked_up` / `is_known` with `is_implements` / `is_cls_known`
+         on every name pair, unresolved parents and a shadowed class included. The lookup passes Java's own stored hash for an `ObjectType`
+         (`ArgType::object_name_java_hash`: Java sets `ObjectType.hash = objName.hashCode()`,
+         objName is final; `debug_assert` against the computed value) through
+         `HashMap::get_with_java_hash` (same bucket, same equality). `JStr::java_hash` runs
+         4 units per step, the same polynomial in Z/2^32. Tests:
+         `jstr::tests::java_hash_unrolled_equals_sequential` (pseudo-random UTF-16, lengths
+         0-200, surrogates included) and `util::tests::get_with_java_hash_equals_get`.
+       - **K7, borrowed class key.** `ConstStorage.getConstField` walked the superclass chain
+         building a `ClassNodeKey` (an `ArgType` clone) per class. `ClassNodeKey: Borrow<ArgType>`
+         (its equality and hash are its type's), so the walk looks up `&ArgType`.
+       - **K5, `JStr::from(&str)` / `From<String>` in one exact allocation.** ASCII goes through
+         `bytes().map(u16::from)` (TrustedLen, one exact `Arc<[u16]>`). Other text counts the
+         UTF-16 units and fills a zeroed `Arc` slice. Same units. Test
+         `jstr::tests::from_str_same_units_as_encode_utf16` checks the units only; the one
+         allocation rests on `Arc<[T]>: FromIterator` specializing `TrustedLen` (not tested).
+       - **M-B, compact `DexCodeReader`.** It held a `Shared<SectionReader>` (a second heap
+         object per method with code, kept in `MethodNode.code_reader` for the whole run). It is
+         now `{ dex_reader, offset, mth_id }`, 16 B (`const` assert). A `SectionReader` is fully
+         determined by its dex reader and offset (`copy()` rebuilds it from exactly these), apart
+         from the buffer position. Every accessor positions the reader before its first read
+         (`pos(0)`, `pos(6)`, `pos(8)`, `pos(12)`, `absPos` and `pos(triesOffset)` /
+         `pos(offset)` in `getTries`), so each call builds the reader Java's `in` is at that point
+         and keeps it for the call. `visitInstructions` builds one `Shared<SectionReader>` for the
+         visit and hands it to `DexInsnData` as `code_in`: Java decodes through
+         `insn.getCodeData().in`, the same reader the loop advances. `getCodeOffset` returns
+         `offset`.
+         Effects beyond memory: (1) on a dex whose `code_off` is past the buffer, the throw
+         ("newPosition > limit") moves from the port-only `copy()` in `DexClassData.readMethods`
+         (main) to `MethodNode`'s `getUnitsCount()`, where Java throws it. Output on such
+         corrupt inputs can differ from main; that is expected (closer to Java). (2) A Java
+         consumer that called `getCodeData().getRegistersCount()` etc. during the visit would
+         move the shared `in` and break the loop; the port's accessors use their own reader. No
+         consumer does this (comment on `DexInsnData::get_code_data`). (3) Each accessor call
+         builds a `SectionReader` (two `Arc` clones and drops) instead of borrowing a stored
+         one; this per-call CPU cost was not timed separately (g times all items together).
+       - **PGO (K2).** The measure stage met the bar (>= 3% user, identical output), so
+         `tools/pgo-build.sh` is the reproducible recipe (d). The default cargo profile is
+         unchanged.
+    d. *PGO recipe.* `tools/pgo-build.sh APK...`:
+       - instrumented build in `target/pgo-gen`;
+       - `-j 1` training runs whose profiles are named `jadx-*.profraw`, so the `default_*.profraw`
+         of instrumented build scripts are left out of the merge;
+       - `llvm-profdata merge`;
+       - `-Cprofile-use` build in `target/pgo-use`.
+
+       It refuses an `llvm-profdata` whose LLVM major version differs from rustc's (`CARGO=` /
+       `PROFDATA=` select the toolchain). Measured (`artifacts/perf/pgo/result.md`, interleaved,
+       min of 2; trained on candycrush, vlc-3.7.2, antennapod-3.12.3):
+
+       | APK | main wall / user s | PGO wall / user s | user |
+       |---|---|---|---|
+       | duolingo | 1:54.64 / 106.85 | 1:44.01 / 95.89 | -10.3% |
+       | doordash | 3:58.78 / 224.47 | 3:36.43 / 202.77 | -9.7% |
+       | connectbot-1.11.1 | 17.20 / 15.02 | 15.69 / 13.28 | -11.6% |
+
+       `diff -r` is empty for duolingo and candycrush. The build takes about 5 min against 80 s.
+    e. *Skipped.*
+       - **A1** (bounded `insnsCount`). The counters (b) put all `insnsCount` time at 0.18 s on
+         the WhatsApp class and 0.57 s (0.3%) on Airbnb. RemoveRedundantElse never calls it in
+         `X.HQ4.A06`. The 46-52 s once attributed to it is A2's restart cost. No measurable gain.
+       - **K4** (`FieldInfo.equals` as ID equality). It is not provable for every construction
+         path. `equals` compares `type` with `ArgType.equals`, and for a `GenericType` that
+         includes `extendTypes`, a mutable cell (`set_extend_types`) on a shared `ArgType`. Two
+         FieldInfos interned under different keys can become `equals` later, so ID equality
+         would differ from Java. Field types from dex descriptors are never `GenericType`, but
+         `field_info::from` takes any `ArgType` (e.g. the type-variable field in
+         `type_bound_to_string_test`).
+    f. *Not implemented this round (what the measurements say).*
+       - **A2** (resume RemoveRedundantElse instead of restarting). It passes its gate: about 10%
+         of WhatsApp user time and 7-8% of Airbnb's (b). It is the largest single algorithmic
+         lever left. TernaryMod (5.8 s on Airbnb) uses the same scheme; count its restarts first.
+       - **K6** (move the body into `Ctx`). `Ctx::body` is 6.6-6.9% self on DoorDash and Uber
+         Eats. It needs a 21c review first.
+       - **M-C** (drop K3 bodies). Not measured this round; 27 g's estimate stands.
+       - **M-D** (lifetime-segregated heaps). Step 0 is negative: allocator slack is at most
+         about 0.4 GiB and purging does not remove it. Dropped. Purge tuning stays rejected
+         (25 d).
+       - **M-E** (compact HashMap) and **M-F** (compact strings). RSS is live data (b), so these
+         live-data reductions are where memory gains remain. Both are still unmeasured.
+       - **A5** (dense `ConstStorage.classes`). K7 removed the per-step clone. `ClassInfoId`
+         keying needs an interning proof (non-interned `from_name_without_cache` infos).
+    g. *Results* (binary `artifacts/perf/jadx-rs-r1` = c without PGO; `artifacts/perf/r1/`).
+       - Identity at `-j 1`: `diff -r` against `artifacts/perf/golden` is empty for duolingo
+         (97,253 files) and candycrush (37,554). Exit codes are the same (3).
+       - `cargo check --workspace --tests` is clean, and `cargo test --workspace` passes 599
+         tests with 0 failures.
+       - Interleaved, min of 2, `-j 1` (`r1/ab.tsv`):
+
+       | APK | main wall / user s / RSS KB | r1 wall / user s / RSS KB | wall | user | RSS |
+       |---|---|---|---|---|---|
+       | duolingo | 1:55.55 / 107.27 / 3,125,584 | 1:48.91 / 100.95 / 3,076,436 | -5.7% | **-5.9%** | -1.6% |
+       | airbnb | 3:18.67 / 187.92 / 5,050,544 | 3:12.07 / 180.59 / 5,025,008 | -3.3% | **-3.9%** | -0.5% |
+
+       This is before PGO; d is a separate, additive build-level saving. The items were not
+       timed one by one. By the profiles, A3's map copies were about 2.5% of duolingo's samples
+       (1.0-1.2% on DoorDash and Uber Eats), and the name lookups K3/A4 target were 1.9-2.3%. The
+       RSS drop fits M-B, one heap object less per method with code.
+    h. *Final* (binary `artifacts/perf/jadx-rs-final` = c plus the review fixes below, Fedora
+       toolchain as in a, no PGO; `artifacts/perf/final/scoreboard.md`).
+       - Review fixes: `tools/pgo-build.sh` died silently under `set -euo pipefail` when no
+         sysroot `llvm-profdata` existed (the `ls` in the substitution failed), so its error
+         message never printed; now `|| true`, and it prints the chosen cargo, rustc, LLVM and
+         `llvm-profdata` first. Notes added to K3, K5 and M-B above; `clsp_graph` test for the
+         looked-up `isImplements`; the K5 test renamed to what it checks. Not changed: the
+         `ObjectType` stored-hash invariant (`from_data` and `ObjectType` are private to
+         `arg_type.rs`, line 239 is the one constructor of that kind, and the `debug_assert`
+         runs in every test build).
+       - `cargo test --workspace`: 599 passed, 0 failed. Bridge: 1018 tests, 1011 pass->pass,
+         7 fail->fail, 0 regressions; unit-test ports 211, java-input 51.
+       - Identity at `-j 1`: all 14 corpus APKs give the same normalize.py list and udiff as
+         `artifacts/opts/final`. `diff -r` of jadx-rs-main against jadx-rs-final is empty for
+         duolingo, reddit, spotify, airbnb, doordash, ubereats and whatsapp. Peak RSS 6.46 GB.
+       - Main vs final (corpus: interleaved, min of 3; Play: one run each):
+
+       | APK | main wall / user s / RSS KB | final wall / user s / RSS KB | wall | user | RSS |
+       |---|---|---|---|---|---|
+       | AuroraStore-4.8.1 | 13.16 / 12.64 / 623,560 | 12.96 / 12.44 / 613,736 | -1.5% | -1.6% | -1.6% |
+       | vlc-3.7.2 | 34.21 / 33.10 / 1,209,952 | 32.77 / 31.69 / 1,180,380 | -4.2% | -4.3% | -2.4% |
+       | candycrush | 37.49 / 35.49 / 1,491,784 | 36.94 / 34.94 / 1,487,180 | -1.5% | -1.5% | -0.3% |
+       | connectbot-1.11.1 | 16.97 / 14.99 / 2,977,432 | 16.06 / 14.17 / 2,968,540 | -5.4% | -5.5% | -0.3% |
+       | duolingo | 1:56.14 / 108.49 / 3,133,936 | 1:47.55 / 100.07 / 3,078,588 | -7.4% | -7.8% | -1.8% |
+       | reddit | 2:19.09 / 130.55 / 4,109,352 | 2:14.92 / 126.22 / 4,055,156 | -3.0% | -3.3% | -1.3% |
+       | spotify | 2:09.00 / 120.94 / 4,241,284 | 2:05.44 / 117.00 / 4,157,156 | -2.8% | -3.3% | -2.0% |
+       | airbnb | 3:15.93 / 184.45 / 5,075,232 | 3:12.20 / 180.97 / 5,048,072 | -1.9% | -1.9% | -0.5% |
+       | doordash | 4:01.42 / 226.79 / 6,154,548 | 3:50.54 / 215.31 / 5,992,352 | -4.5% | -5.1% | -2.6% |
+       | ubereats | 3:22.24 / 186.58 / 6,598,528 | 3:13.43 / 176.86 / 6,460,256 | -4.4% | -5.2% | -2.1% |
+       | whatsapp | 3:56.46 / 225.32 / 4,868,564 | 3:48.19 / 217.15 / 4,790,156 | -3.5% | -3.6% | -1.6% |
+
+       PGO (d) is an extra, separate opt-in build on top of these numbers.
+
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

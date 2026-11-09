@@ -15,6 +15,7 @@ use crate::java::fmt::int_to_hex_string;
 use crate::java::jstr::{JStr, JStrBuilder};
 use crate::java::util::HashMap;
 use crate::java::JList;
+use std::sync::Arc;
 
 /// Java `ValuesParser extends ParserConstants`: the inherited constants are the module-level
 /// constants of `parser_constants.rs`. TYPES.tsv: scope `value`, equality `identity`.
@@ -23,7 +24,9 @@ pub struct ValuesParser {
 	/// `ResTableBinaryParser.decodeFiles` can pass a null `strings`; NPE deferred to the dereference.
 	strings: Option<BinaryXMLStrings>,
 	/// OWNERSHIP.tsv: `ValuesParser.resMap`, `java_util::HashMap<i32, JStr>`, final.
-	res_map: HashMap<i32, JStr>,
+	/// Java stores the caller's map reference (`BinaryXMLParser` passes its shared `resNames`);
+	/// `Arc` keeps that sharing. Read-only here.
+	res_map: Arc<HashMap<i32, JStr>>,
 }
 
 /// Java `List<String>.toString()` (`AbstractCollection.toString`): `[a, b]`, null elements as `null`.
@@ -55,7 +58,7 @@ fn append_nullable(sb: &mut JStrBuilder, s: &Option<JStr>) {
 
 impl ValuesParser {
 	/// Java `public ValuesParser(BinaryXMLStrings strings, Map<Integer, String> resMap)`.
-	pub fn new(strings: Option<BinaryXMLStrings>, res_map: HashMap<i32, JStr>) -> ValuesParser {
+	pub fn new(strings: Option<BinaryXMLStrings>, res_map: Arc<HashMap<i32, JStr>>) -> ValuesParser {
 		ValuesParser { strings, res_map }
 	}
 

@@ -1,5 +1,6 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/typeinference/TypeCompare.java
 
+use crate::core::clsp::clsp_graph::ClsLookup;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType, WildcardBound};
 use crate::core::dex::instructions::args::primitive_type::PrimitiveType;
@@ -244,13 +245,33 @@ impl TypeCompare {
 		if first_is_obj_cls || *second == *arg_type::OBJECT {
 			return if first_is_obj_cls { WIDER } else { NARROW };
 		}
-		if arg_type::is_instance_of(root, first, second) {
+		// JAVA: isInstanceOf(root, first, second) -> NARROW; isInstanceOf(root, second, first)
+		// -> WIDER; !isClsKnown(first) || !isClsKnown(second) -> UNKNOWN. Same tests in the
+		// same order; the `nameMap` lookups they share (pure reads, the map cannot change in
+		// between) are made once per type (PORTING.md 30, K3).
+		if *first == *second {
 			return NARROW;
 		}
-		if arg_type::is_instance_of(root, second, first) {
+		// Both names are looked up up front. Java skips the second lookup when `isImplements` finds
+		// no first class, or when `!isClsKnown(first)` short-circuits; the extra lookup is a pure
+		// read of `nameMap` (always set by this phase), so results and output are unchanged. Both
+		// types are object types here (`getObject()` above would have thrown otherwise).
+		let first_obj = first.is_object();
+		let second_obj = second.is_object();
+		let first_cls =
+			if first_obj { root.get_clsp().lookup_cls(first.get_object_ref(), first.object_name_java_hash()) } else { ClsLookup::NONE };
+		let second_cls =
+			if second_obj { root.get_clsp().lookup_cls(second.get_object_ref(), second.object_name_java_hash()) } else { ClsLookup::NONE };
+		if first_obj && second_obj && root.get_clsp().is_implements_looked_up(first_cls, second_cls, second.get_object_ref()) {
+			return NARROW;
+		}
+		if *second == *first {
 			return WIDER;
 		}
-		if !arg_type::is_cls_known(root, first) || !arg_type::is_cls_known(root, second) {
+		if second_obj && first_obj && root.get_clsp().is_implements_looked_up(second_cls, first_cls, first.get_object_ref()) {
+			return WIDER;
+		}
+		if !(first_obj && first_cls.is_known()) || !(second_obj && second_cls.is_known()) {
 			return UNKNOWN;
 		}
 		TypeCompareEnum::CONFLICT

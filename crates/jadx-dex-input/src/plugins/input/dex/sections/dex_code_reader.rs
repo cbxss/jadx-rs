@@ -16,6 +16,7 @@ use jadx_input_api::api::plugins::input::data::impl_::try_data::TryData;
 use jadx_input_api::api::plugins::input::insns::insn_data::InsnData;
 
 use crate::plugins::input::dex::dex_exception;
+use crate::plugins::input::dex::dex_reader::DexReader;
 use crate::plugins::input::dex::insns::dex_insn_data::DexInsnData;
 use crate::plugins::input::dex::insns::dex_insn_info::DexInsnInfo;
 use crate::plugins::input::dex::sections::debuginfo::debug_info_parser::DebugInfoParser;
@@ -25,44 +26,52 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 ///
 /// Value class (TYPES.tsv: scope `value`, equality `identity`).
 ///
-/// `in` (OWNERSHIP.tsv: `SectionReader`, final) is held as `Shared<SectionReader>`: Java aliases
-/// it. `visitInstructions` passes `this` to `new DexInsnData(this, ..)`, and the consumer's
-/// `insnData.decode()` reads the operands through `insn.getCodeData().in`, the same reader (and
-/// buffer position) the loop in `visitInstructions` is advancing. The Rust `DexInsnData` gets a
-/// `clone()` of this reader, which shares the `in` handle (PORTING.md: aliased mutable non-node
-/// object -> `Shared<T>`). `mthId` is copied by that clone; Java never changes it while
-/// instructions are visited.
+/// `in` (OWNERSHIP.tsv: `SectionReader`, final) is held as its two lasting parts, the dex reader
+/// and the section offset (PORTING.md 30, M-B). A `SectionReader` is fully determined by them
+/// (`new SectionReader(dexReader, offset)` duplicates the dex buffer; `copy()` builds exactly
+/// that), except for the buffer position. Every accessor below positions the reader
+/// (`pos(..)` / `absPos(..)`) before its first read, so the position Java's `in` keeps between
+/// calls is never read; each call therefore builds the reader Java would be using, and keeps it
+/// for the whole call. `visitInstructions` builds one `Shared<SectionReader>` for the visit:
+/// Java's `DexInsnData` decodes through `insn.getCodeData().in`, the same reader (and position)
+/// the visit loop advances, so that handle is passed to `DexInsnData` with the reader.
 ///
-/// `Clone` is the aliasing handle for `DexInsnData.codeData` only (shares `in`, copies `mthId`).
-/// It is neither Java identity nor Java `copy()`; every other duplication must use `copy()`.
+/// `Clone` copies the 16 bytes (Java `copy()` gives the same state).
 #[derive(Clone)]
 pub struct DexCodeReader {
-	in_: Shared<SectionReader>,
+	dex_reader: DexReader,
+	/// `in.getOffset()` (Java `in.setOffset` / the `SectionReader` constructor offset).
+	offset: i32,
 	mth_id: i32,
 }
+
+const _: () = assert!(std::mem::size_of::<DexCodeReader>() == 16);
 
 impl DexCodeReader {
 	/// Java `public DexCodeReader(SectionReader in)`.
 	pub fn new(in_: SectionReader) -> DexCodeReader {
-		DexCodeReader { in_: Shared::new(in_), mth_id: 0 }
+		DexCodeReader { dex_reader: in_.get_dex_reader().clone(), offset: in_.get_offset(), mth_id: 0 }
+	}
+
+	/// Java's `in` as it is when an accessor positions it: `new SectionReader(dexReader, offset)`.
+	fn in_(&self) -> SectionReader {
+		SectionReader::new_dex_reader_int(&self.dex_reader, self.offset)
 	}
 
 	/// Java `public DexCodeReader copy()` (`@Override`, covariant return).
 	pub fn copy(&self) -> DexCodeReader {
-		let in_copy = self.in_.get().copy();
-		let mut copy = DexCodeReader::new(in_copy);
-		copy.set_mth_id(self.get_mth_id());
-		copy
+		// JAVA: new DexCodeReader(in.copy()) + setMthId(getMthId())
+		DexCodeReader { dex_reader: self.dex_reader.clone(), offset: self.offset, mth_id: self.mth_id }
 	}
 
 	/// Java `public void setOffset(int offset)`.
-	pub fn set_offset(&self, offset: i32) {
-		self.in_.get().set_offset(offset);
+	pub fn set_offset(&mut self, offset: i32) {
+		self.offset = offset;
 	}
 
 	/// Java `public int getRegistersCount()` (`@Override`).
 	pub fn get_registers_count(&self) -> i32 {
-		self.in_.get().pos(0).read_u_short()
+		self.in_().pos(0).read_u_short()
 	}
 
 	/// Java `public int getArgsStartReg()` (`@Override`).
@@ -72,7 +81,7 @@ impl DexCodeReader {
 
 	/// Java `public int getUnitsCount()` (`@Override`).
 	pub fn get_units_count(&self) -> i32 {
-		self.in_.get().pos(12).read_int()
+		self.in_().pos(12).read_int()
 	}
 
 	/// Java `public void visitInstructions(Consumer<InsnData> insnConsumer)` (`@Override`).
@@ -80,11 +89,12 @@ impl DexCodeReader {
 	/// The guard on `in` is never held across the consumer call or `skip`: both read through the
 	/// same shared reader (`insn.getCodeData().in`).
 	pub fn visit_instructions(&self, insn_consumer: &mut dyn FnMut(&mut dyn InsnData)) {
-		let ext_copy = self.in_.get().copy();
-		let mut insn_data = DexInsnData::new(self.clone(), ext_copy);
+		let in_shared: Shared<SectionReader> = Shared::new(self.in_());
+		let ext_copy = in_shared.get().copy();
+		let mut insn_data = DexInsnData::new(self.clone(), in_shared.clone(), ext_copy);
 		let size;
 		{
-			let mut in_ = self.in_.get();
+			let mut in_ = in_shared.get();
 			in_.pos(12);
 			size = in_.read_int();
 		}
@@ -93,7 +103,7 @@ impl DexCodeReader {
 			let insn_start;
 			let opcode_unit;
 			{
-				let mut in_ = self.in_.get();
+				let mut in_ = in_shared.get();
 				insn_start = in_.get_abs_pos();
 				opcode_unit = in_.read_u_short();
 			}
@@ -128,7 +138,7 @@ impl DexCodeReader {
 		let format = insn.get_insn_info().expect("NPE: DexInsnData.insnInfo is null").get_format();
 		let opcode_unit = insn.get_opcode_unit();
 		// `insn.getCodeData().in`: the shared reader handle, cloned so `insn` can be borrowed mutably.
-		let code_in = insn.get_code_data().in_.clone();
+		let code_in = insn.get_code_in().clone();
 		format.decode(insn, opcode_unit, &mut code_in.get());
 		insn.set_decoded(true);
 	}
@@ -137,43 +147,54 @@ impl DexCodeReader {
 	pub fn skip(&self, insn: &mut DexInsnData) {
 		let insn_info: Option<&'static DexInsnInfo> = insn.get_insn_info();
 		if let Some(insn_info) = insn_info {
-			let code_reader_in = insn.get_code_data().in_.clone();
+			let code_reader_in = insn.get_code_in().clone();
 			insn_info.get_format().skip(insn, &mut code_reader_in.get());
 		}
 	}
 
 	/// Java `@Nullable public IDebugInfo getDebugInfo()` (`@Override`).
 	pub fn get_debug_info(&self) -> Option<Box<dyn IDebugInfo>> {
-		let debug_off = self.in_.get().pos(8).read_int();
+		let mut in_ = self.in_();
+		let debug_off = in_.pos(8).read_int();
 		if debug_off == 0 {
 			return None;
 		}
-		if debug_off < 0 || debug_off > self.in_.get().size() {
+		if debug_off < 0 || debug_off > in_.size() {
 			exceptions::throw(InvalidDataException::new(Some(JStr::from("Invalid debug info offset"))));
 		}
-		let regs_count = self.get_registers_count();
+		let regs_count = Self::registers_count_in(&mut in_);
 		// JAVA: `new DebugInfoParser(in, ..)` passes the shared reader; the port passes a copy
 		// (DebugInfoParser takes `SectionReader` by value).
-		let parser_in = self.in_.get().copy();
-		let units_count = self.get_units_count();
+		let parser_in = in_.copy();
+		let units_count = Self::units_count_in(&mut in_);
 		let mut debug_info_parser = DebugInfoParser::new(parser_in, regs_count, units_count);
-		let param_types = self.in_.get().get_method_param_types(self.mth_id);
+		let param_types = in_.get_method_param_types(self.mth_id);
 		debug_info_parser.init_mth_args(regs_count, param_types);
 		Some(Box::new(debug_info_parser.process(debug_off)))
 	}
 
+	/// `getRegistersCount()` on the reader of the current call.
+	fn registers_count_in(in_: &mut SectionReader) -> i32 {
+		in_.pos(0).read_u_short()
+	}
+
+	/// `getUnitsCount()` on the reader of the current call.
+	fn units_count_in(in_: &mut SectionReader) -> i32 {
+		in_.pos(12).read_int()
+	}
+
 	/// Java `private int getTriesCount()`.
-	fn get_tries_count(&self) -> i32 {
-		self.in_.get().pos(6).read_u_short()
+	fn get_tries_count(in_: &mut SectionReader) -> i32 {
+		in_.pos(6).read_u_short()
 	}
 
 	/// Java `private int getTriesOffset()`.
-	fn get_tries_offset(&self) -> i32 {
-		let tries_count = self.get_tries_count();
+	fn get_tries_offset(in_: &mut SectionReader) -> i32 {
+		let tries_count = Self::get_tries_count(in_);
 		if tries_count == 0 {
 			return -1;
 		}
-		let insns_count = self.get_units_count();
+		let insns_count = Self::units_count_in(in_);
 		let padding = if insns_count.wrapping_rem(2) == 1 { 2 } else { 0 };
 		(4 * 4i32).wrapping_add(insns_count.wrapping_mul(2)).wrapping_add(padding)
 	}
@@ -183,22 +204,22 @@ impl DexCodeReader {
 	/// Java returns `Collections.emptyList()` when there are no tries; the `ICodeReader` trait
 	/// returns an owned `Vec`, so the empty case is an empty `Vec` (callers only read it).
 	pub fn get_tries(&self) -> Vec<Shared<dyn ITry>> {
-		let tries_offset = self.get_tries_offset();
+		let mut in_ = self.in_();
+		let tries_offset = Self::get_tries_offset(&mut in_);
 		if tries_offset == -1 {
 			return Vec::new();
 		}
-		let tries_count = self.get_tries_count();
-		let ext_copy = self.in_.get().copy();
+		let tries_count = Self::get_tries_count(&mut in_);
+		let ext_copy = in_.copy();
 		let catch_handlers: HashMap<i32, Shared<dyn ICatch>> =
-			self.get_catch_handlers(tries_offset.wrapping_add(8i32.wrapping_mul(tries_count)), ext_copy);
-		self.in_.get().pos(tries_offset);
+			Self::get_catch_handlers(&mut in_, tries_offset.wrapping_add(8i32.wrapping_mul(tries_count)), ext_copy);
+		in_.pos(tries_offset);
 		let mut tries_list: Vec<Shared<dyn ITry>> = Vec::with_capacity(tries_count as usize);
 		for _i in 0..tries_count {
 			let start_addr;
 			let insns_count;
 			let handler_off;
 			{
-				let mut in_ = self.in_.get();
 				start_addr = in_.read_int();
 				insns_count = in_.read_u_short();
 				handler_off = in_.read_u_short();
@@ -224,11 +245,10 @@ impl DexCodeReader {
 	/// Java `private Map<Integer, ICatch> getCatchHandlers(int offset, SectionReader ext)`.
 	///
 	/// The map is lookup-only (`getTries` calls `get`), so Java's iteration order never matters.
-	fn get_catch_handlers(&self, offset: i32, mut ext: SectionReader) -> HashMap<i32, Shared<dyn ICatch>> {
+	fn get_catch_handlers(in_: &mut SectionReader, offset: i32, mut ext: SectionReader) -> HashMap<i32, Shared<dyn ICatch>> {
 		let byte_offset_start;
 		let size;
 		{
-			let mut in_ = self.in_.get();
 			in_.pos(offset);
 			byte_offset_start = in_.get_abs_pos();
 			size = in_.read_uleb128();
@@ -242,7 +262,6 @@ impl DexCodeReader {
 			let byte_index;
 			let size_and_type;
 			{
-				let mut in_ = self.in_.get();
 				byte_index = in_.get_abs_pos().wrapping_sub(byte_offset_start);
 				size_and_type = in_.read_sleb128();
 			}
@@ -254,13 +273,13 @@ impl DexCodeReader {
 			let mut addr: Vec<i32> = vec![0; handlers_len as usize];
 			let mut types: Vec<Option<JStr>> = vec![None; handlers_len as usize];
 			for h in 0..handlers_len as usize {
-				let type_idx = self.in_.get().read_uleb128();
+				let type_idx = in_.read_uleb128();
 				types[h] = ext.get_type(type_idx);
-				addr[h] = self.in_.get().read_uleb128();
+				addr[h] = in_.read_uleb128();
 			}
 			let catch_all_addr;
 			if size_and_type <= 0 {
-				catch_all_addr = self.in_.get().read_uleb128();
+				catch_all_addr = in_.read_uleb128();
 			} else {
 				catch_all_addr = -1;
 			}
@@ -272,7 +291,7 @@ impl DexCodeReader {
 
 	/// Java `public int getCodeOffset()` (`@Override`).
 	pub fn get_code_offset(&self) -> i32 {
-		self.in_.get().get_offset()
+		self.offset
 	}
 
 	/// Java `public void setMthId(int mthId)`.

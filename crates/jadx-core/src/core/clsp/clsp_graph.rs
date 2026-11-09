@@ -45,6 +45,21 @@ pub struct ClspGraph {
 /// Parent edge tag: `MISSING | id` is the unresolved parent name with missing-name id `id`
 /// (Java: `getClspClass(parentType) == null`); an untagged edge is a node number.
 const MISSING: u32 = 1 << 31;
+
+/// The result of one `ClspGraph::lookup_cls`: the class's hierarchy node, `None` when the name
+/// is not in `nameMap` (`isClsKnown` is false).
+#[derive(Clone, Copy)]
+pub struct ClsLookup(Option<u32>);
+
+impl ClsLookup {
+	/// No lookup made (the type is not an object type).
+	pub const NONE: ClsLookup = ClsLookup(None);
+
+	/// `nameMap.containsKey(clsName)`.
+	pub fn is_known(self) -> bool {
+		self.0.is_some()
+	}
+}
 /// `cls_node` value of a class that is not in `name_map` (a classpath class shadowed by an app
 /// class of the same name: `nameMap.put` replaced it).
 const NO_NODE: u32 = u32::MAX;
@@ -378,6 +393,29 @@ impl ClspGraph {
 		}
 	}
 
+	/// `nameMap.get(clsName)` as its hierarchy node, with `clsName.hashCode()` supplied by the
+	/// caller: the one name lookup `TypeCompare.compareObjectsNoPreCheck` needs per type for its
+	/// `isInstanceOf` / `isClsKnown` tail (see `is_implements_looked_up`).
+	pub fn lookup_cls(&self, cls_name: &JStr, cls_name_hash: i32) -> ClsLookup {
+		ClsLookup(self.name_map().get_with_java_hash(cls_name_hash, cls_name).map(|&cls| self.hierarchy.cls_node[cls.0 as usize]))
+	}
+
+	/// `isImplements(clsName, implClsName)` from the two names' `lookup_cls` results (the same
+	/// `node_of` / `edge_of` values `is_implements` computes from the names).
+	pub fn is_implements_looked_up(&self, cls: ClsLookup, impl_cls: ClsLookup, impl_cls_name: &JStr) -> bool {
+		let Some(node) = cls.0 else {
+			return false; // JAVA: Collections.emptySet()
+		};
+		let target = match impl_cls.0 {
+			Some(n) => n,
+			None => match self.hierarchy.missing_ids.get(impl_cls_name) {
+				Some(&id) => MISSING | id,
+				None => return false, // neither a class nor an unresolved parent name
+			},
+		};
+		self.hierarchy.reaches(node, target, &mut EdgeSet::new())
+	}
+
 	pub fn is_cls_known(&self, full_name: &JStr) -> bool {
 		self.name_map().contains_key(full_name)
 	}
@@ -663,8 +701,16 @@ mod tests {
 			let java: Vec<JStr> = super_types.get(name).unwrap().iter().cloned().collect();
 			let port: Vec<JStr> = g.get_super_types(root, name).iter().cloned().collect();
 			assert_eq!(java, port, "getSuperTypes({name}) order");
-			for other in names.iter().chain(implementations.keys()) {
+			let missing = s("no.such.Cls");
+			for other in names.iter().chain(implementations.keys()).chain(std::iter::once(&missing)) {
 				assert_eq!(g.is_implements(name, other), java.contains(other), "isImplements({name}, {other})");
+				// PORTING.md 30 K3: the looked-up form agrees with the name form, both ways round
+				for (a, b) in [(name, other), (other, name)] {
+					let la = g.lookup_cls(a, a.java_hash());
+					let lb = g.lookup_cls(b, b.java_hash());
+					assert_eq!(g.is_implements_looked_up(la, lb, b), g.is_implements(a, b), "lookedUp({a}, {b})");
+					assert_eq!(la.is_known(), g.is_cls_known(a), "isClsKnown({a})");
+				}
 			}
 		}
 		for (name, list) in implementations.iter() {
