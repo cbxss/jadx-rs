@@ -310,7 +310,7 @@ impl ManifestAttributes {
 		// JAVA: new ValuesParser(parser.getStrings(), ..) shares the parser's BinaryXMLStrings object;
 		// ValuesParser owns it by value (OWNERSHIP.tsv), so pass a clone. `vp` is local and never
 		// calls `put`, so a snapshot of the strings/cache is observably identical here.
-		let vp = ValuesParser::new(parser.get_strings().cloned(), res_storage.get_resources_names());
+		let vp = ValuesParser::new(parser.get_strings().cloned(), std::sync::Arc::new(res_storage.get_resources_names()));
 
 		for ri in res_storage.get_resources().iter() {
 			let ri = ri.get();

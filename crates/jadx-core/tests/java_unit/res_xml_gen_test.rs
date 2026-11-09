@@ -45,7 +45,7 @@ impl Fixture {
 	}
 
 	fn make_resources_xml(&self, res_storage: &ResourceStorage, strings: Option<BinaryXMLStrings>) -> Vec<ResContainer> {
-		let mut vp = ValuesParser::new(strings, res_storage.get_resources_names());
+		let mut vp = ValuesParser::new(strings, std::sync::Arc::new(res_storage.get_resources_names()));
 		let mut res_xml_gen = ResXmlGen::new(res_storage, &mut vp, &self.manifest_attributes);
 		res_xml_gen.make_resources_xml(&self.args).into_iter().collect()
 	}

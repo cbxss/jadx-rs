@@ -14,6 +14,7 @@ use crate::ir::context::Ctx;
 use crate::ir::{ArgId, ClassId, FieldId};
 use crate::java::util::{ConcurrentHashMap, HashMap, HashSet};
 use crate::java::{JStr, JStrBuilder, JavaBoxed, JavaHash};
+use std::sync::Arc;
 
 /// PORTING.md: a collection key captures Java equals/hashCode, not arena identity.
 /// ClassNode.equals/hashCode delegate to ClassInfo, whose immutable type is the key.
@@ -31,6 +32,14 @@ impl ClassNodeKey {
 impl JavaHash for ClassNodeKey {
     fn java_hash(&self) -> i32 {
         self.type_.java_hash()
+    }
+}
+
+/// Lookup by the class type without building a key (PORTING.md 30, K7): `ClassNodeKey`'s
+/// equality and hash are exactly its type's, so a borrowed `&ArgType` finds the same entry.
+impl std::borrow::Borrow<ArgType> for ClassNodeKey {
+    fn borrow(&self) -> &ArgType {
+        &self.type_
     }
 }
 
@@ -96,14 +105,17 @@ pub struct ConstStorage {
     // Keyed by Java ClassNode.equals (TYPES.tsv ClassNode equality `java`) via ClassNodeKey,
     // per PORTING.md "Identity and equality"; OWNERSHIP.tsv still says ClassId (needs override).
     classes: HashMap<ClassNodeKey, ValueStorage>,
-    resources_names: HashMap<i32, JStr>,
+    // Java shares this one `Map` object by reference with every `BinaryXMLParser` (`resNames`)
+    // and its `ValuesParser`s (`resMap`); `Arc` keeps that aliasing instead of deep copies.
+    // Never mutated after `setResourcesNames`, which replaces the reference as Java does.
+    resources_names: Arc<HashMap<i32, JStr>>,
 }
 
 impl ConstStorage {
     pub fn new(args: &JadxArgs) -> Self {
         let global_values = ValueStorage::new();
         let classes = HashMap::new();
-        let resources_names = HashMap::new();
+        let resources_names = Arc::new(HashMap::new());
         let replace_enabled = args.is_replace_consts();
         Self { replace_enabled, global_values, classes, resources_names }
     }
@@ -160,8 +172,8 @@ impl ConstStorage {
         }
         let mut current = Some(cls);
         while let Some(current_cls) = current {
-            let key = ClassNodeKey::new(root, current_cls);
-            let class_values = root.get_const_values().classes.get(&key);
+            let cls_type: &ArgType = ClassInfo::get_type(root, ClassNode::get_class_info(root, current_cls));
+            let class_values = root.get_const_values().classes.get(cls_type);
             if let Some(class_values) = class_values {
                 let field = class_values.get(value);
                 if let Some(field) = field {
@@ -278,10 +290,10 @@ impl ConstStorage {
     }
 
     pub fn set_resources_names(&mut self, resources_names: HashMap<i32, JStr>) {
-        self.resources_names = resources_names;
+        self.resources_names = Arc::new(resources_names);
     }
 
-    pub fn get_resources_names(&self) -> &HashMap<i32, JStr> {
+    pub fn get_resources_names(&self) -> &Arc<HashMap<i32, JStr>> {
         &self.resources_names
     }
 

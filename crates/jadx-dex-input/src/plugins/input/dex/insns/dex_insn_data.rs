@@ -4,8 +4,8 @@
 //! `DexCodeReader.visitInstructions` fills for every instruction and passes to the consumer.
 //!
 //! Value class (TYPES.tsv scope `value`, equality `identity`). Field types from OWNERSHIP.tsv:
-//! `codeData` is an owned `DexCodeReader` (its `in` is a `Shared` handle, so a clone aliases
-//! Java's reader), `argsReg` is `Box<[i32]>`, `payload` is `Option<Shared<dyn ICustomPayload>>`
+//! `codeData` is an owned `DexCodeReader`; its `in` during the visit is the `code_in` handle
+//! (shared with `visitInstructions`), `argsReg` is `Box<[i32]>`, `payload` is `Option<Shared<dyn ICustomPayload>>`
 //! (`@Nullable`, PORTING.md resolved question 9).
 //!
 //! Deviations from OWNERSHIP.tsv (guide gap, `overrides.tsv` rows pending):
@@ -36,6 +36,9 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 pub struct DexInsnData {
 	/// Java `private final DexCodeReader codeData`.
 	code_data: DexCodeReader,
+	/// Java `codeData.in` during the visit: the reader `visitInstructions` advances, shared with
+	/// it (the compact `DexCodeReader` keeps no reader between calls, PORTING.md 30 M-B).
+	code_in: Shared<SectionReader>,
 	/// Java `private final SectionReader externalReader`.
 	external_reader: Shared<SectionReader>,
 	/// Java `private final SectionReader secondExtReader`.
@@ -69,11 +72,13 @@ pub struct DexInsnData {
 }
 
 impl DexInsnData {
-	/// Java `public DexInsnData(DexCodeReader codeData, SectionReader externalReader)`.
-	pub fn new(code_data: DexCodeReader, external_reader: SectionReader) -> DexInsnData {
+	/// Java `public DexInsnData(DexCodeReader codeData, SectionReader externalReader)`;
+	/// `code_in` is `codeData.in` (see the field).
+	pub fn new(code_data: DexCodeReader, code_in: Shared<SectionReader>, external_reader: SectionReader) -> DexInsnData {
 		let second_ext_reader = external_reader.copy();
 		DexInsnData {
 			code_data,
+			code_in,
 			external_reader: Shared::new(external_reader),
 			second_ext_reader: Shared::new(second_ext_reader),
 			insn_info: None,
@@ -314,13 +319,23 @@ impl DexInsnData {
 	}
 
 	/// Java `public DexCodeReader getCodeData()`.
+	///
+	/// In Java, calling a positioning accessor of it (`getRegistersCount`, `getUnitsCount`,
+	/// `getTries`, `getDebugInfo`) during the visit would move the shared `in` and break the visit
+	/// loop; here those accessors build their own reader (PORTING.md 30 M-B). No consumer calls
+	/// them during a visit; operand reads go through `get_code_in`.
 	pub fn get_code_data(&self) -> &DexCodeReader {
 		&self.code_data
 	}
 
-	/// Mutable twin of `getCodeData()`: Java callers read through its `in` reader (moves position).
+	/// Mutable twin of `getCodeData()`.
 	pub fn get_code_data_mut(&mut self) -> &mut DexCodeReader {
 		&mut self.code_data
+	}
+
+	/// Java `getCodeData().in`: the reader of the running `visitInstructions`.
+	pub fn get_code_in(&self) -> &Shared<SectionReader> {
+		&self.code_in
 	}
 
 	/// Java `public int getOpcodeUnit()`.

@@ -859,10 +859,19 @@ impl<K: JavaHash + Eq, V> HashMap<K, V> {
 	where
 		K: Borrow<Q>,
 	{
+		self.find_hashed(k.java_hash(), k)
+	}
+
+	/// `find` with `k.hashCode()` supplied by the caller (`java_hash` must equal it).
+	#[inline]
+	fn find_hashed<Q: Eq + ?Sized>(&self, java_hash: i32, k: &Q) -> u32
+	where
+		K: Borrow<Q>,
+	{
 		if self.heads.is_empty() {
 			return NIL;
 		}
-		let h = spread(k.java_hash());
+		let h = spread(java_hash);
 		let mut e = self.heads[self.index(h)];
 		while e != NIL {
 			let l = self.links[e as usize];
@@ -879,6 +888,19 @@ impl<K: JavaHash + Eq, V> HashMap<K, V> {
 		K: Borrow<Q>,
 	{
 		match self.find(k) {
+			NIL => None,
+			n => Some(&self.entry(n).1),
+		}
+	}
+
+	/// `get(k)` where the caller already holds `k.hashCode()` (e.g. Java's `ObjectType.hash`,
+	/// which is `objName.hashCode()`). Same bucket and the same equality test, so the same entry.
+	pub fn get_with_java_hash<Q: JavaHash + Eq + ?Sized>(&self, java_hash: i32, k: &Q) -> Option<&V>
+	where
+		K: Borrow<Q>,
+	{
+		debug_assert_eq!(java_hash, k.java_hash(), "get_with_java_hash: hash is not k.hashCode()");
+		match self.find_hashed(java_hash, k) {
 			NIL => None,
 			n => Some(&self.entry(n).1),
 		}
@@ -2029,6 +2051,22 @@ mod tests {
 		}
 		let order: Vec<String> = s.iter().map(|j| j.to_string()).collect();
 		assert_eq!(order, vec!["aa", "a", "b", "c"]);
+	}
+
+	#[test]
+	fn get_with_java_hash_equals_get() {
+		use crate::java::JStr;
+		let mut m: HashMap<JStr, i32> = HashMap::new();
+		for i in 0..300 {
+			m.insert(JStr::from(format!("java.lang.C{i}").as_str()), i);
+		}
+		for i in 0..400 {
+			let k = JStr::from(format!("java.lang.C{i}").as_str());
+			assert_eq!(m.get_with_java_hash(k.java_hash(), &k), m.get(&k));
+		}
+		let empty: HashMap<JStr, i32> = HashMap::new();
+		let k = JStr::from("x");
+		assert_eq!(empty.get_with_java_hash(k.java_hash(), &k), None);
 	}
 
 	#[test]

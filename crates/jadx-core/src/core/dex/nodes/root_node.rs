@@ -713,7 +713,7 @@ impl RootNode {
 		let res_storage: &ResourceStorage = parser.get_res_storage();
 		// JAVA: ValuesParser shares parser.getStrings(); BinaryXMLStrings is immutable here, so a clone is equivalent
 		let mut values_parser: ValuesParser =
-			ValuesParser::new(parser.get_strings().cloned(), res_storage.get_resources_names());
+			ValuesParser::new(parser.get_strings().cloned(), std::sync::Arc::new(res_storage.get_resources_names()));
 		{
 			let mut entry_names: HashMap<JStr, Shared<ResourceEntry>> = HashMap::new();
 			for res_entry in res_storage.get_resources().iter() {

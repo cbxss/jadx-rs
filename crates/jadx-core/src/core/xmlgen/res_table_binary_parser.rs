@@ -869,7 +869,7 @@ impl<'a> IResTableParser for ResTableBinaryParser<'a> {
 		// JAVA: aliases `this.strings`; a clone is equivalent here, since BinaryXMLStrings' only
 		// mutable state is the get() memo cache (put() is only used by the XML deobfuscator).
 		// `strings` is null when the table has no RES_STRING_POOL chunk (resolved question 14c).
-		let mut vp = ValuesParser::new(self.strings.clone(),self.res_storage_ref().get_resources_names());
+		let mut vp = ValuesParser::new(self.strings.clone(),std::sync::Arc::new(self.res_storage_ref().get_resources_names()));
 		let res_storage = self.res_storage_ref();
 		let manifest_attributes = root.init_manifest_attributes();
 		let root: &RootNode = root;

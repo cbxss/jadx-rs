@@ -69,11 +69,7 @@ impl JStr {
 
 	/// `String.hashCode()`.
 	pub fn java_hash(&self) -> i32 {
-		let mut h: i32 = 0;
-		for &c in self.0.iter() {
-			h = h.wrapping_mul(31).wrapping_add(c as i32);
-		}
-		h
+		java_hash_units(&self.0)
 	}
 
 	/// `String.substring(begin, end)`.
@@ -502,10 +498,48 @@ pub fn kt_substring_after(s: &JStr, delimiter: u16) -> JStr {
 	kt_substring_after_char(s, delimiter)
 }
 
+/// `String.hashCode()` over UTF-16 units: `s[0]*31^(n-1) + ... + s[n-1]` in wrapping `int`.
+/// Four units per step (`h*31^4 + c0*31^3 + c1*31^2 + c2*31 + c3`): the same polynomial in
+/// Z/2^32 (wrapping `*` and `+` are ring operations), with fewer dependent multiplies.
+#[inline]
+fn java_hash_units(units: &[u16]) -> i32 {
+	const P2: i32 = 31 * 31;
+	const P3: i32 = 31 * 31 * 31;
+	const P4: i32 = 31 * 31 * 31 * 31;
+	let mut h: i32 = 0;
+	let mut chunks = units.chunks_exact(4);
+	for c in &mut chunks {
+		h = h
+			.wrapping_mul(P4)
+			.wrapping_add((c[0] as i32).wrapping_mul(P3))
+			.wrapping_add((c[1] as i32).wrapping_mul(P2))
+			.wrapping_add((c[2] as i32).wrapping_mul(31))
+			.wrapping_add(c[3] as i32);
+	}
+	for &c in chunks.remainder() {
+		h = h.wrapping_mul(31).wrapping_add(c as i32);
+	}
+	h
+}
+
+/// UTF-16 of `s` in one exact allocation (the `Arc` slice; no growing `Vec` and copy).
+fn utf16_arc(s: &str) -> Arc<[u16]> {
+	if s.is_ascii() {
+		// `Bytes` + `Map` is `TrustedLen`: `Arc<[T]>::from_iter` allocates the exact length once.
+		return s.bytes().map(u16::from).collect();
+	}
+	let n = s.encode_utf16().count();
+	let mut a: Arc<[u16]> = std::iter::repeat_n(0u16, n).collect();
+	let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
+	for (d, u) in dst.iter_mut().zip(s.encode_utf16()) {
+		*d = u;
+	}
+	a
+}
+
 impl From<&str> for JStr {
 	fn from(s: &str) -> JStr {
-		let v: Vec<u16> = s.encode_utf16().collect();
-		JStr(Arc::from(v))
+		JStr(utf16_arc(s))
 	}
 }
 
@@ -565,6 +599,45 @@ mod tests {
 		assert_eq!(msg(|| { s.substring(1, 9); }), "Range [1, 9) out of bounds for length 4");
 		assert_eq!(msg(|| { s.substring_from(5); }), "Range [5, 4) out of bounds for length 4");
 		assert_eq!(msg(|| { s.substring_replace_char(3, 2, 0x61, 0x62); }), "Range [3, 2) out of bounds for length 4");
+	}
+
+	#[test]
+	fn java_hash_unrolled_equals_sequential() {
+		fn seq(u: &[u16]) -> i32 {
+			let mut h: i32 = 0;
+			for &c in u {
+				h = h.wrapping_mul(31).wrapping_add(c as i32);
+			}
+			h
+		}
+		// xorshift: deterministic pseudo-random UTF-16 (incl. surrogates and 0xFFFF)
+		let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+		let mut next = || {
+			x ^= x << 13;
+			x ^= x >> 7;
+			x ^= x << 17;
+			x
+		};
+		for len in 0..=200usize {
+			for _ in 0..20 {
+				let v: Vec<u16> = (0..len)
+					.map(|_| {
+						let r = next();
+						if r & 3 == 0 { (r >> 8) as u16 } else { 0x20 + ((r >> 8) % 95) as u16 }
+					})
+					.collect();
+				assert_eq!(java_hash_units(&v), seq(&v), "len {len}");
+			}
+		}
+	}
+
+	#[test]
+	fn from_str_same_units_as_encode_utf16() {
+		for s in ["", "a", "hello", "ascii only 0123", "\u{e9}t\u{e9}", "\u{1F600}x\u{FF61}", "mixed \u{4e2d}\u{6587} text"] {
+			let expect: Vec<u16> = s.encode_utf16().collect();
+			assert_eq!(&*JStr::from(s).0, &expect[..]);
+			assert_eq!(&*JStr::from(s.to_string()).0, &expect[..]);
+		}
 	}
 
 	#[test]

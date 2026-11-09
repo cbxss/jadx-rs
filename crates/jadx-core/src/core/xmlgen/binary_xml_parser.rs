@@ -28,6 +28,7 @@ use crate::java::fmt::int_to_hex_string;
 use crate::java::io::InputStream;
 use crate::java::util::{HashMap, HashSet, Random};
 use crate::java::{JResult, JStr, JStrBuilder};
+use std::sync::Arc;
 
 // JAVA: `private static final Logger LOG` — replaced by `tracing::*!` with the same text.
 
@@ -46,7 +47,9 @@ pub struct BinaryXMLParser<'a> {
 	attr_new_line: bool,
 
 	/// OWNERSHIP.tsv: `Option<HashMap<i32, JStr>>`; always set by the constructor.
-	res_names: Option<HashMap<i32, JStr>>,
+	/// Java `resNames = constStorage.getResourcesNames()` is a reference to the one map object,
+	/// also handed to each `ValuesParser`: an `Arc` to the same map.
+	res_names: Option<Arc<HashMap<i32, JStr>>>,
 	ns_map: Option<HashMap<JStr, JStr>>,
 	ns_map_generated: Option<HashSet<JStr>>,
 	defined_namespaces: Option<HashSet<JStr>>,
@@ -98,7 +101,7 @@ impl<'a> BinaryXMLParser<'a> {
 		let attr_new_line = !root.get_args().is_skip_xml_pretty_print();
 		let res_names = match java_try(|| {
 			let const_storage = root.get_const_values();
-			Ok(const_storage.get_resources_names().clone())
+			Ok(Arc::clone(const_storage.get_resources_names()))
 		}) {
 			Ok(v) => v,
 			Err(e) if e.is_instance_of(&EXCEPTION) => {
@@ -205,10 +208,11 @@ impl<'a> BinaryXMLParser<'a> {
 					// clone: the string data is immutable after parsing, and the only mutable state
 					// is the `cache`, filled by `get` (memoization of the same decoded value) or by
 					// `put` (never called on these instances), so lookups return the same strings.
+					// `resNames` is shared as in Java (an `Arc` handle to the same map).
 					let strings = self.base.parse_string_pool_no_type()?;
 					self.values_parser = Some(ValuesParser::new(
 						Some(strings.clone()),
-						self.res_names.clone().expect("NullPointerException: BinaryXMLParser.resNames"),
+						Arc::clone(self.res_names.as_ref().expect("NullPointerException: BinaryXMLParser.resNames")),
 					));
 					self.strings = Some(strings);
 				}

@@ -826,6 +826,21 @@ pub fn is_instance_of(root: &RootNode, type_: &ArgType, of: &ArgType) -> bool {
     root.get_clsp().is_implements(&type_.get_object(), &of.get_object())
 }
 
+impl ArgType {
+    /// `getObject().hashCode()` for an object type. Java's `ObjectType` constructor stores
+    /// `this.hash = objName.hashCode()` (objName is final), so for that kind the stored hash is
+    /// the value; other kinds compute it.
+    pub fn object_name_java_hash(&self) -> i32 {
+        match &self.0.kind {
+            ArgTypeKind::ObjectType(value) => {
+                debug_assert_eq!(self.0.hash, value.obj_name.java_hash());
+                self.0.hash
+            }
+            _ => self.get_object_ref().java_hash(),
+        }
+    }
+}
+
 pub fn is_cls_known(root: &RootNode, cls: &ArgType) -> bool {
     if cls.is_object() {
         return root.get_clsp().is_cls_known(&cls.get_object());

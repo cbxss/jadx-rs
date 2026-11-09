@@ -115,7 +115,7 @@ impl IResTableParser for ResTableProtoParser {
 	// JAVA: synchronized(this) — dropped (single-threaded).
 	fn decode_files(&self, root: &mut RootNode) -> ResContainer {
 		let res_storage = self.res_storage_ref();
-		let mut vp = ValuesParser::new(Some(BinaryXMLStrings::new()), res_storage.get_resources_names());
+		let mut vp = ValuesParser::new(Some(BinaryXMLStrings::new()), std::sync::Arc::new(res_storage.get_resources_names()));
 		let manifest_attributes = root.init_manifest_attributes();
 		let root: &RootNode = root;
 		let manifest_attributes_ref = manifest_attributes.get_ref();
