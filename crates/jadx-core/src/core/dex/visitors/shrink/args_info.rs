@@ -11,7 +11,8 @@ use crate::core::dex::visitors::shrink::wrap_info::WrapInfo;
 use crate::core::utils::empty_bit_set;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::utils;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, MethodBody};
+use crate::core::dex::instructions::args::insn_arg::InsnArgKind;
 use crate::ir::{ArgId, InsnId};
 use crate::java::util::BitSet;
 use crate::java::{JList, JStr, JStrBuilder};
@@ -268,15 +269,19 @@ fn add_args(cx: &Ctx<'_>, insn: InsnId, args: &mut JList<ArgId>) {
 		args.add_all(IfCondition::get_register_args(cx, condition));
 	}
 	// JAVA: for-each over insn.getArguments() (twice); nothing here modifies the list.
-	let arguments: &[ArgId] = InsnNode::get_arguments(cx, insn);
-	for arg in arguments.iter() {
-		if InsnArg::is_register(cx, *arg) {
-			args.add(*arg);
+	// PORTING.md 31 b) C3: the body is borrowed once for both loops; `isRegister()` /
+	// `isInsnWrap()` are the arg kind tests (`RegisterArg` / `InsnWrapArg` return true, every other
+	// kind false), `getWrapInsn()` the wrapped insn.
+	let body: &MethodBody = cx.body();
+	let arguments: &[ArgId] = &body.insns[insn].arguments;
+	for &arg in arguments.iter() {
+		if matches!(body.args[arg].kind, InsnArgKind::RegisterArg(_)) {
+			args.add(arg);
 		}
 	}
-	for arg in arguments.iter() {
-		if InsnArg::is_insn_wrap(cx, *arg) {
-			add_args(cx, InsnWrapArg::get_wrap_insn(cx, *arg), args);
+	for &arg in arguments.iter() {
+		if let InsnArgKind::InsnWrapArg(wrap) = &body.args[arg].kind {
+			add_args(cx, wrap.wrapped_insn(), args);
 		}
 	}
 }
@@ -291,4 +296,86 @@ pub(crate) fn used_arg_assign(cx: &Ctx<'_>, insn: InsnId, args: &BitSet) -> bool
 		return false;
 	};
 	args.get_int(RegisterArg::get_reg_num(cx, result))
+}
+
+#[cfg(test)]
+mod c3_tests {
+	//! PORTING.md 31 c (review of 31 b C3): `addArgs` with the body borrowed once and the arg kinds
+	//! matched directly gives the same list as the accessor-based loops it replaced.
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::instructions::args::{arg_type, insn_arg};
+	use crate::core::dex::nodes::root_node::RootNode;
+	use crate::ir::context::Unit;
+	use crate::ir::{ClassId, Epoch, MethodId, UnitId};
+
+	/// The loops before C3: `InsnArg::is_register` / `is_insn_wrap` / `InsnWrapArg::get_wrap_insn`.
+	fn add_args_old(cx: &Ctx<'_>, insn: InsnId, args: &mut JList<ArgId>) {
+		let arguments: &[ArgId] = InsnNode::get_arguments(cx, insn);
+		for arg in arguments.iter() {
+			if InsnArg::is_register(cx, *arg) {
+				args.add(*arg);
+			}
+		}
+		for arg in arguments.iter() {
+			if InsnArg::is_insn_wrap(cx, *arg) {
+				add_args_old(cx, InsnWrapArg::get_wrap_insn(cx, *arg), args);
+			}
+		}
+	}
+
+	#[test]
+	#[allow(deprecated)]
+	fn c3_add_args_same_as_accessor_loops() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let m = MethodId(0);
+		let mut unit = Unit::new(UnitId(0), ClassId(0));
+		unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+		let mut cx = Ctx::new(&mut root, &mut unit, Some(m));
+		let mut rng: u64 = 0x2545_f491_4f6c_dd1d;
+		let mut next = |n: u64| {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			rng % n
+		};
+		let mut reg = 0i32;
+		for _ in 0..200 {
+			// a random tree of ARITH insns, 0-4 args each: registers, literals, wrapped insns
+			let depth = 1 + next(4);
+			let mut child: Option<InsnId> = None;
+			for _ in 0..depth {
+				let mut args: JList<ArgId> = JList::new();
+				for _ in 0..next(5) {
+					let a = match next(3) {
+						0 => {
+							reg += 1;
+							insn_arg::reg_int_arg_type(&mut cx, reg, Some(arg_type::INT.clone()))
+						}
+						1 => insn_arg::lit_long_arg_type(&mut cx, next(100) as i64, Some(arg_type::INT.clone())),
+						_ => {
+							let leaf = InsnNode::new_insn_type_list(&mut cx, InsnType::NEG, JList::new());
+							insn_arg::wrap_arg(&mut cx, leaf)
+						}
+					};
+					args.add(a);
+				}
+				if let Some(c) = child.take() {
+					let pos = next(args.len() as u64 + 1) as usize;
+					args.insert(pos, insn_arg::wrap_arg(&mut cx, c));
+				}
+				reg += 1;
+				let r = insn_arg::reg_int_arg_type(&mut cx, reg, Some(arg_type::INT.clone()));
+				if next(2) == 0 {
+					args.add(r);
+				}
+				child = Some(InsnNode::new_insn_type_list(&mut cx, InsnType::ARITH, args));
+			}
+			let top = child.unwrap();
+			let mut expected = JList::new();
+			add_args_old(&cx, top, &mut expected);
+			let actual = get_args_insn_node(&cx, top);
+			assert_eq!(expected.iter().copied().collect::<Vec<ArgId>>(), actual.iter().copied().collect::<Vec<ArgId>>());
+		}
+	}
 }

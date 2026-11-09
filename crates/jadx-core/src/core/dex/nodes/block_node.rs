@@ -34,7 +34,7 @@ use crate::core::utils::empty_bit_set;
 use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_EXCEPTION};
 use crate::core::utils::insn_utils;
 use crate::core::utils::utils::lock_list;
-use crate::ir::context::{Ctx, JavaToString};
+use crate::ir::context::{Ctx, JavaToString, MethodBody};
 use crate::ir::{BlockId, InsnId, LoopId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 // JAVA: needs crate::java::util::BitSet (not yet in shared core; same path as empty_bit_set.rs).
@@ -228,6 +228,21 @@ impl BlockNode {
 	/// Java `public int getCId()`.
 	pub fn get_c_id(cx: &Ctx<'_>, this: BlockId) -> i32 {
 		cx.body().blocks[this].cid
+	}
+
+	/// PORTING.md 31 b) C3: `getCId()` read from a body the caller borrowed once for its loop
+	/// (`cx.body()`), instead of resolving the body again per call.
+	#[inline]
+	pub fn c_id_in(body: &MethodBody, this: BlockId) -> i32 {
+		body.blocks[this].cid
+	}
+
+	/// PORTING.md 31 b) C3: `getCleanSuccessors()` (`clean`) or `getSuccessors()` read from a body
+	/// the caller borrowed once (`cx.body()`).
+	#[inline]
+	pub fn successors_in(body: &MethodBody, this: BlockId, clean: bool) -> &[BlockId] {
+		let b = &body.blocks[this];
+		if clean { b.clean_successors_of() } else { &b.successors }
 	}
 
 	/// Java package-private `void setPos(int id)`.

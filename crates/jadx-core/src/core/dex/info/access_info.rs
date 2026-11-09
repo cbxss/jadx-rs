@@ -6,7 +6,6 @@ use jadx_input_api::api::plugins::input::data::access_flags;
 
 use crate::core::consts;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
-use crate::ir::Shared;
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::fmt::int_to_hex_string;
 use crate::java::jstr::{JStr, JStrBuilder};
@@ -14,10 +13,19 @@ use crate::java::util::JavaEnum;
 
 pub const VISIBILITY_FLAGS: i32 = access_flags::PUBLIC | access_flags::PROTECTED | access_flags::PRIVATE;
 
-/// TYPES.tsv: scope `value`, equality `identity`; cloning copies the Java reference.
+/// TYPES.tsv: scope `value`, equality `identity`.
+///
+/// PORTING.md 31 a M5: stored by value (8 bytes) instead of behind a `Shared` handle (48 bytes
+/// with its header). Java's `AccessInfo` is immutable (both fields final, no setter; `add`,
+/// `remove`, `changeVisibility` and `getVisibility` return `this` or a new object), so a copy
+/// can never observe a mutation through another reference. The only place Java observes its
+/// reference identity is `FixAccessModifiers.changeVisibility` (`newAccFlags != accessFlags`),
+/// which is answered with Java's own condition for `changeVisibility` returning `this`
+/// (`change_visibility_returns_this`). No `equals`/`hashCode`, identity hash or map key uses it.
 #[derive(Clone)]
-pub struct AccessInfo(Shared<AccessInfoData>);
+pub struct AccessInfo(AccessInfoData);
 
+#[derive(Clone)]
 struct AccessInfoData {
 	/// OWNERSHIP.tsv: `i32`, final.
 	acc_flags: i32,
@@ -71,7 +79,7 @@ impl fmt::Display for AFType {
 
 impl AccessInfo {
 	pub fn new(access_flags: i32, type_: AFType) -> AccessInfo {
-		AccessInfo(Shared::new(AccessInfoData { acc_flags: access_flags, type_ }))
+		AccessInfo(AccessInfoData { acc_flags: access_flags, type_ })
 	}
 
 	// JAVA: @MagicConstant(valuesFromClass = AccessFlags.class)
@@ -224,7 +232,7 @@ impl AccessInfo {
 	}
 
 	pub fn get_type(&self) -> AFType {
-		self.0.get().type_
+		self.0.type_
 	}
 
 	pub fn make_string(&self, show_hidden: bool) -> JStr {
@@ -322,7 +330,7 @@ impl AccessInfo {
 	}
 
 	pub fn raw_value(&self) -> i32 {
-		self.0.get().acc_flags
+		self.0.acc_flags
 	}
 
 	/// Java `toString()`.
@@ -346,8 +354,10 @@ impl fmt::Display for AccessInfo {
 }
 
 impl AccessInfo {
-	/// Java reference equality, delegated to `Shared::ptr_eq` rather than flag equality.
-	pub fn ptr_eq(&self, other: &AccessInfo) -> bool {
-		self.0.ptr_eq(&other.0)
+	/// PORTING.md 31 a M5: Java `changeVisibility(flag) == this` (reference identity of the
+	/// result), i.e. the early `return this` branch of `changeVisibility`: the current visibility
+	/// bits already equal `flag`. Every other branch returns a new object.
+	pub fn change_visibility_returns_this(&self, flag: i32) -> bool {
+		(self.raw_value() & VISIBILITY_FLAGS) == flag
 	}
 }

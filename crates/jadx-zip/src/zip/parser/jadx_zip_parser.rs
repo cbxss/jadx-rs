@@ -177,9 +177,11 @@ impl JadxZipParser {
 		let file_len = size as i32;
 		if file_len < 100 * 1024 * 1024 {
 			// load files smaller than 100MB directly into memory
-			let mut bytes: Box<[i8]> = vec![0i8; file_len as usize].into_boxed_slice();
+			// PORTING.md 31 a M3: the array is allocated once, as the buffer's shared backing array
+			// (before: a `Box<[i8]>` that `ByteBuffer.wrap` copied into an `Arc`).
+			let mut bytes: std::sync::Arc<[i8]> = jadx_java::java::nio::new_zeroed_byte_array(file_len as usize);
 			// JAVA: raFile.readFully(bytes);
-			ra_file.read_fully_byte_arr(&mut bytes)?;
+			ra_file.read_fully_byte_arr(std::sync::Arc::get_mut(&mut bytes).expect("new array is unshared"))?;
 			// JAVA: byteBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
 			self.byte_buffer = Some(ByteBuffer::wrap(bytes).order(jadx_java::java::nio::ByteOrder::LITTLE_ENDIAN));
 			// JAVA: raFile.close();

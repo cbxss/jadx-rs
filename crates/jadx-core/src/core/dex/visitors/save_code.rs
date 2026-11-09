@@ -132,9 +132,10 @@ pub fn get_file_extension(root: &RootNode) -> JStr {
 /// catches `Exception` and logs "Save file error", so the observable difference is only the
 /// logged exception class/message.
 fn print_writer_file_utf8_println(file: &File, s: &JStr) -> JResult<()> {
-	let mut bytes = jio::get_bytes(s, Charset::UTF_8);
 	// JAVA: System.lineSeparator()
 	let line_separator: &[u8] = if cfg!(windows) { b"\r\n" } else { b"\n" };
+	// PORTING.md 31 a M2: room for the separator up front (no realloc + copy of the whole file).
+	let mut bytes = jio::get_bytes_reserve(s, Charset::UTF_8, line_separator.len());
 	bytes.extend(line_separator.iter().map(|&b| b as i8));
 	files::write(&file.to_path(), &bytes)
 }

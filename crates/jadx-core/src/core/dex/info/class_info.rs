@@ -501,6 +501,11 @@ impl ClassInfo {
     }
 
     pub fn compare_to(root: &RootNode, this: ClassInfoId, other: ClassInfoId) -> Ordering {
+        // PORTING.md 31 b) C5: the same ClassInfo object compares its raw name with itself, which
+        // Java's `String.compareTo` answers 0 for; skip the name comparison.
+        if this == other {
+            return Ordering::Equal;
+        }
         Self::get_raw_name(root, this).java_cmp(Self::get_raw_name(root, other))
     }
 }

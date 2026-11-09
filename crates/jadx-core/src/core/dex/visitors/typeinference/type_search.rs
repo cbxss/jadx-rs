@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use crate::core::clsp::clsp_graph::Implementations;
+use crate::core::clsp::clsp_graph::ClspNode;
+use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::consts;
 use crate::core::dex::instructions::args::arg_type::{self, ArgType};
 use crate::core::dex::instructions::args::insn_arg::InsnArg;
@@ -19,7 +20,7 @@ use crate::core::dex::visitors::typeinference::i_type_constraint::ITypeConstrain
 use crate::core::dex::visitors::typeinference::type_compare::TypeCompare;
 use crate::core::dex::visitors::typeinference::type_compare_enum::TypeCompareEnum;
 use crate::core::dex::visitors::typeinference::type_search_state::TypeSearchState;
-use crate::core::dex::visitors::typeinference::type_update::TypeUpdate;
+use crate::core::dex::visitors::typeinference::type_update::{HoistedBound, TypeUpdate};
 use crate::core::dex::visitors::typeinference::type_update_result::TypeUpdateResult;
 use crate::ir::context::{Ctx, JavaToString};
 use crate::ir::{ArgId, InsnId, MethodId, Shared, SsaVarId};
@@ -50,9 +51,11 @@ const CANDIDATES_COUNT_LIMIT: i32 = 10;
 /// `ArgType::object`; the mapping is pure, so `Implementations` is mapped one class at a time by
 /// the candidate loop, which stops at `CANDIDATES_COUNT_LIMIT` (a wildcard use type narrows to
 /// every class extending `java.lang.Object`).
-enum NarrowTypes {
+enum NarrowTypes<'a> {
 	List(Vec<ArgType>),
-	Implementations(Implementations),
+	/// `getImplementations(clsName)` of this class name; the set itself is built (or, when the
+	/// bounds allow it, skipped) by `add_implementation_candidates` (PORTING.md 31 b) C2(a)).
+	Implementations(&'a JStr),
 }
 const SEARCH_ITERATION_LIMIT: i32 = 1_000_000;
 
@@ -77,13 +80,18 @@ impl TypeSearch {
 			cx.root.arenas.methods[self.mth].notification_attr_node.add_warn_comment_string(msg.build());
 			return false;
 		}
-		let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, self.mth).to_vec();
-		for &v in &s_vars {
+		// PORTING.md 31 b) C10: Java iterates the live `mth.getSVars()` list; neither loop adds or
+		// removes SSA variables (they only write this search's state), so it is walked by index
+		// instead of being copied twice.
+		let mut i = 0usize;
+		while let Some(&v) = MethodNode::get_s_vars(cx, self.mth).get(i) {
 			self.fill_type_candidates(cx, v);
+			i += 1;
 		}
-		let s_vars: Vec<SsaVarId> = MethodNode::get_s_vars(cx, self.mth).to_vec();
-		for &v in &s_vars {
+		let mut i = 0usize;
+		while let Some(&v) = MethodNode::get_s_vars(cx, self.mth).get(i) {
 			self.collect_constraints(cx, v);
+			i += 1;
 		}
 
 		// quick search for variables without dependencies
@@ -378,44 +386,51 @@ impl TypeSearch {
 
 		let mut assigns: LinkedHashSet<ArgType> = LinkedHashSet::default();
 		let mut uses: LinkedHashSet<ArgType> = LinkedHashSet::default();
-		// Snapshot of the live set (same bound objects); getType() below needs `&mut Ctx`.
-		let bounds_snapshot: TypeBounds = SSAVar::get_type_info(cx, ssa_var).get_bounds().clone();
-		let bounds: &TypeBounds = &bounds_snapshot;
-		for key in bounds.iter() {
-			let bound_handle: Shared<dyn ITypeBound> = type_bound_of(key);
+		// PORTING.md 31 b) C10: the live set's bound objects, in its iteration order (getType()
+		// below needs `&mut Ctx`); a handle list instead of a clone of the whole `TypeBounds` set.
+		let bound_handles: Vec<Shared<dyn ITypeBound>> =
+			SSAVar::get_type_info(cx, ssa_var).get_bounds().iter().map(type_bound_of).collect();
+		// PORTING.md 31 b) C2(b): Java calls `bound.getType()` again for every candidate in
+		// `inBounds`; the value is a loop invariant of this call (see `TypeUpdate::in_bounds_hoisted`),
+		// so the types computed by this loop are kept for the candidate checks below. A local of
+		// this call, dropped when it returns.
+		let mut bounds: Vec<HoistedBound> = Vec::with_capacity(bound_handles.len());
+		for bound_handle in bound_handles.iter() {
 			let bound = bound_handle.get();
-			if bound.get_bound() == BoundEnum::ASSIGN {
-				assigns.insert(bound.get_type_cx(cx).expect("NPE: ITypeBound.getType()"));
+			let bound_enum = bound.get_bound();
+			let bound_type: ArgType = bound.get_type_cx(cx).expect("NPE: ITypeBound.getType()");
+			if bound_enum == BoundEnum::ASSIGN {
+				assigns.insert(bound_type.clone());
 			} else {
-				uses.insert(bound.get_type_cx(cx).expect("NPE: ITypeBound.getType()"));
+				uses.insert(bound_type.clone());
 			}
+			bounds.push(HoistedBound { bound: bound_enum, type_: bound_type });
 		}
+		drop(bound_handles);
+		let bounds: &[HoistedBound] = &bounds;
+		// `TypeUpdate` clones share the same Java object.
+		let type_update = cx.root.get_type_update().clone();
 
 		let mut candidate_types: LinkedHashSet<ArgType> = LinkedHashSet::default();
-		self.add_candidate_types(cx, bounds, &mut candidate_types, assigns.iter());
-		self.add_candidate_types(cx, bounds, &mut candidate_types, uses.iter());
+		Self::add_candidate_types(&*cx.root, &type_update, bounds, &mut candidate_types, assigns.iter());
+		Self::add_candidate_types(&*cx.root, &type_update, bounds, &mut candidate_types, uses.iter());
 
 		for assign_type in assigns.iter() {
 			let wider = self.get_wider_types(cx, assign_type);
-			self.add_candidate_types(cx, bounds, &mut candidate_types, wider.iter());
+			Self::add_candidate_types(&*cx.root, &type_update, bounds, &mut candidate_types, wider.iter());
 		}
 		for use_type in uses.iter() {
-			match self.get_narrow_types(cx, use_type) {
-				NarrowTypes::List(narrow) => self.add_candidate_types(cx, bounds, &mut candidate_types, narrow.iter()),
-				NarrowTypes::Implementations(narrow) => {
-					// add_candidate_types over the mapped list, mapping one class at a time.
-					let type_update = cx.root.get_type_update().clone();
-					for node in narrow.nodes() {
-						let candidate_type: ArgType = cx.root.get_clsp().get_node_type(&*cx.root, node);
-						if Self::add_candidate_type_with(cx, &type_update, bounds, &mut candidate_types, &candidate_type) {
-							break;
-						}
-					}
+			match self.get_narrow_types(use_type) {
+				NarrowTypes::List(narrow) => {
+					Self::add_candidate_types(&*cx.root, &type_update, bounds, &mut candidate_types, narrow.iter())
+				}
+				NarrowTypes::Implementations(cls_name) => {
+					add_implementation_candidates(&*cx.root, &type_update, bounds, cls_name, &mut candidate_types)
 				}
 			}
 		}
 
-		self.add_usage_type_candidates(cx, ssa_var, bounds, &mut candidate_types);
+		self.add_usage_type_candidates(cx, ssa_var, &type_update, bounds, &mut candidate_types);
 
 		let size = candidate_types.len() as i32;
 		if size == 0 {
@@ -452,7 +467,8 @@ impl TypeSearch {
 		&self,
 		cx: &mut Ctx<'_>,
 		ssa_var: SsaVarId,
-		bounds: &TypeBounds,
+		type_update: &TypeUpdate,
+		bounds: &[HoistedBound],
 		candidate_types: &mut LinkedHashSet<ArgType>,
 	) {
 		let use_list: Vec<ArgId> = SSAVar::get_use_list(cx, ssa_var).iter().copied().collect();
@@ -464,7 +480,7 @@ impl TypeSearch {
 					let aput_type: ArgType =
 						InsnArg::get_type(cx, InsnNode::get_arg(cx, parent_insn, 2)).expect("NPE: InsnArg.getType()");
 					if aput_type.is_type_known() {
-						self.add_candidate_type(cx, bounds, candidate_types, arg_type::array_arg_type(&aput_type));
+						Self::add_candidate_type(&*cx.root, type_update, bounds, candidate_types, arg_type::array_arg_type(&aput_type));
 					}
 				}
 			}
@@ -472,31 +488,29 @@ impl TypeSearch {
 	}
 
 	fn add_candidate_types<'a>(
-		&self,
-		cx: &mut Ctx<'_>,
-		bounds: &TypeBounds,
+		root: &RootNode,
+		type_update: &TypeUpdate,
+		bounds: &[HoistedBound],
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_types: impl IntoIterator<Item = &'a ArgType>,
 	) {
-		// PERF: one `TypeUpdate` handle for the whole loop (clones share the same Java object).
-		let type_update = cx.root.get_type_update().clone();
 		for candidate_type in candidate_types {
-			if Self::add_candidate_type_with(cx, &type_update, bounds, collected_types, candidate_type) {
+			if Self::add_candidate_type_with(root, type_update, bounds, collected_types, candidate_type) {
 				return;
 			}
 		}
 	}
 
-	/// `addCandidateType` with the root `TypeUpdate` handle already taken; the candidate is only
-	/// cloned when it is collected.
+	/// `addCandidateType` for a borrowed candidate; the candidate is only cloned when it is
+	/// collected. `bounds` carry their types (PORTING.md 31 b) C2(b)).
 	fn add_candidate_type_with(
-		cx: &mut Ctx<'_>,
+		root: &RootNode,
 		type_update: &TypeUpdate,
-		bounds: &TypeBounds,
+		bounds: &[HoistedBound],
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_type: &ArgType,
 	) -> bool {
-		if candidate_type.is_type_known() && type_update.in_bounds_set_arg_type(cx, bounds, candidate_type) {
+		if candidate_type.is_type_known() && type_update.in_bounds_hoisted(root, bounds, candidate_type) {
 			collected_types.insert(candidate_type.clone());
 			if collected_types.len() as i32 > CANDIDATES_COUNT_LIMIT {
 				return true;
@@ -506,19 +520,13 @@ impl TypeSearch {
 	}
 
 	fn add_candidate_type(
-		&self,
-		cx: &mut Ctx<'_>,
-		bounds: &TypeBounds,
+		root: &RootNode,
+		type_update: &TypeUpdate,
+		bounds: &[HoistedBound],
 		collected_types: &mut LinkedHashSet<ArgType>,
 		candidate_type: ArgType,
 	) -> bool {
-		if candidate_type.is_type_known()
-			&& {
-				// `TypeUpdate` clones share the same Java object.
-				let type_update = cx.root.get_type_update().clone();
-				type_update.in_bounds_set_arg_type(cx, bounds, &candidate_type)
-			}
-		{
+		if candidate_type.is_type_known() && type_update.in_bounds_hoisted(root, bounds, &candidate_type) {
 			collected_types.insert(candidate_type);
 			if collected_types.len() as i32 > CANDIDATES_COUNT_LIMIT {
 				return true;
@@ -541,7 +549,7 @@ impl TypeSearch {
 		Vec::new()
 	}
 
-	fn get_narrow_types(&self, cx: &Ctx<'_>, type_: &ArgType) -> NarrowTypes {
+	fn get_narrow_types<'a>(&self, type_: &'a ArgType) -> NarrowTypes<'a> {
 		if type_.is_type_known() {
 			if type_.is_object() {
 				if *type_ == *arg_type::OBJECT {
@@ -550,7 +558,7 @@ impl TypeSearch {
 				}
 				// JAVA: clsp.getImplementations(type.getObject()).stream().map(ArgType::object)
 				// .collect(Collectors.toList()); mapped lazily by the caller (see NarrowTypes).
-				return NarrowTypes::Implementations(cx.root.get_clsp().get_implementation_nodes(type_.get_object_ref()));
+				return NarrowTypes::Implementations(type_.get_object_ref());
 			}
 		} else {
 			return NarrowTypes::List(self.expand_unknown_type(type_));
@@ -707,5 +715,462 @@ impl ITypeConstraint for PhiTypeConstraint {
 impl JavaToString for PhiTypeConstraint {
 	fn java_to_string(&self, cx: &Ctx<'_>) -> JStr {
 		self.base.to_jstring(cx)
+	}
+}
+
+// ---- PORTING.md 31 b) C2(a): exact candidate prefilter for `getImplementations` candidates ----
+//
+// For a use type `T` that is a known object type other than `Object`, Java's `getNarrowTypes`
+// returns `getImplementations(T.getObject())` mapped through `ArgType.object`, and
+// `addCandidateTypes` runs `inBounds` on every element in list order until it collected more than
+// `CANDIDATES_COUNT_LIMIT` types. A wildcard use type (`? super T`, `?`, ...) has object name
+// `java.lang.Object`, so the list is every class of the app plus the classpath, and nearly all of
+// them are rejected.
+//
+// The prefilter below decides, from each bound's kind and type only, a superset of the
+// implementations a bound can accept, and then runs the unchanged per-candidate check on that
+// superset only, in the original (class name) order. A skipped candidate is one the original loop
+// rejects; it is skipped only when the original check of it could have had no observable effect:
+// every candidate is a plain known class (`ClassInfo` types are plain `ObjectType`s), and the
+// prefilter is used only when no bound can make `TypeCompare` return `UNKNOWN` (the only log line
+// in `checkBound`) for such a candidate. Otherwise (`None`) the original loop runs on every
+// implementation. The accepted candidates, their order, the limit and every log line are unchanged.
+
+/// The implementations one bound can accept (a superset); see `plain_class_mask`.
+enum PlainMask {
+	/// No restriction.
+	All,
+	/// Rejects every plain known class.
+	Nothing,
+	/// Accepts at most the class `java.lang.Object`.
+	OnlyObject,
+	/// Accepts at most the class itself and the classes implementing it (`isImplements(c, b)`).
+	SelfAndDesc(ClspNode),
+	/// Accepts at most the class itself, `java.lang.Object` and the class's known ancestors.
+	SelfObjAnc(ClspNode),
+}
+
+/// The implementations to check, by `plain_class_survivors`.
+enum Survivors {
+	All,
+	Nothing,
+	/// At most these nodes, ascending.
+	Few(Vec<ClspNode>),
+	/// At most the nodes of this bitset.
+	Mask(Vec<u64>),
+}
+
+/// Superset of the plain known classes `C` that `checkBound(C, bound)` accepts, for a bound of
+/// kind `bound_enum` with type `bound_type`. `None` when `compareTypes(C, bound_type)` could return
+/// `UNKNOWN` (logs a warning) for some `C`, or the kind is not analysed (type variables with
+/// bounds, outer generic objects). Derivation (TypeCompare, `C` plain known, `C != bound_type`):
+/// - graph-free types (unknown, array, primitive, type variable without bounds): the result
+///   depends on `C` only through `C == Object` (`compareWithUnknown`, `compareArrayWithOtherType`,
+///   primitive/object conflict, `compareGenericTypeWithObject` with no extend types), so the real
+///   `checkBound` is evaluated on `Object` and on one other class;
+/// - plain object `B`: `EQUAL` for `C == B`; else `WIDER` for `C == Object`, `NARROW` for
+///   `B == Object`, `NARROW` for `isImplements(C, B)`, `WIDER` for `isImplements(B, C)`, `UNKNOWN`
+///   only when `B` is unknown, else `CONFLICT`. USE accepts EQUAL/NARROW, ASSIGN accepts EQUAL/WIDER
+///   (`NARROW` needs an unknown bound type);
+/// - generic object or wildcard `B` with object name `b`: `WIDER_BY_GENERIC` (accepted) for
+///   `C.getObject() == b`, otherwise as a plain object type named `b` (`B != Object`).
+fn plain_class_mask(
+	root: &RootNode,
+	type_update: &TypeUpdate,
+	bound_enum: BoundEnum,
+	bound_type: &ArgType,
+	obj_node: Option<ClspNode>,
+) -> Option<PlainMask> {
+	let graph_free = !bound_type.is_type_known()
+		|| bound_type.is_array()
+		|| bound_type.is_primitive()
+		|| (bound_type.is_generic_type() && bound_type.get_extend_types().is_empty());
+	if graph_free {
+		let accept_other = type_update.check_bound_enum(root, &arg_type::STRING, bound_enum, bound_type);
+		let accept_object = type_update.check_bound_enum(root, &arg_type::OBJECT, bound_enum, bound_type);
+		return Some(if accept_other {
+			PlainMask::All
+		} else if accept_object {
+			PlainMask::OnlyObject
+		} else {
+			PlainMask::Nothing
+		});
+	}
+	if !bound_type.is_object() || bound_type.is_generic_type() || bound_type.get_outer_type().is_some() {
+		return None;
+	}
+	// ObjectType, GenericObject or WildcardType; an unknown class could compare UNKNOWN.
+	let node = root.get_clsp().cls_node_of(bound_type.get_object_ref())?;
+	let use_bound = bound_enum == BoundEnum::USE;
+	if bound_type.is_generic() {
+		return Some(if !use_bound {
+			PlainMask::SelfObjAnc(node)
+		} else if Some(node) == obj_node {
+			PlainMask::All
+		} else {
+			PlainMask::SelfAndDesc(node)
+		});
+	}
+	if *bound_type == *arg_type::OBJECT {
+		return Some(if use_bound { PlainMask::All } else { PlainMask::OnlyObject });
+	}
+	Some(if use_bound { PlainMask::SelfAndDesc(node) } else { PlainMask::SelfObjAnc(node) })
+}
+
+/// Intersection of the bounds' `PlainMask`s, `None` when the prefilter cannot be used. Every
+/// bound before the first `Nothing` must be analysable: the original loop evaluates the bounds
+/// in order up to the first rejecting one.
+fn plain_class_survivors(root: &RootNode, type_update: &TypeUpdate, bounds: &[HoistedBound]) -> Option<Survivors> {
+	let clsp = root.get_clsp();
+	let obj_node = clsp.cls_node_of(arg_type::OBJECT.get_object_ref());
+	let mut few: Option<Vec<ClspNode>> = None;
+	let mut desc: Vec<ClspNode> = Vec::new();
+	for b in bounds {
+		let bound_type = &b.type_;
+		let set: Vec<ClspNode> = match plain_class_mask(root, type_update, b.bound, bound_type, obj_node)? {
+			PlainMask::All => continue,
+			PlainMask::Nothing => return Some(Survivors::Nothing),
+			PlainMask::SelfAndDesc(n) => {
+				desc.push(n);
+				continue;
+			}
+			PlainMask::OnlyObject => obj_node.into_iter().collect(),
+			PlainMask::SelfObjAnc(n) => {
+				let mut set = clsp.ancestor_nodes(n);
+				set.push(n);
+				set.extend(obj_node);
+				set.sort_unstable_by_key(|n| n.index());
+				set.dedup();
+				set
+			}
+		};
+		few = Some(match few {
+			None => set,
+			Some(prev) => prev.into_iter().filter(|n| set.contains(n)).collect(),
+		});
+	}
+	if let Some(few) = few {
+		return Some(Survivors::Few(few));
+	}
+	if desc.is_empty() {
+		return Some(Survivors::All);
+	}
+	let mut mask: Vec<u64> = vec![!0u64; clsp.node_count().div_ceil(64)];
+	for n in desc {
+		let mut bits = clsp.descendant_bits(n);
+		let i = n.index() as usize;
+		bits[i >> 6] |= 1u64 << (i & 63);
+		for (m, b) in mask.iter_mut().zip(bits.iter()) {
+			*m &= *b;
+		}
+	}
+	Some(Survivors::Mask(mask))
+}
+
+/// `addCandidateTypes(bounds, collectedTypes, getNarrowTypes(useType))` for a use type whose
+/// narrow types are `getImplementations(cls_name)` (PORTING.md 31 b) C2(a), see above).
+fn add_implementation_candidates(
+	root: &RootNode,
+	type_update: &TypeUpdate,
+	bounds: &[HoistedBound],
+	cls_name: &JStr,
+	collected_types: &mut LinkedHashSet<ArgType>,
+) {
+	let clsp = root.get_clsp();
+	match plain_class_survivors(root, type_update, bounds) {
+		None | Some(Survivors::All) => {
+			let narrow = clsp.get_implementation_nodes(cls_name);
+			for node in narrow.nodes() {
+				let candidate_type: ArgType = clsp.get_node_type(root, node);
+				if TypeSearch::add_candidate_type_with(root, type_update, bounds, collected_types, &candidate_type) {
+					break;
+				}
+			}
+		}
+		Some(Survivors::Nothing) => {}
+		Some(Survivors::Few(nodes)) => {
+			for node in nodes {
+				if !clsp.implementations_contain(cls_name, node) {
+					continue;
+				}
+				let candidate_type: ArgType = clsp.get_node_type(root, node);
+				if TypeSearch::add_candidate_type_with(root, type_update, bounds, collected_types, &candidate_type) {
+					break;
+				}
+			}
+		}
+		Some(Survivors::Mask(mask)) => {
+			let narrow = clsp.get_implementation_nodes(cls_name);
+			for node in narrow.nodes_masked(&mask) {
+				let candidate_type: ArgType = clsp.get_node_type(root, node);
+				if TypeSearch::add_candidate_type_with(root, type_update, bounds, collected_types, &candidate_type) {
+					break;
+				}
+			}
+		}
+	}
+}
+
+#[cfg(test)]
+mod c2_tests {
+	//! PORTING.md 31 b) C2(a): the prefiltered `getImplementations` candidates equal the
+	//! brute-force loop, over the android classpath graph (classes, interfaces, `Object`) with
+	//! plain, generic, wildcard, type-variable, array, primitive, unknown and unknown-class bounds.
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::instructions::args::arg_type::WildcardBound;
+
+	fn obj(name: &str) -> ArgType {
+		arg_type::object(&JStr::from(name))
+	}
+
+	fn pool() -> Vec<ArgType> {
+		let t = arg_type::generic_type_string(&JStr::from("T"));
+		vec![
+			arg_type::OBJECT.clone(),
+			arg_type::STRING.clone(),
+			obj("java.lang.Number"),
+			obj("java.lang.Integer"),
+			obj("java.io.Serializable"),
+			obj("java.lang.Comparable"),
+			obj("java.util.Collection"),
+			obj("java.util.ArrayList"),
+			obj("java.util.AbstractList"),
+			obj("a.b.Missing"),
+			arg_type::generic_arg_type_arg_type_varargs(&obj("java.util.List"), &[arg_type::STRING.clone()]),
+			arg_type::generic_arg_type_arg_type_varargs(&obj("java.util.ArrayList"), &[t.clone()]),
+			arg_type::generic_arg_type_arg_type_varargs(&obj("a.b.Missing"), &[arg_type::STRING.clone()]),
+			t.clone(),
+			arg_type::generic_type_string_arg_type(&JStr::from("N"), &obj("java.lang.Number")),
+			arg_type::wildcard(),
+			arg_type::wildcard_arg_type_wildcard_bound(&t, WildcardBound::SUPER),
+			arg_type::wildcard_arg_type_wildcard_bound(&obj("java.lang.Number"), WildcardBound::EXTENDS),
+			arg_type::wildcard_arg_type_wildcard_bound(&arg_type::STRING, WildcardBound::SUPER),
+			arg_type::array_arg_type(&arg_type::STRING),
+			arg_type::array_arg_type(&arg_type::INT),
+			arg_type::UNKNOWN_ARRAY.clone(),
+			arg_type::INT.clone(),
+			arg_type::BOOLEAN.clone(),
+			arg_type::UNKNOWN.clone(),
+			arg_type::UNKNOWN_OBJECT.clone(),
+			arg_type::NARROW.clone(),
+		]
+	}
+
+	/// The loop before C2(a): every implementation, in order, through the per-candidate check.
+	fn brute(root: &RootNode, tu: &TypeUpdate, bounds: &[HoistedBound], cls: &JStr, out: &mut LinkedHashSet<ArgType>) {
+		let clsp = root.get_clsp();
+		for node in clsp.get_implementation_nodes(cls).nodes() {
+			let c = clsp.get_node_type(root, node);
+			if TypeSearch::add_candidate_type_with(root, tu, bounds, out, &c) {
+				break;
+			}
+		}
+	}
+
+	/// When the prefilter is used, the original loop logs nothing: no evaluated bound compares
+	/// `UNKNOWN` with any implementation.
+	fn assert_no_unknown(root: &RootNode, tu: &TypeUpdate, bounds: &[HoistedBound], cls: &JStr) {
+		let clsp = root.get_clsp();
+		let tc = tu.get_type_compare();
+		let tc = tc.get_ref();
+		for node in clsp.get_implementation_nodes(cls).nodes() {
+			let c = clsp.get_node_type(root, node);
+			for b in bounds {
+				let t = &b.type_;
+				let r = tc.compare_types_arg_type_arg_type(root, &c, t);
+				assert_ne!(r, TypeCompareEnum::UNKNOWN, "{} vs {}", c, t);
+				if !tu.check_bound_enum(root, &c, b.bound, t) {
+					break;
+				}
+			}
+		}
+	}
+
+	fn check(root: &RootNode, tu: &TypeUpdate, combo: &[(BoundEnum, ArgType)], cls: &JStr, prefill: usize, used: &mut usize) {
+		let bounds: Vec<HoistedBound> =
+			combo.iter().map(|(e, t)| HoistedBound { bound: *e, type_: t.clone() }).collect();
+		let mut start: LinkedHashSet<ArgType> = LinkedHashSet::default();
+		for i in 0..prefill {
+			start.insert(obj(&format!("x.Prefill{i}")));
+		}
+		let mut expected = start.clone();
+		brute(root, tu, &bounds, cls, &mut expected);
+		let mut actual = start;
+		add_implementation_candidates(root, tu, &bounds, cls, &mut actual);
+		let e: Vec<&ArgType> = expected.iter().collect();
+		let a: Vec<&ArgType> = actual.iter().collect();
+		assert_eq!(e, a, "use {} bounds {:?}", cls, combo.iter().map(|(b, t)| format!("{:?} {}", b, t)).collect::<Vec<_>>());
+		match plain_class_survivors(root, tu, &bounds) {
+			None | Some(Survivors::All) => {}
+			Some(_) => {
+				*used += 1;
+				assert_no_unknown(root, tu, &bounds, cls);
+			}
+		}
+	}
+
+	#[test]
+	#[allow(deprecated)]
+	fn c2_prefilter_same_candidates_as_brute_force() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		root.load_classes(&[]);
+		root.init_class_path();
+		let root = root;
+		let tu = root.get_type_update().clone();
+		let pool = pool();
+		let mut options: Vec<(BoundEnum, ArgType)> = Vec::new();
+		for t in &pool {
+			options.push((BoundEnum::ASSIGN, t.clone()));
+			options.push((BoundEnum::USE, t.clone()));
+		}
+		let small: Vec<JStr> =
+			["java.util.Collection", "java.lang.Number", "java.util.AbstractList", "a.b.Missing"].map(JStr::from).to_vec();
+		let large: Vec<JStr> = ["java.lang.Object", "java.io.Serializable"].map(JStr::from).to_vec();
+		let mut used = 0usize;
+		for cls in small.iter() {
+			for a in &options {
+				check(&root, &tu, &[a.clone()], cls, 0, &mut used);
+				for b in &options {
+					check(&root, &tu, &[a.clone(), b.clone()], cls, 0, &mut used);
+				}
+			}
+		}
+		// whole-graph use types: singles, pairs with a few second bounds, sampled triples, prefilled
+		let seconds: Vec<usize> = vec![1, 3, 9, 20, 27, 31, 33, 37, 41, 51];
+		let mut rng: u64 = 0x2545_f491_4f6c_dd1d;
+		let mut next = |n: usize| {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			(rng % n as u64) as usize
+		};
+		for cls in large.iter() {
+			for a in &options {
+				check(&root, &tu, &[a.clone()], cls, 0, &mut used);
+				check(&root, &tu, &[a.clone()], cls, 7, &mut used);
+				for &s in &seconds {
+					check(&root, &tu, &[a.clone(), options[s % options.len()].clone()], cls, 0, &mut used);
+					check(&root, &tu, &[options[s % options.len()].clone(), a.clone()], cls, 0, &mut used);
+				}
+			}
+			for _ in 0..150 {
+				let combo = [options[next(options.len())].clone(), options[next(options.len())].clone(), options[next(options.len())].clone()];
+				check(&root, &tu, &combo, cls, next(12), &mut used);
+			}
+		}
+		assert!(used > 1000, "prefilter used {used} times");
+	}
+
+	/// `implementations_contain` is membership in `getImplementations` for every node.
+	#[test]
+	#[allow(deprecated)]
+	fn c2_implementations_contain_matches_set() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		root.load_classes(&[]);
+		root.init_class_path();
+		let clsp = root.get_clsp();
+		for cls in ["java.lang.Object", "java.util.Collection", "java.lang.Number", "java.lang.Comparable", "a.b.Missing"] {
+			let cls = JStr::from(cls);
+			let set: Vec<u32> = clsp.get_implementation_nodes(&cls).nodes().map(|n| n.index()).collect();
+			// every node: `Object`'s implementations plus `Object` itself
+			let all: Vec<ClspNode> = clsp
+				.get_implementation_nodes(&JStr::from("java.lang.Object"))
+				.nodes()
+				.chain(clsp.cls_node_of(&JStr::from("java.lang.Object")))
+				.collect();
+			assert_eq!(all.len(), clsp.node_count());
+			let mut found = 0;
+			for n in all {
+				let inside = clsp.implementations_contain(&cls, n);
+				assert_eq!(inside, set.binary_search(&n.index()).is_ok(), "{} {}", cls, n.index());
+				found += inside as usize;
+			}
+			assert_eq!(found, set.len());
+		}
+	}
+	/// PORTING.md 31 c (review of 31 b C2(a)): the same equivalence on a graph with app classes,
+	/// including classes whose superclass or interface is not in the graph (`MISSING` parent edges:
+	/// the `MISSING` filter in `ancestor_nodes`, `descendant_bits` / `implementations_contain` over
+	/// chains through a missing class) and an app class implementing a classpath interface.
+	#[test]
+	#[allow(deprecated)]
+	fn c2_prefilter_same_candidates_with_app_and_missing_parents() {
+		use crate::core::dex::nodes::class_node::add_synthetic_class_root_node_string_int;
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		root.load_classes(&[]);
+		// (name, superclass, interfaces)
+		let app: [(&str, &str, &[&str]); 7] = [
+			("app.A", "a.b.MissingBase", &["java.io.Serializable"]),
+			("app.B", "app.A", &[]),
+			("app.C", "java.util.ArrayList", &["app.MissingIface"]),
+			("app.D", "java.lang.Object", &["java.lang.Comparable"]),
+			("app.E", "a.b.MissingBase", &[]),
+			("app.F", "app.E", &["app.MissingIface", "java.lang.Runnable"]),
+			("app.G", "java.lang.Number", &[]),
+		];
+		for (name, sup, ifaces) in app {
+			let c = add_synthetic_class_root_node_string_int(&mut root, &JStr::from(name), 0);
+			root.arenas.classes[c].super_class = Some(obj(sup));
+			let mut l = JList::new();
+			for i in ifaces {
+				l.add(obj(i));
+			}
+			root.arenas.classes[c].interfaces = Some(l);
+		}
+		root.init_class_path();
+		let root = root;
+		let tu = root.get_type_update().clone();
+		let mut pool = pool();
+		pool.extend([
+			obj("app.A"),
+			obj("app.B"),
+			obj("app.C"),
+			obj("app.E"),
+			obj("a.b.MissingBase"),
+			obj("app.MissingIface"),
+			arg_type::generic_arg_type_arg_type_varargs(&obj("app.A"), &[arg_type::STRING.clone()]),
+			arg_type::wildcard_arg_type_wildcard_bound(&obj("app.A"), WildcardBound::SUPER),
+		]);
+		let mut options: Vec<(BoundEnum, ArgType)> = Vec::new();
+		for t in &pool {
+			options.push((BoundEnum::ASSIGN, t.clone()));
+			options.push((BoundEnum::USE, t.clone()));
+		}
+		let mut used = 0usize;
+		for cls in ["a.b.MissingBase", "app.MissingIface", "app.A", "app.E", "java.util.AbstractList", "java.lang.Number"] {
+			let cls = JStr::from(cls);
+			for a in &options {
+				check(&root, &tu, &[a.clone()], &cls, 0, &mut used);
+				for b in &options {
+					check(&root, &tu, &[a.clone(), b.clone()], &cls, 0, &mut used);
+				}
+			}
+		}
+		let mut rng: u64 = 0x9e37_79b9_7f4a_7c15;
+		let mut next = |n: usize| {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			(rng % n as u64) as usize
+		};
+		for cls in ["java.lang.Object", "java.io.Serializable"] {
+			let cls = JStr::from(cls);
+			for a in &options {
+				check(&root, &tu, &[a.clone()], &cls, 0, &mut used);
+				check(&root, &tu, &[a.clone()], &cls, 5, &mut used);
+			}
+			for _ in 0..120 {
+				let combo = [options[next(options.len())].clone(), options[next(options.len())].clone()];
+				check(&root, &tu, &combo, &cls, next(12), &mut used);
+			}
+		}
+		assert!(used > 1000, "prefilter used {used} times");
+		// the app chains through the missing parent are in the graph
+		let clsp = root.get_clsp();
+		for (cls, member) in [("a.b.MissingBase", "app.B"), ("app.MissingIface", "app.F"), ("java.io.Serializable", "app.B")] {
+			let n = clsp.cls_node_of(&JStr::from(member)).unwrap();
+			assert!(clsp.implementations_contain(&JStr::from(cls), n), "{member} implements {cls}");
+		}
 	}
 }

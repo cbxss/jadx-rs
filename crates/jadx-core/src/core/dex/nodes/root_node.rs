@@ -57,7 +57,7 @@ use crate::core::xmlgen::resource_storage::ResourceStorage;
 use crate::core::xmlgen::entry::resource_entry::ResourceEntry;
 use crate::core::xmlgen::entry::values_parser::ValuesParser;
 use crate::ir::context::{Ctx, RootArenas, Unit};
-use crate::ir::{Arena, IdBitSet, IdVec, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
+use crate::ir::{Arena, ChunkArena, IdBitSet, IdVec, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
 use crate::java::object::{JavaObject, ObjectIdentity};
 use crate::ir::shared::{SharedRef, WeakShared};
 use crate::java::exceptions::{self, java_try, JavaThrowable, EXCEPTION, ILLEGAL_STATE_EXCEPTION, RUNTIME_EXCEPTION};
@@ -227,13 +227,13 @@ impl RootNode {
 		let type_utils = TypeUtils::new();
 		let mut root = RootNode {
 			arenas: RootArenas {
-				classes: Arena::new(),
-				methods: Arena::new(),
-				fields: Arena::new(),
+				classes: ChunkArena::new(),
+				methods: ChunkArena::new(),
+				fields: ChunkArena::new(),
 				packages: Arena::new(),
 				class_infos: Arena::new(),
-				method_infos: Arena::new(),
-				field_infos: Arena::new(),
+				method_infos: ChunkArena::new(),
+				field_infos: ChunkArena::new(),
 				clsp_classes: Arena::new(),
 				clsp_methods: Arena::new(),
 				method_body_slot: IdVec::new(),

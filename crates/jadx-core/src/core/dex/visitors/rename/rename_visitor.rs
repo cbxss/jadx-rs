@@ -418,14 +418,13 @@ fn can_rename(root: &RootNode, mth: MethodId) -> bool {
 		root.arenas.methods[mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
 	if let Some(override_attr) = override_attr {
 		let related_nodes = override_attr.get_ref().get_related_mth_nodes();
-		let related: Vec<MethodId> = related_nodes.get_ref().iter().copied().collect();
-		for related_mth in related {
-			if related_mth != mth
-				&& ClassNode::java_equals(
-					root,
-					MethodNode::get_parent_class(root, mth),
-					MethodNode::get_parent_class(root, related_mth),
-				) {
+		// PORTING.md 31 b) C7: the set is iterated in place (nothing in the loop mutates it; `root`
+		// is read-only here) instead of being copied into a Vec first, and the loop-invariant
+		// `mth.getParentClass()` is read once. `ClassNode.equals` keeps its identity short-cut.
+		let mth_cls: ClassId = MethodNode::get_parent_class(root, mth);
+		let related_ref = related_nodes.get_ref();
+		for &related_mth in related_ref.iter() {
+			if related_mth != mth && ClassNode::java_equals(root, mth_cls, MethodNode::get_parent_class(root, related_mth)) {
 				// ignore rename if exists related method from same class (bridge method in most cases)
 				// such rename will also rename current method and will not help to resolve name collision
 				return false;
@@ -471,4 +470,82 @@ fn collect_root_pkgs(root: &RootNode) -> HashSet<JStr> {
 		}
 	}
 	root_pkgs
+}
+
+#[cfg(test)]
+mod c7_tests {
+	//! PORTING.md 31 c (review of 31 b C7): `canRename` iterating the related set in place with
+	//! the parent class read once answers as the copy-then-loop it replaced.
+	use super::*;
+	use crate::core::dex::instructions::args::arg_type;
+	use crate::core::process_class::tests::{cls, mth};
+
+	/// The loop before C7: the related set copied into a Vec, both parent classes read each time.
+	fn can_rename_old(root: &RootNode, mth: MethodId) -> bool {
+		if root.arenas.methods[mth].contains_a_flag(AFlag::DONT_RENAME) {
+			return false;
+		}
+		let override_attr: Option<AttrRef<MethodOverrideAttr>> =
+			root.arenas.methods[mth].get::<MethodOverrideAttr>(&a_type::METHOD_OVERRIDE);
+		if let Some(override_attr) = override_attr {
+			let related_nodes = override_attr.get_ref().get_related_mth_nodes();
+			let related: Vec<MethodId> = related_nodes.get_ref().iter().copied().collect();
+			for related_mth in related {
+				if related_mth != mth
+					&& ClassNode::java_equals(
+						root,
+						MethodNode::get_parent_class(root, mth),
+						MethodNode::get_parent_class(root, related_mth),
+					) {
+					return false;
+				}
+			}
+		}
+		true
+	}
+
+	#[test]
+	#[allow(deprecated)]
+	fn c7_can_rename_same_as_copy_loop() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let a = cls(&mut root, "p.A", None);
+		let b = cls(&mut root, "p.B", None);
+		let c = cls(&mut root, "p.C", None);
+		let owners = [a, b, c];
+		let mut rng: u64 = 0x9e37_79b9_7f4a_7c15;
+		let mut next = |n: u64| {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			rng % n
+		};
+		let mut all: Vec<MethodId> = Vec::new();
+		for i in 0..60 {
+			let owner = owners[next(3) as usize];
+			all.push(mth(&mut root, owner, &format!("m{i}"), arg_type::VOID.clone()));
+		}
+		let (mut yes, mut no) = (0, 0);
+		for (i, &m) in all.iter().enumerate() {
+			match i % 6 {
+				0 => {} // no override attribute
+				1 => root.arenas.methods[m].add_a_flag(AFlag::DONT_RENAME),
+				_ => {
+					// related set: the method itself (most of the time) and 0-4 others
+					let mut related: Vec<MethodId> = Vec::new();
+					if next(4) != 0 {
+						related.push(m);
+					}
+					for _ in 0..next(5) {
+						related.push(all[next(all.len() as u64) as usize]);
+					}
+					let attr = MethodOverrideAttr::new(Vec::new(), Shared::new(related), HashSet::new());
+					root.arenas.methods[m].add_attr_i_jadx_attribute(AttrRef::new(attr).upcast(|x| x as _));
+				}
+			}
+			let expected = can_rename_old(&root, m);
+			assert_eq!(can_rename(&root, m), expected, "method {i}");
+			if expected { yes += 1 } else { no += 1 }
+		}
+		assert!(yes > 5 && no > 5, "{yes} {no}");
+	}
 }

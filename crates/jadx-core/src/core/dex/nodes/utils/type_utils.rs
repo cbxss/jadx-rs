@@ -28,6 +28,8 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, AttrRef, ClassId, ClspClassId, InsnId, MethodId};
+use std::borrow::Cow;
+
 use crate::java::util::{HashMap, HashSet};
 use crate::java::{JStr, JStrBuilder};
 
@@ -45,27 +47,21 @@ impl TypeUtils {
 
 	/// Java `public List<ArgType> getClassGenerics(ArgType type)`.
 	/// Both sources are internal root-owned lists; `resolveClass` needs `&mut RootNode` (it
-	/// interns), so the list is returned as a copy (no Java caller mutates it).
-	pub fn get_class_generics(&self, root: &mut RootNode, type_: &ArgType) -> Vec<ArgType> {
+	/// interns). PORTING.md 31 b) C2(c): the list is borrowed, not copied (no Java caller mutates
+	/// it; both callers only read its size and elements).
+	pub fn get_class_generics<'r>(&self, root: &'r mut RootNode, type_: &ArgType) -> &'r [ArgType] {
 		let class_node: Option<ClassId> = root.resolve_class_arg_type(type_);
-		let root: &RootNode = &*root;
+		let root: &'r RootNode = &*root;
 		if let Some(class_node) = class_node {
-			return ClassNode::get_generic_type_parameters(root, class_node).to_vec();
+			return ClassNode::get_generic_type_parameters(root, class_node);
 		}
 		let cls_details: Option<ClspClassId> = root.get_clsp().get_cls_details(type_);
-		let cls_details = match cls_details {
-			None => return Vec::new(),
-			Some(cls_details) => {
-				if ClspClass::get_type_parameters(root, cls_details).is_empty() {
-					return Vec::new();
-				}
-				cls_details
-			}
-		};
-		let generics: Vec<ArgType> = ClspClass::get_type_parameters(root, cls_details).to_vec();
-		// JAVA: `generics == null ? Collections.emptyList() : generics` — `generics == null`
-		// unreachable — OWNERSHIP.tsv ClspClass.typeParameters non-null (Vec<ArgType>).
-		generics
+		match cls_details {
+			None => &[],
+			// JAVA: `generics == null ? Collections.emptyList() : generics` — `generics == null`
+			// unreachable — OWNERSHIP.tsv ClspClass.typeParameters non-null (Vec<ArgType>).
+			Some(cls_details) => ClspClass::get_type_parameters(root, cls_details),
+		}
 	}
 
 	/// Java `@Nullable public ClassTypeVarsAttr getClassTypeVars(ArgType type)`.
@@ -203,21 +199,29 @@ impl TypeUtils {
 	) -> Option<ArgType> {
 		// JAVA: `typeWithGeneric == null || genericSourceType == null` -> return null — unreachable:
 		// every Java caller passes non-null types (PORTING.md resolved question 3).
-		// Java `Collections.emptyMap()`: never mutated (only `addition` is, see `merge_type_maps`).
-		let mut type_vars_map: HashMap<ArgType, ArgType> = HashMap::new();
 		let type_vars: Option<AttrRef<ClassTypeVarsAttr>> = self.get_class_type_vars(root, instance_type);
-		if let Some(type_vars) = type_vars {
-			// JAVA: the attribute's internal map is passed as `addition` with an empty `base`, so
-			// `mergeTypeMaps` returns it unmodified (aliased); it is never mutated afterwards (it is
-			// only ever the `base` of later merges), so a copy is equivalent.
-			let addition: HashMap<ArgType, ArgType> = type_vars.get_ref().get_type_vars_map_for(generic_source_type).clone();
-			type_vars_map = merge_type_maps(type_vars_map, addition);
-		}
-		type_vars_map = merge_type_maps(type_vars_map, self.get_type_variables_mapping(root, instance_type));
+		// PORTING.md 31 b) C2(c): Java passes the attribute's internal map as `addition` with an
+		// empty `base`, so `mergeTypeMaps` returns it unmodified (aliased); it is never mutated
+		// afterwards (only ever the `base` of later merges, and `mergeTypeMaps` only mutates
+		// `addition`). It is borrowed here instead of copied. The later mappings are computed in
+		// the same order as Java (they do not read the attribute) and merged with the same rules.
+		let mut additions: Vec<HashMap<ArgType, ArgType>> = Vec::new();
+		additions.push(self.get_type_variables_mapping(root, instance_type));
 		let mut outer_type: Option<ArgType> = instance_type.get_outer_type();
 		while let Some(outer) = outer_type {
-			type_vars_map = merge_type_maps(type_vars_map, self.get_type_variables_mapping(root, &outer));
+			additions.push(self.get_type_variables_mapping(root, &outer));
 			outer_type = outer.get_outer_type();
+		}
+		let attr_ref = type_vars.as_ref().map(|t| t.get_ref());
+		// Java `Collections.emptyMap()` when there is no attribute.
+		let empty: HashMap<ArgType, ArgType> = HashMap::new();
+		let first: &HashMap<ArgType, ArgType> = match &attr_ref {
+			Some(attr) => attr.get_type_vars_map_for(generic_source_type),
+			None => &empty,
+		};
+		let mut type_vars_map: Cow<'_, HashMap<ArgType, ArgType>> = Cow::Borrowed(first);
+		for addition in additions {
+			type_vars_map = merge_type_maps_cow(type_vars_map, addition);
 		}
 		self.replace_type_variables_using_map(type_with_generic, &type_vars_map)
 	}
@@ -230,7 +234,7 @@ impl TypeUtils {
 		}
 		// Java `root.getTypeUtils().getClassGenerics(clsType)`: the handle is copied out first.
 		let type_utils: TypeUtils = *root.get_type_utils();
-		let type_parameters: Vec<ArgType> = type_utils.get_class_generics(root, cls_type);
+		let type_parameters: &[ArgType] = type_utils.get_class_generics(root, cls_type);
 		if type_parameters.is_empty() {
 			return HashMap::new();
 		}
@@ -403,7 +407,7 @@ impl TypeUtils {
 			}
 			let current_vars: &[ArgType] = current_vars.expect("NPE: currentVars");
 			let vars_count = current_vars.len();
-			let source_type_vars: Vec<ArgType> = self.get_class_generics(root, type_);
+			let source_type_vars: &[ArgType] = self.get_class_generics(root, type_);
 			if vars_count == source_type_vars.len() {
 				let mut vars_map: HashMap<ArgType, ArgType> = HashMap::with_capacity(vars_count);
 				{
@@ -504,11 +508,15 @@ fn collect_known_type_vars_at_method(root: &RootNode, mth: MethodId) -> HashSet<
 	}
 }
 
-/// Java `private static Map<ArgType, ArgType> mergeTypeMaps(Map<ArgType, ArgType> base, Map<ArgType, ArgType> addition)`.
-/// Java mutates `addition` (`addition.remove(value)`); both maps are taken by ownership.
-fn merge_type_maps(base: HashMap<ArgType, ArgType>, mut addition: HashMap<ArgType, ArgType>) -> HashMap<ArgType, ArgType> {
+/// PORTING.md 31 b) C2(c): `mergeTypeMaps` with a possibly borrowed `base` (same rules: an empty
+/// `base` returns `addition`, an empty `addition` returns `base`, else a new map of `base` with
+/// values remapped through `addition`, then all of `addition`).
+fn merge_type_maps_cow<'a>(
+	base: Cow<'a, HashMap<ArgType, ArgType>>,
+	mut addition: HashMap<ArgType, ArgType>,
+) -> Cow<'a, HashMap<ArgType, ArgType>> {
 	if base.is_empty() {
-		return addition;
+		return Cow::Owned(addition);
 	}
 	if addition.is_empty() {
 		return base;
@@ -526,7 +534,7 @@ fn merge_type_maps(base: HashMap<ArgType, ArgType>, mut addition: HashMap<ArgTyp
 	for (key, value) in addition.iter() {
 		map.insert(key.clone(), value.clone());
 	}
-	map
+	Cow::Owned(map)
 }
 
 /// Java `private static void addTypeVarMapping(Map<ArgType, ArgType> map, ArgType typeVar, InsnArg arg)`.

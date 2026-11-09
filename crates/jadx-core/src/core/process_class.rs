@@ -726,7 +726,7 @@ fn with_class_unit<R>(cx: &mut Ctx<'_>, cls: ClassId, f: impl FnOnce(&mut Ctx<'_
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 	//! PORTING.md 27 f(1): the K2 body drop's keep rules and its `Dropped` slot marker.
 	use super::*;
 	use crate::core::dex::attributes::nodes::anonymous_class_attr::InlineType;
@@ -744,7 +744,7 @@ mod tests {
 	use crate::java::JList;
 	use crate::api::jadx_args::JadxArgs;
 
-	fn cls(root: &mut RootNode, name: &str, parent: Option<ClassId>) -> ClassId {
+	pub(crate) fn cls(root: &mut RootNode, name: &str, parent: Option<ClassId>) -> ClassId {
 		let c = add_synthetic_class_root_node_string_int(root, &JStr::from(name), 0);
 		if let Some(p) = parent {
 			root.arenas.classes[c].parent_class = p;
@@ -755,7 +755,7 @@ mod tests {
 
 	/// A method whose readers 1-3 are done (no inline candidate, METHOD_THROWS visited, no
 	/// SKIP_MTH_ARGS), so only rules (4) and (5) can keep it.
-	fn mth(root: &mut RootNode, c: ClassId, name: &str, ret: ArgType) -> MethodId {
+	pub(crate) fn mth(root: &mut RootNode, c: ClassId, name: &str, ret: ArgType) -> MethodId {
 		let ci = ClassNode::get_class_info(root, c);
 		let info = method_info::from_details(root, ci, JStr::from(name), JList::new(), ret.clone());
 		let m = root.arenas.methods.alloc(MethodNode {
@@ -1149,5 +1149,48 @@ mod tests {
 		let old = cx.unit.put_body(&mut cx.root.arenas.method_body_slot, run, None);
 		assert_eq!(old.map(|b| b.epoch), Some(epoch));
 		assert!(cx.unit.body(cx.root, run).is_none());
+	}
+
+	/// PORTING.md 31 a M1: after every body of a unit was K2-dropped, the sweep that follows
+	/// (`retained_unit`) frees the unit's CodeVars, as `MethodNode.unload` does
+	/// (`reset_code_vars_if_no_body`); the next CodeVar gets the ID it would have got before (IDs
+	/// continue, identity-hash order is unchanged).
+	#[test]
+	fn m1_code_vars_freed_when_every_body_dropped() {
+		use crate::core::dex::instructions::args::code_var::CodeVar;
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mths = [f.run, f.values, f.a, f.b, f.c, f.d, f.e];
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		let c0 = CodeVar::new(&mut cx);
+		let c1 = CodeVar::new(&mut cx);
+		assert_eq!((c0.0, c1.0), (0, 1));
+		for m in mths {
+			cx.unit.drop_body(&mut cx.root.arenas.method_body_slot, m);
+		}
+		retained_unit(&mut cx, 1);
+		assert!(cx.unit.code_vars.is_empty());
+		assert_eq!(cx.unit.code_vars.base(), 2);
+		assert!(cx.unit.code_vars.try_get(c0).is_none());
+		assert_eq!(CodeVar::new(&mut cx).0, 2);
+	}
+
+	/// PORTING.md 31 a M1: CodeVars stay while one body is still loaded, or while an `InsnTree`
+	/// holds one of them (`escaped_code_vars`), as before.
+	#[test]
+	fn m1_code_vars_kept_when_body_loaded_or_escaped() {
+		use crate::core::dex::instructions::args::code_var::CodeVar;
+		let mut f = fixture();
+		f.unit.busy = 1;
+		let mths = [f.run, f.values, f.a, f.b, f.c, f.d, f.e];
+		let mut cx = Ctx::new(&mut f.root, &mut f.unit, None);
+		let c0 = CodeVar::new(&mut cx);
+		cx.unit.mark_code_var_escaped(c0);
+		for m in mths {
+			cx.unit.drop_body(&mut cx.root.arenas.method_body_slot, m);
+		}
+		retained_unit(&mut cx, 1);
+		assert_eq!(cx.unit.code_vars.len(), 1);
+		assert!(cx.unit.code_vars.try_get(c0).is_some());
 	}
 }

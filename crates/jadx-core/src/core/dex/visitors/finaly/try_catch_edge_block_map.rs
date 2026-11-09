@@ -130,6 +130,11 @@ pub fn get_all_in_scope(
 		result.find_edge_with_handler(cx, finally_handler).map(|edge| result.key_of(cx, &edge));
 	if let Some(matched_key) = matched_key {
 		let mut finally_blocks: Vec<BlockId> = result.underlying.get(&matched_key).cloned().unwrap_or_default();
+		// PORTING.md 31 b) C4: cids of `finally_blocks`, kept in step with it (cleared with it), so
+		// `removeAll` (`equals` = cid equality) tests a set instead of scanning the list per block.
+		// PORTING.md 31 b) C3: the body is borrowed once for the cid reads of this loop.
+		let body = cx.body();
+		let mut finally_cids = block_utils::BlockCidSet::of(body, &finally_blocks);
 		// The loop mutates values only (no structural change to the map); `result.get(edge)` on a
 		// key from `keySet()` is that key's own entry.
 		for (key, blocks) in result.underlying.iter_mut() {
@@ -142,10 +147,13 @@ pub fn get_all_in_scope(
 				// Java `finallyBlocks.removeAll(finallyBlocks)`: empties the shared live list.
 				blocks.clear();
 				finally_blocks.clear();
+				finally_cids.clear();
 				continue;
 			}
 			// Java `blocks.removeAll(finallyBlocks)`: removes every element `equals` to one in finallyBlocks.
-			blocks.retain(|&b| !finally_blocks.iter().any(|&f| BlockNode::java_equals(cx, f, b)));
+			if !finally_blocks.is_empty() {
+				blocks.retain(|&b| !finally_cids.contains(BlockNode::c_id_in(body, b)));
+			}
 		}
 	}
 	result

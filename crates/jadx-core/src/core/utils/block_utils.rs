@@ -56,7 +56,7 @@ use crate::core::utils::insn_remover;
 use crate::core::utils::insn_utils;
 use crate::core::utils::list_utils;
 use crate::core::utils::utils;
-use crate::ir::context::Ctx;
+use crate::ir::context::{Ctx, MethodBody};
 use crate::ir::{AttrRef, ArgId, BlockId, CondId, HandlerId, InsnId, LoopId, MethodId};
 use crate::java::exceptions::{throw, ILLEGAL_ARGUMENT_EXCEPTION};
 use crate::java::util::{BitSet, HashSet, LinkedHashSet};
@@ -123,6 +123,59 @@ fn enter_block(cx: &Ctx<'_>, mth: MethodId) -> BlockId {
 /// `List<BlockNode>.contains(o)` → `o.equals(e)` for each element (`ArrayList.indexOf`).
 fn list_contains_block(cx: &Ctx<'_>, list: &[BlockId], o: BlockId) -> bool {
 	list.iter().any(|&e| BlockNode::java_equals(cx, o, e))
+}
+
+/// PORTING.md 31 b) C4: per-call scratch set of block `cid`s. `BlockNode.equals` is `cid`
+/// equality, so `list.contains(b)` over a list of blocks equals membership of `b`'s cid in the set
+/// of the list's cids, when the set is kept in step with the list. A local of one call (dropped
+/// when it returns), not stored anywhere.
+pub(crate) struct BlockCidSet {
+	bits: Vec<u64>,
+	/// cids below zero (not produced by `getNextBlockCId`, kept exact anyway)
+	negative: Vec<i32>,
+}
+
+impl BlockCidSet {
+	pub(crate) fn new() -> BlockCidSet {
+		BlockCidSet { bits: Vec::new(), negative: Vec::new() }
+	}
+
+	pub(crate) fn of(body: &MethodBody, blocks: &[BlockId]) -> BlockCidSet {
+		let mut set = BlockCidSet::new();
+		for &b in blocks {
+			set.insert(BlockNode::c_id_in(body, b));
+		}
+		set
+	}
+
+	#[inline]
+	pub(crate) fn contains(&self, cid: i32) -> bool {
+		if cid < 0 {
+			return self.negative.contains(&cid);
+		}
+		let c = cid as usize;
+		self.bits.get(c >> 6).is_some_and(|w| w & (1u64 << (c & 63)) != 0)
+	}
+
+	#[inline]
+	pub(crate) fn insert(&mut self, cid: i32) {
+		if cid < 0 {
+			if !self.negative.contains(&cid) {
+				self.negative.push(cid);
+			}
+			return;
+		}
+		let c = cid as usize;
+		if c >> 6 >= self.bits.len() {
+			self.bits.resize((c >> 6) + 1, 0);
+		}
+		self.bits[c >> 6] |= 1u64 << (c & 63);
+	}
+
+	pub(crate) fn clear(&mut self) {
+		self.bits.clear();
+		self.negative.clear();
+	}
 }
 
 /// `AbstractCollection.toString()` of a block collection: `"[" + e1 + ", " + e2 + "]"`.
@@ -704,10 +757,19 @@ pub fn collect_all_successors_until_method_node_block_node_boolean_predicate(
 	mut stop_condition: impl FnMut(&Ctx<'_>, BlockId) -> bool,
 ) -> JList<BlockId> {
 	let mut blocks = JList::new();
+	// PORTING.md 31 b) C4: the cids of `blocks`, kept in step with it (`blocks` starts empty and
+	// is only appended to below), so `blocks.contains(currentBlock)` is a set lookup instead of a
+	// scan of the list (quadratic over large finally regions).
+	let mut seen = BlockCidSet::new();
+	// PORTING.md 31 b) C3: the body is borrowed once for the walk (cid and successor reads); the
+	// stop condition gets `cx` as before.
+	let body: &MethodBody = cx.body();
 	collect_all_successors_until_method_node_list_block_node_boolean_predicate(
 		cx,
+		body,
 		mth,
 		&mut blocks,
+		&mut seen,
 		start_block,
 		clean,
 		&mut stop_condition,
@@ -717,29 +779,35 @@ pub fn collect_all_successors_until_method_node_block_node_boolean_predicate(
 
 fn collect_all_successors_until_method_node_list_block_node_boolean_predicate(
 	cx: &Ctx<'_>,
+	body: &MethodBody,
 	mth: MethodId,
 	blocks: &mut JList<BlockId>,
+	seen: &mut BlockCidSet,
 	current_block: BlockId,
 	clean: bool,
 	stop_condition: &mut dyn FnMut(&Ctx<'_>, BlockId) -> bool,
 ) {
-	if list_contains_block(cx, blocks, current_block) {
+	// JAVA: blocks.contains(currentBlock) — BlockNode.equals is cid equality
+	let cid = BlockNode::c_id_in(body, current_block);
+	if seen.contains(cid) {
 		return;
 	}
 
 	blocks.add(current_block);
+	seen.insert(cid);
 
 	if stop_condition(cx, current_block) {
 		return;
 	}
 
-	let successors =
-		if clean { BlockNode::get_clean_successors(cx, current_block) } else { BlockNode::get_successors(cx, current_block) };
+	let successors = BlockNode::successors_in(body, current_block, clean);
 	for &successor in successors {
 		collect_all_successors_until_method_node_list_block_node_boolean_predicate(
 			cx,
+			body,
 			mth,
 			blocks,
+			seen,
 			successor,
 			clean,
 			stop_condition,
@@ -2662,5 +2730,136 @@ mod clean_reach_tests {
 			assert_eq!(thrown > 0, throws);
 		}
 		std::panic::set_hook(hook);
+	}
+}
+
+#[cfg(test)]
+mod c4_tests {
+	use super::BlockCidSet;
+
+	/// PORTING.md 31 b) C4: `BlockCidSet` membership equals a scan of the cid list (the old
+	/// `list.contains` by cid equality), with inserts, repeats, negatives, large cids and clear.
+	#[test]
+	fn c4_cid_set_matches_list_scan() {
+		let mut rng: u64 = 0x9e37_79b9_7f4a_7c15;
+		let mut next = || {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			rng
+		};
+		for round in 0..200 {
+			let mut set = BlockCidSet::new();
+			let mut list: Vec<i32> = Vec::new();
+			for step in 0..300 {
+				let r = next();
+				let cid: i32 = match r % 10 {
+					0 => -(((r >> 8) % 5) as i32) - 1,
+					1 => ((r >> 8) % 100_000) as i32,
+					_ => ((r >> 8) % 200) as i32,
+				};
+				assert_eq!(set.contains(cid), list.contains(&cid), "round {round} step {step} cid {cid}");
+				if r % 3 != 0 {
+					set.insert(cid);
+					list.push(cid);
+				}
+				if r % 97 == 0 {
+					set.clear();
+					list.clear();
+				}
+			}
+		}
+	}
+	/// PORTING.md 31 c (review of 31 b C3 / C4): `collectAllSuccessorsUntil` with the borrowed
+	/// body and the cid set gives the same list and calls the stop condition on the same blocks
+	/// in the same order as the Java-shaped walk (`list.contains` by `BlockNode.equals`, the
+	/// successor accessors), on random graphs with self loops, duplicate edges and repeated cids.
+	#[test]
+	#[allow(deprecated)]
+	fn c4_collect_all_successors_until_same_as_list_walk() {
+		use super::*;
+		use crate::api::jadx_args::JadxArgs;
+		use crate::core::dex::nodes::root_node::RootNode;
+		use crate::ir::context::Unit;
+		use crate::ir::{ClassId, Epoch, UnitId};
+
+		fn old_walk(
+			cx: &Ctx<'_>,
+			blocks: &mut JList<BlockId>,
+			current: BlockId,
+			clean: bool,
+			stop: &mut dyn FnMut(&Ctx<'_>, BlockId) -> bool,
+		) {
+			if list_contains_block(cx, blocks, current) {
+				return;
+			}
+			blocks.add(current);
+			if stop(cx, current) {
+				return;
+			}
+			let successors: Vec<BlockId> = if clean {
+				BlockNode::get_clean_successors(cx, current).to_vec()
+			} else {
+				BlockNode::get_successors(cx, current).to_vec()
+			};
+			for s in successors {
+				old_walk(cx, blocks, s, clean, stop);
+			}
+		}
+
+		let mut rng: u64 = 0x2545_f491_4f6c_dd1d;
+		let mut next = |n: u64| {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			rng % n
+		};
+		for round in 0..300 {
+			let mut root = RootNode::new_jadx_args(JadxArgs::new());
+			let m = MethodId(0);
+			let mut unit = Unit::new(UnitId(0), ClassId(0));
+			unit.put_body(&mut root.arenas.method_body_slot, m, Some(Box::new(MethodBody::new(Epoch(0)))));
+			let mut cx = Ctx::new(&mut root, &mut unit, Some(m));
+			let n = 1 + next(40) as i32;
+			// every fifth round: some blocks with cid 0 (distinct blocks equal by `BlockNode.equals`;
+			// `BlockNode::new` allows a cid other than the arena index only for 0)
+			let dup = round % 5 == 0;
+			let blocks: Vec<BlockId> =
+				(0..n).map(|i| { let cid = if dup && next(3) == 0 { 0 } else { i }; BlockNode::new(&mut cx, cid, i, i) }).collect();
+			for &b in &blocks {
+				for _ in 0..next(4) {
+					let t = blocks[next(n as u64) as usize];
+					BlockNode::get_successors_mut(&mut cx, b).add(t);
+				}
+			}
+			for &b in &blocks {
+				BlockNode::update_clean_successors(&mut cx, b);
+			}
+			let stop_mod = 2 + next(6) as i32;
+			for clean in [false, true] {
+				let start = blocks[next(n as u64) as usize];
+				let mut calls_old: Vec<BlockId> = Vec::new();
+				let mut expected = JList::new();
+				old_walk(&cx, &mut expected, start, clean, &mut |c: &Ctx<'_>, b: BlockId| {
+					calls_old.push(b);
+					BlockNode::get_pos(c, b) % stop_mod == 0
+				});
+				let mut calls_new: Vec<BlockId> = Vec::new();
+				let actual = collect_all_successors_until_method_node_block_node_boolean_predicate(
+					&cx,
+					m,
+					start,
+					clean,
+					|c: &Ctx<'_>, b: BlockId| {
+						calls_new.push(b);
+						BlockNode::get_pos(c, b) % stop_mod == 0
+					},
+				);
+				let e: Vec<BlockId> = expected.iter().copied().collect();
+				let a: Vec<BlockId> = actual.iter().copied().collect();
+				assert_eq!(e, a, "round {round} clean {clean}");
+				assert_eq!(calls_old, calls_new, "round {round} clean {clean}");
+			}
+		}
 	}
 }

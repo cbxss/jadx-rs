@@ -145,14 +145,17 @@ impl SimpleCodeWriter {
 	}
 
 	/// Java `private String getStringWithoutFirstEmptyLine()`.
+	///
+	/// PORTING.md 31 a M2: `buf.substring(0, len).equals(newLineStr)` is compared on the builder's
+	/// units and the result (`buf.substring(len)` or `buf.toString()`) is built once from them,
+	/// instead of building the whole string and then copying its tail.
 	fn get_string_without_first_empty_line(&self) -> JStr {
-		let len = self.new_line_str.len_utf16() as i32;
-		let buf = buf_ref(self);
-		let s = buf.build();
-		if (buf.len_utf16() as i32) > len && s.substring(0, len) == self.new_line_str {
-			return s.substring_from(len);
+		let nl = self.new_line_str.as_utf16();
+		let units = buf_ref(self).as_utf16();
+		if units.len() > nl.len() && &units[..nl.len()] == nl {
+			return JStr::from_utf16(&units[nl.len()..]);
 		}
-		s
+		JStr::from_utf16(units)
 	}
 
 	/// Java `public String toString()`.
@@ -256,8 +259,11 @@ impl ICodeWriter for SimpleCodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
 			return AnnotatedCodeWriter::add_i_code_writer(self, cw);
 		}
-		let code_str = cw.get().get_code_str();
-		buf_mut(self).append(&code_str);
+		// JAVA: buf.append(cw.getCodeStr()). PORTING.md 31 a M2: `getCodeStr()` of the only
+		// ICodeWriter (SimpleCodeWriter) is `buf.toString()`, so its builder is appended directly,
+		// without the temporary copy of the whole class body (an unfinished-writer NPE as before).
+		let src = cw.get();
+		buf_mut(self).append_builder(src.get_raw_buf());
 		self
 	}
 
@@ -396,6 +402,76 @@ impl crate::java::object::JavaObject for SimpleCodeWriter {
 		match self.kind {
 			SimpleCodeWriterKind::SimpleCodeWriter => "jadx.api.impl.SimpleCodeWriter",
 			SimpleCodeWriterKind::AnnotatedCodeWriter(_) => "jadx.api.impl.AnnotatedCodeWriter",
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	//! PORTING.md 31 a M2: the copy-free `add(ICodeWriter)` / `finish()` paths give the same
+	//! text (and, for the annotated kind, the same annotation positions and line map) as the old
+	//! paths, which built `getCodeStr()` / `buf.toString()` first.
+	use super::*;
+	use crate::api::impl_::annotated_code_writer::AnnotatedCodeWriter;
+	use crate::api::metadata::i_code_node_ref::CodeNodeRef;
+	use crate::ir::ClassId;
+
+	fn shared(w: SimpleCodeWriter) -> Shared<dyn ICodeWriter> {
+		Shared::new(w).upcast(|a| a as _)
+	}
+
+	/// Old `getStringWithoutFirstEmptyLine`: whole string first, then its tail.
+	fn old_strip(buf: &JStr, nl: &JStr) -> JStr {
+		let len = nl.len_utf16() as i32;
+		if (buf.len_utf16() as i32) > len && buf.substring(0, len) == *nl {
+			return buf.substring_from(len);
+		}
+		buf.clone()
+	}
+
+	#[test]
+	fn m2_finish_strips_first_empty_line_as_before() {
+		let args = JadxArgs::new();
+		let nl = args.get_code_new_line_str().clone();
+		let nl_s = String::from_utf16(nl.as_utf16()).unwrap();
+		for text in ["", "a", "\n", "\n\n", "\na\nb", "a\n", "\r\n", "x\ny"] {
+			let text = text.replace('\n', &nl_s);
+			let mut w = SimpleCodeWriter::new_jadx_args(&args);
+			w.add_string(&JStr::from(text.as_str()));
+			let old = old_strip(&w.get_code_str(), &nl);
+			let code = w.finish();
+			assert_eq!(code.get().get_code_str(), old, "{:?}", text);
+		}
+	}
+
+	#[test]
+	fn m2_add_code_writer_appends_same_text() {
+		let args = JadxArgs::new();
+		// Plain into plain, plain into annotated, annotated into annotated.
+		for (outer_ann, inner_ann) in [(false, false), (true, false), (true, true)] {
+			let mk = |ann: bool| if ann { AnnotatedCodeWriter::new(&args) } else { SimpleCodeWriter::new_jadx_args(&args) };
+			let inner = shared(mk(inner_ann));
+			{
+				let mut w = inner.get();
+				w.start_line_string(&JStr::from("class A {"));
+				w.attach_definition(CodeNodeRef::Class(ClassId(3)));
+				w.start_line_with_num(7);
+				w.add_string(&JStr::from("int x;"));
+				w.start_line_char(b'}' as u16);
+			}
+			let inner_text = inner.get().get_code_str();
+			let mut outer = mk(outer_ann);
+			outer.add_string(&JStr::from("package p;"));
+			outer.new_line();
+			let head = outer.get_code_str();
+			outer.add_i_code_writer(&inner);
+			assert_eq!(outer.get_code_str(), head.concat(&inner_text));
+			let anns: Vec<i32> = outer.get_raw_annotations().keys().copied().collect();
+			if outer_ann && inner_ann {
+				assert_eq!(anns, vec![head.len_utf16() as i32 + 1 + 9]);
+			}
+			// The appended writer is unchanged and still usable.
+			assert_eq!(inner.get().get_code_str(), inner_text);
 		}
 	}
 }

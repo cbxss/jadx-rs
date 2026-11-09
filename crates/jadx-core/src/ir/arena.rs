@@ -604,6 +604,144 @@ impl<I: ArenaId, T> IndexMut<I> for Arena<I, T> {
 	}
 }
 
+/// Not Java (PORTING.md 31 a M4): an append-only arena for the large root-scope arenas
+/// (`ClassNode`, `MethodNode`, `FieldNode`, `MethodInfo`, `FieldInfo`). Items live in chunks of
+/// `CHUNK` items that never move: the first chunk grows like a `Vec` up to `CHUNK` items (small
+/// inputs and tests stay small), every later chunk is allocated at exactly `CHUNK` items. So the
+/// unused tail is at most one chunk (instead of up to half of a doubling `Vec`, never trimmed,
+/// e.g. 320 MB allocated for 215 MB of `MethodNode`s), and growing never copies the arena. IDs are
+/// the same as `Arena`'s: dense from 0 in allocation order, item `id` is item `id % CHUNK` of
+/// chunk `id / CHUNK`. Never swept.
+pub struct ChunkArena<I: ArenaId, T> {
+	chunks: Vec<Vec<T>>,
+	len: usize,
+	_id: PhantomData<I>,
+}
+
+impl<I: ArenaId, T> Default for ChunkArena<I, T> {
+	fn default() -> Self {
+		ChunkArena { chunks: Vec::new(), len: 0, _id: PhantomData }
+	}
+}
+
+impl<I: ArenaId, T> ChunkArena<I, T> {
+	/// log2 of the chunk size in items.
+	pub const CHUNK_SHIFT: u32 = 12;
+	/// Items per chunk.
+	pub const CHUNK: usize = 1 << Self::CHUNK_SHIFT;
+	const MASK: usize = Self::CHUNK - 1;
+
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// `new X(...)`: allocate and return the new object's identity.
+	#[inline]
+	pub fn alloc(&mut self, v: T) -> I {
+		let i = self.len;
+		match self.chunks.last_mut() {
+			Some(c) if c.len() < Self::CHUNK => c.push(v),
+			_ => self.push_chunk(v),
+		}
+		self.len += 1;
+		I::from_index(i)
+	}
+
+	#[cold]
+	#[inline(never)]
+	fn push_chunk(&mut self, v: T) {
+		// The first chunk starts empty and grows like a `Vec` (its capacity reaches exactly
+		// `CHUNK` by doubling); every later one is allocated whole.
+		let mut c = if self.chunks.is_empty() { Vec::new() } else { Vec::with_capacity(Self::CHUNK) };
+		c.push(v);
+		self.chunks.push(c);
+	}
+
+	/// Allocate an object whose constructor needs its own ID.
+	pub fn alloc_with(&mut self, f: impl FnOnce(I) -> T) -> I {
+		let id = I::from_index(self.len);
+		let v = f(id);
+		self.alloc(v)
+	}
+
+	#[inline(always)]
+	pub fn get(&self, id: I) -> &T {
+		let i = id.index();
+		&self.chunks[i >> Self::CHUNK_SHIFT][i & Self::MASK]
+	}
+
+	#[inline(always)]
+	pub fn get_mut(&mut self, id: I) -> &mut T {
+		let i = id.index();
+		&mut self.chunks[i >> Self::CHUNK_SHIFT][i & Self::MASK]
+	}
+
+	/// The object with `id`, or `None` when `id` was never allocated.
+	pub fn try_get(&self, id: I) -> Option<&T> {
+		let i = id.index();
+		self.chunks.get(i >> Self::CHUNK_SHIFT)?.get(i & Self::MASK)
+	}
+
+	/// Two distinct objects mutably at once (e.g. `a.copyFrom(b)` within one arena).
+	pub fn get2_mut(&mut self, a: I, b: I) -> (&mut T, &mut T) {
+		let (a, b) = (a.index(), b.index());
+		assert_ne!(a, b, "get2_mut on the same object");
+		let (ca, cb) = (a >> Self::CHUNK_SHIFT, b >> Self::CHUNK_SHIFT);
+		let (ia, ib) = (a & Self::MASK, b & Self::MASK);
+		if ca == cb {
+			let items = &mut self.chunks[ca];
+			if ia < ib {
+				let (l, r) = items.split_at_mut(ib);
+				(&mut l[ia], &mut r[0])
+			} else {
+				let (l, r) = items.split_at_mut(ia);
+				(&mut r[0], &mut l[ib])
+			}
+		} else if ca < cb {
+			let (l, r) = self.chunks.split_at_mut(cb);
+			(&mut l[ca][ia], &mut r[0][ib])
+		} else {
+			let (l, r) = self.chunks.split_at_mut(ca);
+			(&mut r[0][ia], &mut l[cb][ib])
+		}
+	}
+
+	/// Number of IDs handed out: the next `alloc` returns this ID.
+	#[inline]
+	pub fn len(&self) -> usize {
+		self.len
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.len == 0
+	}
+
+	/// Every ID handed out.
+	pub fn ids(&self) -> impl Iterator<Item = I> {
+		(0..self.len).map(I::from_index)
+	}
+
+	/// Item capacity of the allocated chunks (for tests and measurements).
+	pub fn capacity(&self) -> usize {
+		self.chunks.iter().map(|c| c.capacity()).sum()
+	}
+}
+
+impl<I: ArenaId, T> Index<I> for ChunkArena<I, T> {
+	type Output = T;
+	#[inline(always)]
+	fn index(&self, id: I) -> &T {
+		self.get(id)
+	}
+}
+
+impl<I: ArenaId, T> IndexMut<I> for ChunkArena<I, T> {
+	#[inline(always)]
+	fn index_mut(&mut self, id: I) -> &mut T {
+		self.get_mut(id)
+	}
+}
+
 /// A side table indexed by an arena ID (PORTING.md 21a): the dense replacement for a map keyed by
 /// that ID. IDs are dense from 0 and never reused, so a `Vec` indexed by the ID is the map. A
 /// slot that was never written, or a read past the end, is "absent". `T::default()` is the empty
@@ -1049,5 +1187,65 @@ mod tests {
 		assert_eq!(s.iter().next(), None);
 		assert_ne!(s, t);
 		assert_eq!(s, IdBitSet::new());
+	}
+}
+
+#[cfg(test)]
+mod chunk_arena_tests {
+	//! PORTING.md 31 a M4: `ChunkArena` hands out the same IDs as `Arena` and reads back the same
+	//! objects; its slack is at most one chunk.
+	use super::*;
+
+	#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+	struct Id(u32);
+	impl ArenaId for Id {
+		fn from_index(i: usize) -> Self {
+			Id(i as u32)
+		}
+		fn index(self) -> usize {
+			self.0 as usize
+		}
+	}
+
+	#[test]
+	fn m4_chunk_arena_same_ids_as_arena() {
+		let n = 3 * ChunkArena::<Id, u64>::CHUNK + 17;
+		let mut a: Arena<Id, u64> = Arena::new();
+		let mut c: ChunkArena<Id, u64> = ChunkArena::new();
+		for i in 0..n as u64 {
+			let (x, y) = if i % 5 == 0 {
+				(a.alloc_with(|id| id.0 as u64 * 3), c.alloc_with(|id| id.0 as u64 * 3))
+			} else {
+				(a.alloc(i * 3), c.alloc(i * 3))
+			};
+			assert_eq!(x, y);
+		}
+		assert_eq!(a.len(), c.len());
+		assert!(a.ids().eq(c.ids()));
+		for id in c.ids() {
+			assert_eq!(a[id], c[id]);
+			assert_eq!(c.try_get(id), Some(&(id.0 as u64 * 3)));
+		}
+		assert_eq!(c.try_get(Id(n as u32)), None);
+		// Mutation, also of two objects in different chunks and in the same chunk.
+		c[Id(5)] += 1;
+		assert_eq!(c[Id(5)], 16);
+		for (p, q) in [(Id(1), Id(4100)), (Id(9000), Id(2)), (Id(10), Id(20)), (Id(30), Id(3))] {
+			let (x, y) = c.get2_mut(p, q);
+			std::mem::swap(x, y);
+			let (x, y) = a.get2_mut(p, q);
+			std::mem::swap(x, y);
+			assert_eq!((a[p], a[q]), (c[p], c[q]));
+		}
+		// Slack: at most one chunk (the last one), never half the arena.
+		assert!(c.capacity() - c.len() < ChunkArena::<Id, u64>::CHUNK);
+	}
+
+	#[test]
+	fn m4_chunk_arena_small_stays_small() {
+		let mut c: ChunkArena<Id, u64> = ChunkArena::new();
+		assert!(c.is_empty());
+		c.alloc(1);
+		assert!(c.capacity() < 16);
 	}
 }
