@@ -268,7 +268,8 @@ pub fn is_empty(str: Option<&JStr>) -> bool {
 pub fn not_blank(str: Option<&JStr>) -> bool {
 	// `!str.trim().isEmpty()`: String.trim() strips chars <= ' ' at both ends, so the trimmed
 	// string is non-empty iff some char is > ' '.
-	not_empty(str) && str.expect("NPE").as_utf16().iter().any(|&c| c > b' ' as u16)
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	not_empty(str) && str.expect("NPE").units().iter().any(|c| c > b' ' as u16)
 }
 
 pub fn count_matches(str: &JStr, sub_str: &JStr) -> i32 {
@@ -359,9 +360,10 @@ pub fn get_line(content: &JStr, pos: i32, mut end: i32) -> JStr {
 	let mut head_pos = if pos < 0 {
 		-1
 	} else {
-		let units = content.as_utf16();
+		// PORTING.md §32 D5: read through the unit view (no widened copy).
+		let units = content.units();
 		let from = (pos as usize).min(units.len().saturating_sub(1));
-		units[..=from].iter().rposition(|&c| c == b'\n' as u16).map_or(-1, |i| i as i32)
+		units.slice(0, from + 1).rposition(b'\n' as u16).map_or(-1, |i| i as i32)
 	};
 	if head_pos == -1 {
 		head_pos = 0;

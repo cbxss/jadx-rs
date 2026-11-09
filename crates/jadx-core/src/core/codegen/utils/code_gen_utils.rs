@@ -229,15 +229,16 @@ fn add_comment_with_style_i_code_writer_comment_style_bi_consumer(
 /// with trailing empty strings removed (so `"\n"` yields an empty array). `\R` never matches
 /// zero-width, so no leading-empty special case applies.
 fn new_line_pattern_split(str: &JStr) -> Vec<JStr> {
-	let units = str.as_utf16();
+	// PORTING.md §32 D5: read through the unit view.
+	let units = str.units();
 	let len = units.len();
 	let mut result: Vec<JStr> = Vec::new();
 	let mut index = 0usize;
 	let mut i = 0usize;
 	let mut matched = false;
 	while i < len {
-		let c = units[i];
-		let match_len = if c == 0x000D && i + 1 < len && units[i + 1] == 0x000A {
+		let c = units.at(i);
+		let match_len = if c == 0x000D && i + 1 < len && units.at(i + 1) == 0x000A {
 			2
 		} else if matches!(c, 0x000A | 0x000B | 0x000C | 0x000D | 0x0085 | 0x2028 | 0x2029) {
 			1
@@ -246,7 +247,7 @@ fn new_line_pattern_split(str: &JStr) -> Vec<JStr> {
 		};
 		if match_len > 0 {
 			matched = true;
-			result.push(JStr::from_utf16(&units[index..i]));
+			result.push(units.slice(index, i).to_jstr());
 			i += match_len;
 			index = i;
 		} else {
@@ -256,7 +257,7 @@ fn new_line_pattern_split(str: &JStr) -> Vec<JStr> {
 	if !matched {
 		return vec![str.clone()];
 	}
-	result.push(JStr::from_utf16(&units[index..len]));
+	result.push(units.slice(index, len).to_jstr());
 	// limit == 0: remove trailing empty strings
 	while let Some(last) = result.last() {
 		if last.is_empty() {

@@ -303,7 +303,7 @@ impl AlphanumericComparator {
 
 	/// `compare(CharSequence, CharSequence)`.
 	pub fn compare(&self, s1: &JStr, s2: &JStr) -> i32 {
-		self.compare_utf16(s1.as_utf16(), s2.as_utf16())
+		self.compare_utf16(&s1.as_utf16(), &s2.as_utf16())
 	}
 
 	/// `compare(CharSequence, CharSequence)` on UTF-16 units.

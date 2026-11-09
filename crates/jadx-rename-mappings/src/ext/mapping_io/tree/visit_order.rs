@@ -418,7 +418,7 @@ pub fn compare_short_first_nestaware(a: Option<&JStr>, b: Option<&JStr>) -> i32 
 
 /// `String.indexOf(int ch, int fromIndex)` for a BMP char.
 fn index_of_from(s: &JStr, ch: u16, from: i32) -> i32 {
-	let units = s.as_utf16();
+	let units = &*s.as_utf16();
 	let from = from.max(0) as usize;
 	if from >= units.len() {
 		return -1;

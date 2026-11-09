@@ -2,8 +2,6 @@
 
 //! `public class MUtf8` (static utility, no instances): decoder for DEX "modified UTF-8" strings.
 
-use std::sync::Arc;
-
 use jadx_java::java::lang::{array_len, aset};
 use jadx_java::java::JStr;
 use jadx_java::jthrow;
@@ -18,18 +16,22 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 pub fn decode(in_: &mut SectionReader) -> JStr {
 	let len = in_.read_uleb128();
 	// Java `new char[len]`: a negative length throws NegativeArraySizeException (message: the length).
-	// The `char[]` is the string's own shared buffer (one allocation, 24g C7); only a string that
-	// ends early (`k < len`, malformed input) is copied out, as `new String(out, 0, k)` does.
-	let mut buf: Arc<[u16]> =
-		std::iter::repeat_n(0u16, array_len(len)).collect();
-	let out: &mut [u16] = Arc::get_mut(&mut buf).expect("fresh buffer is unique");
+	// PORTING.md §32 D5: the `char[]` is a temporary (on the stack up to 256 chars) and the string
+	// is built from its first `k` chars by `new String(out, 0, k)`, which stores it compact
+	// (LATIN1 when every char is <= 0xFF), as Java does.
+	let n = array_len(len);
+	let mut stack = [0u16; 256];
+	let mut heap: Vec<u16>;
+	let out: &mut [u16] = if n <= stack.len() {
+		&mut stack[..n]
+	} else {
+		heap = vec![0u16; n];
+		&mut heap
+	};
 	let mut k: i32 = 0;
 	loop {
 		let a: i32 = in_.read_u_byte() & 0xff;
 		if a == 0 {
-			if k as usize == out.len() {
-				return JStr::from_arc(buf);
-			}
 			return JStr::from_utf16(&out[..k as usize]);
 		}
 		// JAVA: `out[k] = a` (MUtf8.java:17) and the stores at :25 and :33 index the `char[len]`:

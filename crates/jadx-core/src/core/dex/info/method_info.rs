@@ -101,7 +101,9 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	}
 	method_ref.load();
 	let parent_cls_type = arg_type::parse_string(&method_ref.get_parent_class_type());
-	let parent_class = class_info::from_type(root, &parent_cls_type);
+	// PORTING.md §32 D1: the parsed type is handed over (Java passes the same reference; the local
+	// is not read again), so its name can be shared.
+	let parent_class = class_info::from_type_owned(root, parent_cls_type);
 	let return_type = arg_type::parse_string_nullable(method_ref.get_return_type().as_ref());
 	let args = utils::collection_map(method_ref.get_arg_types(), |t| arg_type::parse_string(t));
 	let name = method_ref.get_name();
@@ -172,6 +174,11 @@ fn alloc_new(
 	let storage = root.get_info_storage_mut();
 	let name = name.map(|name| storage.intern_str(name));
 	let short_id = storage.intern_str(short_id);
+	// PORTING.md §32 D1: one shared copy of each class name in the argument and return types.
+	let mut args = args;
+	let mut ret_type = ret_type;
+	storage.dedup_arg_types(args.elements_in_place());
+	storage.dedup_arg_type(&mut ret_type);
 	let key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
 	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type, short_id);
 	root.get_info_storage_mut().put_method(new_mth, key)
@@ -279,22 +286,21 @@ impl MethodInfo {
 
 	pub fn get_raw_full_id(root: &RootNode, this: MethodInfoId) -> JStr {
 		let m = &root.arenas.method_infos[this];
-		let mut units = Vec::with_capacity(m.raw_cls_name.len_utf16() + 1 + m.short_id.len_utf16());
-		units.extend_from_slice(m.raw_cls_name.as_utf16());
-		units.push('.' as u16);
-		units.extend_from_slice(m.short_id.as_utf16());
-		JStr::from_utf16(&units)
+		// PORTING.md §32 D5: joined through a builder (compact while LATIN1).
+		let mut sb = JStrBuilder::new();
+		sb.append(&m.raw_cls_name).append_char('.' as u16).append(&m.short_id);
+		sb.build()
 	}
 
 	/// `getRawFullId().equals(s)` without building the joined string (not Java; PORTING.md 26 B2).
 	pub fn raw_full_id_equals(root: &RootNode, this: MethodInfoId, s: &str) -> bool {
 		let m = &root.arenas.method_infos[this];
-		let cls = m.raw_cls_name.as_utf16();
-		let short = m.short_id.as_utf16();
+		let cls = m.raw_cls_name.units();
+		let short = m.short_id.units();
 		let mut it = s.encode_utf16();
-		cls.iter().all(|&u| it.next() == Some(u))
+		cls.iter().all(|u| it.next() == Some(u))
 			&& it.next() == Some('.' as u16)
-			&& short.iter().all(|&u| it.next() == Some(u))
+			&& short.iter().all(|u| it.next() == Some(u))
 			&& it.next().is_none()
 	}
 

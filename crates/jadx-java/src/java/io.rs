@@ -2067,7 +2067,25 @@ pub fn get_bytes(s: &JStr, charset: Charset) -> Vec<i8> {
 /// appends a suffix (`PrintWriter.println`'s line separator) does not reallocate and copy the
 /// whole encoded string. Same bytes as `get_bytes`.
 pub fn get_bytes_reserve(s: &JStr, charset: Charset, extra: usize) -> Vec<i8> {
-	let u = s.as_utf16();
+	// PORTING.md §32 D5: a LATIN1 string encodes from its bytes (no widened copy); same bytes as
+	// the unit loop below (a LATIN1 unit is never a surrogate).
+	if let super::jstr::JStrUnits::Latin1(b) = s.units() {
+		if charset != Charset::UTF_16LE {
+			let mut out: Vec<u8> = Vec::with_capacity(b.len() + extra);
+			for &c in b {
+				if c < 0x80 {
+					out.push(c);
+				} else if charset == Charset::UTF_8 {
+					out.push(0xC0 | (c >> 6));
+					out.push(0x80 | (c & 0x3F));
+				} else {
+					out.push(b'?');
+				}
+			}
+			return out.into_iter().map(|b| b as i8).collect();
+		}
+	}
+	let u = &*s.as_utf16();
 	let mut out: Vec<u8> = Vec::with_capacity(u.len() + extra);
 	let mut i = 0;
 	while i < u.len() {
@@ -2495,7 +2513,7 @@ mod tests {
 			"java.lang.IndexOutOfBoundsException: Range [1, 1 + 5) out of bounds for length 2"
 		);
 		bo.write_byte_arr(&[-61, -87, -1]).unwrap();
-		assert_eq!(bo.to_jstring().as_utf16(), &[0xe9, 0xfffd]);
+		assert_eq!(&*bo.to_jstring().as_utf16(), &[0xe9, 0xfffd]);
 		assert_eq!(bo.size(), 3);
 		bo.reset();
 		assert_eq!(bo.size(), 0);
@@ -2531,13 +2549,13 @@ mod tests {
 		let mut buf = [0u16; 8];
 		assert_eq!(br.read_char_arr_int_int(&mut buf, 1, 0).unwrap(), 0);
 		assert_eq!(br.read_char_arr_int_int(&mut buf, 0, 8).unwrap(), 6);
-		assert_eq!(&buf[..6], JStr::from("ab\r\ncd").as_utf16());
+		assert_eq!(&buf[..6], &*JStr::from("ab\r\ncd").as_utf16());
 		assert_eq!(br.read_char_arr_int_int(&mut buf, 0, 8).unwrap(), -1);
 		br.reset().unwrap();
 		assert_eq!(br.read_line().unwrap().unwrap(), "ab");
 		br.mark(1).unwrap();
 		assert_eq!(br.read_char_arr_int_int(&mut buf, 0, 8).unwrap(), 2);
-		assert_eq!(&buf[..2], JStr::from("cd").as_utf16());
+		assert_eq!(&buf[..2], &*JStr::from("cd").as_utf16());
 		assert_eq!(msg(&br.reset().unwrap_err()), "java.io.IOException: Mark invalid");
 		br.close().unwrap();
 		assert_eq!(msg(&br.mark(1).unwrap_err()), "java.io.IOException: Stream closed");

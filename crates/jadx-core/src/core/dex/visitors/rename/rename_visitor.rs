@@ -34,8 +34,9 @@ use crate::java::{JResult, JStr, JStrBuilder};
 /// is exactly `[0-9]`, so `^\d+$` with `matches()` is "non-empty and every UTF-16 unit is an ASCII
 /// digit". Ported as that predicate (no regex engine in `crate::java`).
 fn anonymous_class_pattern_matches(s: &JStr) -> bool {
-	let units = s.as_utf16();
-	!units.is_empty() && units.iter().all(|&c| (b'0' as u16..=b'9' as u16).contains(&c))
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	let units = s.units();
+	!units.is_empty() && units.iter().all(|c| (b'0' as u16..=b'9' as u16).contains(&c))
 }
 
 /// Java `public class RenameVisitor extends AbstractVisitor`. No instance fields.
@@ -538,7 +539,7 @@ mod c7_tests {
 					for _ in 0..next(5) {
 						related.push(all[next(all.len() as u64) as usize]);
 					}
-					let attr = MethodOverrideAttr::new(Vec::new(), Shared::new(related), HashSet::new());
+					let attr = MethodOverrideAttr::new(Vec::new(), Shared::new(related), std::sync::Arc::new(HashSet::new()));
 					root.arenas.methods[m].add_attr_i_jadx_attribute(AttrRef::new(attr).upcast(|x| x as _));
 				}
 			}

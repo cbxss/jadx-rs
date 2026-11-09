@@ -110,7 +110,7 @@ fn npe(message: &str) -> ! {
 /// after `startPos` that separates an outer class from an inner one (a `$` right after `/`, i.e.
 /// starting a simple name, doesn't count), or -1.
 pub fn get_next_outer_end(name: &JStr, mut start_pos: i32) -> i32 {
-	let units = name.as_utf16();
+	let units = &*name.as_utf16();
 	loop {
 		let pos = index_of_char_from(units, b'$' as u16, start_pos + 1);
 
@@ -208,7 +208,7 @@ impl EnigmaWriterBase {
 			// getNextOuterEnd(srcClassName, ..) → name.indexOf('$', ..)
 			npe("Cannot invoke \"String.indexOf(int, int)\" because \"name\" is null");
 		};
-		let src_units = src_class_name.as_utf16();
+		let src_units = &*src_class_name.as_utf16();
 		let mut src_start = 0;
 
 		loop {
@@ -218,7 +218,7 @@ impl EnigmaWriterBase {
 			}
 			let src_len = src_end - src_start;
 			let last = self.last_written_class.clone();
-			let last = last.as_utf16();
+			let last = &*last.as_utf16();
 
 			if !region_matches(last, src_start, src_units, src_start, src_len)
 				|| ((src_end as usize) < last.len() && last[src_end as usize] != b'$' as u16)
@@ -229,7 +229,7 @@ impl EnigmaWriterBase {
 				self.write_region(&src_class_name, src_start, src_len)?;
 
 				if let Some(dst_name) = self.dst_name.clone() {
-					let dst_units = dst_name.as_utf16();
+					let dst_units = &*dst_name.as_utf16();
 					let mut dst_start = 0;
 
 					for _ in 0..self.indent {
@@ -399,10 +399,10 @@ impl MappingVisitor for EnigmaWriterBase {
 
 	/// `public void visitComment(MappedElementKind targetKind, String comment)`
 	fn visit_comment(&mut self, target_kind: MappedElementKind, comment: &JStr) -> JResult<()> {
-		let units = comment.as_utf16();
+		let units = &*comment.as_utf16();
 		let len = units.len() as i32;
-		let to_escape = TO_ESCAPE.as_utf16();
-		let escaped = ESCAPED.as_utf16();
+		let to_escape = &*TO_ESCAPE.as_utf16();
+		let escaped = &*ESCAPED.as_utf16();
 		let mut start = 0;
 
 		while start < len {

@@ -625,6 +625,55 @@ impl ArgType {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
+    /// Not Java (PORTING.md §32 D1): replaces the class-name strings inside this type with the
+    /// shared copy `dedup` returns for them (an equal string). Only type objects referenced from
+    /// this handle alone are changed (`Arc::get_mut`), in place: no type object is created,
+    /// replaced or merged, so `same()` (Java `==`) and every `equals`/`hashCode` give what they
+    /// gave before. A type object that has other references is left as it is, with its parts.
+    pub(crate) fn dedup_names_in_place(&mut self, dedup: &mut dyn FnMut(&JStr) -> JStr) {
+        let Some(data) = Arc::get_mut(&mut self.0) else {
+            return;
+        };
+        fn name(o: &mut ObjectType, dedup: &mut dyn FnMut(&JStr) -> JStr) {
+            let shared = dedup(&o.obj_name);
+            debug_assert!(shared == o.obj_name);
+            o.obj_name = shared;
+        }
+        match &mut data.kind {
+            ArgTypeKind::ObjectType(o) => name(o, dedup),
+            ArgTypeKind::GenericType(g) => {
+                name(&mut g.base, dedup);
+                let list = g.extend_types.get_mut().unwrap_or_else(|e| e.into_inner());
+                for t in list.elements_in_place() {
+                    t.dedup_names_in_place(dedup);
+                }
+            }
+            ArgTypeKind::WildcardType(w) => {
+                name(&mut w.base, dedup);
+                w.type_.dedup_names_in_place(dedup);
+            }
+            ArgTypeKind::GenericObject(g) => {
+                name(&mut g.base, dedup);
+                for t in g.generics.elements_in_place() {
+                    t.dedup_names_in_place(dedup);
+                }
+            }
+            ArgTypeKind::OuterGenericObject(o) => {
+                name(&mut o.base, dedup);
+                o.outer_type.dedup_names_in_place(dedup);
+                o.inner_type.dedup_names_in_place(dedup);
+            }
+            ArgTypeKind::ArrayArg(a) => a.array_element.dedup_names_in_place(dedup),
+            ArgTypeKind::PrimitiveArg(_) | ArgTypeKind::UnknownArg(_) => {}
+        }
+    }
+
+    /// The `obj_name` storage of this object type (tests: PORTING.md §32 D1).
+    #[cfg(test)]
+    pub(crate) fn object_name_ptr(&self) -> usize {
+        self.get_object_ref().storage_addr()
+    }
+
     fn object_base(&self) -> Option<&ObjectType> {
         match &self.0.kind {
             ArgTypeKind::ObjectType(value) => Some(value),

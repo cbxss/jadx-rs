@@ -18,7 +18,9 @@ pub struct InfoStorage {
 	packages: HashMap<JStr, PackageInfo>,
 
 	/// Not Java (PORTING.md 26 B2): one shared copy of each distinct `MethodInfo` name and short
-	/// id and `FieldInfo` name string (`intern_str`). Never iterated, so its order is irrelevant.
+	/// id and `FieldInfo` name string (`intern_str`); since PORTING.md §32 D1 also the class names
+	/// inside types held by infos and class/field/method nodes, and `ClassInfo` name parts. Strings
+	/// only: nothing computed is looked up here. Never iterated, so its order is irrelevant.
 	strings: std::collections::HashSet<JStr, std::hash::BuildHasherDefault<StrHasher>>,
 }
 
@@ -73,6 +75,25 @@ impl InfoStorage {
 		}
 		self.strings.insert(s.clone());
 		s
+	}
+
+	/// Not Java (PORTING.md §32 D1): the class names inside `type_` become the shared copies in
+	/// `strings` (`ArgType::dedup_names_in_place`: only type objects that `type_` alone references
+	/// are touched, in place, so no type object's identity changes).
+	pub(crate) fn dedup_arg_type(&mut self, type_: &mut ArgType) {
+		type_.dedup_names_in_place(&mut |s: &JStr| self.intern_str(s.clone()));
+	}
+
+	/// `dedup_arg_type` on each element (PORTING.md §32 D1).
+	pub(crate) fn dedup_arg_types(&mut self, types: &mut [ArgType]) {
+		for t in types {
+			self.dedup_arg_type(t);
+		}
+	}
+
+	/// `intern_str` on an optional string (PORTING.md §32 D1).
+	pub(crate) fn intern_opt(&mut self, s: Option<JStr>) -> Option<JStr> {
+		s.map(|s| self.intern_str(s))
 	}
 
 	pub fn get_cls(&self, type_: &ArgType) -> Option<ClassInfoId> {
@@ -189,5 +210,73 @@ impl JavaHash for MethodInfoKey {
 		self.short_id
 			.java_hash()
 			.wrapping_add(31i32.wrapping_mul(self.decl_class_type.java_hash()))
+	}
+}
+
+#[cfg(test)]
+mod d1_tests {
+	//! PORTING.md §32 D1: name dedup shares string storage only; type objects, equality, hashes and
+	//! text are unchanged, and a type object with other references is left alone.
+	use super::*;
+	use crate::core::dex::instructions::args::arg_type;
+	use crate::core::dex::nodes::parser::signature_parser::SignatureParser;
+
+	fn sig(s: &str) -> ArgType {
+		SignatureParser::new(JStr::from(s)).consume_type().expect("type")
+	}
+
+	#[test]
+	fn d1_dedup_shares_names_keeps_objects() {
+		let mut st = InfoStorage::new();
+		let mut a = arg_type::object(&JStr::from("Lcom/x/A;"));
+		let mut b = arg_type::object(&JStr::from("Lcom/x/A;"));
+		assert_ne!(a.object_name_ptr(), b.object_name_ptr());
+		let (ha, ta) = (a.java_hash(), a.to_jstring());
+		st.dedup_arg_type(&mut a);
+		st.dedup_arg_type(&mut b);
+		assert_eq!(a.object_name_ptr(), b.object_name_ptr());
+		assert!(!a.same(&b) && a == b);
+		assert_eq!((a.java_hash(), a.to_jstring()), (ha, ta));
+
+		// a type object with another reference keeps its own string (and stays the same object)
+		let mut c = arg_type::object(&JStr::from("Lcom/x/A;"));
+		let alias = c.clone();
+		let p = c.object_name_ptr();
+		st.dedup_arg_type(&mut c);
+		assert_eq!(c.object_name_ptr(), p);
+		assert!(c.same(&alias));
+
+		// statics are shared objects: untouched
+		let mut o = arg_type::object(&JStr::from("Ljava/lang/Object;"));
+		assert!(o.same(&arg_type::OBJECT));
+		st.dedup_arg_type(&mut o);
+		assert!(o.same(&arg_type::OBJECT));
+	}
+
+	#[test]
+	fn d1_dedup_nested_generic_types() {
+		let mut st = InfoStorage::new();
+		let mut a = arg_type::object(&JStr::from("Lcom/x/A;"));
+		st.dedup_arg_type(&mut a);
+		for s in [
+			"Ljava/util/Map<Lcom/x/A;[Lcom/x/A;>;",
+			"Ljava/util/List<+Lcom/x/A;>;",
+			"Ljava/util/List<-[[Lcom/x/A;>;",
+			"Lcom/x/Outer<Lcom/x/A;>.Inner<Lcom/x/A;>;",
+			"TT;",
+		] {
+			let mut t = sig(s);
+			let before = (t.to_jstring(), t.java_hash());
+			let fresh = sig(s);
+			st.dedup_arg_type(&mut t);
+			assert_eq!((t.to_jstring(), t.java_hash()), before, "{s}");
+			assert!(t == fresh, "{s}");
+		}
+		// the inner `com.x.A` of a parsed generic now shares the first copy
+		let mut m = sig("Ljava/util/Map<Lcom/x/A;[Lcom/x/A;>;");
+		st.dedup_arg_type(&mut m);
+		let g = m.get_generic_types().expect("generics");
+		assert_eq!(g[0].object_name_ptr(), a.object_name_ptr());
+		assert_eq!(g[1].get_array_element().expect("array").object_name_ptr(), a.object_name_ptr());
 	}
 }

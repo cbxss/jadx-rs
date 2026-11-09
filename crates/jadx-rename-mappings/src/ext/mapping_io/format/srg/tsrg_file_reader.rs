@@ -84,7 +84,7 @@ pub fn read_reader_string_string_mapping_visitor(
 /// zero-width match at index 0 yields no leading empty part, trailing empty parts are dropped,
 /// and a line without a match (no space, incl. `""`) yields `[line]`.
 fn split_keep_spaces(line: &JStr) -> Vec<JStr> {
-	let u = line.as_utf16();
+	let u = &*line.as_utf16();
 
 	if u.is_empty() {
 		return vec![line.clone()];

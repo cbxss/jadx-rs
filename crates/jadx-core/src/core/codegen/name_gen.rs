@@ -214,16 +214,17 @@ impl<'a> NameGen<'a> {
 /// Returns `matcher.start(1)` on a match. The greedy `.*` leaves exactly one digit to the group;
 /// `.` rejects Java line terminators, `\d` is ASCII `[0-9]` (no UNICODE_CHARACTER_CLASS).
 fn ends_with_number_match(name: &JStr) -> Option<i32> {
-	let units = name.as_utf16();
+	// PORTING.md §32 D5: read through the unit view.
+	let units = name.units();
 	let len = units.len();
 	if len == 0 {
 		return None;
 	}
-	let last = units[len - 1];
+	let last = units.at(len - 1);
 	if !(b'0' as u16..=b'9' as u16).contains(&last) {
 		return None;
 	}
-	for &c in &units[..len - 1] {
+	for c in units.slice(0, len - 1).iter() {
 		if c == 0x0A || c == 0x0D || c == 0x85 || c == 0x2028 || c == 0x2029 {
 			return None;
 		}
@@ -234,7 +235,7 @@ fn ends_with_number_match(name: &JStr) -> Option<i32> {
 /// `Integer.parseInt(matcher.group(1))`: the group is a single ASCII digit (see above).
 fn parse_int(digits: &JStr) -> i32 {
 	let mut value: i32 = 0;
-	for &c in digits.as_utf16() {
+	for c in digits.units().iter() {
 		value = value.wrapping_mul(10).wrapping_add((c - b'0' as u16) as i32);
 	}
 	value

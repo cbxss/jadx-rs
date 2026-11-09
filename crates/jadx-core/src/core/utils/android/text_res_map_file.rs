@@ -130,7 +130,7 @@ pub fn write(res_map_file: &Path, input_res_map: &HashMap<i32, JStr>) {
 		let mut out = BufWriter::new(File::create(res_map_file).map_err(|e| path_exception(e, res_map_file))?);
 		for line in &lines {
 			// Each line is followed by the line separator; the UTF-8 encoder reports lone surrogates.
-			let s = match String::from_utf16(line.as_utf16()) {
+			let s = match String::from_utf16(&line.as_utf16()) {
 				Ok(s) => s,
 				Err(_) => return Err(JavaThrowable::new(&MALFORMED_INPUT_EXCEPTION, "Input length = 1")),
 			};

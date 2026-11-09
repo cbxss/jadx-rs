@@ -747,10 +747,11 @@ impl<'a> BinaryXMLParser<'a> {
 		// whose full or alias name equals it, so scan the classes backwards and take the first hit.
 		// Borrowed comparisons only: no per-class clone of the full name, and the alias name is
 		// matched in place instead of being built by `make_alias_full_name`.
-		let name = cls_full_name.as_utf16();
+		// PORTING.md §32 D5: read through the unit view (no widened copy).
+		let name = cls_full_name.units();
 		let class_node = root.get_classes().iter().rev().copied().find(|&cls| {
 			let class_info = ClassNode::get_class_info(root, cls);
-			ClassInfo::get_full_name_ref(root, class_info).as_utf16() == name
+			ClassInfo::get_full_name_ref(root, class_info).units() == name
 				|| ClassInfo::alias_full_name_equals(root, class_info, name)
 		});
 		if let Some(class_node) = class_node {

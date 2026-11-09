@@ -231,7 +231,7 @@ impl EnigmaDirWriter {
 				let mut reader = BufferedReader::from_jstr(&files::read_string(&file)?);
 				let class_prefix: Vec<u16> = "CLASS ".encode_utf16().collect();
 				while let Some(line) = reader.read_line()? {
-					let units = line.as_utf16();
+					let units = &*line.as_utf16();
 					let mut offset = 0usize;
 
 					while offset < units.len() && units[offset] == b'\t' as u16 {

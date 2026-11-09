@@ -49,10 +49,17 @@ impl SignatureProcessor {
 			Some(sp) => sp,
 		};
 		let r: JResult<()> = java_try(|| {
-			let generics: JList<ArgType> = sp.consume_generic_type_parameters();
-			let parsed_super: Option<ArgType> = sp.consume_type();
+			let mut generics: JList<ArgType> = sp.consume_generic_type_parameters();
+			let mut parsed_super: Option<ArgType> = sp.consume_type();
+			// PORTING.md §32 D1: the parsed types are new objects; their class names become shared
+			// copies before anything else references them (`InfoStorage::dedup_arg_type`).
+			root.get_info_storage_mut().dedup_arg_types(generics.elements_in_place());
+			if let Some(t) = parsed_super.as_mut() {
+				root.get_info_storage_mut().dedup_arg_type(t);
+			}
 			let super_class: Option<ArgType> = self.process_super_type(root, cls, parsed_super);
-			let parsed_interfaces: JList<ArgType> = sp.consume_type_list();
+			let mut parsed_interfaces: JList<ArgType> = sp.consume_type_list();
+			root.get_info_storage_mut().dedup_arg_types(parsed_interfaces.elements_in_place()); // §32 D1
 			let interfaces: JList<ArgType> = self.process_interfaces(root, cls, parsed_interfaces);
 			let result_generics: JList<ArgType> =
 				fix_type_param_declarations(root, cls, generics, super_class.as_ref(), &interfaces);
@@ -165,10 +172,11 @@ impl SignatureProcessor {
 		let cls: ClassId = FieldNode::get_parent_class(root, field);
 		let r: JResult<()> = java_try(|| {
 			let signature_type: Option<ArgType> = sp.consume_type();
-			let signature_type: ArgType = match signature_type {
+			let mut signature_type: ArgType = match signature_type {
 				None => return Ok(()),
 				Some(t) => t,
 			};
+			root.get_info_storage_mut().dedup_arg_type(&mut signature_type); // PORTING.md §32 D1
 			if !self.validate_inner_type_arg_type(root, &signature_type) {
 				let mut msg = JStrBuilder::new();
 				msg.append_str("Incorrect inner types in field signature: ").append(sp.get_signature());
@@ -210,10 +218,16 @@ impl SignatureProcessor {
 			Some(sp) => sp,
 		};
 		let r: JResult<()> = java_try(|| {
-			let type_parameters: JList<ArgType> = sp.consume_generic_type_parameters();
+			let mut type_parameters: JList<ArgType> = sp.consume_generic_type_parameters();
+			// PORTING.md §32 D1: shared class names in the new parsed type objects.
+			root.get_info_storage_mut().dedup_arg_types(type_parameters.elements_in_place());
 			let args_count: i32 = MethodInfo::get_args_count(root, MethodNode::get_method_info(root, mth));
-			let parsed_arg_types: JList<ArgType> = sp.consume_method_args(args_count);
-			let parsed_ret_type: Option<ArgType> = sp.consume_type();
+			let mut parsed_arg_types: JList<ArgType> = sp.consume_method_args(args_count);
+			let mut parsed_ret_type: Option<ArgType> = sp.consume_type();
+			root.get_info_storage_mut().dedup_arg_types(parsed_arg_types.elements_in_place()); // §32 D1
+			if let Some(t) = parsed_ret_type.as_mut() {
+				root.get_info_storage_mut().dedup_arg_type(t); // PORTING.md §32 D1
+			}
 
 			// JAVA: validateInnerType(parsedRetType) NPEs on a null parsedRetType (type.getInnerType())
 			let parsed_ret_type: ArgType = parsed_ret_type.expect("NPE: type.getInnerType()");

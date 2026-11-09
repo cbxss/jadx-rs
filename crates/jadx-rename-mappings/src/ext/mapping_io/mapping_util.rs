@@ -53,7 +53,7 @@ pub fn map_desc_string_map(desc: &JStr, cls_map: &HashMap<JStr, JStr>) -> JStr {
 /// `mapDesc(String desc, int start, int end, Map<String, String> clsMap)`.
 /// Like the library, the `'L'` / `';'` searches are not bounded by `end`.
 pub fn map_desc_string_int_int_map(desc: &JStr, mut start: i32, end: i32, cls_map: &HashMap<JStr, JStr>) -> JStr {
-	let d = desc.as_utf16();
+	let d = &*desc.as_utf16();
 	let mut ret: Option<Vec<u16>> = None;
 	let mut search_start = start;
 	loop {
@@ -75,7 +75,7 @@ pub fn map_desc_string_int_int_map(desc: &JStr, mut start: i32, end: i32, cls_ma
 				Vec::with_capacity(cap as usize)
 			});
 			append_range(sb, d, start, cls_start + 1);
-			sb.extend_from_slice(mapped.as_utf16());
+			sb.extend(mapped.units().iter());
 			start = cls_end;
 		}
 		search_start = cls_end + 1;

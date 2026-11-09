@@ -1170,7 +1170,7 @@ pub fn path_converter(option_name: &JStr, value: &JStr) -> JValue {
 	if value.as_utf16().contains(&0) {
 		// escapeUnprintable(value)
 		let mut bldr = JStrBuilder::new();
-		for &c in value.as_utf16() {
+		for c in value.units().iter() {
 			if c < b' ' as u16 {
 				bldr.append_str(&format!("\\u{:04X}", c));
 			} else {

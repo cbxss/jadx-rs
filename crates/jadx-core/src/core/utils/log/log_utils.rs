@@ -33,13 +33,14 @@ fn is_allowed(c: u16) -> bool {
 pub fn escape_string(input: &JStr) -> JStr {
 	// JAVA: input == null → return "null"; unreachable: no Java caller passes a null String
 	// (guide rule 3), so the parameter is not an Option.
-	let units = input.as_utf16();
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	let units = input.units();
 	let mut sb = JStrBuilder::new();
 	let mut i = 0;
 	while i < units.len() {
-		let c = units[i];
+		let c = units.at(i);
 		// One code point: a valid surrogate pair is consumed as a single match.
-		if (0xD800..=0xDBFF).contains(&c) && i + 1 < units.len() && (0xDC00..=0xDFFF).contains(&units[i + 1]) {
+		if (0xD800..=0xDBFF).contains(&c) && i + 1 < units.len() && (0xDC00..=0xDFFF).contains(&units.at(i + 1)) {
 			sb.append_char(REPLACEMENT);
 			i += 2;
 			continue;

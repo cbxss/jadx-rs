@@ -126,6 +126,97 @@ pub struct MethodNodeKey {
 
 const _: () = assert!(std::mem::size_of::<MethodNodeKey>() == 12);
 
+/// Not a Java type (PORTING.md §32 D4): Java's `Set<MethodNode> methodsUsed` stored as the
+/// sequence of operations that built it. A Java `HashMap`'s table size, bucket chains and tree
+/// bins (so its iteration order) are a deterministic function of the constructor capacity and the
+/// sequence of `add` / `removeIf` calls, so replaying the log into a fresh
+/// `java::util::HashSet` gives the set Java holds, entry for entry and in the same order. The
+/// keys are rebuilt on replay with `MethodNodeKey::of`, which reads only the method's final
+/// `mthInfo` and that info's immutable hash. The CLI never reads the set (`JavaMethod.getUsed`
+/// is API only); it is written once per method by `UsageInfo.apply`.
+///
+/// Layout: empty (no allocation) is Java's initial `new HashSet<>()` with nothing added.
+/// Otherwise element 0 is the constructor (`0` = `new HashSet<>()`, else the
+/// `HashMap(initialCapacity)` argument), followed by `add`s (a method id) and `removeIf` batches
+/// (each removed id with `REMOVED` set; consecutive batches are split by `BATCH_END`).
+pub struct MethodsUsedLog(ThinVec<u32>);
+
+const _: () = assert!(std::mem::size_of::<MethodsUsedLog>() == 8);
+
+impl MethodsUsedLog {
+	const REMOVED: u32 = 1 << 31;
+	const BATCH_END: u32 = u32::MAX;
+
+	pub const fn new() -> Self {
+		MethodsUsedLog(ThinVec::new())
+	}
+
+	/// `new HashSet<>(initialCapacity)` followed by `add` of each item, exact size.
+	fn with_capacity_adds(cap: usize, items: &[MethodId]) -> Self {
+		assert!(cap > 0 && cap < Self::REMOVED as usize);
+		let mut v = ThinVec::with_capacity(1 + items.len());
+		v.push(cap as u32);
+		for m in items {
+			v.push(Self::id(*m));
+		}
+		MethodsUsedLog(v)
+	}
+
+	fn id(m: MethodId) -> u32 {
+		assert!(m.0 < Self::REMOVED, "MethodsUsedLog: method id {} too large", m.0);
+		m.0
+	}
+
+	fn add(&mut self, m: MethodId) {
+		if self.0.is_empty() {
+			self.0.push(0);
+		}
+		self.0.push(Self::id(m));
+	}
+
+	/// One `removeIf` that removed `removed` (non-empty).
+	fn retain_batch(&mut self, removed: &[MethodId]) {
+		if self.0.is_empty() {
+			self.0.push(0);
+		}
+		if self.0.last().is_some_and(|&last| last != Self::BATCH_END && last & Self::REMOVED != 0) {
+			self.0.push(Self::BATCH_END);
+		}
+		for m in removed {
+			self.0.push(Self::id(*m) | Self::REMOVED);
+		}
+	}
+
+	/// The Java set this log describes.
+	fn replay(&self, root: &RootNode) -> HashSet<MethodNodeKey> {
+		let ops: &[u32] = &self.0;
+		let Some((&ctor, mut rest)) = ops.split_first() else {
+			return HashSet::new();
+		};
+		let mut set: HashSet<MethodNodeKey> = if ctor == 0 { HashSet::new() } else { HashSet::with_capacity(ctor as usize) };
+		while let Some((&op, tail)) = rest.split_first() {
+			if op == Self::BATCH_END {
+				rest = tail;
+			} else if op & Self::REMOVED == 0 {
+				set.add(MethodNodeKey::of(root, MethodId(op)));
+				rest = tail;
+			} else {
+				let n = rest.iter().take_while(|&&o| o != Self::BATCH_END && o & Self::REMOVED != 0).count();
+				let batch: Vec<MethodId> = rest[..n].iter().map(|&o| MethodId(o & !Self::REMOVED)).collect();
+				set.retain(|k| !batch.contains(&k.id));
+				rest = &rest[n..];
+			}
+		}
+		set
+	}
+
+	/// The raw log (tests).
+	#[cfg(test)]
+	pub(crate) fn ops(&self) -> &[u32] {
+		&self.0
+	}
+}
+
 impl MethodNodeKey {
 	pub fn of(root: &RootNode, id: MethodId) -> MethodNodeKey {
 		let mth_info = root.arenas.methods[id].mth_info;
@@ -201,9 +292,10 @@ pub struct MethodNode {
 	/// slice; 8 B inline, PORTING.md 25 L4).
 	pub(crate) unresolved_used: ThinVec<MethodInfoId>,
 	/// Methods that this method uses.
-	/// Java `private Set<MethodNode> methodsUsed = new HashSet<>();`. `None` is that initial empty
-	/// set, boxed on the first write (PORTING.md 25 L4: 8 B instead of 120 B inline).
-	pub(crate) methods_used: Option<Box<HashSet<MethodNodeKey>>>,
+	/// Java `private Set<MethodNode> methodsUsed = new HashSet<>();`, held as the log of the
+	/// operations that built it (PORTING.md §32 D4: 4 B per element instead of a Java-order hash
+	/// table of at least 16 buckets per method; see `MethodsUsedLog`).
+	pub(crate) methods_used: MethodsUsedLog,
 	/// True if this method contains a self call.
 	/// Java `private boolean callsSelf = false;`
 	pub(crate) calls_self: bool,
@@ -296,7 +388,7 @@ impl MethodNode {
 			type_parameters,
 			use_in: JList::empty_list(),
 			unresolved_used: ThinVec::new(),
-			methods_used: None,
+			methods_used: MethodsUsedLog::new(),
 			calls_self: false,
 			java_node: None,
 			body_epoch: Epoch::default(),
@@ -1241,8 +1333,8 @@ impl MethodNode {
 	/// Java `public void addUsed(MethodNode used)`.
 	pub fn add_used(root: &mut RootNode, this: MethodId, used: MethodId) {
 		// JAVA: `used != null` always true — the only caller (setUseIn) passes `this`.
-		let key = MethodNodeKey::of(root, used);
-		root.arenas.methods[this].methods_used.get_or_insert_with(|| Box::new(HashSet::new())).add(key);
+		// PORTING.md §32 D4: logged; `HashSet.add` runs when the set is read (`get_used`).
+		root.arenas.methods[this].methods_used.add(used);
 	}
 
 	/// Java `public void setUsed(List<MethodNode> methodsUsed)` (`new HashSet<>(collection)`).
@@ -1250,17 +1342,17 @@ impl MethodNode {
 		// HashSet(Collection) (JDK 25): HashMap.newHashMap(max(size, 12)),
 		// i.e. new HashMap<>((int) Math.ceil(max(size, 12) / 0.75d))
 		let cap = ((std::cmp::max(methods_used.len(), 12) as f64) / 0.75f64).ceil() as usize;
-		let mut set: HashSet<MethodNodeKey> = HashSet::with_capacity(cap);
-		for &m in methods_used {
-			set.add(MethodNodeKey::of(root, m));
-		}
-		root.arenas.methods[this].methods_used = Some(Box::new(set));
+		// PORTING.md §32 D4: a new log (the old set is dropped, as Java replaces the field).
+		root.arenas.methods[this].methods_used = MethodsUsedLog::with_capacity_adds(cap, methods_used);
 	}
 
-	/// Java `public Set<MethodNode> getUsed()`.
-	pub fn get_used(root: &mut RootNode, this: MethodId) -> &HashSet<MethodNodeKey> {
-		MethodNode::remove_invalid_methods_used(root, this);
-		root.arenas.methods[this].methods_used.get_or_insert_with(|| Box::new(HashSet::new()))
+	/// Java `public Set<MethodNode> getUsed()`. PORTING.md §32 D4: the set is rebuilt from the
+	/// operation log (same table, same iteration order as the set Java holds) and returned by value;
+	/// `removeInvalidMethodsUsed` appends its removals to the log.
+	pub fn get_used(root: &mut RootNode, this: MethodId) -> HashSet<MethodNodeKey> {
+		let mut set = root.arenas.methods[this].methods_used.replay(root);
+		MethodNode::remove_invalid_methods_used(root, this, &mut set);
+		set
 	}
 
 	/// Java `public List<MethodInfo> getUnresolvedUsed()`.
@@ -1286,12 +1378,9 @@ impl MethodNode {
 	/// Remove any methods from the list of used methods (calees) if this method (caller) has been
 	/// removed from the calee's list of callers
 	/// Java `private void removeInvalidMethodsUsed()`.
-	fn remove_invalid_methods_used(root: &mut RootNode, this: MethodId) {
+	fn remove_invalid_methods_used(root: &mut RootNode, this: MethodId, methods_used: &mut HashSet<MethodNodeKey>) {
 		// removeIf(methodUsed -> !methodUsed.getUseIn().contains(this)): the predicate only reads,
 		// so it is evaluated first, then applied.
-		let Some(methods_used) = root.arenas.methods[this].methods_used.as_deref() else {
-			return;
-		};
 		let invalid: Vec<MethodId> = methods_used
 			.iter()
 			.filter(|k| {
@@ -1300,9 +1389,12 @@ impl MethodNode {
 			})
 			.map(|k| k.id)
 			.collect();
-		if let Some(methods_used) = root.arenas.methods[this].methods_used.as_deref_mut() {
-			methods_used.retain(|k| !invalid.contains(&k.id));
+		if invalid.is_empty() {
+			return;
 		}
+		methods_used.retain(|k| !invalid.contains(&k.id));
+		// PORTING.md §32 D4: the same `removeIf` is replayed on later reads.
+		root.arenas.methods[this].methods_used.retain_batch(&invalid);
 	}
 
 	/// Java `public JavaMethod getJavaNode()`.
@@ -1535,4 +1627,110 @@ impl MethodNode {
 /// `Shared::downcast` witness for `Shared<dyn ICodeMetadata>` (never called).
 fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn Any {
 	unreachable!("Shared::downcast never calls as_any")
+}
+
+#[cfg(test)]
+mod d4_tests {
+	//! PORTING.md §32 D4: `MethodsUsedLog` gives the same set, in the same iteration order, as the
+	//! eager `java::util::HashSet` it replaced, for any mix of `setUsed` / `addUsed` (through
+	//! `setUseIn`) / `getUsed` (with `removeInvalidMethodsUsed` removals).
+	use super::*;
+	use crate::api::jadx_args::JadxArgs;
+	use crate::core::dex::instructions::args::arg_type;
+	use crate::core::process_class::tests::{cls, mth};
+
+	/// The pre-§32 code: `Option<HashSet>` (`None` = Java's initial `new HashSet<>()`).
+	struct Eager(Vec<Option<HashSet<MethodNodeKey>>>);
+
+	impl Eager {
+		fn add_used(&mut self, root: &RootNode, this: MethodId, used: MethodId) {
+			self.0[this.0 as usize].get_or_insert_with(HashSet::new).add(MethodNodeKey::of(root, used));
+		}
+		fn set_used(&mut self, root: &RootNode, this: MethodId, list: &[MethodId]) {
+			let cap = ((std::cmp::max(list.len(), 12) as f64) / 0.75f64).ceil() as usize;
+			let mut set = HashSet::with_capacity(cap);
+			for &m in list {
+				set.add(MethodNodeKey::of(root, m));
+			}
+			self.0[this.0 as usize] = Some(set);
+		}
+		fn get_used(&mut self, root: &RootNode, this: MethodId) -> Vec<MethodId> {
+			if let Some(set) = self.0[this.0 as usize].as_mut() {
+				let invalid: Vec<MethodId> = set
+					.iter()
+					.filter(|k| !MethodNode::get_use_in(root, k.id).iter().any(|&e| MethodNode::java_equals(root, this, e)))
+					.map(|k| k.id)
+					.collect();
+				set.retain(|k| !invalid.contains(&k.id));
+			}
+			self.0[this.0 as usize].get_or_insert_with(HashSet::new).iter().map(|k| k.id).collect()
+		}
+	}
+
+	#[test]
+	#[allow(deprecated)]
+	fn d4_methods_used_log_same_set_and_order() {
+		let mut root = RootNode::new_jadx_args(JadxArgs::new());
+		let c = cls(&mut root, "d4.A", None);
+		let mths: Vec<MethodId> = (0..150).map(|i| mth(&mut root, c, &format!("m{i}"), arg_type::INT.clone())).collect();
+		let n = mths.len();
+		let mut eager = Eager((0..=mths.iter().map(|m| m.0).max().unwrap() as usize).map(|_| None).collect());
+		// xorshift: deterministic pseudo-random operation mix
+		let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+		let mut rnd = |k: usize| {
+			s ^= s << 13;
+			s ^= s >> 7;
+			s ^= s << 17;
+			(s % k as u64) as usize
+		};
+		for _ in 0..4000 {
+			let this = mths[rnd(n)];
+			match rnd(10) {
+				0..=2 => {
+					// setUseIn: notify callers (addUsed on each)
+					let list: Vec<MethodId> = (0..rnd(40)).map(|_| mths[rnd(n)]).collect();
+					for &caller in &list {
+						eager.add_used(&root, caller, this);
+					}
+					MethodNode::set_use_in(&mut root, this, JList::from(list));
+				}
+				3..=4 => {
+					let list: Vec<MethodId> = (0..rnd(80)).map(|_| mths[rnd(n)]).collect();
+					eager.set_used(&root, this, &list);
+					MethodNode::set_used(&mut root, this, &list);
+				}
+				5 => {
+					// shrink a useIn list so getUsed has something to remove
+					let mut list: Vec<MethodId> = MethodNode::get_use_in(&root, this).to_vec();
+					list.retain(|_| rnd(3) != 0);
+					root.arenas.methods[this].use_in = JList::from(list);
+				}
+				_ => {
+					let want = eager.get_used(&root, this);
+					let got: Vec<MethodId> = MethodNode::get_used(&mut root, this).iter().map(|k| k.id).collect();
+					assert_eq!(got, want);
+				}
+			}
+		}
+		for &m in &mths {
+			let want = eager.get_used(&root, m);
+			let got: Vec<MethodId> = MethodNode::get_used(&mut root, m).iter().map(|k| k.id).collect();
+			assert_eq!(got, want);
+		}
+	}
+
+	#[test]
+	fn d4_methods_used_log_layout() {
+		let mut log = MethodsUsedLog::new();
+		assert!(log.ops().is_empty());
+		log.add(MethodId(5));
+		log.retain_batch(&[MethodId(5)]);
+		log.retain_batch(&[MethodId(7)]);
+		log.add(MethodId(7));
+		assert_eq!(log.ops(), &[0, 5, 5 | MethodsUsedLog::REMOVED, MethodsUsedLog::BATCH_END, 7 | MethodsUsedLog::REMOVED, 7]);
+		let log = MethodsUsedLog::with_capacity_adds(16, &[MethodId(1), MethodId(2)]);
+		assert_eq!(log.ops(), &[16, 1, 2]);
+		assert_eq!(std::mem::size_of::<MethodsUsedLog>(), 8);
+		assert_eq!(std::mem::size_of::<MethodNode>(), 160);
+	}
 }

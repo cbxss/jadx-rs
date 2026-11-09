@@ -198,7 +198,7 @@ fn ascii_lower(c: u16) -> u16 {
 
 fn ascii_to_lower_case(s: &JStr) -> JStr {
 	let mut sb = JStrBuilder::new();
-	for &c in s.as_utf16() {
+	for c in s.units().iter() {
 		sb.append_char(ascii_lower(c));
 	}
 	sb.build()

@@ -2,8 +2,9 @@
 //! `java.nio.channels.FileChannel` (`size`, `map(READ_ONLY, ..)`, `close`).
 //!
 //! Only the reading side of `ByteBuffer` is emulated (the ports never `put`). The backing storage is
-//! an `Arc<[i8]>`, so `slice()`, `duplicate()` and `Clone` share it while each buffer keeps its own
-//! position / limit / mark, as in Java.
+//! a shared `ByteStore` (a heap `Arc<[i8]>`, or a read-only file mapping for `FileChannel.map`,
+//! PORTING.md §32 D2), so `slice()`, `duplicate()` and `Clone` share it while each buffer keeps its
+//! own position / limit / mark, as in Java.
 //!
 //! Exceptions follow JDK 17: `BufferUnderflowException` (no message) for relative reads past the
 //! limit, `IndexOutOfBoundsException` (no message) for absolute reads out of range,
@@ -102,12 +103,107 @@ impl IntoByteArray for &[u8] {
 	}
 }
 
+/// Backing store of a `ByteBuffer` (PORTING.md §32 D2): a Java `byte[]` (heap buffers), or the
+/// pages of a read-only file mapping (`FileChannel.map`, Java's `MappedByteBuffer`). Cloning
+/// shares the store.
+#[derive(Clone)]
+enum ByteStore {
+	Heap(Arc<[i8]>),
+	#[cfg(unix)]
+	Mapped(Arc<mapping::MappedRegion>),
+}
+
+const _: () = assert!(std::mem::size_of::<ByteStore>() == 16);
+
+impl std::ops::Deref for ByteStore {
+	type Target = [i8];
+	#[inline]
+	fn deref(&self) -> &[i8] {
+		match self {
+			ByteStore::Heap(a) => a,
+			#[cfg(unix)]
+			ByteStore::Mapped(m) => m.bytes(),
+		}
+	}
+}
+
+/// PORTING.md §32 D2: a read-only shared file mapping, as the JDK's `FileChannelImpl.map` makes
+/// for `MapMode.READ_ONLY` (`mmap(PROT_READ, MAP_SHARED)` from the page-aligned position, the
+/// buffer starting `position % pageSize` bytes in). Unmapped when the last buffer over it is
+/// dropped (Java: when the buffer is collected). Divergence (DIVERGENCES.md "Mapped files"): a
+/// file truncated while mapped, or an I/O error of the backing storage, raises SIGBUS on access,
+/// where the JDK throws `InternalError`; a file rewritten in place while mapped changes the bytes
+/// behind the `&[i8]` that `bytes()` returns (formally undefined behaviour in Rust; Java just
+/// reads the new bytes). Accepted by the user's §32 ruling: the input must not change mid-run.
+#[cfg(unix)]
+mod mapping {
+	use std::fs::File;
+	use std::os::unix::io::AsRawFd;
+
+	pub struct MappedRegion {
+		addr: *mut libc::c_void,
+		map_len: usize,
+		data: *const i8,
+		len: usize,
+	}
+
+	// SAFETY: the region is mapped read-only and never written through this handle; it is
+	// unmapped only in `drop`, when no reference to it is left. Soundness of `bytes()` assumes
+	// the file is not modified in place or truncated by another process while mapped (see the
+	// module comment and DIVERGENCES.md "Mapped files").
+	unsafe impl Send for MappedRegion {}
+	unsafe impl Sync for MappedRegion {}
+
+	impl MappedRegion {
+		/// Maps `len` (> 0) bytes of `file` from `position`; the OS error on failure.
+		pub fn map(file: &File, position: u64, len: usize) -> std::io::Result<MappedRegion> {
+			// SAFETY: sysconf has no preconditions.
+			let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
+			let page_position = position % page;
+			let map_position = position - page_position;
+			let map_len = len + page_position as usize;
+			// SAFETY: a fresh read-only mapping of an open file descriptor; the result is checked.
+			let addr = unsafe {
+				libc::mmap(
+					std::ptr::null_mut(),
+					map_len,
+					libc::PROT_READ,
+					libc::MAP_SHARED,
+					file.as_raw_fd(),
+					map_position as libc::off_t,
+				)
+			};
+			if addr == libc::MAP_FAILED {
+				return Err(std::io::Error::last_os_error());
+			}
+			// SAFETY: `page_position < map_len`, inside the mapping.
+			let data = unsafe { (addr as *const i8).add(page_position as usize) };
+			Ok(MappedRegion { addr, map_len, data, len })
+		}
+
+		#[inline]
+		pub fn bytes(&self) -> &[i8] {
+			// SAFETY: `data .. data + len` lies in the live read-only mapping.
+			unsafe { std::slice::from_raw_parts(self.data, self.len) }
+		}
+	}
+
+	impl Drop for MappedRegion {
+		fn drop(&mut self) {
+			// SAFETY: unmaps exactly the region mapped in `map`; no slice of it outlives `self`.
+			unsafe {
+				libc::munmap(self.addr, self.map_len);
+			}
+		}
+	}
+}
+
 /// `java.nio.ByteBuffer` (read side). `Clone` copies the buffer object (shared storage, same
 /// position / limit / mark / order); Java code that aliases one buffer object must share the Rust
 /// value instead (e.g. through `&mut`).
 #[derive(Clone)]
 pub struct ByteBuffer {
-	hb: Arc<[i8]>,
+	hb: ByteStore,
 	/// `arrayOffset()`: index in `hb` of element 0 of this buffer.
 	offset: i32,
 	mark: i32,
@@ -134,7 +230,7 @@ fn ioobe() -> ! {
 }
 
 impl ByteBuffer {
-	fn new_raw(hb: Arc<[i8]>, offset: i32, mark: i32, pos: i32, lim: i32, cap: i32, mapped: bool) -> ByteBuffer {
+	fn new_raw(hb: ByteStore, offset: i32, mark: i32, pos: i32, lim: i32, cap: i32, mapped: bool) -> ByteBuffer {
 		ByteBuffer { hb, offset, mark, position: pos, limit: lim, capacity: cap, big_endian: true, mapped }
 	}
 
@@ -147,14 +243,14 @@ impl ByteBuffer {
 			));
 		}
 		let hb: Arc<[i8]> = vec![0i8; capacity as usize].into();
-		ByteBuffer::new_raw(hb, 0, -1, 0, capacity, capacity, false)
+		ByteBuffer::new_raw(ByteStore::Heap(hb), 0, -1, 0, capacity, capacity, false)
 	}
 
 	/// `ByteBuffer.wrap(byte[])`: position 0, limit = capacity = array length, BIG_ENDIAN.
 	pub fn wrap(array: impl IntoByteArray) -> ByteBuffer {
 		let hb = array.into_byte_array();
 		let len = hb.len() as i32;
-		ByteBuffer::new_raw(hb, 0, -1, 0, len, len, false)
+		ByteBuffer::new_raw(ByteStore::Heap(hb), 0, -1, 0, len, len, false)
 	}
 
 	/// `ByteBuffer.wrap(byte[], int offset, int length)`: capacity = array length, position =
@@ -163,7 +259,7 @@ impl ByteBuffer {
 		let hb = array.into_byte_array();
 		let len = hb.len() as i32;
 		check_from_index_size(offset, length, len);
-		ByteBuffer::new_raw(hb, 0, -1, offset, offset + length, len, false)
+		ByteBuffer::new_raw(ByteStore::Heap(hb), 0, -1, offset, offset + length, len, false)
 	}
 
 	/// `order(ByteOrder)`: sets the order and returns the buffer (Java returns `this`).
@@ -411,10 +507,13 @@ fn check_from_index_size(from: i32, size: i32, length: i32) {
 /// `java.nio.channels`.
 pub mod channels {
 	use std::fs::File;
+	#[cfg(not(unix))]
 	use std::io::{Read, Seek, SeekFrom};
 	use std::sync::Arc;
 
-	use super::ByteBuffer;
+	#[cfg(unix)]
+	use super::mapping;
+	use super::{ByteBuffer, ByteStore};
 	use crate::java::exceptions::{
 		throw, JResult, ThrowableClass, ILLEGAL_ARGUMENT_EXCEPTION, ILLEGAL_STATE_EXCEPTION, IO_EXCEPTION,
 	};
@@ -521,16 +620,28 @@ pub mod channels {
 				}
 				f.set_len((position + size) as u64).map_err(io_err)?;
 			}
-			// PORTING.md 31 a M3: the region is read once, straight into the buffer's shared
-			// backing array (before: a `Vec<u8>` plus a second full copy into the `Arc`).
-			let mut hb: Arc<[i8]> = super::new_zeroed_byte_array(size as usize);
-			if size > 0 {
-				let mut r: &File = f;
-				r.seek(SeekFrom::Start(position as u64)).map_err(io_err)?;
-				let data: &mut [i8] = Arc::get_mut(&mut hb).expect("new array is unshared");
-				r.read_exact(super::as_u8_mut(data)).map_err(io_err)?;
-			}
 			let cap = size as i32;
+			// PORTING.md §32 D2: a real read-only mapping, as the JDK (`FileChannelImpl.map`): an
+			// empty region is not mapped (an empty buffer, as the JDK's), the rest is `mmap`ed.
+			#[cfg(unix)]
+			let hb: ByteStore = if size == 0 {
+				ByteStore::Heap(super::new_zeroed_byte_array(0))
+			} else {
+				let region = mapping::MappedRegion::map(f, position as u64, size as usize).map_err(io_err)?;
+				ByteStore::Mapped(Arc::new(region))
+			};
+			// Other targets: the region is read once into the buffer's array (PORTING.md 31 a M3).
+			#[cfg(not(unix))]
+			let hb: ByteStore = {
+				let mut hb: Arc<[i8]> = super::new_zeroed_byte_array(size as usize);
+				if size > 0 {
+					let mut r: &File = f;
+					r.seek(SeekFrom::Start(position as u64)).map_err(io_err)?;
+					let data: &mut [i8] = Arc::get_mut(&mut hb).expect("new array is unshared");
+					r.read_exact(super::as_u8_mut(data)).map_err(io_err)?;
+				}
+				ByteStore::Heap(hb)
+			};
 			Ok(ByteBuffer::new_raw(hb, 0, -1, 0, cap, cap, true))
 		}
 
@@ -758,5 +869,51 @@ mod m3_tests {
 		assert_eq!(&w[3..8], &all[995..1000]);
 		assert_eq!(&w[8..], &[0x55; 4]);
 		std::fs::remove_dir_all(&dir).ok();
+	}
+}
+
+#[cfg(all(test, unix))]
+mod d2_tests {
+	//! PORTING.md §32 D2: `FileChannel.map` is a real mapping with the same bytes and buffer state
+	//! as the read it replaces, at page-aligned and unaligned positions, across page boundaries,
+	//! and for an empty region; slices and duplicates share it, and it outlives the channel.
+	use super::channels::{FileChannel, MapMode};
+	use super::*;
+
+	#[test]
+	fn d2_map_same_bytes_as_read() {
+		let dir = std::env::temp_dir().join(format!("jadx-java-nio-d2-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let path = dir.join("data.bin");
+		let data: Vec<u8> = (0..20_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+		std::fs::write(&path, &data).unwrap();
+		let fc = FileChannel::from_std_file(std::fs::File::open(&path).unwrap(), true, false);
+		for (pos, size) in [(0usize, 20_000usize), (1, 19_999), (4095, 2), (4096, 8000), (12_345, 7_655), (500, 0), (20_000, 0)] {
+			let mut buf = fc.map(MapMode::READ_ONLY, pos as i64, size as i64).unwrap();
+			assert!(matches!(buf.hb, ByteStore::Mapped(_)) == (size > 0));
+			assert_eq!((buf.position(), buf.limit(), buf.capacity()), (0, size as i32, size as i32));
+			assert!(buf.is_read_only() && buf.is_direct());
+			let mut got = vec![0i8; size];
+			buf.get_byte_arr(&mut got);
+			let want: Vec<i8> = data[pos..pos + size].iter().map(|&b| b as i8).collect();
+			assert_eq!(got, want, "{pos} {size}");
+			if size >= 8 {
+				let le = buf.duplicate().order(ByteOrder::LITTLE_ENDIAN);
+				assert_eq!(le.get_int_int(4), i32::from_le_bytes(data[pos + 4..pos + 8].try_into().unwrap()));
+				let mut b2 = buf.duplicate();
+				b2.position_int(3);
+				let s = b2.slice();
+				assert_eq!(s.duplicate().get(), data[pos + 3] as i8);
+			}
+		}
+		// the mapping outlives the channel (Java: buffers stay valid after close)
+		let mut fc2 = FileChannel::from_std_file(std::fs::File::open(&path).unwrap(), true, false);
+		let buf = fc2.map(MapMode::READ_ONLY, 100, 50).unwrap();
+		fc2.close().unwrap();
+		let mut b = buf.duplicate();
+		b.position_int(7);
+		assert_eq!(b.get(), data[107] as i8);
+		drop(buf);
+		std::fs::remove_dir_all(&dir).unwrap();
 	}
 }

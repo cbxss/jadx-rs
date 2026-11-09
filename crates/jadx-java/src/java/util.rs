@@ -1323,16 +1323,30 @@ pub type FxHashMap<K, V> = std::collections::HashMap<K, V, FxBuildHasher>;
 /// Java's `BitSet` versions do). Non-overridden methods (`clear*`, `flip*`) behave as in `BitSet`.
 ///
 /// Layout (not Java, PORTING.md 23 M2, 26 B7): `words` is an exact-length boxed slice (Java's
-/// `long[]`: `words().len()` is `words.length`), kept as its raw parts (`ptr`, `len`); `meta`
+/// `long[]`: `words().len()` is `words.length`), kept as its raw parts (`store`, `len1`); `meta`
 /// packs `wordsInUse` (low 30 bits) with the `sizeIsSticky` and EmptyBitSet-kind flags, so the
 /// struct is 16 B.
+///
+/// PORTING.md §32 D6: a one-word array (`words.length == 1`, every set of at most 64 bits, so
+/// most dominator / frontier sets) lives inline in `store` instead of in an 8 B heap block. Only
+/// the storage changes: `words()` is the same slice, `words.length` is unchanged, and every
+/// operation goes through `words()` / `words_mut()` / `grow_words`. `len1` is `words.length + 1`
+/// (non-zero, so `Option<BitSet>` keeps its 16 B niche).
 pub struct BitSet {
-	ptr: NonNull<u64>,
-	len: u32,
+	store: WordStore,
+	len1: std::num::NonZeroU32,
 	meta: u32,
 }
 
+/// `BitSet` word storage: the heap buffer (`words.length` 0 = dangling, or >= 2) or the one word.
+#[derive(Clone, Copy)]
+union WordStore {
+	heap: NonNull<u64>,
+	inline: u64,
+}
+
 const _: () = assert!(std::mem::size_of::<BitSet>() == 16);
+const _: () = assert!(std::mem::size_of::<Option<BitSet>>() == 16);
 
 const META_WIU: u32 = (1 << 30) - 1;
 const META_STICKY: u32 = 1 << 30;
@@ -1344,7 +1358,7 @@ unsafe impl Sync for BitSet {}
 
 impl Drop for BitSet {
 	fn drop(&mut self) {
-		drop(self.take_words());
+		self.free_words();
 	}
 }
 
@@ -1383,12 +1397,17 @@ fn check_range(from_index: i32, to_index: i32) {
 	}
 }
 
+#[inline(always)]
+fn len1_of(len: usize) -> std::num::NonZeroU32 {
+	let l = u32::try_from(len).ok().and_then(|l| l.checked_add(1)).expect("BitSet too large");
+	// SAFETY: `l = len + 1 >= 1`.
+	unsafe { std::num::NonZeroU32::new_unchecked(l) }
+}
+
 impl BitSet {
 	#[inline]
-	fn from_parts(words: Box<[u64]>, words_in_use: usize, size_is_sticky: bool, empty_kind: bool) -> BitSet {
-		let len = u32::try_from(words.len()).expect("BitSet too large");
+	fn meta_of(words_in_use: usize, size_is_sticky: bool, empty_kind: bool) -> u32 {
 		assert!(words_in_use <= META_WIU as usize, "BitSet too large");
-		let ptr = NonNull::new(Box::into_raw(words).cast::<u64>()).expect("Box is non-null");
 		let mut meta = words_in_use as u32;
 		if size_is_sticky {
 			meta |= META_STICKY;
@@ -1396,37 +1415,128 @@ impl BitSet {
 		if empty_kind {
 			meta |= META_EMPTY_KIND;
 		}
-		BitSet { ptr, len, meta }
+		meta
+	}
+
+	/// An empty (zero-length) word array.
+	#[inline(always)]
+	const fn no_words() -> WordStore {
+		WordStore { heap: NonNull::dangling() }
+	}
+
+	/// The storage of a copy of `words` (inline for one word, heap otherwise).
+	#[inline]
+	fn store_of(words: &[u64]) -> WordStore {
+		match words.len() {
+			0 => Self::no_words(),
+			1 => WordStore { inline: words[0] },
+			_ => {
+				let b: Box<[u64]> = Box::from(words);
+				WordStore { heap: NonNull::new(Box::into_raw(b).cast::<u64>()).expect("Box is non-null") }
+			}
+		}
+	}
+
+	/// The storage of `len` zero words (inline for one word, heap otherwise).
+	#[inline]
+	fn store_zeroed(len: usize) -> WordStore {
+		match len {
+			0 => Self::no_words(),
+			1 => WordStore { inline: 0 },
+			_ => {
+				let b: Box<[u64]> = vec![0u64; len].into_boxed_slice();
+				WordStore { heap: NonNull::new(Box::into_raw(b).cast::<u64>()).expect("Box is non-null") }
+			}
+		}
+	}
+
+	#[inline]
+	fn from_parts(words: Box<[u64]>, words_in_use: usize, size_is_sticky: bool, empty_kind: bool) -> BitSet {
+		let meta = Self::meta_of(words_in_use, size_is_sticky, empty_kind);
+		let len1 = len1_of(words.len());
+		let store = match words.len() {
+			0 | 1 => Self::store_of(&words),
+			_ => WordStore { heap: NonNull::new(Box::into_raw(words).cast::<u64>()).expect("Box is non-null") },
+		};
+		BitSet { store, len1, meta }
+	}
+
+	/// `from_parts` with a copy of `words` (no intermediate box).
+	#[inline]
+	fn from_slice(words: &[u64], words_in_use: usize, size_is_sticky: bool, empty_kind: bool) -> BitSet {
+		let meta = Self::meta_of(words_in_use, size_is_sticky, empty_kind);
+		BitSet { store: Self::store_of(words), len1: len1_of(words.len()), meta }
+	}
+
+	/// `from_parts` with `len` zero words.
+	#[inline]
+	fn from_zeroed(len: usize, words_in_use: usize, size_is_sticky: bool, empty_kind: bool) -> BitSet {
+		let meta = Self::meta_of(words_in_use, size_is_sticky, empty_kind);
+		BitSet { store: Self::store_zeroed(len), len1: len1_of(len), meta }
+	}
+
+	/// Java `words.length`.
+	#[inline(always)]
+	fn words_len(&self) -> usize {
+		(self.len1.get() - 1) as usize
 	}
 
 	/// Java `words`.
 	#[inline(always)]
 	fn words(&self) -> &[u64] {
-		// SAFETY: `ptr` / `len` are the raw parts of a `Box<[u64]>` this set owns.
-		unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
+		let len = self.words_len();
+		if len == 1 {
+			// SAFETY: a one-word array is the `inline` field.
+			std::slice::from_ref(unsafe { &self.store.inline })
+		} else {
+			// SAFETY: otherwise `heap` / `len` are the raw parts of a `Box<[u64]>` this set owns
+			// (dangling for an empty array).
+			unsafe { std::slice::from_raw_parts(self.store.heap.as_ptr(), len) }
+		}
 	}
 
 	#[inline(always)]
 	fn words_mut(&mut self) -> &mut [u64] {
-		// SAFETY: as `words`; `&mut self` makes the borrow unique.
-		unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize) }
+		let len = self.words_len();
+		if len == 1 {
+			// SAFETY: as `words`; `&mut self` makes the borrow unique.
+			std::slice::from_mut(unsafe { &mut self.store.inline })
+		} else {
+			// SAFETY: as `words`; `&mut self` makes the borrow unique.
+			unsafe { std::slice::from_raw_parts_mut(self.store.heap.as_ptr(), len) }
+		}
 	}
 
-	/// Moves the words out, leaving an empty (zero-length) array.
-	fn take_words(&mut self) -> Box<[u64]> {
-		// SAFETY: as `words`; the parts are replaced by an empty array before the box is handed
-		// out, so it is owned once.
-		let b = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize)) };
-		self.ptr = NonNull::dangling();
-		self.len = 0;
-		b
+	/// Frees the words, leaving an empty (zero-length) array.
+	fn free_words(&mut self) {
+		let len = self.words_len();
+		if len >= 2 {
+			// SAFETY: `heap` / `len` are the raw parts of a `Box<[u64]>` this set owns; the parts
+			// are replaced by an empty array right after, so it is freed once.
+			drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.store.heap.as_ptr(), len)) });
+		}
+		self.store = Self::no_words();
+		self.len1 = len1_of(0);
 	}
 
-	/// Java `words = w`.
-	fn set_words(&mut self, w: Box<[u64]>) {
-		drop(self.take_words());
-		self.len = u32::try_from(w.len()).expect("BitSet too large");
-		self.ptr = NonNull::new(Box::into_raw(w).cast::<u64>()).expect("Box is non-null");
+	/// Java `words = Arrays.copyOf(words, len)` for `len >= words.length`.
+	fn grow_words(&mut self, len: usize) {
+		let copy = self.words();
+		debug_assert!(copy.len() <= len);
+		let store = if len == 1 {
+			WordStore { inline: copy.first().copied().unwrap_or(0) }
+		} else {
+			let mut grown = vec![0u64; len].into_boxed_slice();
+			grown[..copy.len()].copy_from_slice(copy);
+			if len == 0 {
+				Self::no_words()
+			} else {
+				WordStore { heap: NonNull::new(Box::into_raw(grown).cast::<u64>()).expect("Box is non-null") }
+			}
+		};
+		self.free_words();
+		self.store = store;
+		self.len1 = len1_of(len);
 	}
 
 	#[inline(always)]
@@ -1449,7 +1559,7 @@ impl Default for BitSet {
 impl BitSet {
 	/// `new BitSet()`.
 	pub fn new() -> BitSet {
-		BitSet::from_parts(vec![0; word_index(BITS_PER_WORD - 1) + 1].into_boxed_slice(), 0, false, false)
+		BitSet::from_zeroed(word_index(BITS_PER_WORD - 1) + 1, 0, false, false)
 	}
 
 	/// `new BitSet(int nbits)`.
@@ -1461,7 +1571,7 @@ impl BitSet {
 			));
 		}
 		let len = if nbits == 0 { 0 } else { word_index(nbits - 1) + 1 };
-		BitSet::from_parts(vec![0; len].into_boxed_slice(), 0, true, false)
+		BitSet::from_zeroed(len, 0, true, false)
 	}
 
 	/// `new BitSet(int nbits)` (overload-suffixed alias of `with_capacity`).
@@ -1529,9 +1639,8 @@ impl BitSet {
 		if self.words().len() < words_required {
 			let request = (2 * self.words().len()).max(words_required);
 			// JAVA: words = Arrays.copyOf(words, request)
-			let mut grown = vec![0u64; request].into_boxed_slice();
-			grown[..self.words().len()].copy_from_slice(&self.words());
-			self.set_words(grown);
+			// PORTING.md §32 D6: inline when `request` is one word.
+			self.grow_words(request);
 			self.meta &= !META_STICKY;
 		}
 	}
@@ -1925,9 +2034,8 @@ impl BitSet {
 impl Clone for BitSet {
 	fn clone(&self) -> Self {
 		// JAVA: words.clone() then trimToSize() unless sticky; the trimmed copy is made directly.
-		let words: Box<[u64]> =
-			if self.size_is_sticky() { Box::from(self.words()) } else { Box::from(&self.words()[..self.wiu()]) };
-		BitSet::from_parts(words, self.wiu(), self.size_is_sticky(), self.empty_kind())
+		let words: &[u64] = if self.size_is_sticky() { self.words() } else { &self.words()[..self.wiu()] };
+		BitSet::from_slice(words, self.wiu(), self.size_is_sticky(), self.empty_kind())
 	}
 }
 
@@ -3162,5 +3270,245 @@ pub mod concurrent {
 			assert!(pool.await_termination(10, TimeUnit::SECONDS).unwrap());
 			assert_eq!(*name.lock().unwrap(), "named-worker");
 		}
+	}
+}
+
+#[cfg(test)]
+#[path = "bitset_ref.rs"]
+mod bitset_ref;
+
+/// PORTING.md §32 D6: `BitSet` with inline one-word storage against the former boxed-words
+/// implementation (`bitset_ref`, kept verbatim): random operation sequences on sets that cross
+/// the one-word boundary give the same observable state (words, `wordsInUse`, `size()`, hash,
+/// `toString`, exceptions) after every step.
+#[cfg(test)]
+mod d6_bitset_tests {
+	use super::bitset_ref::BitSet as Old;
+	use super::BitSet;
+	use crate::java::exceptions::java_try;
+	use crate::java::hash::JavaHash;
+
+	fn caught<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+		let mut out = None;
+		java_try(|| {
+			out = Some(f());
+			Ok(())
+		})
+		.map_err(|e| format!("{}: {}", e.class.name, e.get_message().map(|m| m.to_string()).unwrap_or_default()))?;
+		Ok(out.unwrap())
+	}
+
+	fn same(n: &BitSet, o: &Old, ctx: &str) {
+		assert_eq!(n.to_long_array(), o.to_long_array(), "{ctx}");
+		assert_eq!(n.size(), o.size(), "{ctx}");
+		assert_eq!(n.length(), o.length(), "{ctx}");
+		assert_eq!(n.cardinality(), o.cardinality(), "{ctx}");
+		assert_eq!(n.is_empty(), o.is_empty(), "{ctx}");
+		assert_eq!(n.is_empty_kind(), o.is_empty_kind(), "{ctx}");
+		assert_eq!(n.java_hash(), o.java_hash(), "{ctx}");
+		assert_eq!(n.to_string(), o.to_string(), "{ctx}");
+		assert_eq!(format!("{n:?}"), format!("{o:?}"), "{ctx}");
+	}
+
+	#[test]
+	fn d6_bitset_layout() {
+		assert_eq!(std::mem::size_of::<BitSet>(), 16);
+		assert_eq!(std::mem::size_of::<Option<BitSet>>(), 16);
+	}
+
+	#[test]
+	fn d6_bitset_matches_boxed_reference() {
+		let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+		let mut rnd = |m: u64| {
+			x ^= x << 13;
+			x ^= x >> 7;
+			x ^= x << 17;
+			x % m
+		};
+		for round in 0..3000 {
+			let kind = rnd(5);
+			let cap = rnd(200) as i32;
+			let (mut n, mut o) = match kind {
+				0 => (BitSet::new(), Old::new()),
+				1 => (BitSet::with_capacity(cap), Old::with_capacity(cap)),
+				2 => (BitSet::new_empty_kind(), Old::new_empty_kind()),
+				3 => {
+					let longs: Vec<i64> = (0..rnd(4)).map(|_| if rnd(3) == 0 { 0 } else { rnd(u64::MAX) as i64 }).collect();
+					(BitSet::value_of(&longs), Old::value_of(&longs))
+				}
+				_ => (BitSet::with_capacity(rnd(70) as i32), Old::with_capacity(rnd(70) as i32)),
+			};
+			if kind == 4 {
+				// different capacities: rebuild both from the same capacity
+				let c = rnd(130) as i32;
+				n = BitSet::with_capacity(c);
+				o = Old::with_capacity(c);
+			}
+			same(&n, &o, &format!("round {round} init"));
+			for step in 0..40 {
+				let lim = if rnd(4) == 0 { 300 } else { 70 };
+				let a = rnd(lim) as i32 - if rnd(20) == 0 { 5 } else { 0 };
+				let b = a + rnd(80) as i32 - if rnd(10) == 0 { 90 } else { 0 };
+				let op = rnd(22);
+				let ctx = format!("round {round} step {step} op {op} a {a} b {b}");
+				macro_rules! both {
+					($e:expr) => {{
+						let rn = caught(|| {
+							let s = &mut n;
+							$e(s)
+						});
+						let ro = caught(|| {
+							let s = &mut o;
+							$e(s)
+						});
+						assert_eq!(rn, ro, "{ctx}");
+					}};
+				}
+				match op {
+					0 | 1 | 2 => both!(|s: &mut _| { set_int(s, a) }),
+					3 => both!(|s: &mut _| { set_int_boolean(s, a, rnd_bool(a)) }),
+					4 | 5 => both!(|s: &mut _| { set_int_int(s, a, b) }),
+					6 => both!(|s: &mut _| { clear_int(s, a) }),
+					7 => both!(|s: &mut _| { clear_int_int(s, a, b) }),
+					8 => both!(|s: &mut _| { flip_int(s, a) }),
+					9 => both!(|s: &mut _| { flip_int_int(s, a, b) }),
+					10 => both!(|s: &mut _| { get_int(s, a) }),
+					11 => {
+						let rn = caught(|| n.get_int_int(a, b));
+						let ro = caught(|| o.get_int_int(a, b));
+						match (rn, ro) {
+							(Ok(sn), Ok(so)) => same(&sn, &so, &ctx),
+							(Err(en), Err(eo)) => assert_eq!(en, eo, "{ctx}"),
+							_ => panic!("{ctx}: one threw"),
+						}
+					}
+					12 => both!(|s: &mut _| { next_set_bit(s, a) }),
+					13 => both!(|s: &mut _| { next_clear_bit(s, a) }),
+					14 => both!(|s: &mut _| { previous_set_bit(s, a) }),
+					15 => {
+						let (cn, co) = (n.clone(), o.clone());
+						same(&cn, &co, &ctx);
+						assert_eq!(cn == n, co == o, "{ctx}");
+					}
+					16..=20 => {
+						let longs: Vec<i64> = (0..rnd(4)).map(|_| rnd(u64::MAX) as i64 & if rnd(2) == 0 { 0xff } else { -1 }).collect();
+						let (on, oo) = (BitSet::value_of(&longs), Old::value_of(&longs));
+						assert_eq!(n.intersects(&on), o.intersects(&oo), "{ctx}");
+						let rn = caught(|| match op {
+							16 => n.and(&on),
+							17 => n.or(&on),
+							18 => n.xor(&on),
+							19 => n.and_not(&on),
+							_ => n.clear(),
+						});
+						let ro = caught(|| match op {
+							16 => o.and(&oo),
+							17 => o.or(&oo),
+							18 => o.xor(&oo),
+							19 => o.and_not(&oo),
+							_ => o.clear(),
+						});
+						assert_eq!(rn, ro, "{ctx}");
+					}
+					_ => {
+						assert_eq!(n.iter().collect::<Vec<_>>(), o.iter().collect::<Vec<_>>(), "{ctx}");
+					}
+				}
+				same(&n, &o, &ctx);
+			}
+		}
+	}
+
+	fn rnd_bool(a: i32) -> bool {
+		a % 3 != 0
+	}
+
+	// Same-named calls on both types (the closures in `both!` are generic over the receiver).
+	trait Ops {
+		fn set_int(&mut self, i: i32);
+		fn set_int_boolean(&mut self, i: i32, v: bool);
+		fn set_int_int(&mut self, a: i32, b: i32);
+		fn clear_int(&mut self, i: i32);
+		fn clear_int_int(&mut self, a: i32, b: i32);
+		fn flip_int(&mut self, i: i32);
+		fn flip_int_int(&mut self, a: i32, b: i32);
+		fn get_int(&self, i: i32) -> bool;
+		fn next_set_bit(&self, i: i32) -> i32;
+		fn next_clear_bit(&self, i: i32) -> i32;
+		fn previous_set_bit(&self, i: i32) -> i32;
+	}
+	macro_rules! ops_impl {
+		($t:ty) => {
+			impl Ops for $t {
+				fn set_int(&mut self, i: i32) {
+					<$t>::set_int(self, i)
+				}
+				fn set_int_boolean(&mut self, i: i32, v: bool) {
+					<$t>::set_int_boolean(self, i, v)
+				}
+				fn set_int_int(&mut self, a: i32, b: i32) {
+					<$t>::set_int_int(self, a, b)
+				}
+				fn clear_int(&mut self, i: i32) {
+					<$t>::clear_int(self, i)
+				}
+				fn clear_int_int(&mut self, a: i32, b: i32) {
+					<$t>::clear_int_int(self, a, b)
+				}
+				fn flip_int(&mut self, i: i32) {
+					<$t>::flip_int(self, i)
+				}
+				fn flip_int_int(&mut self, a: i32, b: i32) {
+					<$t>::flip_int_int(self, a, b)
+				}
+				fn get_int(&self, i: i32) -> bool {
+					<$t>::get_int(self, i)
+				}
+				fn next_set_bit(&self, i: i32) -> i32 {
+					<$t>::next_set_bit(self, i)
+				}
+				fn next_clear_bit(&self, i: i32) -> i32 {
+					<$t>::next_clear_bit(self, i)
+				}
+				fn previous_set_bit(&self, i: i32) -> i32 {
+					<$t>::previous_set_bit(self, i)
+				}
+			}
+		};
+	}
+	ops_impl!(BitSet);
+	ops_impl!(Old);
+	fn set_int<T: Ops>(s: &mut T, i: i32) {
+		s.set_int(i)
+	}
+	fn set_int_boolean<T: Ops>(s: &mut T, i: i32, v: bool) {
+		s.set_int_boolean(i, v)
+	}
+	fn set_int_int<T: Ops>(s: &mut T, a: i32, b: i32) {
+		s.set_int_int(a, b)
+	}
+	fn clear_int<T: Ops>(s: &mut T, i: i32) {
+		s.clear_int(i)
+	}
+	fn clear_int_int<T: Ops>(s: &mut T, a: i32, b: i32) {
+		s.clear_int_int(a, b)
+	}
+	fn flip_int<T: Ops>(s: &mut T, i: i32) {
+		s.flip_int(i)
+	}
+	fn flip_int_int<T: Ops>(s: &mut T, a: i32, b: i32) {
+		s.flip_int_int(a, b)
+	}
+	fn get_int<T: Ops>(s: &mut T, i: i32) -> bool {
+		s.get_int(i)
+	}
+	fn next_set_bit<T: Ops>(s: &mut T, i: i32) -> i32 {
+		s.next_set_bit(i)
+	}
+	fn next_clear_bit<T: Ops>(s: &mut T, i: i32) -> i32 {
+		s.next_clear_bit(i)
+	}
+	fn previous_set_bit<T: Ops>(s: &mut T, i: i32) -> i32 {
+		s.previous_set_bit(i)
 	}
 }

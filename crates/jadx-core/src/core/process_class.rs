@@ -774,7 +774,7 @@ pub(crate) mod tests {
 			type_parameters: crate::java::thin_vec::ThinVec::new(),
 			use_in: JList::empty_list(),
 			unresolved_used: crate::java::thin_vec::ThinVec::new(),
-			methods_used: None,
+			methods_used: crate::core::dex::nodes::method_node::MethodsUsedLog::new(),
 			calls_self: false,
 			java_node: None,
 			body_epoch: Epoch::default(),

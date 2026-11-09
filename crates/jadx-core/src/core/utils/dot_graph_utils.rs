@@ -657,7 +657,7 @@ fn replace_all_linebreaks(string: &JStr, replacement: &JStr) -> JStr {
 			i += 1;
 			continue;
 		}
-		append_replacement(&mut out, replacement.as_utf16(), &src[i..i + match_len]);
+		append_replacement(&mut out, &replacement.as_utf16(), &src[i..i + match_len]);
 		i += match_len;
 	}
 	JStr::from_utf16(&out)
