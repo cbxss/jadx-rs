@@ -1343,7 +1343,10 @@ pub mod files {
 
 	/// `Files.write(path, bytes)` (CREATE, TRUNCATE_EXISTING, WRITE).
 	pub fn write(path: &Path, data: &[i8]) -> JResult<()> {
-		write_raw(path, &u8s(data))
+		// PORTING.md 31 a M2: the bytes are written as they are, without a full `u8` copy.
+		// SAFETY: `i8` and `u8` have the same size, alignment and validity (every bit pattern).
+		let bytes: &[u8] = unsafe { std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len()) };
+		write_raw(path, bytes)
 	}
 
 	/// `Files.writeString(path, csq)` / `writeString(path, csq, UTF_8, ...)` (CREATE,

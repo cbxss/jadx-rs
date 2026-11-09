@@ -188,8 +188,9 @@ pub fn change_visibility(root: &mut RootNode, node: CodeNodeRef, new_vis_flag: i
 		_ => panic!("ClassCastException: node is not a NotificationAttrNode"),
 	};
 	let new_acc_flags: AccessInfo = access_flags.change_visibility(new_vis_flag);
-	// Java `newAccFlags != accessFlags`: reference identity.
-	if !new_acc_flags.ptr_eq(&access_flags) {
+	// Java `newAccFlags != accessFlags`: reference identity. PORTING.md 31 a M5: `AccessInfo` is a
+	// value now; `changeVisibility` returned `this` exactly when `change_visibility_returns_this`.
+	if !access_flags.change_visibility_returns_this(new_vis_flag) {
 		let mut msg = JStrBuilder::new();
 		msg.append_str("Access modifiers changed from: ");
 		msg.append(&access_flags.visibility_name());

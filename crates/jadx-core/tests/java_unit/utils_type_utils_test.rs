@@ -24,8 +24,9 @@ fn test_replace_generics_with_wildcards() {
 	let type_utils = *root.get_type_utils();
 
 	// check classpath graph
+	// PORTING.md 31 b) C2(c): `getClassGenerics` returns the borrowed list.
 	let class_generics: Vec<ArgType> =
-		type_utils.get_class_generics(&mut root, &arg_type::object(&JStr::from("java.util.ArrayList")));
+		type_utils.get_class_generics(&mut root, &arg_type::object(&JStr::from("java.util.ArrayList"))).to_vec();
 	assert_eq!(class_generics.len(), 1, "classGenerics: {:?}", class_generics.iter().map(|t| t.to_string()).collect::<Vec<_>>());
 	let generic_info = &class_generics[0];
 	assert_eq!(generic_info.get_object(), JStr::from("E"));

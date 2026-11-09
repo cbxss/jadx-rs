@@ -6,7 +6,8 @@ use crate::java::jstr::JStr;
 use crate::java::lang::Integer;
 
 /// `public class FileSignature`. TYPES.tsv equality is `identity` (Java `==`), so the class is a
-/// `Shared`-backed handle like `AccessInfo` and `PackageInfo`; Java never overrides `equals`/`hashCode`.
+/// `Shared`-backed handle like `PackageInfo` (`AccessInfo` was one until PORTING.md 31 a M5); Java never
+/// overrides `equals`/`hashCode`.
 pub struct FileSignature(Shared<FileSignatureData>);
 
 struct FileSignatureData {

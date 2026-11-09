@@ -51,6 +51,20 @@ impl ByteOrder {
 	}
 }
 
+/// PORTING.md 31 a M3: a zero-filled `byte[len]` allocated once, directly as the shared backing
+/// array of a `ByteBuffer` (no `Vec` first and no copy into the `Arc`). The caller fills it through
+/// `Arc::get_mut` before sharing it.
+pub fn new_zeroed_byte_array(len: usize) -> Arc<[i8]> {
+	// SAFETY: all-zero bytes are a valid `i8`.
+	unsafe { Arc::<[i8]>::new_zeroed_slice(len).assume_init() }
+}
+
+/// PORTING.md 31 a M3: `&mut [i8]` as bytes, for reading a file straight into a Java `byte[]`.
+pub fn as_u8_mut(b: &mut [i8]) -> &mut [u8] {
+	// SAFETY: `i8` and `u8` have the same size, alignment and validity (every bit pattern).
+	unsafe { std::slice::from_raw_parts_mut(b.as_mut_ptr().cast::<u8>(), b.len()) }
+}
+
 /// Byte arrays accepted by `ByteBuffer::wrap`: the ports hold Java `byte[]` as `Vec<i8>`,
 /// `Box<[i8]>` or (dex input) `Vec<u8>`.
 pub trait IntoByteArray {
@@ -507,13 +521,15 @@ pub mod channels {
 				}
 				f.set_len((position + size) as u64).map_err(io_err)?;
 			}
-			let mut data = vec![0u8; size as usize];
+			// PORTING.md 31 a M3: the region is read once, straight into the buffer's shared
+			// backing array (before: a `Vec<u8>` plus a second full copy into the `Arc`).
+			let mut hb: Arc<[i8]> = super::new_zeroed_byte_array(size as usize);
 			if size > 0 {
 				let mut r: &File = f;
 				r.seek(SeekFrom::Start(position as u64)).map_err(io_err)?;
-				r.read_exact(&mut data).map_err(io_err)?;
+				let data: &mut [i8] = Arc::get_mut(&mut hb).expect("new array is unshared");
+				r.read_exact(super::as_u8_mut(data)).map_err(io_err)?;
 			}
-			let hb: Arc<[i8]> = data.into_iter().map(|b| b as i8).collect();
 			let cap = size as i32;
 			Ok(ByteBuffer::new_raw(hb, 0, -1, 0, cap, cap, true))
 		}
@@ -695,3 +711,52 @@ mod tests {
 // java.nio.file / java.nio.file.Files live in file.rs.
 pub use super::file::files;
 pub use super::file::path as file;
+
+#[cfg(test)]
+mod m3_tests {
+	//! PORTING.md 31 a M3: reading straight into the shared backing array gives the same bytes as
+	//! the old read-into-a-`Vec`-then-copy path, for `FileChannel.map` (at an offset, high bytes
+	//! included) and `RandomAccessFile.readFully` at an offset.
+	use super::channels::{FileChannel, MapMode};
+	use super::*;
+	use crate::java::io::RandomAccessFile;
+
+	#[test]
+	fn m3_single_read_same_bytes() {
+		let dir = std::env::temp_dir().join(format!("jadx-java-nio-m3-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let path = dir.join("data.bin");
+		let data: Vec<u8> = (0..1000u32).map(|i| (i * 7 + 3) as u8).collect();
+		std::fs::write(&path, &data).unwrap();
+
+		let z = new_zeroed_byte_array(5);
+		assert_eq!(&*z, &[0i8; 5]);
+
+		let fc = FileChannel::from_std_file(std::fs::File::open(&path).unwrap(), true, false);
+		let mut buf = fc.map(MapMode::READ_ONLY, 10, 990).unwrap();
+		let mut got = vec![0i8; 990];
+		buf.get_byte_arr(&mut got);
+		let old: Vec<i8> = data[10..].iter().map(|&b| b as i8).collect();
+		assert_eq!(got, old);
+
+		let mut raf = RandomAccessFile::new(&path, "r").unwrap();
+		let mut arr = vec![0x55i8; 1004];
+		raf.read_fully_byte_arr_int_int(&mut arr, 2, 1000).unwrap();
+		assert_eq!(&arr[..2], &[0x55, 0x55]);
+		assert_eq!(&arr[1002..], &[0x55, 0x55]);
+		let all: Vec<i8> = data.iter().map(|&b| b as i8).collect();
+		assert_eq!(&arr[2..1002], &all[..]);
+		// At the end of the file: -1, nothing written.
+		assert_eq!(raf.read_byte_arr_int_int(&mut arr, 0, 4).unwrap(), -1);
+		assert_eq!(arr[0], 0x55);
+		// PORTING.md 31 c: `read(b, off, len)` reads straight into `b[off..off+len]`; the bytes
+		// around the window are untouched, the count is returned.
+		raf.seek(995).unwrap();
+		let mut w = vec![0x55i8; 12];
+		assert_eq!(raf.read_byte_arr_int_int(&mut w, 3, 8).unwrap(), 5);
+		assert_eq!(&w[..3], &[0x55; 3]);
+		assert_eq!(&w[3..8], &all[995..1000]);
+		assert_eq!(&w[8..], &[0x55; 4]);
+		std::fs::remove_dir_all(&dir).ok();
+	}
+}

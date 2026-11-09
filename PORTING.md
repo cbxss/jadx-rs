@@ -5309,6 +5309,306 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        | whatsapp | 3:56.46 / 225.32 / 4,868,564 | 3:48.19 / 217.15 / 4,790,156 | -3.5% | -3.6% | -1.6% |
 
        PGO (d) is an extra, separate opt-in build on top of these numbers.
+31. **Deep round 1: memory + CPU structural fixes (wf/deep).** The rules of 21, 22, 24, 29 and 30
+    still apply: output byte-identical to main (efeb186), no caches or memo tables, nothing
+    app-specific, no parallel or nondeterministic class processing. Evidence (not re-measured):
+    `artifacts/deep/{ranked.md,memory/,cpu/,audit/}`. Binary of part a: `artifacts/deep/jadx-rs-m`
+    (Fedora rustc 1.99.0 as in 30 a, no PGO); run logs and `time -v` files: `artifacts/deep/m-runs/`.
+    a) *Memory.* Items in the order they were done. Each change is marked `PORTING.md 31 a <id>`
+       in the code.
+       - **M1: free the CodeVars of units whose bodies were all dropped.** The K2 drop
+         (`drop_completed_bodies`, 27 d) removes bodies without `MethodNode.unload`, so
+         `Unit::reset_code_vars_if_no_body` (23 M3) never ran for them. `Unit::sweep` then
+         returned early ("no loaded body") and the unit's CodeVars stayed for the rest of the run
+         (Uber Eats: 2.80M orphaned CodeVars at the live peak, 5.41M at the end). The early
+         return now calls `reset_code_vars_if_no_body`. Its guards are unchanged: no retired
+         (pinned) body and no escaped CodeVar (`InsnTree`) in the unit. IDs continue after the
+         dropped generation (`GenArena::reset_keep_ids`), so identity-hash order is unchanged, and
+         a stale ID panics. The sweep runs only when no frame of the unit is on the stack
+         (`retained_unit`), the same guard as the drop. Java: the GC collects these objects.
+         Tests: `process_class::tests::m1_code_vars_freed_when_every_body_dropped` and
+         `m1_code_vars_kept_when_body_loaded_or_escaped`.
+       - **M2: one copy of a class's code, not three.** For a very large class (connectbot-1.11.1
+         `TerminalKt`, 392 MB of Java), codegen held the class-body writer buffer, the header
+         writer after the body was appended (through a full temporary `getCodeStr()` copy), and
+         the `finish()` copy at the same time. Saving then made a UTF-8 copy, reallocated it to
+         add the line separator, and `Files.write` copied it once more to `u8`. Changes:
+         - `add(ICodeWriter)` (simple and annotated) appends the source builder directly
+           (`JStrBuilder::append_builder`). `SimpleCodeWriter` is the only `ICodeWriter`, and
+           its `getCodeStr()` is `buf.toString()`. The annotated path reads `code.buf` at the
+           end, where Java does, and keeps the null check up front.
+         - `ClassGen.makeClass` drops the `clsBody` handle after the append.
+         - `getStringWithoutFirstEmptyLine` compares the prefix on the builder's units and builds
+           the result once. Before, it built the whole string and then copied its tail.
+         - The save path reserves the separator up front (`io::get_bytes_reserve`).
+           `Files.write` writes the `i8` bytes without a `u8` copy.
+
+         The result string is still built once from the header buffer (`Arc<[u16]>` cannot
+         adopt a `Vec`). The text is unchanged: the line separator, the first-empty-line strip
+         and the trailing `println` separator are all as before. Tests:
+         `simple_code_writer::tests::m2_finish_strips_first_empty_line_as_before` (old strip vs
+         new for empty, newline-only, leading-newline and `\r\n` texts),
+         `m2_add_code_writer_appends_same_text` (plain/annotated combinations; text and
+         annotation positions), `jadx_java::java::io::m2_tests::m2_get_bytes_reserve_same_bytes`
+         (all charsets, lone and paired surrogates).
+       - **M4: chunked root arenas.** `ClassNode`, `MethodNode`, `FieldNode`, `MethodInfo` and
+         `FieldInfo` were `Arena`s: one doubling `Vec`, never trimmed (Uber Eats: `MethodNode`
+         320 MB allocated for 215 MB used, `MethodInfo` 192/135 MB, about 200 MB in total). They
+         are now `ir::ChunkArena`s. Items live in chunks of 4096 that never move. The first
+         chunk grows like a `Vec` (small inputs stay small); every later chunk is allocated
+         whole, so the slack is under one chunk and growing never copies the arena. IDs are the
+         same: dense from 0 in allocation order. An exact reserve from dex header counts was
+         rejected. `method_ids` counts references and overlaps across dex files, so it is not
+         the number of nodes or infos, and any allocation after an exact reserve would double the
+         whole arena again. A trim after load fails the same way, because infos are still
+         interned during decompilation. `ClassInfo` (smaller, and the hot `compare_to` key) and
+         the other arenas are unchanged. Tests: `ir::arena::chunk_arena_tests::m4_chunk_arena_same_ids_as_arena`
+         (IDs, reads, `alloc_with`, `get2_mut` within and across chunks, slack under one chunk
+         against `Arena`), `m4_chunk_arena_small_stays_small`.
+       - **M5: `AccessInfo` by value.** Before, it was a `Shared<AccessInfoData>` handle: 8 B
+         per holder plus a 48 B heap object, 2.37M of them on Uber Eats (108 MB). Now it is the
+         8 B data itself; `Option<AccessInfo>` is also 8 B.
+         - *Mutation.* Java's `AccessInfo` is immutable: both fields are final and there is no
+           setter. `add`, `remove`, `changeVisibility` and `getVisibility` return `this` or a new
+           object, and nodes change flags only through `setAccessFlags(new)`. So no copy can
+           observe a mutation made through another reference.
+         - *Identity.* The class has no `equals`/`hashCode` and is never a map key or an
+           identity-hash input. Java observes its identity in one place:
+           `FixAccessModifiers.changeVisibility` (`newAccFlags != accessFlags`). That test is now
+           Java's own condition for the `return this` branch of `changeVisibility`, the current
+           visibility bits equal to the flag (`AccessInfo::change_visibility_returns_this`), so
+           it stays exact even for a flag with non-visibility bits.
+         - *Removed.* `AccessInfo::ptr_eq` is gone. The ported `AccessInfoTest.changeVisibilityNoOp`
+           (`isSameAs`) checks the same branch.
+         - *Deviation.* This departs from TYPES.tsv's `identity` equality for this class, and
+           the one observation point above replaces it.
+
+         Test: `java_unit::access_info_test::m5_change_visibility_identity_branch` (every
+         current/target visibility with other bits; the branch, the new flags, the type and the
+         size).
+       - **M3: one read of the APK per load, not two copies.** Done as a single read, not a real
+         mmap:
+         - `FileChannel.map` (APKs of 100 MB or more) now reads the region once, straight into
+           the buffer's `Arc<[i8]>` (`nio::new_zeroed_byte_array` + `Arc::get_mut`). Before, it
+           read into a `Vec<u8>` and then copied it into the `Arc`.
+         - The under-100 MB path of `JadxZipParser.load` reads into that array directly. Before,
+           it used a `Box<[i8]>` that `ByteBuffer.wrap` copied.
+         - `RandomAccessFile.read(byte[], off, len)` reads into the destination directly, with
+           the same single `read` call and count, instead of going through a `len`-byte
+           temporary. (This bullet was written before the code: the change itself landed in 31 c,
+           so `jadx-rs-m` and `jadx-rs-r` still hold the temporary.)
+
+         The six loads of the APK are Java's own: each `JadxZipParser` loads once, and sharing
+         one buffer between parsers would be a cache.
+
+         Why not a real mmap:
+         - (1) `ByteBuffer`'s backing store is `Arc<[i8]>` in the frozen shared core. A mapped
+           variant needs a new owner type under every buffer, plus `unsafe` mapping code with a
+           non-Unix fallback.
+         - (2) A mapped file truncated while it is open raises SIGBUS and kills the process,
+           where the JDK throws `InternalError`.
+         - (3) Mapped pages that zip parsing touches still count in max RSS. Over a single read,
+           an mmap only adds that the kept buffer's pages become reclaimable.
+
+         Test: `jadx_java::java::nio::m3_tests::m3_single_read_same_bytes` (`map` at an offset,
+         `readFully` at an offset, EOF leaves the array untouched).
+
+       *Results* (`-j 1`, one run each, sequential, main = `artifacts/deep/jadx-rs-main`):
+       - **Identity.** `diff -r` main vs new is empty for candycrush, connectbot-1.11.1,
+         vlc-3.7.2 and ubereats. Exit codes are the same (3 = finished with errors, as main),
+         and the WARN/ERROR log lines are identical.
+       - **Tests.** `cargo test --workspace`: all pass, including the 9 new tests above.
+
+       | APK | main wall / user s / max RSS KB | new wall / user s / max RSS KB | RSS |
+       |---|---|---|---|
+       | connectbot-1.11.1 | 18.79 / 14.44 / 2,959,360 | 17.30 / 14.20 / 2,201,136 | −758 MB (−25.6%) |
+       | candycrush | 39.10 / 35.50 / 1,460,840 | 39.08 / 35.72 / 1,363,588 | −97 MB (−6.7%) |
+       | vlc-3.7.2 | 34.24 / 32.17 / 1,169,896 | 34.44 / 32.49 / 1,114,928 | −55 MB (−4.7%) |
+       | ubereats | 3:13.42 / 178.42 / 6,459,140 | 3:15.23 / 179.34 / 5,886,244 | −573 MB (−8.9%) |
+
+       - **RSS.** connectbot is M2 (the `TerminalKt` peak). On the others, the drop is mainly M1,
+         plus M4, M5 and M3.
+       - **User time.** It changed by −1.7% to +1.0% between the two runs, which is within
+         single-run noise. The `ChunkArena` read costs one more dependent load than `Arena`;
+         if a later interleaved timing shows a real cost, that is the item to look at.
+    b) *CPU.* Items in the order they were done; each change is marked `PORTING.md 31 b) <id>` in
+       the code. Binary: `artifacts/deep/jadx-rs-r` (parts a + b, Fedora rustc 1.99.0, no PGO); run
+       logs and `time -v` files: `artifacts/deep/r-runs/`.
+       - **Rejecter measurement (before C2).** Temporary counters (removed; data in
+         `artifacts/deep/c2-rejecters-doordash.tsv`), one DoorDash `-j 1` run. `inBounds` ran
+         70,029,124 times for `getImplementations` candidates (38,808 accepted) and 441,972 times
+         for every other candidate list. No comparison returned `UNKNOWN` on either path. The
+         implementations lists come from wildcard use types (object name `java.lang.Object`, all
+         196,533 classes): `? super T` 33.6M checks, `?` 12.2M, `? super <class>` 5.3M,
+         `? super <array>` 2.8M; plain class use types 13.7M, generic objects 1.5M. The first
+         rejecting bound, by kind (bound / type / compare result):
+         | rejecter | checks |
+         |---|---|
+         | USE, type variable without bounds, CONFLICT | 25.8M |
+         | ASSIGN, `Object`, NARROW | 10.9M |
+         | ASSIGN, generic object, NARROW | 9.6M |
+         | ASSIGN, type variable without bounds, CONFLICT | 5.5M |
+         | ASSIGN, `? super T`, NARROW | 5.1M |
+         | ASSIGN, plain class, CONFLICT / NARROW | 3.5M / 1.0M |
+         | ASSIGN, `?`, NARROW | 3.1M |
+         | ASSIGN, array, CONFLICT | 2.2M |
+         | USE, plain class, CONFLICT | 1.3M |
+         | USE, unknown type, CONFLICT | 1.2M |
+         Bound sets with a type variable with bounds or an outer generic object (not analysed, see
+         C2 a) covered 0.41M of the 70M.
+       - **C2: FixTypes candidate fill** (`type_search.rs`, `type_update.rs`, `type_utils.rs`,
+         `clsp_graph.rs`).
+         - (b) `fillTypeCandidates` computes each bound's `getType()` once (the loop that builds
+           `assigns`/`uses` already called it) and keeps the types in a local `Vec<HoistedBound>`
+           for every `inBounds` of that call (`TypeUpdate::in_bounds_hoisted`, same checks in the
+           same order). Nothing in the fill call changes what `getType()` reads: the candidate
+           loops only add to the local candidate set, `getWiderTypes`/`getNarrowTypes` and the
+           APUT scan only read, and `getType()`'s one side effect (`replaceClassGenerics`
+           storing `ClassTypeVarsAttr` on a class) already happened in that first loop.
+           `checkBound` reads only `bound.getBound()`. The value identity of the hoisted types
+           does not matter: `compareTypes` uses `same() || equals()`, which is `equals()`, and
+           `same(UNKNOWN)` in `checkAssignForUnknown` sees the same stored object either way.
+         - (c) `replaceClassGenerics` borrows the class attribute's type map instead of copying it
+           (Java aliases it; `mergeTypeMaps` only ever mutates `addition`); the later mappings are
+           computed in the same order and merged by `merge_type_maps_cow` with Java's rules.
+           `getClassGenerics` returns the borrowed list (both callers only read it).
+         - (a) Exact prefilter for `getImplementations` candidates (`add_implementation_candidates`).
+           Every candidate is a plain known class (ClassInfo types are plain `ObjectType`s).
+           `plain_class_mask` derives from TypeCompare, per bound, a superset of the classes the
+           bound can accept: graph-free bound types (unknown, array, primitive, type variable
+           without bounds) depend only on `C == Object`, so the real `checkBound` is run on
+           `Object` and on `String`; a plain class `B` accepts as USE only `B` and its
+           descendants, as ASSIGN only `B`, `Object` and `B`'s known ancestors; a generic object or
+           wildcard named `b` (`WIDER_BY_GENERIC` for `C == b`, else as a plain class `b`) the same,
+           USE of `b == Object` being unrestricted; `Object` itself accepts everything as USE and
+           only `Object` as ASSIGN. A bound whose class is unknown (could compare `UNKNOWN`, the
+           one log line), a type variable with bounds or an outer generic object makes the whole
+           call fall back to the original loop. The survivors (a few nodes, tested by
+           `implementations_contain` = membership in `getImplementations`, or a descendant
+           bitset AND) go through the unchanged per-candidate check in class name order, so the
+           collected list, its order, the 10-candidate limit and every warning are unchanged.
+           `Nothing` (e.g. any USE bound that is a type variable without bounds) skips the
+           implementations set entirely; only the bounds before the first `Nothing` must be
+           analysable, since the original loop stops at the first rejecting bound.
+         - Tests: `type_search::c2_tests::c2_prefilter_same_candidates_as_brute_force` (android
+           classpath graph; 27 bound types incl. interfaces, generic objects, `T`,
+           `N extends Number`, `?`, `? super T`, `? extends Number`, arrays, primitives, unknowns,
+           an unknown class and a generic of it; singles and pairs on four use types, pairs and
+           sampled triples with prefilled sets on `Object`/`Serializable`; also asserts that no
+           evaluated comparison is `UNKNOWN` whenever the prefilter is used),
+           `c2_implementations_contain_matches_set`, and the ported
+           `utils_type_utils_test` (borrowed `getClassGenerics`).
+       - **C4: MarkFinally `collectAllSuccessorsUntil`** (`block_utils.rs`,
+         `try_catch_edge_block_map.rs`). A per-call `BlockCidSet` (bitset by `cid`, kept in step
+         with the list) replaces the `blocks.contains` scan; `BlockNode.equals` is cid equality,
+         so it answers the same. `removeAll(finallyBlocks)` tests a cid set of `finallyBlocks`,
+         cleared together with the list in the live-list case. Test:
+         `block_utils::c4_tests::c4_cid_set_matches_list_scan`.
+       - **C5: UsageInfo sorting** (`class_info.rs`, `jstr.rs`). `ClassInfo::compare_to` returns
+         `Equal` for the same ClassInfo (Java compares the name with itself: 0).
+         `JStr::java_cmp` skips the common prefix 8 code units at a time and short-cuts shared
+         storage; same order (first differing unit, else length). Test:
+         `jadx_java::java::jstr::c5_tests::c5_java_cmp_matches_naive`.
+       - **C7: RenameVisitor `canRename`** (`rename_visitor.rs`): the related-methods set is
+         iterated in place (no copy) and `mth.getParentClass()` is read once; `ClassNode.equals`
+         already starts with the id comparison. No unit test (needs override attributes on a
+         loaded root); covered by the identity runs.
+       - **C10: small copies.** `fillTypeCandidates` collects the bound handles instead of
+         cloning the whole `TypeBounds` set; `TypeUpdate`'s `inBounds(updateInfo, ...)` walks the
+         live bound set by index instead of copying it (nothing in the loop changes the set);
+         `TypeSearch.run` walks `mth.getSVars()` by index twice instead of copying it twice (the
+         loops only write the search state). Skipped: `searchFieldByShortId` (only reached from
+         comments and user renames, not hot; a name-first test would skip `TypeGen.signature` on
+         the other fields, which can NPE on an unknown type, so it is not clearly equivalent).
+       - **C3: `Ctx::body` per loop.** Done where one walk reads only through `&Ctx`: the
+         `collectAllSuccessorsUntil` walk (cid and successor reads through `BlockNode::c_id_in`
+         / `successors_in` on one borrowed body), the `removeAll` loop above, and `ArgsList`
+         `addArgs` (arg kind tests and wrapped insn on one borrowed body). Skipped: IfRegion,
+         BlockProcessor, SSATransform and `shrink_method`: their loops pass `&mut Ctx` to the
+         helpers (the borrow cannot be held across them) and the remaining calls are a long tail
+         of single accessor reads; the real fix is K6 (`Ctx` holding the body), not this round.
+
+       *Results* (`-j 1`, main = `artifacts/deep/jadx-rs-main`, new = `artifacts/deep/jadx-rs-r`):
+       - **Identity.** `diff -r` is empty: duolingo and candycrush against
+         `artifacts/perf/golden/`, doordash and vlc-3.7.2 against a main run. Exit code 3 on all,
+         as main; WARN/ERROR log lines identical to main (doordash, vlc-3.7.2, candycrush).
+       - **Tests.** `cargo test --workspace`: all pass.
+       - **Timing**, interleaved main, new, main, new; min of 2 (user s / wall / max RSS KB):
+
+       | APK | main | new | user time |
+       |---|---|---|---|
+       | doordash | 237.03 / 4:16.84 / 5,985,772 | 193.63 / 3:31.74 / 5,673,692 | −18.3% |
+       | vlc-3.7.2 | 33.79 / 0:35.66 / 1,173,348 | 30.68 / 0:32.09 / 1,128,136 | −9.2% |
+
+         Runs: doordash main 237.03, 240.22; new 194.00, 193.63. vlc main 34.04, 33.79; new
+         30.68, 31.20. The new binary also carries part a (whose user-time effect was within
+         ±2%); no per-item split was measured.
+
+    c) *Verification* (review fixes, final identity, timing, bridge). Binary
+       `artifacts/deep/jadx-rs-final` (parts a + b + the fixes below; Fedora rustc 1.99.0 in
+       `.comment`, no PGO). Logs: `artifacts/deep/final/` (`corpus.log`, `play.log`, `timing.log`,
+       `cargo-test.log`, `bridge.log`, `runs/*.time`, scripts in `final/scripts/`).
+       - **Review fixes** (each marked `PORTING.md 31 c` in the code):
+         - *M3 `RandomAccessFile.read(byte[], off, len)`*: the change 31 a described was not in
+           the code. It now reads straight into `b[off..off+len]` with the same single `read`
+           call, count and `-1` at EOF (Java's native `readBytes` fills the caller's array).
+           `m3_single_read_same_bytes` also checks a short read into a window at an offset.
+         - *M1 sweep-audit mode*: the CodeVar reset in `Unit::sweep` is skipped when
+           `JADX_SWEEP_AUDIT=1`, as the swept arenas are kept there.
+         - *nio doc comment*: the `IntoByteArray` doc is back on the trait.
+         - *M5 TYPES.tsv*: the `AccessInfo` row's override column notes the by-value storage and
+           `change_visibility_returns_this` (equality column left as generated).
+         - *C2(b) `HoistedBound.type_`*: a plain `ArgType`; a null `getType()` throws in the fill
+           call's first pass before any candidate check, so `inBounds`' null skip is unreachable
+           on this path. Same behaviour, no dead branch.
+         - *Tests added*: `c2_prefilter_same_candidates_with_app_and_missing_parents` (app classes
+           with missing superclasses / interfaces, chains through them, an app class implementing
+           a classpath interface), `c3_add_args_same_as_accessor_loops`,
+           `c4_collect_all_successors_until_same_as_list_walk` (list and stop-condition call order
+           against the `list.contains` walk, both successor kinds, repeated cid 0),
+           `c7_can_rename_same_as_copy_loop` (the K2 fixture helpers `cls` / `mth` in
+           `process_class::tests` are now `pub(crate)` for it).
+         - *Evidence corrections to b)*: its "WARN/ERROR log lines identical" compared only the
+           default-level log (the error count line). Here doordash ran with `--log-level warn` on
+           both binaries: 33,122 log lines (18,048 WARN, 1,721 ERROR, 35 "unknown hierarchy"),
+           `diff` empty. Its doordash "new" row is the per-field minimum of two runs (user from
+           the second run, wall from the first). The overlap worry in b) did not happen (main2
+           ended before r2 started).
+         - *Harness*: `artifacts/deep/scripts/gate.sh` now matches every `jadx-rs*` process name
+           and exits 1 (does not proceed) when memory stays low for 20 min or a heavy process runs
+           for 60 min.
+       - **Tests.** `cargo check --workspace --tests` clean (only the existing warnings);
+         `cargo test --workspace -q`: 616 passed, 0 failed, 7 ignored.
+       - **Identity, corpus** (`-j 1`, scored with `tools/apk-diff/normalize.py` against
+         `ref/<n>` and `play-out/java/candycrush`): `.list` and udiff equal to
+         `artifacts/perf/final` for all 14 (mini, connectbot-1.8.7-2015, k9mail-5.208-2017,
+         shatteredpd-4.0.2, oreo-a11y, opencamera-1.56.2, antennapod-3.12.3, seal-1.13.1,
+         libretube-32.1, newpipe-0.29.1, AuroraStore-4.8.1, connectbot-1.11.1, vlc-3.7.2,
+         candycrush); exit codes as before (mini 0, the rest 3), no panics.
+       - **Identity, Play** (main `artifacts/deep/jadx-rs-main` vs final, `-j 1`): `diff -r` of the
+         trees empty and the logs identical for duolingo, reddit, spotify, airbnb (including the
+         `StackOverflowError` class), doordash (warn log), ubereats, whatsapp; exit code 3 on
+         both for every app, same `.java` counts.
+       - **Timing** (corpus: interleaved main/final, per-field minimum of 3; Play: the single
+         identity runs above; doordash both with `--log-level warn`):
+
+       | APK | runs | main wall / user s / RSS KB | final wall / user s / RSS KB | wall | user | RSS |
+       |---|---|---|---|---|---|---|
+       | AuroraStore-4.8.1 | 3 | 0:12.94 / 12.43 / 609,208 | 0:12.85 / 12.33 / 569,468 | -0.7% | -0.8% | -6.5% |
+       | vlc-3.7.2 | 3 | 0:32.91 / 31.71 / 1,179,860 | 0:30.40 / 29.22 / 1,131,904 | -7.6% | -7.9% | -4.1% |
+       | candycrush | 3 | 0:37.03 / 35.01 / 1,497,312 | 0:36.59 / 34.59 / 1,370,120 | -1.2% | -1.2% | -8.5% |
+       | connectbot-1.11.1 | 3 | 0:15.87 / 14.12 / 2,969,760 | 0:15.27 / 14.01 / 2,203,504 | -3.8% | -0.8% | -25.8% |
+       | duolingo | 1 | 1:48.37 / 100.49 / 3,090,772 | 1:47.63 / 98.35 / 2,893,700 | -0.7% | -2.1% | -6.4% |
+       | reddit | 1 | 2:17.83 / 128.11 / 4,048,780 | 2:13.68 / 124.65 / 3,657,904 | -3.0% | -2.7% | -9.7% |
+       | spotify | 1 | 2:06.88 / 117.53 / 4,155,436 | 2:05.35 / 116.53 / 3,840,324 | -1.2% | -0.9% | -7.6% |
+       | airbnb | 1 | 3:17.55 / 184.32 / 5,031,120 | 3:14.91 / 181.70 / 4,650,068 | -1.3% | -1.4% | -7.6% |
+       | doordash (warn log) | 1 | 3:54.07 / 217.72 / 6,036,588 | 3:16.49 / 181.58 / 5,698,212 | -16.1% | -16.6% | -5.6% |
+       | ubereats | 1 | 3:13.36 / 177.31 / 6,455,912 | 3:06.00 / 169.97 / 5,905,912 | -3.8% | -4.1% | -8.5% |
+       | whatsapp | 1 | 3:52.46 / 220.75 / 4,807,368 | 3:48.11 / 216.42 / 4,526,492 | -1.9% | -2.0% | -5.8% |
+
+       - **Bridge** (`tools/test-bridge/run.sh`, `JADX_RS_BIN` = debug build of this tree):
+         1018 tests, pass 1011, fail 7; vs baseline pass->pass 1011, fail->fail 7, no
+         regressions; Rust ports of Java unit tests pass 211; java-input tests pass 51.
 
 ## External libraries
 

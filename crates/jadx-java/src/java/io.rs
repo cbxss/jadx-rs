@@ -1846,9 +1846,12 @@ impl RandomAccessFile {
 			return Ok(0);
 		}
 		let f = self.file()?;
-		let mut tmp = vec![0u8; len as usize];
+		// PORTING.md 31 c (review of 31 a M3): one `read` straight into `b[off..off+len]`, as Java's
+		// native `readBytes` fills the caller's array; no `len`-byte temporary and copy. Same single
+		// read call, same count, `-1` at EOF; on error nothing was read (POSIX `read` returns -1).
+		let dst = crate::java::nio::as_u8_mut(&mut b[off as usize..off as usize + len as usize]);
 		let n = loop {
-			match f.read(&mut tmp) {
+			match f.read(dst) {
 				Ok(n) => break n,
 				Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
 				Err(e) => return Err(from_std(e)),
@@ -1856,9 +1859,6 @@ impl RandomAccessFile {
 		};
 		if n == 0 {
 			return Ok(-1);
-		}
-		for i in 0..n {
-			b[off as usize + i] = tmp[i] as i8;
 		}
 		Ok(n as i32)
 	}
@@ -2060,8 +2060,15 @@ pub fn new_string(bytes: &[i8], charset: Charset) -> JStr {
 /// `String.getBytes(Charset cs)`: unmappable input (lone surrogates; non-ASCII for US-ASCII) is
 /// replaced with the charset's replacement (`?` for UTF-8/US-ASCII, U+FFFD for UTF-16LE).
 pub fn get_bytes(s: &JStr, charset: Charset) -> Vec<i8> {
+	get_bytes_reserve(s, charset, 0)
+}
+
+/// PORTING.md 31 a M2: `get_bytes` whose buffer has room for `extra` more bytes, so a caller that
+/// appends a suffix (`PrintWriter.println`'s line separator) does not reallocate and copy the
+/// whole encoded string. Same bytes as `get_bytes`.
+pub fn get_bytes_reserve(s: &JStr, charset: Charset, extra: usize) -> Vec<i8> {
 	let u = s.as_utf16();
-	let mut out: Vec<u8> = Vec::with_capacity(u.len());
+	let mut out: Vec<u8> = Vec::with_capacity(u.len() + extra);
 	let mut i = 0;
 	while i < u.len() {
 		let c = u[i];
@@ -2647,5 +2654,33 @@ mod output_stream_tests {
 		let e = crate::java::file::files::new_output_stream(&dir.join("missing/c.bin")).err().unwrap();
 		assert_eq!(e.class.name, "java.nio.file.NoSuchFileException");
 		std::fs::remove_dir_all(&dir).unwrap();
+	}
+}
+
+#[cfg(test)]
+mod m2_tests {
+	//! PORTING.md 31 a M2: `get_bytes_reserve` = `get_bytes` plus spare capacity.
+	use super::*;
+
+	#[test]
+	fn m2_get_bytes_reserve_same_bytes() {
+		let cases: [&[u16]; 6] = [
+			&[],
+			&[0x61, 0x62],
+			&[0xE9, 0x4E2D],
+			&[0xD83D, 0xDE00, 0x61],
+			&[0xD800, 0xD800, 0xDC00, 0xDC00],
+			&[0x61, 0xD800],
+		];
+		for u in cases {
+			let s = JStr::from_utf16(u);
+			for cs in [Charset::UTF_8, Charset::UTF_16LE, Charset::US_ASCII] {
+				let b = get_bytes_reserve(&s, cs, 2);
+				assert_eq!(b, get_bytes(&s, cs));
+				if u.iter().all(|&c| c < 0x80) && cs != Charset::UTF_16LE {
+					assert!(b.capacity() >= b.len() + 2);
+				}
+			}
+		}
 	}
 }

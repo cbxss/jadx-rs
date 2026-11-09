@@ -58,6 +58,16 @@ type TypeListenerFn = fn(
 	&ArgType,
 ) -> Option<TypeUpdateResult>;
 
+/// PORTING.md 31 b) C2(b): one bound of a `TypeSearch.fillTypeCandidates` call with its
+/// `getType()` computed once for the call (a local of that call; dropped when it returns).
+/// `type_` is never null: the fill call's first pass dereferences every `getType()` result (a null
+/// throws the NPE there, before any candidate is checked), so `inBounds`' null skip is unreachable
+/// on this path (PORTING.md 31 c).
+pub(crate) struct HoistedBound {
+	pub(crate) bound: BoundEnum,
+	pub(crate) type_: ArgType,
+}
+
 /// Java `public final class TypeUpdate` (value class, identity equality).
 ///
 /// Java shares one `TypeUpdate` object between `RootNode`, the visitors and every update callback
@@ -466,10 +476,10 @@ impl TypeUpdate {
 		}
 		// JAVA: inBounds(updateInfo, ssaVar, typeInfo.getBounds(), candidateType) — iterates the live
 		// set; both borrows of `cx` are shared, and each element is converted when it is reached.
-		// Snapshot of the set: the dynamic bounds take `&mut Ctx` and never modify the bounds set.
+		// PORTING.md 31 b) C10: walked by index over the live set (one element at a time; the
+		// dynamic bounds take `&mut Ctx` and never modify the bounds set), not copied first.
 		let in_bounds = {
-			let bounds: Vec<TypeBoundKey> = SSAVar::get_type_info(cx, ssa_var).get_bounds().iter().cloned().collect();
-			self.in_bounds_type_update_info_ssa_var_set_arg_type(cx, update_info, ssa_var, &bounds, candidate_type)
+			self.in_bounds_type_update_info_ssa_var_set_arg_type(cx, update_info, ssa_var, candidate_type)
 		};
 		if !in_bounds {
 			return Some(REJECT);
@@ -555,19 +565,42 @@ impl TypeUpdate {
 		true
 	}
 
+	/// PORTING.md 31 b) C2(b): Java `inBounds(Set<ITypeBound> bounds, ArgType candidateType)` with
+	/// each `bound.getType()` already computed once for the whole `TypeSearch.fillTypeCandidates`
+	/// call (`bounds` holds the bounds in the set's iteration order with their types). Same checks in
+	/// the same order as `in_bounds_set_arg_type`; the types are loop invariants there: `getType()`
+	/// reads IR and root state that nothing in the fill call changes, and its only side effect (the
+	/// first `replaceClassGenerics` storing a class's `ClassTypeVarsAttr`) happened in the fill call's
+	/// first `getType()` pass already.
+	pub(crate) fn in_bounds_hoisted(&self, root: &RootNode, bounds: &[HoistedBound], candidate_type: &ArgType) -> bool {
+		for b in bounds {
+			// Java's null skip (TypeBoundInvokeAssign.getReturnType may return null, PORTING.md 14c)
+			// cannot be reached here: a null type already threw in the fill call's first pass.
+			if !self.check_bound_enum(root, candidate_type, b.bound, &b.type_) {
+				return false;
+			}
+		}
+		true
+	}
+
 	/// Java `private boolean inBounds(TypeUpdateInfo updateInfo, SSAVar ssaVar, Set<ITypeBound> bounds,
 	/// ArgType candidateType)`. `cx` is `&mut`: `ITypeBoundDynamic.getType(updateInfo)` may resolve
-	/// generics through the root caches; `bounds` is a snapshot of the live set (see caller).
+	/// generics through the root caches; `bounds` (`ssaVar.getTypeInfo().getBounds()`) is walked by
+	/// index, each element taken when it is reached (PORTING.md 31 b) C10).
 	fn in_bounds_type_update_info_ssa_var_set_arg_type(
 		&self,
 		cx: &mut Ctx<'_>,
 		update_info: &mut TypeUpdateInfo,
 		ssa_var: SsaVarId,
-		bounds: &[TypeBoundKey],
 		candidate_type: &ArgType,
 	) -> bool {
-		for key in bounds.iter() {
+		let mut index = 0usize;
+		loop {
+			let Some(key) = SSAVar::get_type_info(cx, ssa_var).get_bounds().as_slice().get(index) else {
+				break;
+			};
 			let bound = type_bound_of(key);
+			index += 1;
 			let bound = bound.get_ref();
 			let bound_type: Option<ArgType>;
 			// JAVA: updateInfo != null — always true (only caller passes its non-null updateInfo)
@@ -601,14 +634,26 @@ impl TypeUpdate {
 	}
 
 	fn check_bound(&self, root: &RootNode, candidate_type: &ArgType, bound: &dyn ITypeBound, bound_type: &ArgType) -> bool {
+		self.check_bound_enum(root, candidate_type, bound.get_bound(), bound_type)
+	}
+
+	/// `checkBound` with `bound.getBound()` read by the caller (the method reads nothing else from
+	/// `bound`).
+	pub(crate) fn check_bound_enum(
+		&self,
+		root: &RootNode,
+		candidate_type: &ArgType,
+		bound_enum: BoundEnum,
+		bound_type: &ArgType,
+	) -> bool {
 		let compare_result = self.comparator.get_ref().compare_types_arg_type_arg_type(root, candidate_type, bound_type);
 		match compare_result {
 			TypeCompareEnum::EQUAL => true,
 
-			TypeCompareEnum::WIDER => bound.get_bound() != BoundEnum::USE,
+			TypeCompareEnum::WIDER => bound_enum != BoundEnum::USE,
 
 			TypeCompareEnum::NARROW => {
-				if bound.get_bound() == BoundEnum::ASSIGN {
+				if bound_enum == BoundEnum::ASSIGN {
 					return !bound_type.is_type_known() && self.check_assign_for_unknown(bound_type, candidate_type);
 				}
 				true

@@ -29,7 +29,7 @@ use crate::java::JList;
 use crate::ir::arena::ArenaId;
 use crate::ir::{
 	ArgId, BlockId, CompareId, CondId, HandlerId, InsnContainerId, InsnId, LoopId, RegionId, SsaVarId, TryBlockId,
-	Arena, GenArena, IdVec, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
+	Arena, ChunkArena, GenArena, IdVec, ClassId, ClassInfoId, ClspClassId, ClspMethodId, CodeVarId, Epoch, FieldId, FieldInfoId, MethodId, MethodInfoId,
 	PackageId, UnitId,
 };
 
@@ -44,13 +44,15 @@ use crate::ir::{
 /// - Other RootNode members are ported Java fields/getters: `root.get_info_storage()`,
 ///   `root.get_info_storage_mut()` (a `&mut` getter is how a Java caller mutates the returned object).
 pub struct RootArenas {
-	pub classes: Arena<ClassId, ClassNode>,
-	pub methods: Arena<MethodId, MethodNode>,
-	pub fields: Arena<FieldId, FieldNode>,
+	/// PORTING.md 31 a M4: the five largest root arenas are `ChunkArena`s (no doubling slack,
+	/// no copy on growth; IDs as with `Arena`).
+	pub classes: ChunkArena<ClassId, ClassNode>,
+	pub methods: ChunkArena<MethodId, MethodNode>,
+	pub fields: ChunkArena<FieldId, FieldNode>,
 	pub packages: Arena<PackageId, PackageNode>,
 	pub class_infos: Arena<ClassInfoId, ClassInfo>,
-	pub method_infos: Arena<MethodInfoId, MethodInfo>,
-	pub field_infos: Arena<FieldInfoId, FieldInfo>,
+	pub method_infos: ChunkArena<MethodInfoId, MethodInfo>,
+	pub field_infos: ChunkArena<FieldInfoId, FieldInfo>,
 	pub clsp_classes: Arena<ClspClassId, ClspClass>,
 	pub clsp_methods: Arena<ClspMethodId, ClspMethod>,
 	/// Column (PORTING.md 21a "Method bodies"): where each method's most recent `Unit.bodies`
@@ -476,6 +478,16 @@ impl Unit {
 			}
 		}
 		if by_mth.is_empty() {
+			// PORTING.md 31 a M1: no loaded body is left (typically every body was K2-dropped by
+			// `drop_completed_bodies`, which does not go through `MethodNode.unload`). Nothing can
+			// reach this unit's CodeVars any more unless a retired body or an `InsnTree` holds one,
+			// which `reset_code_vars_if_no_body` checks; otherwise they are dropped, as Java's
+			// garbage collector frees them. IDs continue after the dropped ones.
+			// PORTING.md 31 c: in sweep-audit mode nothing is freed (as for the swept arenas), so the
+			// CodeVars are kept and the audit run sees main's state.
+			if !audit {
+				self.reset_code_vars_if_no_body();
+			}
 			return None;
 		}
 		by_mth.sort_unstable_by_key(|e| e.0 .0);

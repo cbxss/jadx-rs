@@ -184,6 +184,29 @@ impl Implementations {
 	pub fn nodes(&self) -> impl Iterator<Item = ClspNode> + '_ {
 		iter_bits(&self.bits).map(ClspNode)
 	}
+
+	/// PORTING.md 31 b) C2(a): the nodes of this set that are also in `mask` (a bitset over node
+	/// numbers), in the same ascending (class name) order as `nodes()`.
+	pub fn nodes_masked<'a>(&'a self, mask: &'a [u64]) -> impl Iterator<Item = ClspNode> + 'a {
+		self.bits.iter().zip(mask.iter()).enumerate().flat_map(|(w, (&a, &m))| {
+			let mut word = a & m;
+			std::iter::from_fn(move || {
+				if word == 0 {
+					return None;
+				}
+				let b = word.trailing_zeros();
+				word &= word - 1;
+				Some(ClspNode(((w as u32) << 6) | b))
+			})
+		})
+	}
+}
+
+impl ClspNode {
+	/// The node number (class name order).
+	pub fn index(self) -> u32 {
+		self.0
+	}
 }
 
 /// Set bits of `bits`, ascending.
@@ -496,6 +519,42 @@ impl ClspGraph {
 			None => Implementations { bits: Vec::new() },
 			Some(start) => Implementations { bits: self.hierarchy.descendants(start) },
 		}
+	}
+
+	/// PORTING.md 31 b) C2(a): the hierarchy node of class `cls_name` (`nameMap.get(clsName)`),
+	/// `None` when the class is not known (`isClsKnown` false).
+	pub fn cls_node_of(&self, cls_name: &JStr) -> Option<ClspNode> {
+		self.node_of(cls_name).map(ClspNode)
+	}
+
+	/// PORTING.md 31 b) C2(a): `getImplementations(clsName).contains(node's class)`, without
+	/// building the set: `descendants(start)` holds exactly the nodes that reach `start` over one or
+	/// more parent edges, which is what `reaches` tests.
+	pub fn implementations_contain(&self, cls_name: &JStr, node: ClspNode) -> bool {
+		match self.edge_of(cls_name) {
+			None => false,
+			Some(start) => self.hierarchy.reaches(node.0, start, &mut EdgeSet::new()),
+		}
+	}
+
+	/// PORTING.md 31 b) C2(a): `isImplements(node's class, b's class)` for every node, as a bitset
+	/// over node numbers (`getImplementations(b)` of a known class `b`).
+	pub fn descendant_bits(&self, b: ClspNode) -> Vec<u64> {
+		self.hierarchy.descendants(b.0)
+	}
+
+	/// PORTING.md 31 b) C2(a): the known classes in `getSuperTypes(b)` (the resolved ancestors of
+	/// `b`, i.e. the nodes `n` with `isImplements(b, n)`), in no particular order.
+	pub fn ancestor_nodes(&self, b: ClspNode) -> Vec<ClspNode> {
+		let mut anc = EdgeSet::new();
+		self.hierarchy.collect_super(b.0, &mut anc);
+		let inline = &anc.inline[..anc.len.min(EDGE_SET_INLINE)];
+		inline.iter().chain(anc.spill.iter()).filter(|&&e| e & MISSING == 0).map(|&e| ClspNode(e)).collect()
+	}
+
+	/// Number of hierarchy nodes (bitset width for `descendant_bits` masks).
+	pub fn node_count(&self) -> usize {
+		self.hierarchy.node_cls.len()
 	}
 
 	/// The class type of `node`: `ArgType.object(cls.getName())`, which equals it by value

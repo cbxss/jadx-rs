@@ -135,26 +135,27 @@ impl AnnotatedCodeWriter {
 		cw: &Shared<dyn ICodeWriter>,
 	) -> &'a mut SimpleCodeWriter {
 		if !cw.get().is_metadata_supported() {
-			let code_str = cw.get().get_code_str();
-			buf_mut(this).append(&code_str);
+			// JAVA: buf.append(cw.getCodeStr()); PORTING.md 31 a M2: the builder is appended
+			// directly (see `SimpleCodeWriter::add_i_code_writer`).
+			let src = cw.get();
+			buf_mut(this).append_builder(src.get_raw_buf());
 			return this;
 		}
 		// JAVA: AnnotatedCodeWriter code = (AnnotatedCodeWriter) cw;
 		let code_handle: Shared<SimpleCodeWriter> = cw
 			.downcast::<SimpleCodeWriter>(|w| w as &dyn Any)
 			.expect("ClassCastException: ICodeWriter cannot be cast to AnnotatedCodeWriter");
-		let (code_annotations, code_line_map, code_line, code_offset, code_buf) = {
+		// PORTING.md 31 a M2: `code.buf` is no longer copied into a temporary string here; it is
+		// appended from the builder at the end (`buf.append(code.buf)`). The null check stays up
+		// front, before `this` is touched, as before.
+		let (code_annotations, code_line_map, code_line, code_offset) = {
 			let code = code_handle.get();
 			let code_data = data(&code);
 			let anns: Vec<(i32, Shared<dyn ICodeAnnotation>)> =
 				code_data.annotations.iter().map(|(k, v)| (*k, v.clone())).collect();
 			let lines: Vec<(i32, i32)> = code_data.line_map.iter().map(|(k, v)| (*k, *v)).collect();
-			let code_buf = code
-				.buf
-				.as_ref()
-				.expect("NPE: SimpleCodeWriter.buf is null (writer already finished)")
-				.build();
-			(anns, lines, code_data.line, code_data.offset, code_buf)
+			code.buf.as_ref().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)");
+			(anns, lines, code_data.line, code_data.offset)
 		};
 		{
 			let d = data_mut(this);
@@ -174,7 +175,9 @@ impl AnnotatedCodeWriter {
 			d.line = d.line.wrapping_add(code_line);
 			d.offset = code_offset;
 		}
-		buf_mut(this).append(&code_buf);
+		let code = code_handle.get();
+		let code_buf = code.buf.as_ref().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)");
+		buf_mut(this).append_builder(code_buf);
 		this
 	}
 

@@ -346,7 +346,7 @@ jadx.core.dex.attributes.nodes.SkipMethodArgsAttr	class	jadx-core/src/main/java/
 jadx.core.dex.attributes.nodes.SpecialEdgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		attr	AttrRef<SpecialEdgeAttr>	identity		
 jadx.core.dex.attributes.nodes.SpecialEdgeAttr.SpecialEdgeType	enum	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/SpecialEdgeAttr.java		value		enum(identity-hash)		
 jadx.core.dex.attributes.nodes.TmpEdgeAttr	class	jadx-core/src/main/java/jadx/core/dex/attributes/nodes/TmpEdgeAttr.java		attr	AttrRef<TmpEdgeAttr>	identity		
-jadx.core.dex.info.AccessInfo	class	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value		identity		
+jadx.core.dex.info.AccessInfo	class	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value		identity		PORTING.md 31 a M5: immutable in Java, held by value (Copy); the one identity test (FixAccessModifiers changeVisibility result != accessFlags) uses AccessInfo::change_visibility_returns_this, Java exact return-this condition
 jadx.core.dex.info.AccessInfo.AFType	enum	jadx-core/src/main/java/jadx/core/dex/info/AccessInfo.java		value		enum(identity-hash)		
 jadx.core.dex.info.ClassAliasInfo	class	jadx-core/src/main/java/jadx/core/dex/info/ClassAliasInfo.java		value		identity		
 jadx.core.dex.info.ClassInfo	class	jadx-core/src/main/java/jadx/core/dex/info/ClassInfo.java		root	ClassInfoId	java		

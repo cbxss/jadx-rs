@@ -64,7 +64,32 @@ impl JStr {
 
 	/// `String.compareTo`: lexicographic by UTF-16 code unit, then by length.
 	pub fn java_cmp(&self, other: &JStr) -> Ordering {
-		self.0.as_ref().cmp(other.0.as_ref())
+		// PORTING.md 31 b) C5: same ordering as the element-by-element slice comparison (first
+		// differing code unit, else length), with the common prefix skipped eight units at a time
+		// (array equality compiles to wide compares) and the same storage short-cut to Equal.
+		let a: &[u16] = &self.0;
+		let b: &[u16] = &other.0;
+		if a.len() == b.len() && std::ptr::eq(a.as_ptr(), b.as_ptr()) {
+			return Ordering::Equal;
+		}
+		let n = a.len().min(b.len());
+		let mut i = 0;
+		while i + 8 <= n {
+			let x: &[u16; 8] = a[i..i + 8].try_into().unwrap();
+			let y: &[u16; 8] = b[i..i + 8].try_into().unwrap();
+			if x != y {
+				break;
+			}
+			i += 8;
+		}
+		while i < n {
+			let (x, y) = (a[i], b[i]);
+			if x != y {
+				return x.cmp(&y);
+			}
+			i += 1;
+		}
+		a.len().cmp(&b.len())
 	}
 
 	/// `String.hashCode()`.
@@ -426,6 +451,20 @@ impl JStrBuilder {
 	pub fn build(&self) -> JStr {
 		JStr::from_utf16(&self.0)
 	}
+
+	/// PORTING.md 31 a M2: the builder's UTF-16 units, borrowed (Java code reads the builder
+	/// through `toString()` / `substring`; this lets a caller build the one `String` it needs
+	/// without an intermediate copy).
+	pub fn as_utf16(&self) -> &[u16] {
+		&self.0
+	}
+
+	/// PORTING.md 31 a M2: `StringBuilder.append(CharSequence)` with another builder
+	/// (Java `buf.append(code.buf)`): appends its units without building a `String` first.
+	pub fn append_builder(&mut self, other: &JStrBuilder) -> &mut Self {
+		self.0.extend_from_slice(&other.0);
+		self
+	}
 }
 
 /// `String.valueOf(Object)` for a possibly-null string: `None` -> `"null"`.
@@ -745,5 +784,51 @@ mod tests {
 		assert_eq!(sb.build(), "anullb");
 		assert_eq!(value_of_nullable(None), "null");
 		assert_eq!(value_of_nullable(Some(&JStr::from("x"))), "x");
+	}
+}
+
+#[cfg(test)]
+mod c5_tests {
+	use super::*;
+
+	/// PORTING.md 31 b) C5: `java_cmp` equals the naive `String.compareTo` (first differing UTF-16
+	/// unit, else length) on random strings with long shared prefixes, surrogates and every length
+	/// around the 8-unit step, and on shared storage.
+	#[test]
+	fn c5_java_cmp_matches_naive() {
+		fn naive(a: &[u16], b: &[u16]) -> Ordering {
+			let n = a.len().min(b.len());
+			for i in 0..n {
+				if a[i] != b[i] {
+					return a[i].cmp(&b[i]);
+				}
+			}
+			a.len().cmp(&b.len())
+		}
+		let mut rng: u64 = 0x1234_5678_9abc_def1;
+		let mut next = || {
+			rng ^= rng << 13;
+			rng ^= rng >> 7;
+			rng ^= rng << 17;
+			rng
+		};
+		let alphabet: [u16; 8] = [0x2e, 0x61, 0x62, 0x7a, 0xd800, 0xdc00, 0xffff, 0x0];
+		for _ in 0..20_000 {
+			let prefix_len = (next() % 40) as usize;
+			let prefix: Vec<u16> = (0..prefix_len).map(|_| alphabet[(next() % 8) as usize]).collect();
+			let mut a = prefix.clone();
+			let mut b = prefix;
+			for _ in 0..(next() % 12) {
+				a.push(alphabet[(next() % 8) as usize]);
+			}
+			for _ in 0..(next() % 12) {
+				b.push(alphabet[(next() % 8) as usize]);
+			}
+			let (ja, jb) = (JStr::from_utf16(&a), JStr::from_utf16(&b));
+			assert_eq!(ja.java_cmp(&jb), naive(&a, &b), "{a:?} {b:?}");
+			assert_eq!(jb.java_cmp(&ja), naive(&b, &a), "{b:?} {a:?}");
+			assert_eq!(ja.java_cmp(&ja.clone()), Ordering::Equal);
+			assert_eq!(ja.java_cmp(&JStr::from_utf16(&a)), Ordering::Equal);
+		}
 	}
 }
