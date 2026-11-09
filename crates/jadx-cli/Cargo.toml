@@ -5,7 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-mimalloc = { version = "0.1", default-features = false }
+# PORTING.md §32 D7: mimalloc v2 (segment-based) instead of the crate's default v3: lower peak RSS
+# on long runs (less retained fragmentation), same or lower CPU. Output is unaffected.
+mimalloc = { version = "0.1", default-features = false, features = ["v2"] }
+libc = "0.2"
 jadx-java = { path = "../jadx-java" }
 jadx-input-api = { path = "../jadx-input-api" }
 jadx-core = { path = "../jadx-core" }

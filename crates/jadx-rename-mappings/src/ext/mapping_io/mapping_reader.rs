@@ -83,7 +83,7 @@ pub fn detect_format_path(path: &Path) -> JResult<Option<MappingFormat>> {
 	// detectFormat(reader, fileExt) wraps the fresh InputStreamReader in a new BufferedReader,
 	// marks it, reads up to DETECT_HEADER_LEN chars and resets it to the start: the header is the
 	// first min(4096, length) chars and detectSrgOrXsrg reads lines from the start.
-	let units = text.as_utf16();
+	let units = &*text.as_utf16();
 	let header = &units[..units.len().min(DETECT_HEADER_LEN as usize)];
 	let mut br = BufferedReader::from_jstr(&text);
 	let ret = detect_format_header(header, &mut br, file_ext.as_ref());

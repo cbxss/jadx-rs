@@ -35,7 +35,7 @@ fn io_exception(msg: String) -> JavaThrowable {
 
 /// `String.indexOf(int ch, int fromIndex)` for a BMP char.
 fn index_of_char_from(s: &JStr, c: u16, from: i32) -> i32 {
-	let u = s.as_utf16();
+	let u = &*s.as_utf16();
 	let start = from.max(0) as usize;
 	if start >= u.len() {
 		return -1;
@@ -45,7 +45,7 @@ fn index_of_char_from(s: &JStr, c: u16, from: i32) -> i32 {
 
 /// `String.lastIndexOf(int ch, int fromIndex)` for a BMP char (negative `fromIndex` → -1).
 fn last_index_of_char_from(s: &JStr, c: u16, from: i32) -> i32 {
-	let u = s.as_utf16();
+	let u = &*s.as_utf16();
 	if from < 0 || u.is_empty() {
 		return -1;
 	}

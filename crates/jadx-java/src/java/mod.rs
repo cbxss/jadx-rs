@@ -28,7 +28,7 @@ pub mod zip;
 pub use boxed::JavaBoxed;
 pub use exceptions::{JResult, JavaThrowable, ThrowableClass};
 pub use hash::JavaHash;
-pub use jstr::{JStr, JStrBuilder};
+pub use jstr::{JStr, JStrBuilder, JStrUnits, JStrUnitsIter};
 pub use list::{ArrayListItr, JList, ListMut};
 pub use file::security;
 pub use lang::{Arrays, Character, Integer, JClass, Long};

@@ -73,6 +73,26 @@ fn utf16_to_utf8(units: &[u16], strict: bool) -> Option<Vec<u8>> {
 	Some(out.into_bytes())
 }
 
+/// PORTING.md §32 D5: `utf16_to_utf8` of a string's units; a LATIN1 string is encoded from its
+/// bytes (no widened copy). Same bytes (no LATIN1 unit is a surrogate).
+fn jstr_to_utf8(s: &JStr, strict: bool) -> Option<Vec<u8>> {
+	match s.units() {
+		crate::java::JStrUnits::Latin1(b) => {
+			let mut out = Vec::with_capacity(b.len());
+			for &c in b {
+				if c < 0x80 {
+					out.push(c);
+				} else {
+					out.push(0xC0 | (c >> 6));
+					out.push(0x80 | (c & 0x3F));
+				}
+			}
+			Some(out)
+		}
+		crate::java::JStrUnits::Utf16(u) => utf16_to_utf8(u, strict),
+	}
+}
+
 /// Collapse redundant `/` and drop a trailing `/` (root `/` kept): `UnixFileSystem.normalize` and
 /// the normalization half of `UnixPath.normalizeAndCheck`.
 fn normalize_slashes<T: Copy + PartialEq>(s: &[T], slash: T) -> Vec<T> {
@@ -106,7 +126,7 @@ impl File {
 	}
 
 	fn normalize(s: &JStr) -> Vec<u16> {
-		normalize_slashes(s.as_utf16(), SLASH)
+		normalize_slashes(&s.as_utf16(), SLASH)
 	}
 
 	/// `UnixFileSystem.resolve(String parent, String child)` on normalized strings.
@@ -143,7 +163,7 @@ impl File {
 		if parent.path.is_empty() {
 			File::from_normalized(File::resolve(&[SLASH], &child))
 		} else {
-			File::from_normalized(File::resolve(parent.path.as_utf16(), &child))
+			File::from_normalized(File::resolve(&parent.path.as_utf16(), &child))
 		}
 	}
 
@@ -173,7 +193,7 @@ impl File {
 	}
 
 	fn prefix_length(&self) -> i32 {
-		if self.path.as_utf16().first() == Some(&SLASH) { 1 } else { 0 }
+		if self.path.units().first() == Some(SLASH) { 1 } else { 0 }
 	}
 
 	/// `getName()`.
@@ -215,7 +235,7 @@ impl File {
 			return self.path.clone();
 		}
 		let ud = user_dir_jstr();
-		JStr::from_utf16(&File::resolve(ud.as_utf16(), self.path.as_utf16()))
+		JStr::from_utf16(&File::resolve(&ud.as_utf16(), &self.path.as_utf16()))
 	}
 
 	/// `getAbsoluteFile()`.
@@ -229,7 +249,7 @@ impl File {
 			return Err(JavaThrowable::new(&super::exceptions::IO_EXCEPTION, "Invalid file path"));
 		}
 		let abs = self.get_absolute_path();
-		let bytes = utf16_to_utf8(abs.as_utf16(), false).unwrap_or_default();
+		let bytes = jstr_to_utf8(&abs, false).unwrap_or_default();
 		Ok(bytes_to_jstr(&canonicalize_bytes(&bytes)))
 	}
 
@@ -248,7 +268,7 @@ impl File {
 		if self.is_invalid() {
 			return None;
 		}
-		let b = utf16_to_utf8(self.path.as_utf16(), false).unwrap_or_default();
+		let b = jstr_to_utf8(&self.path, false).unwrap_or_default();
 		// Java's native code resolves "" against nothing: every op on "" fails like a missing file.
 		Some(bytes_to_pathbuf(b))
 	}
@@ -555,7 +575,7 @@ pub mod path {
 		if s.index_of_char(0) >= 0 {
 			invalid_path(s, "Nul character not allowed");
 		}
-		let norm = normalize_slashes(s.as_utf16(), b'/' as u16);
+		let norm = normalize_slashes(&s.as_utf16(), b'/' as u16);
 		match utf16_to_utf8(&norm, true) {
 			Some(b) => bytes_to_pathbuf(b),
 			None => invalid_path(s, "Malformed input or input contains unmappable characters"),
@@ -929,7 +949,7 @@ pub mod files {
 		JPath, DIRECTORY_NOT_EMPTY_EXCEPTION, ENOTDIR, ENOTEMPTY, EEXIST, EISDIR, EXDEV, FILE_ALREADY_EXISTS_EXCEPTION,
 		FILE_SYSTEM_LOOP_EXCEPTION, NOT_DIRECTORY_EXCEPTION, NO_SUCH_FILE_EXCEPTION,
 	};
-	use super::{bytes_to_pathbuf, utf16_to_utf8, OsStrExt, UNCHECKED_IO_EXCEPTION};
+	use super::{bytes_to_pathbuf, jstr_to_utf8, OsStrExt, UNCHECKED_IO_EXCEPTION};
 
 	/// `java.nio.charset.CharacterCodingException extends IOException`.
 	pub use crate::java::exceptions::CHARACTER_CODING_EXCEPTION;
@@ -1352,7 +1372,7 @@ pub mod files {
 	/// `Files.writeString(path, csq)` / `writeString(path, csq, UTF_8, ...)` (CREATE,
 	/// TRUNCATE_EXISTING, WRITE); a lone surrogate -> UnmappableCharacterException before opening.
 	pub fn write_string(path: &Path, csq: &JStr) -> JResult<()> {
-		match utf16_to_utf8(csq.as_utf16(), true) {
+		match jstr_to_utf8(csq, true) {
 			Some(b) => write_raw(path, &b),
 			None => Err(JavaThrowable::new(&UNMAPPABLE_CHARACTER_EXCEPTION, "Input length = 1")),
 		}

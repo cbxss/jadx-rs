@@ -186,6 +186,7 @@ dependencies = [
  "jadx-rename-mappings",
  "jadx-xapk-input",
  "jadx-zip",
+ "libc",
  "mimalloc",
  "tracing",
 ]
@@ -227,6 +228,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "indexmap",
+ "libc",
  "miniz_oxide",
  "roxmltree",
 ]

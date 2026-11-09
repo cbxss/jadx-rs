@@ -497,10 +497,10 @@ fn replace_all_linebreaks(s: &JStr, repl: &JStr) -> JStr {
     let is_linebreak = |c: u16| matches!(c, 0x0A | 0x0B | 0x0C | 0x0D | 0x85 | 0x2028 | 0x2029);
     let mut out: Vec<u16> = Vec::new();
     let mut in_run = false;
-    for &c in s.as_utf16() {
+    for c in s.units().iter() {
         if is_linebreak(c) {
             if !in_run {
-                out.extend_from_slice(repl.as_utf16());
+                out.extend(repl.units().iter());
                 in_run = true;
             }
         } else {

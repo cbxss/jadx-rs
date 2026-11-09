@@ -16,7 +16,7 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::visitors::typeinference::type_info::TypeInfo;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::string_utils;
-use crate::ir::context::{Ctx, MethodBody};
+use crate::ir::context::{Ctx, MethodBody, OptId};
 use crate::ir::{ArgId, BodyRef, CodeVarId, InsnId, MethodId, SsaVarId};
 use crate::java::exceptions::{throw, JavaThrowable};
 use crate::java::util::HashSet;
@@ -41,11 +41,14 @@ pub struct SSAVar {
     type_info: TypeInfo,
 
     // Set in InitCodeVariables pass.
-    code_var: Option<CodeVarId>,
+    /// Java `private @Nullable CodeVar codeVar;` as a 4 B nullable ID (PORTING.md §32 D6: an
+    /// `Option<CodeVarId>` takes 8 B; CodeVar IDs are `u32` and never `u32::MAX`, see `OptId`).
+    code_var: OptId<CodeVarId>,
 }
 
-// Layout check (PORTING.md 23 M2, M4): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`
-const _: () = assert!(std::mem::size_of::<SSAVar>() == 88);
+// Layout check (PORTING.md 23 M2, M4, §32 D6): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`,
+// 4 B `code_var` (88 -> 80 B).
+const _: () = assert!(std::mem::size_of::<SSAVar>() == 80);
 
 impl SSAVar {
     pub fn new(cx: &mut Ctx<'_>, reg_num: i32, v: i32, assign: ArgId) -> SsaVarId {
@@ -57,7 +60,7 @@ impl SSAVar {
             use_list: JList::with_capacity(2),
             used_in_phi: None,
             type_info,
-            code_var: None,
+            code_var: OptId::NONE,
         });
         RegisterArg::set_s_var(cx, assign, this);
         this
@@ -171,7 +174,7 @@ impl SSAVar {
 
     fn update_type(cx: &mut Ctx<'_>, this: SsaVarId, type_: ArgType) {
         cx.body_mut().ssa_vars[this].type_info.set_type(type_.clone());
-        if let Some(code_var) = cx.body().ssa_vars[this].code_var {
+        if let Some(code_var) = cx.body().ssa_vars[this].code_var.get() {
             CodeVar::set_type(cx, code_var, Some(type_));
         }
     }
@@ -300,22 +303,22 @@ impl SSAVar {
 
     pub fn set_name(cx: &mut Ctx<'_>, this: SsaVarId, name: Option<JStr>) {
         if let Some(name) = name {
-            if cx.body().ssa_vars[this].code_var.is_none() {
+            if cx.body().ssa_vars[this].code_var.get().is_none() {
                 let mut message = JStrBuilder::new();
                 message.append_str("CodeVar not initialized for name set in SSAVar: ");
                 message.append(&Self::to_jstring(cx, this));
                 throw(JavaThrowable::new(&JADX_RUNTIME_EXCEPTION, message.build()));
             }
-            let code_var = cx.body().ssa_vars[this].code_var.expect("NPE: codeVar");
+            let code_var = cx.body().ssa_vars[this].code_var.get().expect("NPE: codeVar");
             CodeVar::set_name(cx, code_var, Some(name));
         }
     }
 
     pub fn get_name(cx: &Ctx<'_>, this: SsaVarId) -> Option<JStr> {
-        if cx.body().ssa_vars[this].code_var.is_none() {
+        if cx.body().ssa_vars[this].code_var.get().is_none() {
             return None;
         }
-        let code_var = cx.body().ssa_vars[this].code_var.expect("NPE: codeVar");
+        let code_var = cx.body().ssa_vars[this].code_var.get().expect("NPE: codeVar");
         CodeVar::get_name(cx, code_var)
     }
 
@@ -328,7 +331,7 @@ impl SSAVar {
     }
 
     pub fn get_code_var(cx: &Ctx<'_>, this: SsaVarId) -> CodeVarId {
-        match cx.body().ssa_vars[this].code_var {
+        match cx.body().ssa_vars[this].code_var.get() {
             Some(code_var) => code_var,
             None => {
                 let mut message = JStrBuilder::new();
@@ -340,7 +343,7 @@ impl SSAVar {
     }
 
     pub fn set_code_var(cx: &mut Ctx<'_>, this: SsaVarId, code_var: CodeVarId) {
-        cx.body_mut().ssa_vars[this].code_var = Some(code_var);
+        cx.body_mut().ssa_vars[this].code_var = OptId::some(code_var);
         let ssa_var = BodyRef {
             mth: cx.mth.expect("NPE: no current method"),
             epoch: cx.body().epoch,
@@ -358,11 +361,11 @@ impl SSAVar {
             Self::update_type(cx, this, arg_type::UNKNOWN.clone());
         }
         cx.body_mut().ssa_vars[this].type_info.get_bounds_mut().clear();
-        cx.body_mut().ssa_vars[this].code_var = None;
+        cx.body_mut().ssa_vars[this].code_var = OptId::NONE;
     }
 
     pub fn is_code_var_set(cx: &Ctx<'_>, this: SsaVarId) -> bool {
-        cx.body().ssa_vars[this].code_var.is_some()
+        cx.body().ssa_vars[this].code_var.get().is_some()
     }
 
     pub fn get_detailed_var_info(cx: &Ctx<'_>, this: SsaVarId, mth: MethodId) -> JStr {
@@ -544,6 +547,6 @@ impl crate::ir::sweep::Trace for SSAVar {
 		self.use_list.trace(m);
 		self.used_in_phi.trace(m);
 		self.type_info.trace(m);
-		self.code_var.trace(m);
+		self.code_var.get().trace(m);
 	}
 }

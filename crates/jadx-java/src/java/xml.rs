@@ -611,7 +611,7 @@ pub mod dom {
 	}
 
 	fn descendant_elements_by_tag_name(nodes: &[NodeData], root: usize, name: &JStr, out: &mut Vec<usize>) {
-		let all = name.as_utf16() == [b'*' as u16];
+		let all = name.units() == [b'*' as u16];
 		// preorder, document order
 		let mut stack: Vec<usize> = nodes[root].children.iter().rev().copied().collect();
 		while let Some(n) = stack.pop() {

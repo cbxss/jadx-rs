@@ -425,7 +425,7 @@ impl Msg {
 				if def.syntax == Syntax::Proto3 {
 					// `readStringRequireUtf8()`; the (valid) string is kept as its UTF-8 bytes
 					let s = input.read_string_require_utf8()?;
-					Value::Bytes(String::from_utf16_lossy(s.as_utf16()).into_bytes())
+					Value::Bytes(String::from_utf16_lossy(&s.as_utf16()).into_bytes())
 				} else {
 					// `readBytes()` (stored as a `ByteString`)
 					Value::Bytes(input.read_bytes()?)
@@ -1219,7 +1219,7 @@ mod tests {
 		assert_eq!(m.get_serialized_size(), 6);
 		// F3: proto2 string with invalid UTF-8 parses; getter = U+FFFD + '(' ; size 4
 		let m = parse(&MODULE_DEPENDENCIES, "0a02c328");
-		assert_eq!(m.get_string(1).as_utf16(), &[0xFFFD, '(' as u16]);
+		assert_eq!(&*m.get_string(1).as_utf16(), &[0xFFFD, '(' as u16]);
 		assert_eq!(m.get_bytes(1), vec![0xc3, 0x28]);
 		assert_eq!(m.get_serialized_size(), 4);
 		// N: repo_index {value: 5} + unknown 2: 1 inside → size 6

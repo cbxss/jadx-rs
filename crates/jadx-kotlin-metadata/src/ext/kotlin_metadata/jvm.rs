@@ -174,7 +174,7 @@ static CLASS_MAPPER_LITE: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
 
 /// `ClassMapperLite.mapClass(classId)`.
 pub fn map_class(class_id: &JStr) -> JStr {
-	if let Ok(key) = String::from_utf16(class_id.as_utf16()) {
+	if let Ok(key) = String::from_utf16(&class_id.as_utf16()) {
 		if let Some(v) = CLASS_MAPPER_LITE.get(&key) {
 			return JStr::from(v.as_str());
 		}

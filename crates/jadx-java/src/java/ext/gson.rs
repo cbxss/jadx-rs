@@ -132,7 +132,7 @@ fn is_upper_case(c: u16) -> bool {
 /// `FieldNamingPolicy.separateCamelCase`.
 fn separate_camel_case(name: &JStr, separator: u16) -> JStr {
 	let mut translation = JStrBuilder::new();
-	for &character in name.as_utf16() {
+	for character in name.units().iter() {
 		if is_upper_case(character) && translation.len_utf16() != 0 {
 			translation.append_char(separator);
 		}
@@ -603,7 +603,7 @@ pub fn read_enum_name(v: JValue) -> Option<JStr> {
 
 /// `Integer.parseInt` / `Long.parseLong` (radix 10) without throwing.
 fn parse_java_integer(s: &JStr, min: i64, max: i64) -> Option<i64> {
-	let u = s.as_utf16();
+	let u = &*s.as_utf16();
 	let (neg, digits) = match u.first() {
 		Some(&c) if c == '-' as u16 => (true, &u[1..]),
 		Some(&c) if c == '+' as u16 => (false, &u[1..]),
@@ -1053,7 +1053,7 @@ impl JsonWriter {
 			}
 		}
 		self.before_value();
-		self.out.extend_from_slice(literal.as_utf16());
+		self.out.extend(literal.units().iter());
 	}
 
 	fn string(&mut self, value: &JStr) {

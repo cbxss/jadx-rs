@@ -270,7 +270,8 @@ impl ClassNode {
 		// The constructor hands `this` out before the object exists in the arena: the ID is the
 		// next slot, allocated below before anything reads the node.
 		let this = ClassId::from_index(root.arenas.classes.len());
-		let cls_info = class_info::from_type(root, &arg_type::object(&cls.get_ref().get_type()));
+		// PORTING.md §32 D1: the temporary type is handed over (`from_type_owned`).
+		let cls_info = class_info::from_type_owned(root, arg_type::object(&cls.get_ref().get_type()));
 		let pkg = ClassInfo::get_package(root, cls_info);
 		let package_node = package_node::get_for_class(root, &pkg, this);
 		let cls_data: Shared<dyn IClassData> = cls.get_ref().copy();
@@ -316,9 +317,14 @@ impl ClassNode {
 			root.arenas.classes[this].add_attrs(&attrs);
 			let access_flags = AccessInfo::new(ClassNode::get_access_flags_i_class_data(root, this, &*cls.get_ref()), AFType::CLASS);
 			root.arenas.classes[this].access_flags = Some(access_flags);
-			let super_class = ClassNode::check_super_type(root, this, &*cls.get_ref());
+			let mut super_class = ClassNode::check_super_type(root, this, &*cls.get_ref());
+			let mut interfaces = utils::collection_map(&cls.get_ref().get_interfaces_types(), |t| arg_type::object(t));
+			// PORTING.md §32 D1: one shared copy of each class name (the types are new objects).
+			if let Some(t) = super_class.as_mut() {
+				root.get_info_storage_mut().dedup_arg_type(t);
+			}
+			root.get_info_storage_mut().dedup_arg_types(interfaces.elements_in_place());
 			root.arenas.classes[this].super_class = super_class;
-			let interfaces = utils::collection_map(&cls.get_ref().get_interfaces_types(), |t| arg_type::object(t));
 			root.arenas.classes[this].interfaces = Some(interfaces);
 			let input_file_name = cls.get_ref().get_input_file_name();
 			ClassNode::set_input_file_name(root, this, input_file_name);
@@ -1782,7 +1788,7 @@ mod tests {
 			type_parameters: crate::java::thin_vec::ThinVec::new(),
 			use_in: JList::empty_list(),
 			unresolved_used: crate::java::thin_vec::ThinVec::new(),
-			methods_used: None,
+			methods_used: crate::core::dex::nodes::method_node::MethodsUsedLog::new(),
 			calls_self: false,
 			java_node: None,
 			body_epoch: Epoch::default(),

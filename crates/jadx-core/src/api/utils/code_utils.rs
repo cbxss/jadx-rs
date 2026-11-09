@@ -153,33 +153,36 @@ fn metadata_as_any<'a>(_: &'a (dyn ICodeMetadata + 'static)) -> &'a dyn std::any
 /// Java `String.indexOf(int ch, int fromIndex)` for a BMP char.
 // TODO(guide gap): belongs in crate::java::JStr (`index_of_char_from`); exact JDK semantics.
 fn index_of_char_from(s: &JStr, c: u16, from: i32) -> i32 {
-	let units = s.as_utf16();
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	let units = s.units();
 	let start = from.max(0) as usize;
 	if start >= units.len() {
 		return -1;
 	}
-	units[start..].iter().position(|&x| x == c).map_or(-1, |i| (start + i) as i32)
+	units.slice(start, units.len()).position(c).map_or(-1, |i| (start + i) as i32)
 }
 
 /// Java `String.lastIndexOf(int ch, int fromIndex)` for a BMP char.
 // TODO(guide gap): belongs in crate::java::JStr (`last_index_of_char_from`); exact JDK semantics.
 fn last_index_of_char_from(s: &JStr, c: u16, from: i32) -> i32 {
-	let units = s.as_utf16();
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	let units = s.units();
 	if from < 0 || units.is_empty() {
 		return -1;
 	}
 	let last = (from as usize).min(units.len() - 1);
-	units[..=last].iter().rposition(|&x| x == c).map_or(-1, |i| i as i32)
+	units.slice(0, last + 1).rposition(c).map_or(-1, |i| i as i32)
 }
 
 /// Java `String.lastIndexOf(String str, int fromIndex)`.
 // TODO(guide gap): belongs in crate::java::JStr (`last_index_of_from`); exact JDK semantics.
 fn last_index_of_from(s: &JStr, target: &JStr, from: i32) -> i32 {
-	let (h, n) = (s.as_utf16(), target.as_utf16());
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	let (h, n) = (s.units(), target.units());
 	if n.len() > h.len() || from < 0 {
 		return -1;
 	}
 	let right_most = h.len() - n.len();
 	let start = (from as usize).min(right_most);
-	(0..=start).rev().find(|&i| &h[i..i + n.len()] == n).map_or(-1, |i| i as i32)
+	(0..=start).rev().find(|&i| h.slice(i, i + n.len()) == n).map_or(-1, |i| i as i32)
 }

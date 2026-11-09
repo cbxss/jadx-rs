@@ -66,7 +66,8 @@ fn get_classes_index(source: Option<&JStr>) -> i32 {
 	};
 	// JAVA: CLASSES_DEX_PATTERN.matcher(source).matches() with
 	// Pattern "classes([1-9]\\d*)\\.dex" (no java::regex in the shared core: hand-matched, `\d` = ASCII [0-9]).
-	let Some(num) = match_classes_dex(source.as_utf16()) else {
+	let source_units = source.as_utf16();
+	let Some(num) = match_classes_dex(&source_units) else {
 		return -1;
 	};
 	// JAVA: num.equals("1")

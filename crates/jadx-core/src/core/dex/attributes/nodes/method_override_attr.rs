@@ -12,6 +12,8 @@ use crate::ir::context::{Attr, Ctx, JavaToString};
 use crate::ir::ids::MethodId;
 use crate::ir::Shared;
 use crate::java::object::JavaObject;
+use std::sync::Arc;
+
 use crate::java::util::HashSet;
 use crate::java::fmt;
 use crate::java::{JStr, JStrBuilder};
@@ -27,14 +29,17 @@ use crate::java::{JStr, JStrBuilder};
 ///   through `sorted_set_add_all` to keep the TreeSet invariant.
 /// - `baseMethods` is `Set<IMethodDetails>` (final) -> `java_util::HashSet<MethodDetailsKey>`
 ///   (HASH_KEY_IDENTITY_JAVA: per-implementor Java equals/hashCode; the key carries the
-///   `hashCode()` that `MethodNode`/`ClspMethod` read from `MethodInfo.hash`).
+///   `hashCode()` that `MethodNode`/`ClspMethod` read from `MethodInfo.hash`). Held as an
+///   `Arc` (PORTING.md §32 D4): Java shares one set object between the attrs that
+///   `OverrideMethodVisitor.applyOverrideAttr` builds and never mutates it after construction,
+///   so the attrs share one immutable copy instead of one clone each.
 ///
 /// Stored as `AttrRef<MethodOverrideAttr>` (TYPES.tsv: equality `identity`, no `equals` /
 /// `hashCode` override, so no `PartialEq` is derived).
 pub struct MethodOverrideAttr {
 	override_list: Vec<MethodDetails>,
 	related_mth_nodes: Shared<Vec<MethodId>>,
-	base_methods: HashSet<MethodDetailsKey>,
+	base_methods: Arc<HashSet<MethodDetailsKey>>,
 }
 
 /// Java `TreeSet<MethodNode>.addAll(items)` (natural order, `MethodNode.compareTo`): each item is
@@ -55,7 +60,7 @@ impl MethodOverrideAttr {
 	pub fn new(
 		override_list: Vec<MethodDetails>,
 		related_mth_nodes: Shared<Vec<MethodId>>,
-		base_methods: HashSet<MethodDetailsKey>,
+		base_methods: Arc<HashSet<MethodDetailsKey>>,
 	) -> MethodOverrideAttr {
 		MethodOverrideAttr { override_list, related_mth_nodes, base_methods }
 	}
@@ -75,6 +80,11 @@ impl MethodOverrideAttr {
 	/// Java `public Set<IMethodDetails> getBaseMethods()`: the internal set, returned by reference.
 	pub fn get_base_methods(&self) -> &HashSet<MethodDetailsKey> {
 		&self.base_methods
+	}
+
+	/// The shared set object itself (PORTING.md §32 D4; Java passes the same reference on).
+	pub fn get_base_methods_shared(&self) -> Arc<HashSet<MethodDetailsKey>> {
+		self.base_methods.clone()
 	}
 
 	/// Java `public void setRelatedMthNodes(SortedSet<MethodNode> relatedMthNodes)`.

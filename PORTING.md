@@ -5610,6 +5610,258 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
          1018 tests, pass 1011, fail 7; vs baseline pass->pass 1011, fail->fail 7, no
          regressions; Rust ports of Java unit tests pass 211; java-input tests pass 51.
 
+
+32. **Memory diet 1 (wf/mem).** Goal: lower peak RSS. The rules of 31 still apply: output, exit
+    code and logs byte-identical to main (6b9be79), no caches or memo tables, nothing
+    app-specific, no parallel or nondeterministic processing. Owner rulings for this round: (1)
+    one shared copy per distinct string (type/class names) is allowed as dedup, provided nothing
+    computed is looked up from the table; (2) the APK may be memory-mapped where Java maps it
+    (`FileChannel.map`), with SIGBUS on mid-run truncation accepted (DIVERGENCES.md "Mapped
+    files"). Evidence (not re-measured): `artifacts/deep/memory/{report.md,heaptrack/}`.
+    Artifacts: `artifacts/mem/` (binaries `jadx-rs-main`, `jadx-rs-all1`, ablations
+    `jadx-rs-noD1..noD4`, patch `all1.patch`, runs and `time -v` files in `runs/`).
+    A) *D1-D4.* Each change is marked `PORTING.md §32 <id>` in the code.
+       - **D1: one copy of each class-name string.** `InfoStorage.strings` (26 B2: method/field
+         names and short ids) now also holds the class names inside the types stored by
+         `ClassInfo` (`from_type_owned`), `MethodInfo` arg/return types, `FieldInfo` types, a
+         class's super type and interfaces, and the types parsed by `SignatureProcessor`
+         (class, field and method signatures), plus `ClassInfo`'s package, short and full name.
+         `ArgType::dedup_names_in_place` swaps each `obj_name` for the equal shared copy, in
+         place, and only in type objects that the handle alone references (`Arc::get_mut`); a
+         type object with other references, and the static types, are left alone. So no
+         `ArgType` object is created, merged or replaced: `same()` (Java `==` on types) and every
+         `equals`/`hashCode`/`compareTo` give what they gave before. `JList::elements_in_place`
+         gives the elements without a `modCount` change (only equal-value part swaps use it).
+         Identity check: `JStr` has no identity API (no `ptr_eq`, no identity hash, no
+         `IdentityHashMap` key use); the only pointer compare on its storage is the
+         `java_cmp` fast path (equal pointer and length -> `Equal`, the same result as the
+         element compare). The `ptr_eq` / `same` / identity-hash uses in the tree are on
+         `Shared` handles, `ArgType` objects, arena IDs and `ObjectIdentity` objects, none of
+         which D1 merges. Nothing is looked up instead of computed: the table returns an equal
+         string only. Tests: `info_storage::d1_tests::{d1_dedup_shares_names_keeps_objects,
+         d1_dedup_nested_generic_types}` (shared storage; same objects, text, hash, equality;
+         aliased and static types untouched; nested generic/wildcard/array/outer types).
+       - **D2: the APK is mapped, not read.** `FileChannel.map(READ_ONLY, ..)` is a real
+         `mmap(PROT_READ, MAP_SHARED)` from the page-aligned position, as the JDK's
+         `FileChannelImpl.map` (an empty region is not mapped, as in the JDK). `ByteBuffer`'s
+         storage is `ByteStore` (heap `Arc<[i8]>` or `Arc<MappedRegion>`, 16 B); the mapping is
+         unmapped when the last buffer over it is dropped and outlives the channel's `close`
+         (Java: buffers stay valid after close). Java maps only in `JadxZipParser`
+         (`fileChannel.map(READ_ONLY, 0, size)`); `DexFileLoader` reads dex entries into
+         `byte[]` (`readAllBytes`), so dex buffers stay heap arrays, as Java's. Non-unix
+         targets keep the 31 a M3 single read. `libc` was already in `Cargo.lock`; it is now a
+         `cfg(unix)` dependency of jadx-java. Test: `nio::d2_tests::d2_map_same_bytes_as_read`
+         (same bytes and buffer state as a read at aligned/unaligned positions, across pages,
+         empty regions; slices/duplicates; valid after close).
+       - **D3: smaller `Shared<T>` header.** Both header fields are needed: the concrete type
+         is read by `downcast`/`is` on `Shared<dyn Trait>` (Java casts and `instanceof`, mostly
+         on attributes), and the borrow flag turns aliased re-entrant access into a panic instead
+         of undefined behaviour. They shrink: the type is a `&'static TypeId` to a promoted
+         constant (8 B instead of 16 B) and the borrow state an `AtomicI32` (a guard count never
+         nears 2^31), so `SharedCell<u64>` is 24 B instead of 40 B (8 B less per object for an
+         8-aligned value, 16 B for a 4-aligned or empty one). A separate handle type without the
+         type id for non-downcast uses was not done: it would split the one `Shared` API used by
+         every port file. Test: `shared::tests::d3_shared_cell_header_size` (sizes; equal-layout
+         types still told apart by `is`/`downcast`).
+       - **D4: usage lists and override attrs.** (a) `MethodNode.methodsUsed` is held as the
+         log of the operations that built the Java set (`MethodsUsedLog`, a `ThinVec<u32>`: the
+         `HashSet` constructor capacity, then `add`s and `removeIf` batches as method ids). A
+         Java `HashMap`'s table, chains and tree bins are a deterministic function of the
+         capacity and the operation sequence (the port's tie-break order is fixed, and the keys
+         read only the final `mthInfo` and its immutable hash), so `getUsed` replays the log into
+         a fresh `java::util::HashSet` and gets Java's set in Java's iteration order, then logs
+         its `removeInvalidMethodsUsed` removals. `setUsed` writes the exact-size log; `addUsed`
+         appends. 4 B per element instead of a hash table of at least 16 buckets per method. The
+         CLI never reads the set (`JavaMethod.getUsed` is API only; each call costs one replay,
+         O(log length), and returns the set by value). This is a representation,
+         not a cache: nothing is stored to skip a computation. `useIn` and `UseSet` are
+         unchanged. (b) `MethodOverrideAttr.baseMethods` is an `Arc<HashSet>`: Java shares the
+         set object between the attrs `applyOverrideAttr` builds and between an attr and the
+         merge result when `Utils.mergeSets` returns one of its arguments (one side empty); it is
+         never mutated after construction. The visitor now passes the attr's own set on in those
+         cases instead of cloning it; a real merge still builds a new set in `mergeSets` order.
+         Tests: `method_node::d4_tests::{d4_methods_used_log_same_set_and_order` (4000 random
+         `setUsed`/`setUseIn`→`addUsed`/`useIn` shrink/`getUsed` operations over 150 methods
+         against the pre-§32 eager set: same elements, same order), `d4_methods_used_log_layout}`
+         (log encoding, `MethodsUsedLog` 8 B, `MethodNode` stays 160 B).
+       - **Measurements** (`-j 1`, `time -v`, MemoryMax=8G scope; wall / user s / max RSS KB).
+         Output trees and logs: `diff -r` vs main empty for ubereats, candycrush, vlc-3.7.2,
+         connectbot-1.11.1; duolingo `diff -r` vs golden empty and log equal to main's. A
+         rebuild of this tree is byte-identical to `jadx-rs-all1`.
+
+       | app | main | D1-D4 | RSS |
+       |---|---|---|---|
+       | ubereats | 3:10.01 / 175.49 / 5,848,868 | 3:04.29 / 169.41 / 5,077,936 | -13.2% |
+       | candycrush | 0:37.12 / 34.86 / 1,380,860 | 0:36.67 / 34.61 / 1,270,220 | -8.0% |
+       | vlc-3.7.2 | 0:30.60 / 29.46 / 1,132,540 | 0:30.30 / 29.22 / 1,041,624 | -8.0% |
+       | connectbot-1.11.1 | 0:15.62 / 14.13 / 2,265,972 | 0:15.67 / 14.12 / 2,255,208 | -0.5% |
+       | duolingo | (31: 2,893,700) | 1:43.21 / 96.84 / 2,658,408 | |
+
+       Ablations on ubereats (all items but one; max RSS KB, delta vs all four): no D1
+       5,375,536 (+297,600), no D2 5,192,424 (+114,488), no D3 5,150,888 (+72,952), no D4
+       5,305,516 (+227,580). User time did not regress (ubereats -3.5%).
+    B) *D5: compact strings.* Marked `PORTING.md §32 D5` in the code.
+       - **`JStr` storage.** Like Java 9+ `String` (`coder` LATIN1/UTF16), a string whose UTF-16
+         units are all `<= 0xFF` is stored one byte per unit, any other two bytes per unit. The
+         handle stays one `Arc<[u8]>` (16 B, so no struct grows): units first, then one coder
+         byte; the empty string is the empty slice (no allocation, as before). UTF16 units start
+         at the 8-aligned `Arc` data and are read in place as `&[u16]`. The representation is
+         canonical (every constructor compresses when it can, as `new String(char[])` and
+         `StringBuilder.toString()` do), so derived equality is still a byte compare, and
+         `Hash` is written by hand to make the same `Hasher` calls as the former `Arc<[u16]>`
+         (`[u16]::hash`; a LATIN1 string is widened into a stack buffer, or a heap one past 256
+         units), so every hashed collection, including `FxHashMap` iteration, is unchanged.
+         Every operation still works on UTF-16 units (length, `charAt`, `codePointAt`,
+         `compareTo`, `hashCode`, indexes, substring/replace/concat/split/trim/case/
+         `equalsIgnoreCase`, `Display`, UTF-8 encoding). API: `units()` gives a borrowed
+         `JStrUnits` view (`Latin1(&[u8])` / `Utf16(&[u16])`: `len`, `at`, `get`, `iter`,
+         `slice`, `==`, `starts_with`, `position`, `to_jstr`, `to_cow`); `as_utf16()` keeps its
+         name but returns `Cow<[u16]>` (borrowed for UTF16, a widened copy for LATIN1).
+         Identity: D5 merges nothing (a clone still shares its storage, as before); the only
+         storage-pointer compare is still the `java_cmp` fast path, and the test-only
+         `storage_addr` replaces `as_utf16().as_ptr()` in the D1 tests.
+       - **`StringBuilder` (`JStrBuilder`).** LATIN1 `Vec<u8>` until a unit `> 0xFF` is
+         appended, then inflated to `Vec<u16>` (Java `AbstractStringBuilder.inflate`); `units()`
+         borrows, `as_utf16()` is a `Cow`; `Debug` prints as the former derive.
+       - **Copy-free hot paths.** Reads that would widen a LATIN1 string on every call use the
+         view: code writer `get_string_without_first_empty_line` (the class-code copy), the
+         `PrintWriter`/`getBytes` UTF-8 and US-ASCII encoders and `Files.writeString` (output
+         saving), `File` path encoding, `ClassInfo::alias_full_name_equals` (now takes a
+         `JStrUnits`) and the binary-XML class lookup, `MethodInfo` raw full id, `CodeGenUtils`
+         new-line split, `LogUtils.escape`, `NameGen`, `RenameVisitor`, `StringUtils`,
+         `CodeUtils`, `JadxCodeRename.compareTo`. `MUtf8.decode` decodes into a temporary
+         `char[]` (stack up to 256) and builds the string with `new String(out, 0, k)`, as Java.
+         The other (cold: mapping I/O, Kotlin metadata, CLI, gson, resources) call sites take
+         `&*s.as_utf16()`.
+       - **Tests.** `jstr::d5_tests::{d5_layout` (16 B handle, 1 B/unit LATIN1, 2 B/unit UTF16,
+         alignment), `d5_every_operation_matches_utf16_reference` (6000 random pairs of LATIN1 and
+         non-LATIN1 strings, incl. surrogates and lengths past the 256-unit hash buffer: every
+         `JStr` operation, exceptions, `Hash` with `FxHasher` and SipHash, Kotlin helpers, against
+         the pre-D5 implementation kept verbatim as the test-only module `jstr_ref_utf16.rs`),
+         `d5_builder_matches_utf16_reference}` (3000 random append/set_length/code-point
+         sequences, LATIN1 and inflating).
+       - **Measurements** (`-j 1`, same session; wall / user s / max RSS KB). `diff -r` and log
+         diff vs main empty on ubereats, candycrush, vlc-3.7.2, connectbot-1.11.1; duolingo
+         `diff -r` vs golden empty, log equal to D1-D4's.
+
+       | app | main | D1-D4 | D1-D5 | D5 alone |
+       |---|---|---|---|---|
+       | ubereats | 2:58.24 / 167.84 / 5,974,724 | 2:53.83 / 166.06 / 5,144,868 | 2:59.02 / 168.66 / 4,930,864 | -214,004 (-4.2%) |
+       | candycrush | 0:37.37 / 35.14 / 1,379,004 | (A) 1,270,220 | 0:36.97 / 34.75 / 1,224,356 | -45,864 |
+       | vlc-3.7.2 | 0:30.26 / 29.25 / 1,137,692 | (A) 1,041,624 | 0:30.62 / 29.61 / 1,007,860 | -33,764 |
+       | connectbot-1.11.1 | 0:14.50 / 14.01 / 2,224,572 | 0:14.79 / 14.28 / 2,260,796 | 0:14.73 / 14.19 / 2,222,496 | -38,300 |
+       | duolingo | | (A) 2,655,216 | 1:41.32 / 96.92 / 2,633,116 | -22,100 |
+
+       ubereats D1-D5 vs main: -17.5%. User time +1.6% vs D1-D4 on ubereats (unit-view
+       dispatch, `Hash` widening), within noise elsewhere. connectbot's peak class
+       (`TerminalKt`, 390 MB of code) contains one `…` (U+2026), so its code buffer is UTF16
+       in Java too and stays two bytes per unit.
+    C) *D6 body structs, D7 late-run RSS gap.* Marked `PORTING.md §32 D6` / `§32 D7` in the code.
+       - **D6 `SSAVar` 88 -> 80 B.** `code_var` is an `OptId<CodeVarId>` (4 B, `u32::MAX` =
+         null; CodeVar IDs are `u32` and never reach it) instead of `Option<CodeVarId>` (8 B).
+         All reads are in `ssa_var.rs`; const size assert.
+       - **D6 `BitSet` one-word arrays inline.** A `words` array of length 1 (every set of at
+         most 64 bits: most dominator, frontier and post-dominator sets of a body) is stored in
+         the 8 B pointer slot instead of an 8 B heap block: no allocation for it (also less
+         dominator churn). `len1 = words.length + 1` (`NonZeroU32`) keeps `Option<BitSet>` at
+         16 B. Storage only: `words()` is the same slice, `words.length`, `wordsInUse`,
+         growth (`ensureCapacity` doubling), `clone()` trimming, `size()`, hash, `toString` and
+         exceptions are unchanged. Tests `util::d6_bitset_tests::{d6_bitset_layout,
+         d6_bitset_matches_boxed_reference}`: 3000 random sequences of every mutator and query
+         (incl. negative / reversed ranges and `EmptyBitSet` kind) against the pre-D6 boxed
+         implementation kept verbatim as the test-only module `bitset_ref.rs`, comparing words,
+         `size()`, length, cardinality, hash, `toString`, `Debug` and exceptions after each step.
+       - **D6 not done, and why.** `BlockNode` (184 B: 181 B of fields), `InsnNode` (80 B: 77),
+         `InsnArg` (48 B: 48 with an 8-aligned 16 B kind), `AbstractRegion` (56 B: 52 with an
+         8-aligned 32 B kind) and `CodeVar` (64 B: 59) only move to a smaller 8-byte slot if
+         4-8 B more go, and what is left is `JList` (24 B: modCount and kind must stay for
+         Java's CME and unmodifiable-list behavior), `AttrNode` (16 B), `BitSet` (16 B), enum
+         payloads and `i32` Java ints whose range is not bounded below 2^31 (`cid`, `pos`,
+         offsets, line numbers). Narrowing `result` / `parent_insn` / `parent` / `clean_set`
+         alone frees bytes that the alignment padding absorbs. Boxing `BlockNode.domFrontier`
+         or `dominatesOn` (alive and mostly non-empty in a retained body) would add a heap block
+         per block for 8-16 B saved. D6 total: ubereats max RSS -53 MB (4,888,552 vs ~4,942,000
+         KB, D1-D5 average of 3 runs), user time within noise; output identical to main.
+       - **D7 measurement (current tree, counting allocator, ubereats, `d7-tmpmem.patch`).** The
+         gap remains: live peak 4,256 MB at ~88k classes with RSS 4,739 MB (+483 MB); after it
+         live falls to 3,061 MB while RSS stays at 4.76-4.79 GB, and max RSS (4.93-4.95 GB) is
+         set in that tail. `RssFile` is only 33 MB (the mapped APK is not the cause).
+         `mi_collect(true)` at every 8,000th class freed 0-8 MB, and `MIMALLOC_PURGE_DELAY=0`
+         saved 37 MB: the gap is not freed-but-retained memory but partly live pages
+         (fragmentation from bodies freed in a different order than allocated, interleaved with
+         global data allocated by the same passes). A per-unit heap destroyed at unit drop is
+         not possible as such: the passes that build a body also create objects that outlive it
+         (attributes, types and CodeVars reachable from root data), and routing by future
+         lifetime would need a lifetime at every allocation site; not tried.
+       - **D7 what helps: allocator configuration (no cache, output unaffected).**
+         (1) mimalloc v2 instead of the crate default v3 (`jadx-cli/Cargo.toml` feature `v2`):
+         ubereats 4,860,424 / 4,882,012 KB vs v3 4,930,864 / 4,945,004 / 4,950,212 (-71 MB),
+         user 165.3 / 165.8 vs 168.7 / 166.6 / 165.5 s. (2) No transparent huge pages
+         (`main.rs` `disable_transparent_huge_pages`: `prctl(PR_SET_THP_DISABLE)` at startup;
+         this machine runs THP in `madvise` mode and mimalloc madvises its arenas): a partly
+         freed 2 MiB region otherwise stays resident whole. The gain depends on the host THP
+         mode (the JVM's `-XX:-UseTransparentHugePages` default avoids huge pages only under
+         `madvise`/`never`; under `always` its heap gets them too). v3 + THP off 4,820,484 / 4,795,200
+         KB (user 171.2 / 172.6, +3.4%); v2 + THP off 4,728,172 KB (user 170.6). Test
+         `jadx-cli main::tests::d7_thp_disabled`. Rejected: `MIMALLOC_PURGE_DELAY=0` on top
+         (-43 MB, +1.4 s sys).
+       - **Measurements, combined tree D1-D7** (`-j 1`; wall / user s / max RSS KB; impl =
+         `artifacts/mem/jadx-rs-impl`). `diff -r` and log diff vs main empty on ubereats,
+         candycrush, vlc-3.7.2; duolingo `diff -r` vs golden empty, log equal to D5's.
+
+       | app | main | D1-D5 | D1-D7 | vs main |
+       |---|---|---|---|---|
+       | ubereats | 2:56.54 / 166.39 / 5,963,812 | ~166.9 / ~4,942,000 (3 runs) | 3:00.38 / 170.44 / 4,698,980; 2:58.28 / 168.57 / 4,698,224 | -21.2% RSS, user +1.9% |
+       | doordash | 3:11.45 / 180.76 / 5,711,132; 3:07.39 / 178.38 / 5,756,352 | 3:02.76 / 174.03 / 5,112,908 | 3:08.67 / 180.04 / 4,901,664; 3:07.45 / 178.50 / 4,902,888 | -14.5% RSS, user -0.2% |
+       | connectbot-1.11.1 | 0:14.62 / 14.10 / 2,268,600 | 0:14.94 / 14.21 / 2,218,456 | 0:15.89 / 14.53 / 2,137,036 | -5.8% RSS, user +3.0% |
+       | candycrush | 0:36.64 / 34.63 / 1,391,684 | 0:37.00 / 35.01 / 1,231,972 | 0:37.46 / 35.06 / 1,158,668 | -16.7% RSS, user +1.2% |
+       | vlc-3.7.2 | 0:30.51 / 29.44 / 1,129,844 | 0:30.62 / 29.61 / 1,007,860 | 0:31.19 / 29.62 / 923,788 | -18.2% RSS, user +0.6% |
+       | duolingo | | 1:41.32 / 96.92 / 2,633,116 | 1:44.56 / 98.84 / 2,500,708 | -5.0% vs D1-D5 |
+
+       The user-time cost is THP off (more TLB misses; also +0.4-0.8 s sys from 4 KiB faults);
+       v2 alone is CPU-neutral or faster. connectbot's +3.0% (0.43 s) buys -131 MB.
+
+    D) *Verification* (final tree D1-D7 plus review fixes; binary `artifacts/mem/jadx-rs-final`,
+       rustc 1.99.0; artifacts in `artifacts/mem/final/`).
+       - **Review fixes.** (1) `nio.rs` `MappedRegion` comment and DIVERGENCES.md "Mapped files"
+         now also cover an I/O error of the backing storage (SIGBUS vs Java `InternalError`) and
+         a file rewritten in place (formally UB in Rust; Java reads the new bytes). (2)
+         `shared.rs` `get_ref`: a shared count at `i32::MAX` is a borrow conflict instead of an
+         overflow into the "exclusive" state (test `d3_shared_count_saturates_as_conflict`). (3)
+         D7 doc: the JVM avoids huge pages by default only under THP `madvise`/`never`; the gain
+         depends on the host THP mode. (4) `d7_thp_disabled` notes that it sets the flag for the
+         whole test binary. (5) D4 doc: each API `getUsed` call is one O(log) replay returning the
+         set by value. None of these changes output.
+       - **Tests.** `cargo check --workspace --tests` clean (only pre-existing warnings);
+         `cargo test --workspace -q`: 629 passed, 0 failed, 7 ignored (`final/cargo-test.log`).
+         Test bridge: 1018 tests, pass 1011 / fail 7, vs baseline pass->pass 1011, fail->fail 7,
+         0 regressions; Rust ports of Java unit tests pass 211; java-input pass 51
+         (`final/bridge.log`).
+       - **Identity.** All 14 corpus APKs (`-j 1`, scored with `tools/apk-diff/normalize.py`):
+         `.list` and udiff equal to `artifacts/deep/final` (LIST_EQ UDIFF_EQ, 0 panics). Play
+         apps duolingo, reddit, spotify, airbnb, doordash, ubereats, whatsapp with
+         `--log-level warn`, main (6b9be79) vs final: `diff -r` empty, log diff empty, rc 3 = 3.
+       - **Main vs final** (`-j 1`; Play apps one run each; AuroraStore, vlc, candycrush,
+         connectbot interleaved, min of 3 per column):
+
+       | app | wall | user s | max RSS KB |
+       |---|---|---|---|
+       | duolingo | 1:43.42 → 1:44.53 (+1.1%) | 98.05 → 98.95 (+0.9%) | 2,918,364 → 2,500,288 (-14.3%) |
+       | reddit | 2:10.60 → 2:10.14 (-0.4%) | 124.21 → 124.20 (-0.0%) | 3,679,660 → 3,094,020 (-15.9%) |
+       | spotify | 2:02.46 → 2:03.19 (+0.6%) | 116.06 → 117.18 (+1.0%) | 3,855,460 → 3,487,216 (-9.6%) |
+       | airbnb | 3:07.23 → 3:09.75 (+1.3%) | 179.50 → 182.24 (+1.5%) | 4,667,664 → 4,135,516 (-11.4%) |
+       | doordash | 3:13.52 → 3:13.37 (-0.1%) | 183.66 → 183.94 (+0.2%) | 5,754,456 → 4,909,692 (-14.7%) |
+       | ubereats | 3:02.80 → 2:59.23 (-2.0%) | 171.67 → 169.73 (-1.1%) | 5,955,836 → 4,701,556 (-21.1%) |
+       | whatsapp | 3:42.28 → 3:41.42 (-0.4%) | 213.88 → 213.81 (-0.0%) | 4,549,236 → 3,956,684 (-13.0%) |
+       | AuroraStore-4.8.1 | 0:12.92 → 0:13.10 (+1.4%) | 12.43 → 12.47 (+0.3%) | 564,152 → 447,864 (-20.6%) |
+       | vlc-3.7.2 | 0:30.60 → 0:30.97 (+1.2%) | 29.54 → 29.51 (-0.1%) | 1,128,932 → 922,776 (-18.3%) |
+       | candycrush | 0:36.65 → 0:37.31 (+1.8%) | 34.72 → 34.87 (+0.4%) | 1,369,980 → 1,156,664 (-15.6%) |
+       | connectbot-1.11.1 | 0:14.97 → 0:15.83 (+5.7%) | 14.03 → 14.40 (+2.6%) | 2,266,232 → 2,137,040 (-5.7%) |
+
+       No app exceeds +3% user time. connectbot's wall +0.86 s is mostly system time (0.83-1.00
+       → 1.36 s: 4 KiB faults with THP off, D7); removing the `prctl` call trades it back for
+       roughly half of D7's RSS gain.
+
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

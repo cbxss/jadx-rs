@@ -21,7 +21,7 @@ fn esc(s: Option<&JStr>) -> String {
 		return "\\N".to_string();
 	};
 	let mut out = String::new();
-	for &c in s.as_utf16() {
+	for c in s.units().iter() {
 		if (0x20..0x7f).contains(&c) && c != b'\\' as u16 {
 			out.push(c as u8 as char);
 		} else {

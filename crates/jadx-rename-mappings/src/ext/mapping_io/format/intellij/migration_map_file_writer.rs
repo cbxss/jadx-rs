@@ -97,7 +97,7 @@ impl XmlStreamWriter {
 		content: &JStr,
 		escape_double_quotes: bool,
 	) -> JResult<()> {
-		let units = content.as_utf16();
+		let units = &*content.as_utf16();
 		let mut start_write_pos = 0usize;
 		for (index, &ch) in units.iter().enumerate() {
 			let escape = match ch {
@@ -157,7 +157,7 @@ impl XmlStreamWriter {
 		self.element_stack.push(ElementState { local_name: local_name.clone(), is_empty });
 		self.start_tag_opened = true;
 		self.write_str(out, "<")?;
-		self.write_raw(out, local_name.as_utf16())
+		self.write_raw(out, &local_name.as_utf16())
 	}
 
 	/// `writeStartElement(String localName)`.
@@ -190,7 +190,7 @@ impl XmlStreamWriter {
 		while let Some(elem) = self.element_stack.pop() {
 			if !elem.is_empty {
 				self.write_str(out, "</")?;
-				self.write_raw(out, elem.local_name.as_utf16())?;
+				self.write_raw(out, &elem.local_name.as_utf16())?;
 				self.write_str(out, ">")?;
 			}
 		}

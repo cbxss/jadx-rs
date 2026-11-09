@@ -71,7 +71,7 @@ pub fn need_escape(s: &JStr) -> bool {
 
 /// `public static void writeEscaped(String s, Writer out) throws IOException`.
 pub fn write_escaped<W: EscapeSink + ?Sized>(s: &JStr, out: &mut W) -> JResult<()> {
-	let units = s.as_utf16();
+	let units = &*s.as_utf16();
 	let len = units.len();
 	let mut start = 0usize;
 
@@ -92,7 +92,7 @@ pub fn write_escaped<W: EscapeSink + ?Sized>(s: &JStr, out: &mut W) -> JResult<(
 /// `public static String unescape(String str)`. Malformed input unwinds `RuntimeException`
 /// ("incomplete escape sequence at the end" / "invalid escape character: \<c>").
 pub fn unescape(str: &JStr) -> JStr {
-	let s = str.as_utf16();
+	let s = &*str.as_utf16();
 	let mut pos = index_of_char_from(s, b'\\' as u16, 0);
 	if pos < 0 {
 		return str.clone();
@@ -213,7 +213,7 @@ mod tests {
 	fn unescape_matches_real_library() {
 		// jshell: unescape("a\\\\b\\tc\\0d") → "a\b<TAB>c<NUL>d"
 		let u = unescape(&JStr::from("a\\\\b\\tc\\0d"));
-		assert_eq!(show(u.as_utf16()), "a\\b<TAB>c<NUL>d");
+		assert_eq!(show(&u.as_utf16()), "a\\b<TAB>c<NUL>d");
 		assert_eq!(unescape(&JStr::from("plain")), JStr::from("plain"));
 		assert_eq!(&*ESCAPED_NAMES_PROPERTY, &JStr::from("escaped-names"));
 	}

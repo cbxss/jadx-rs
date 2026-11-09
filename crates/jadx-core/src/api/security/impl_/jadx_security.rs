@@ -68,7 +68,7 @@ impl JadxSecurity {
 		if str.as_utf16().iter().any(|c| SANITIZE_GRADLE_PATTERN.contains(c)) {
 			// matcher.replaceAll("")
 			let mut sb = JStrBuilder::new();
-			for &c in str.as_utf16() {
+			for c in str.units().iter() {
 				if !SANITIZE_GRADLE_PATTERN.contains(&c) {
 					sb.append_char(c);
 				}

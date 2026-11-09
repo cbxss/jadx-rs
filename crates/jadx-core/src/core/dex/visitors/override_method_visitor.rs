@@ -1,5 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/visitors/OverrideMethodVisitor.java
 
+use std::sync::Arc;
+
 use crate::core::clsp::clsp_class::ClspClass;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
@@ -261,7 +263,7 @@ impl OverrideMethodVisitor {
 			None => {
 				// traced to base method
 				let clean_override_list: Vec<MethodDetails> = distinct(&*cx.root, override_list);
-				return Some(self.apply_override_attr(cx, mth, clean_override_list, base_methods, false));
+				return Some(self.apply_override_attr(cx, mth, clean_override_list, Arc::new(base_methods), false));
 			}
 			Some(attr) => attr,
 		};
@@ -270,8 +272,17 @@ impl OverrideMethodVisitor {
 		let merged_override_list: Vec<MethodDetails> =
 			utils::merge_lists(JList::from(override_list), JList::from(attr_override_list)).into_items();
 		let clean_override_list: Vec<MethodDetails> = distinct(&*cx.root, merged_override_list);
-		let attr_base_methods: HashSet<MethodDetailsKey> = attr.get_ref().get_base_methods().clone();
-		let merged_base_methods: HashSet<MethodDetailsKey> = utils::merge_sets(base_methods, attr_base_methods);
+		// PORTING.md §32 D4: `Utils.mergeSets` returns one of its arguments when the other is empty,
+		// so the attr's own set object is passed on (shared), as in Java; only a real merge builds
+		// a new set (same `merge_sets` order).
+		let attr_base_methods: Arc<HashSet<MethodDetailsKey>> = attr.get_ref().get_base_methods_shared();
+		let merged_base_methods: Arc<HashSet<MethodDetailsKey>> = if base_methods.is_empty() {
+			attr_base_methods
+		} else if attr_base_methods.is_empty() {
+			Arc::new(base_methods)
+		} else {
+			Arc::new(utils::merge_sets(base_methods, (*attr_base_methods).clone()))
+		};
 		Some(self.apply_override_attr(cx, mth, clean_override_list, merged_base_methods, true))
 	}
 
@@ -281,13 +292,13 @@ impl OverrideMethodVisitor {
 	/// `SortedSet<MethodNode>` is `Shared<Vec<MethodId>>` kept sorted by `MethodNode.compareTo`
 	/// (`method_override_attr::sorted_set_add_all`); one handle per Java `new TreeSet`, shared by
 	/// every attr built from it, `!=` is `ptr_eq`. Java shares the `baseMethods` set object between
-	/// the attrs; it is never mutated afterwards, so each attr holds a copy.
+	/// the attrs; it is never mutated afterwards, so the attrs share one `Arc` (PORTING.md §32 D4).
 	fn apply_override_attr(
 		&self,
 		cx: &mut Ctx<'_>,
 		mth: MethodId,
 		override_list: Vec<MethodDetails>,
-		base_methods: HashSet<MethodDetailsKey>,
+		base_methods: Arc<HashSet<MethodDetailsKey>>,
 		update: bool,
 	) -> AttrRef<MethodOverrideAttr> {
 		// don't rename method if override list contains not resolved method

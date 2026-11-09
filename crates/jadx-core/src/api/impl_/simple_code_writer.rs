@@ -150,12 +150,13 @@ impl SimpleCodeWriter {
 	/// units and the result (`buf.substring(len)` or `buf.toString()`) is built once from them,
 	/// instead of building the whole string and then copying its tail.
 	fn get_string_without_first_empty_line(&self) -> JStr {
-		let nl = self.new_line_str.as_utf16();
-		let units = buf_ref(self).as_utf16();
-		if units.len() > nl.len() && &units[..nl.len()] == nl {
-			return JStr::from_utf16(&units[nl.len()..]);
+		// PORTING.md §32 D5: on the unit views (no widened copy of a LATIN1 buffer).
+		let nl = self.new_line_str.units();
+		let units = buf_ref(self).units();
+		if units.len() > nl.len() && units.slice(0, nl.len()) == nl {
+			return units.slice(nl.len(), units.len()).to_jstr();
 		}
-		JStr::from_utf16(units)
+		units.to_jstr()
 	}
 
 	/// Java `public String toString()`.
@@ -433,7 +434,7 @@ mod tests {
 	fn m2_finish_strips_first_empty_line_as_before() {
 		let args = JadxArgs::new();
 		let nl = args.get_code_new_line_str().clone();
-		let nl_s = String::from_utf16(nl.as_utf16()).unwrap();
+		let nl_s = String::from_utf16(&nl.as_utf16()).unwrap();
 		for text in ["", "a", "\n", "\n\n", "\na\nb", "a\n", "\r\n", "x\ny"] {
 			let text = text.replace('\n', &nl_s);
 			let mut w = SimpleCodeWriter::new_jadx_args(&args);

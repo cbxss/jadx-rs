@@ -28,16 +28,29 @@ use std::any::{Any, TypeId};
 use std::cell::UnsafeCell;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Weak};
 
 /// Allocation behind a `Shared`: concrete type, borrow state (0 free, >0 shared count, -1
 /// exclusive), then the value. The unsized field is last so `Arc<SharedCell<C>>` coerces to
 /// `Arc<SharedCell<dyn Trait>>`.
+///
+/// PORTING.md §32 D3: the concrete type is a reference to a promoted `'static` `TypeId` (8 B, not
+/// the 16 B `TypeId` itself) and the borrow state is an `AtomicI32` (a guard count never nears
+/// 2^31), so the header after the `Arc` counts is 12 B instead of 24 B (16 B with the padding of
+/// an 8-aligned value: 8 B less per object). Both are still needed: `downcast`/`is` read the
+/// concrete type of a `Shared<dyn Trait>` (Java casts and `instanceof` on attributes), and the
+/// borrow flag is what turns re-entrant aliased access into a panic instead of undefined
+/// behaviour.
 pub struct SharedCell<T: ?Sized> {
-	type_id: TypeId,
-	borrow: AtomicIsize,
+	type_id: &'static TypeId,
+	borrow: AtomicI32,
 	value: UnsafeCell<T>,
+}
+
+/// The concrete type of a `SharedCell` (PORTING.md §32 D3).
+const fn type_id_ref<T: Any>() -> &'static TypeId {
+	const { &TypeId::of::<T>() }
 }
 
 // SAFETY: access to `value` is mediated by the atomic `borrow` flag exactly like `RwLock<T>`:
@@ -61,15 +74,15 @@ impl<T: ?Sized> Clone for Shared<T> {
 
 impl<T: Any> Shared<T> {
 	pub fn new(v: T) -> Self {
-		Shared(Arc::new(SharedCell { type_id: TypeId::of::<T>(), borrow: AtomicIsize::new(0), value: UnsafeCell::new(v) }))
+		Shared(Arc::new(SharedCell { type_id: type_id_ref::<T>(), borrow: AtomicI32::new(0), value: UnsafeCell::new(v) }))
 	}
 
 	/// Build an object that keeps a weak reference to itself (Java `this` passed on). The weak
 	/// handle may be stored inside `f` but not upgraded there (the object does not exist yet).
 	pub fn new_cyclic(f: impl FnOnce(&WeakShared<T>) -> T) -> Self {
 		Shared(Arc::new_cyclic(|w| SharedCell {
-			type_id: TypeId::of::<T>(),
-			borrow: AtomicIsize::new(0),
+			type_id: type_id_ref::<T>(),
+			borrow: AtomicI32::new(0),
 			value: UnsafeCell::new(f(&WeakShared(w.clone()))),
 		}))
 	}
@@ -105,7 +118,9 @@ impl<T: ?Sized> Shared<T> {
 		let cell = &*self.0;
 		let mut cur = cell.borrow.load(Ordering::Relaxed);
 		loop {
-			if cur < 0 {
+			// PORTING.md §32 D3: the counter is an i32; a 2^31st nested guard is treated as a
+			// conflict instead of overflowing into the negative "exclusive" range.
+			if cur < 0 || cur == i32::MAX {
 				cell.conflict("shared");
 			}
 			match cell.borrow.compare_exchange_weak(cur, cur + 1, Ordering::Acquire, Ordering::Relaxed) {
@@ -132,7 +147,7 @@ impl<T: ?Sized> Shared<T> {
 
 	/// Same object under its concrete type `C`, if it is one. Never borrows the object.
 	pub fn downcast<C: Any>(&self, _as_any: impl FnOnce(&T) -> &dyn Any) -> Option<Shared<C>> {
-		if self.0.type_id != TypeId::of::<C>() {
+		if *self.0.type_id != TypeId::of::<C>() {
 			return None;
 		}
 		let raw = Arc::into_raw(Arc::clone(&self.0));
@@ -144,7 +159,7 @@ impl<T: ?Sized> Shared<T> {
 
 	/// Java `x instanceof C` without creating a handle.
 	pub fn is<C: Any>(&self) -> bool {
-		self.0.type_id == TypeId::of::<C>()
+		*self.0.type_id == TypeId::of::<C>()
 	}
 
 	/// Weak reference to the same object.
@@ -253,6 +268,31 @@ pub type AttrRef<T> = Shared<T>;
 
 #[cfg(test)]
 mod tests {
+
+	/// PORTING.md §32 D3: header sizes (the `Arc` counts add 16 B in front).
+	#[test]
+	fn d3_shared_cell_header_size() {
+		assert_eq!(std::mem::size_of::<SharedCell<u64>>(), 24); // was 40
+		assert_eq!(std::mem::size_of::<SharedCell<u32>>(), 16); // was 32
+		assert_eq!(std::mem::size_of::<SharedCell<()>>(), 16); // was 32
+		// distinct types of equal layout still tell apart
+		let a: Shared<dyn Any> = Shared::new(1u64).upcast(|a| a as _);
+		assert!(a.is::<u64>() && !a.is::<i64>() && !a.is::<f64>());
+		assert!(a.downcast::<i64>(|x| x).is_none());
+		assert_eq!(*a.downcast::<u64>(|x| x).unwrap().get_ref(), 1);
+	}
+
+	/// PORTING.md §32 D3: a shared guard count at i32::MAX is a conflict, never a wrap to the
+	/// negative "exclusive" state.
+	#[test]
+	fn d3_shared_count_saturates_as_conflict() {
+		let a = Shared::new(1u32);
+		a.0.borrow.store(i32::MAX, Ordering::Relaxed);
+		assert!(catch_unwind(AssertUnwindSafe(|| drop(a.get_ref()))).is_err());
+		assert_eq!(a.0.borrow.load(Ordering::Relaxed), i32::MAX);
+		a.0.borrow.store(0, Ordering::Relaxed);
+		assert_eq!(*a.get_ref(), 1);
+	}
 	use super::*;
 	use std::panic::{catch_unwind, AssertUnwindSafe};
 

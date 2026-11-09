@@ -1481,7 +1481,7 @@ impl XmlStreamReader {
 
 	/// `scanPIData(target, data)` (+ `fMarkupDepth--`).
 	fn scan_pi_data(&mut self, target: &JStr) -> Scan<()> {
-		let t = target.as_utf16();
+		let t = &*target.as_utf16();
 		if t.len() == 3 {
 			// Character.toLowerCase on each char
 			let lower = |c: u16| char::from_u32(c as u32).and_then(|ch| ch.to_lowercase().next());

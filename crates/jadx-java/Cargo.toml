@@ -9,3 +9,7 @@ indexmap = "2"
 roxmltree = "0.20"
 miniz_oxide = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# PORTING.md §32 D2: `FileChannel.map` as a real read-only `mmap` (already in Cargo.lock).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

@@ -1,37 +1,421 @@
 //! `java.lang.String`: immutable UTF-16, lone surrogates allowed (DEX MUTF-8 strings contain
 //! them). Ordering is UTF-16 code-unit order (`String.compareTo`), hashing is `String.hashCode`.
+//!
+//! PORTING.md §32 D5 (compact strings): like Java 9+ (`String.coder`), a string whose UTF-16 units
+//! are all `<= 0xFF` is stored one byte per unit (LATIN1), any other string two bytes per unit
+//! (UTF16). The representation is canonical (a string is LATIN1 exactly when it can be), so
+//! equality and `Hash` stay plain comparisons of the stored bytes, and every operation still
+//! works on UTF-16 code units: lengths, indexes, `charAt`, `compareTo`, `hashCode`, `Hash` (the
+//! same `Hasher` calls as the former `Arc<[u16]>`) and all results are unchanged.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use super::exceptions::{throw, JavaThrowable, ILLEGAL_ARGUMENT_EXCEPTION, STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION};
 use super::lang;
 
-#[derive(Clone, PartialEq, Eq, Hash, Default)]
-pub struct JStr(Arc<[u16]>);
+/// PORTING.md §32 D5: storage layout. The `Arc<[u8]>` holds the units followed by one coder byte:
+/// LATIN1 `[b0 .. bn-1, LATIN1]` (`n + 1` bytes), UTF16 `[u0 .. un-1 (native endian), UTF16]`
+/// (`2n + 1` bytes). The empty string is the empty slice (no coder byte, no allocation, as
+/// `Arc::<[T]>::default()`). The units start at the `Arc` data, which is 8-aligned (the `Arc`
+/// counters precede it), so UTF16 units are read in place as `&[u16]`.
+const CODER_LATIN1: u8 = 0;
+const CODER_UTF16: u8 = 1;
+
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct JStr(Arc<[u8]>);
+
+/// PORTING.md §32 D5: a borrowed view of a string's UTF-16 code units in its stored form.
+#[derive(Clone, Copy)]
+pub enum JStrUnits<'a> {
+	/// Every unit `<= 0xFF`, one byte each.
+	Latin1(&'a [u8]),
+	Utf16(&'a [u16]),
+}
+
+/// A code unit type of the two representations (`u8` LATIN1, `u16` UTF16).
+trait Unit: Copy + Eq + Into<u16> + 'static {}
+impl Unit for u8 {}
+impl Unit for u16 {}
+
+/// Calls `$body` with `$u` bound to the units slice of view `$v` (`&[u8]` or `&[u16]`).
+macro_rules! with_units {
+	($v:expr, $u:ident => $body:expr) => {
+		match $v {
+			JStrUnits::Latin1($u) => $body,
+			JStrUnits::Utf16($u) => $body,
+		}
+	};
+}
+
+/// Unit-by-unit equality of two unit slices of any representation (same-type slices compare as
+/// slices).
+#[inline]
+fn units_eq<A: Unit, B: Unit>(a: &[A], b: &[B]) -> bool {
+	if a.len() != b.len() {
+		return false;
+	}
+	if std::any::TypeId::of::<A>() == std::any::TypeId::of::<B>() {
+		// SAFETY: `A` and `B` are the same type.
+		let b: &[A] = unsafe { std::slice::from_raw_parts(b.as_ptr().cast::<A>(), b.len()) };
+		return a == b;
+	}
+	a.iter().zip(b).all(|(&x, &y)| x.into() == y.into())
+}
+
+/// `String.compareTo` on unit slices: first differing unit, else length.
+#[inline]
+fn units_cmp<A: Unit, B: Unit>(a: &[A], b: &[B]) -> Ordering {
+	let n = a.len().min(b.len());
+	let mut i = 0;
+	while i + 8 <= n {
+		if !units_eq(&a[i..i + 8], &b[i..i + 8]) {
+			break;
+		}
+		i += 8;
+	}
+	while i < n {
+		let (x, y): (u16, u16) = (a[i].into(), b[i].into());
+		if x != y {
+			return x.cmp(&y);
+		}
+		i += 1;
+	}
+	a.len().cmp(&b.len())
+}
+
+/// First index `>= start` where `n` occurs in `h` (`n` non-empty).
+#[inline]
+fn units_find<A: Unit, B: Unit>(h: &[A], n: &[B], start: usize) -> Option<usize> {
+	if n.len() > h.len() {
+		return None;
+	}
+	(start..=h.len() - n.len()).find(|&i| units_eq(&h[i..i + n.len()], n))
+}
+
+/// Last index where `n` occurs in `h`.
+#[inline]
+fn units_rfind<A: Unit, B: Unit>(h: &[A], n: &[B]) -> Option<usize> {
+	if n.len() > h.len() {
+		return None;
+	}
+	(0..=h.len() - n.len()).rev().find(|&i| units_eq(&h[i..i + n.len()], n))
+}
+
+impl<'a> JStrUnits<'a> {
+	pub fn len(&self) -> usize {
+		with_units!(*self, u => u.len())
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.len() == 0
+	}
+
+	pub fn is_latin1(&self) -> bool {
+		matches!(self, JStrUnits::Latin1(_))
+	}
+
+	/// The unit at `i` (panics when out of range, like slice indexing).
+	#[inline]
+	pub fn at(&self, i: usize) -> u16 {
+		match *self {
+			JStrUnits::Latin1(b) => b[i] as u16,
+			JStrUnits::Utf16(u) => u[i],
+		}
+	}
+
+	/// The unit at `i`, `None` when out of range.
+	#[inline]
+	pub fn get(&self, i: usize) -> Option<u16> {
+		match *self {
+			JStrUnits::Latin1(b) => b.get(i).map(|&c| c as u16),
+			JStrUnits::Utf16(u) => u.get(i).copied(),
+		}
+	}
+
+	pub fn first(&self) -> Option<u16> {
+		self.get(0)
+	}
+
+	pub fn last(&self) -> Option<u16> {
+		self.len().checked_sub(1).map(|i| self.at(i))
+	}
+
+	pub fn iter(&self) -> JStrUnitsIter<'a> {
+		match *self {
+			JStrUnits::Latin1(b) => JStrUnitsIter::Latin1(b.iter()),
+			JStrUnits::Utf16(u) => JStrUnitsIter::Utf16(u.iter()),
+		}
+	}
+
+	/// The units `begin..end` (panics when out of range, like slice indexing).
+	pub fn slice(&self, begin: usize, end: usize) -> JStrUnits<'a> {
+		match *self {
+			JStrUnits::Latin1(b) => JStrUnits::Latin1(&b[begin..end]),
+			JStrUnits::Utf16(u) => JStrUnits::Utf16(&u[begin..end]),
+		}
+	}
+
+	/// The units as one UTF-16 slice: borrowed for UTF16, widened copy for LATIN1.
+	pub fn to_cow(&self) -> Cow<'a, [u16]> {
+		match *self {
+			JStrUnits::Latin1(b) => Cow::Owned(b.iter().map(|&c| c as u16).collect()),
+			JStrUnits::Utf16(u) => Cow::Borrowed(u),
+		}
+	}
+
+	pub fn to_vec(&self) -> Vec<u16> {
+		self.iter().collect()
+	}
+
+	/// `new String(units)`: a string of these units (compressed to LATIN1 when it can be).
+	pub fn to_jstr(&self) -> JStr {
+		match *self {
+			JStrUnits::Latin1(b) => JStr::new_latin1(b),
+			JStrUnits::Utf16(u) => JStr::from_utf16(u),
+		}
+	}
+
+	pub fn starts_with(&self, p: JStrUnits<'_>) -> bool {
+		p.len() <= self.len() && p == self.slice(0, p.len())
+	}
+
+	pub fn ends_with(&self, p: JStrUnits<'_>) -> bool {
+		p.len() <= self.len() && p == self.slice(self.len() - p.len(), self.len())
+	}
+
+	/// Whether unit `c` occurs.
+	pub fn contains_unit(&self, c: u16) -> bool {
+		self.position(c).is_some()
+	}
+
+	/// First index of unit `c`.
+	pub fn position(&self, c: u16) -> Option<usize> {
+		match *self {
+			JStrUnits::Latin1(b) => {
+				if c > 0xFF {
+					None
+				} else {
+					b.iter().position(|&x| x == c as u8)
+				}
+			}
+			JStrUnits::Utf16(u) => u.iter().position(|&x| x == c),
+		}
+	}
+
+	/// Last index of unit `c`.
+	pub fn rposition(&self, c: u16) -> Option<usize> {
+		match *self {
+			JStrUnits::Latin1(b) => {
+				if c > 0xFF {
+					None
+				} else {
+					b.iter().rposition(|&x| x == c as u8)
+				}
+			}
+			JStrUnits::Utf16(u) => u.iter().rposition(|&x| x == c),
+		}
+	}
+}
+
+impl PartialEq for JStrUnits<'_> {
+	fn eq(&self, other: &Self) -> bool {
+		with_units!(*self, a => with_units!(*other, b => units_eq(a, b)))
+	}
+}
+
+impl Eq for JStrUnits<'_> {}
+
+impl PartialEq<[u16]> for JStrUnits<'_> {
+	fn eq(&self, other: &[u16]) -> bool {
+		with_units!(*self, a => units_eq(a, other))
+	}
+}
+
+impl PartialEq<&[u16]> for JStrUnits<'_> {
+	fn eq(&self, other: &&[u16]) -> bool {
+		*self == **other
+	}
+}
+
+impl<const N: usize> PartialEq<[u16; N]> for JStrUnits<'_> {
+	fn eq(&self, other: &[u16; N]) -> bool {
+		*self == other[..]
+	}
+}
+
+impl fmt::Debug for JStrUnits<'_> {
+	/// Same text as the `&[u16]` it stands for.
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.debug_list().entries(self.iter()).finish()
+	}
+}
+
+impl<'a> IntoIterator for JStrUnits<'a> {
+	type Item = u16;
+	type IntoIter = JStrUnitsIter<'a>;
+	fn into_iter(self) -> JStrUnitsIter<'a> {
+		self.iter()
+	}
+}
+
+/// Iterator over the UTF-16 units of a [`JStrUnits`].
+#[derive(Clone)]
+pub enum JStrUnitsIter<'a> {
+	Latin1(std::slice::Iter<'a, u8>),
+	Utf16(std::slice::Iter<'a, u16>),
+}
+
+impl Iterator for JStrUnitsIter<'_> {
+	type Item = u16;
+	#[inline]
+	fn next(&mut self) -> Option<u16> {
+		match self {
+			JStrUnitsIter::Latin1(it) => it.next().map(|&c| c as u16),
+			JStrUnitsIter::Utf16(it) => it.next().copied(),
+		}
+	}
+	#[inline]
+	fn size_hint(&self) -> (usize, Option<usize>) {
+		let n = self.len();
+		(n, Some(n))
+	}
+}
+
+impl DoubleEndedIterator for JStrUnitsIter<'_> {
+	#[inline]
+	fn next_back(&mut self) -> Option<u16> {
+		match self {
+			JStrUnitsIter::Latin1(it) => it.next_back().map(|&c| c as u16),
+			JStrUnitsIter::Utf16(it) => it.next_back().copied(),
+		}
+	}
+}
+
+impl ExactSizeIterator for JStrUnitsIter<'_> {
+	#[inline]
+	fn len(&self) -> usize {
+		match self {
+			JStrUnitsIter::Latin1(it) => it.len(),
+			JStrUnitsIter::Utf16(it) => it.len(),
+		}
+	}
+}
 
 impl JStr {
 	pub fn new() -> JStr {
 		JStr::default()
 	}
 
+	/// PORTING.md §32 D5: a LATIN1 string of the bytes `b` (each one unit `<= 0xFF`), one exact
+	/// allocation.
+	fn new_latin1(b: &[u8]) -> JStr {
+		if b.is_empty() {
+			return JStr::default();
+		}
+		let mut a = Arc::<[u8]>::new_uninit_slice(b.len() + 1);
+		let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
+		for (d, &s) in dst.iter_mut().zip(b) {
+			d.write(s);
+		}
+		dst[b.len()].write(CODER_LATIN1);
+		// SAFETY: every byte was written above.
+		JStr(unsafe { a.assume_init() })
+	}
+
+	/// PORTING.md §32 D5: the string of the `n` units of `it` in one exact allocation; LATIN1 when
+	/// every unit is `<= 0xFF` (one scan of a clone of `it`), else UTF16. Panics if `it` does not
+	/// yield exactly `n` units.
+	fn from_units_exact<I: Iterator<Item = u16> + Clone>(n: usize, it: I) -> JStr {
+		if n == 0 {
+			assert!(it.clone().next().is_none(), "JStr: more units than announced");
+			return JStr::default();
+		}
+		if it.clone().all(|c| c <= 0xFF) {
+			let mut a = Arc::<[u8]>::new_uninit_slice(n + 1);
+			let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
+			let mut k = 0;
+			for c in it {
+				assert!(k < n, "JStr: more units than announced");
+				dst[k].write(c as u8);
+				k += 1;
+			}
+			assert_eq!(k, n, "JStr: fewer units than announced");
+			dst[n].write(CODER_LATIN1);
+			// SAFETY: bytes 0..n and the coder byte were written above.
+			JStr(unsafe { a.assume_init() })
+		} else {
+			let mut a = Arc::<[u8]>::new_uninit_slice(2 * n + 1);
+			let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
+			let p = dst.as_mut_ptr().cast::<u16>();
+			assert!(p.is_aligned(), "JStr: Arc data not 2-aligned");
+			let mut k = 0;
+			for c in it {
+				assert!(k < n, "JStr: more units than announced");
+				// SAFETY: `k < n`, so unit `k` lies in bytes `2k..2k+2 <= 2n` of the buffer; `p`
+				// is aligned for `u16`.
+				unsafe { p.add(k).write(c) };
+				k += 1;
+			}
+			assert_eq!(k, n, "JStr: fewer units than announced");
+			dst[2 * n].write(CODER_UTF16);
+			// SAFETY: bytes 0..2n (the units) and the coder byte were written above.
+			JStr(unsafe { a.assume_init() })
+		}
+	}
+
 	pub fn from_utf16(units: &[u16]) -> JStr {
-		JStr(Arc::from(units))
+		JStr::from_units_exact(units.len(), units.iter().copied())
 	}
 
-	/// Wraps an already built buffer without copying it (not Java; PORTING.md 24g C7).
+	/// Builds the string of an already built UTF-16 buffer (not Java; PORTING.md 24g C7). Since
+	/// PORTING.md §32 D5 the units are copied into the compact storage.
 	pub fn from_arc(units: Arc<[u16]>) -> JStr {
-		JStr(units)
+		JStr::from_utf16(&units)
 	}
 
-	pub fn as_utf16(&self) -> &[u16] {
-		&self.0
+	/// PORTING.md §32 D5: the UTF-16 units in their stored form (no copy).
+	#[inline]
+	pub fn units(&self) -> JStrUnits<'_> {
+		let b: &[u8] = &self.0;
+		match b.last() {
+			None => JStrUnits::Latin1(&[]),
+			Some(&CODER_LATIN1) => JStrUnits::Latin1(&b[..b.len() - 1]),
+			Some(_) => {
+				let n = (b.len() - 1) / 2;
+				debug_assert!(b.as_ptr().cast::<u16>().is_aligned());
+				// SAFETY: a UTF16 string stores `n` native-endian `u16` units in its first `2n`
+				// bytes (written as `u16` by `from_units_exact`), starting at the 8-aligned `Arc`
+				// data; the borrow lives as long as `self`.
+				JStrUnits::Utf16(unsafe { std::slice::from_raw_parts(b.as_ptr().cast::<u16>(), n) })
+			}
+		}
+	}
+
+	/// Address of the shared storage, for tests that check whether two strings share one copy
+	/// (PORTING.md §32 D1). Not an identity for program logic.
+	#[doc(hidden)]
+	pub fn storage_addr(&self) -> usize {
+		self.0.as_ptr() as usize
+	}
+
+	/// PORTING.md §32 D5: whether the string is stored one byte per unit (every unit `<= 0xFF`).
+	pub fn is_latin1(&self) -> bool {
+		self.units().is_latin1()
+	}
+
+	/// The UTF-16 units: borrowed for a UTF16 string, a widened copy for a LATIN1 one (PORTING.md
+	/// §32 D5; use [`JStr::units`] to read them without a copy).
+	pub fn as_utf16(&self) -> Cow<'_, [u16]> {
+		self.units().to_cow()
 	}
 
 	/// `String.length()`: number of UTF-16 code units.
 	pub fn len_utf16(&self) -> usize {
-		self.0.len()
+		self.units().len()
 	}
 
 	pub fn is_empty(&self) -> bool {
@@ -40,21 +424,23 @@ impl JStr {
 
 	/// `String.charAt(i)`; throws StringIndexOutOfBoundsException like Java.
 	pub fn char_at(&self, i: i32) -> u16 {
-		if i < 0 || i as usize >= self.0.len() {
+		let u = self.units();
+		if i < 0 || i as usize >= u.len() {
 			throw(JavaThrowable::new(
 				&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION,
-				format!("Index {} out of bounds for length {}", i, self.0.len()),
+				format!("Index {} out of bounds for length {}", i, u.len()),
 			));
 		}
-		self.0[i as usize]
+		u.at(i as usize)
 	}
 
 	/// `String.codePointAt(i)`.
 	pub fn code_point_at(&self, i: i32) -> i32 {
 		let hi = self.char_at(i);
+		let u = self.units();
 		let next = i as usize + 1;
-		if (0xD800..0xDC00).contains(&hi) && next < self.0.len() {
-			let lo = self.0[next];
+		if (0xD800..0xDC00).contains(&hi) && next < u.len() {
+			let lo = u.at(next);
 			if (0xDC00..0xE000).contains(&lo) {
 				return (((hi as i32 - 0xD800) << 10) | (lo as i32 - 0xDC00)) + 0x10000;
 			}
@@ -64,42 +450,32 @@ impl JStr {
 
 	/// `String.compareTo`: lexicographic by UTF-16 code unit, then by length.
 	pub fn java_cmp(&self, other: &JStr) -> Ordering {
-		// PORTING.md 31 b) C5: same ordering as the element-by-element slice comparison (first
+		// PORTING.md 31 b) C5: same ordering as the element-by-element comparison (first
 		// differing code unit, else length), with the common prefix skipped eight units at a time
-		// (array equality compiles to wide compares) and the same storage short-cut to Equal.
-		let a: &[u16] = &self.0;
-		let b: &[u16] = &other.0;
-		if a.len() == b.len() && std::ptr::eq(a.as_ptr(), b.as_ptr()) {
+		// and the same storage short-cut to Equal. PORTING.md §32 D5: LATIN1 with LATIN1 is the
+		// byte-slice order (unsigned bytes = the units), mixed pairs compare unit by unit.
+		if Arc::ptr_eq(&self.0, &other.0) {
 			return Ordering::Equal;
 		}
-		let n = a.len().min(b.len());
-		let mut i = 0;
-		while i + 8 <= n {
-			let x: &[u16; 8] = a[i..i + 8].try_into().unwrap();
-			let y: &[u16; 8] = b[i..i + 8].try_into().unwrap();
-			if x != y {
-				break;
-			}
-			i += 8;
+		match (self.units(), other.units()) {
+			(JStrUnits::Latin1(a), JStrUnits::Latin1(b)) => a.cmp(b),
+			(a, b) => with_units!(a, x => with_units!(b, y => units_cmp(x, y))),
 		}
-		while i < n {
-			let (x, y) = (a[i], b[i]);
-			if x != y {
-				return x.cmp(&y);
-			}
-			i += 1;
-		}
-		a.len().cmp(&b.len())
 	}
 
 	/// `String.hashCode()`.
 	pub fn java_hash(&self) -> i32 {
-		java_hash_units(&self.0)
+		with_units!(self.units(), u => java_hash_units(u))
+	}
+
+	/// The string of units `begin..end` of `self` (bounds already checked).
+	fn sub(&self, begin: usize, end: usize) -> JStr {
+		self.units().slice(begin, end).to_jstr()
 	}
 
 	/// `String.substring(begin, end)`.
 	pub fn substring(&self, begin: i32, end: i32) -> JStr {
-		let len = self.0.len() as i32;
+		let len = self.len_utf16() as i32;
 		if begin < 0 || end > len || begin > end {
 			throw(JavaThrowable::new(
 				&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION,
@@ -107,13 +483,13 @@ impl JStr {
 				format!("Range [{}, {}) out of bounds for length {}", begin, end, len),
 			));
 		}
-		JStr::from_utf16(&self.0[begin as usize..end as usize])
+		self.sub(begin as usize, end as usize)
 	}
 
 	/// `substring(begin, end).replace(old, new)` for one-unit `old`/`new` in one allocation (not a
 	/// Java method; PORTING.md 24g C7). Same bounds check and result as the two calls.
 	pub fn substring_replace_char(&self, begin: i32, end: i32, old: u16, new: u16) -> JStr {
-		let len = self.0.len() as i32;
+		let len = self.len_utf16() as i32;
 		if begin < 0 || end > len || begin > end {
 			throw(JavaThrowable::new(
 				&STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION,
@@ -121,11 +497,12 @@ impl JStr {
 				format!("Range [{}, {}) out of bounds for length {}", begin, end, len),
 			));
 		}
-		JStr(self.0[begin as usize..end as usize].iter().map(|&c| if c == old { new } else { c }).collect())
+		let it = self.units().slice(begin as usize, end as usize).iter();
+		JStr::from_units_exact(it.len(), it.map(|c| if c == old { new } else { c }))
 	}
 
 	pub fn substring_from(&self, begin: i32) -> JStr {
-		self.substring(begin, self.0.len() as i32)
+		self.substring(begin, self.len_utf16() as i32)
 	}
 
 	/// `String.indexOf(String)`; -1 if absent.
@@ -134,40 +511,34 @@ impl JStr {
 	}
 
 	pub fn index_of_from(&self, s: &JStr, from: i32) -> i32 {
-		let (h, n) = (&self.0, &s.0);
+		let (h, n) = (self.units(), s.units());
 		let start = from.max(0) as usize;
 		if n.is_empty() {
 			return start.min(h.len()) as i32;
 		}
-		if n.len() > h.len() {
-			return -1;
-		}
-		(start..=h.len() - n.len()).find(|&i| &h[i..i + n.len()] == n.as_ref()).map_or(-1, |i| i as i32)
+		with_units!(h, a => with_units!(n, b => units_find(a, b, start))).map_or(-1, |i| i as i32)
 	}
 
 	/// `String.indexOf(int ch)` for a BMP char.
 	pub fn index_of_char(&self, c: u16) -> i32 {
-		self.0.iter().position(|&x| x == c).map_or(-1, |i| i as i32)
+		self.units().position(c).map_or(-1, |i| i as i32)
 	}
 
 	pub fn last_index_of_char(&self, c: u16) -> i32 {
-		self.0.iter().rposition(|&x| x == c).map_or(-1, |i| i as i32)
+		self.units().rposition(c).map_or(-1, |i| i as i32)
 	}
 
 	pub fn last_index_of(&self, s: &JStr) -> i32 {
-		let (h, n) = (&self.0, &s.0);
-		if n.len() > h.len() {
-			return -1;
-		}
-		(0..=h.len() - n.len()).rev().find(|&i| &h[i..i + n.len()] == n.as_ref()).map_or(-1, |i| i as i32)
+		let (h, n) = (self.units(), s.units());
+		with_units!(h, a => with_units!(n, b => units_rfind(a, b))).map_or(-1, |i| i as i32)
 	}
 
 	pub fn starts_with(&self, p: &JStr) -> bool {
-		self.0.starts_with(&p.0)
+		self.units().starts_with(p.units())
 	}
 
 	pub fn ends_with(&self, p: &JStr) -> bool {
-		self.0.ends_with(&p.0)
+		self.units().ends_with(p.units())
 	}
 
 	pub fn contains(&self, s: &JStr) -> bool {
@@ -175,74 +546,82 @@ impl JStr {
 	}
 
 	pub fn concat(&self, other: &JStr) -> JStr {
-		let mut v = Vec::with_capacity(self.0.len() + other.0.len());
-		v.extend_from_slice(&self.0);
-		v.extend_from_slice(&other.0);
-		JStr(Arc::from(v))
+		let (a, b) = (self.units(), other.units());
+		if let (JStrUnits::Latin1(x), JStrUnits::Latin1(y)) = (a, b) {
+			let mut v = Vec::with_capacity(x.len() + y.len());
+			v.extend_from_slice(x);
+			v.extend_from_slice(y);
+			return JStr::new_latin1(&v);
+		}
+		JStr::from_units_exact(a.len() + b.len(), a.iter().chain(b.iter()))
 	}
 
 	/// `String.replace(CharSequence, CharSequence)`: all non-overlapping occurrences, left to right.
 	pub fn replace(&self, target: &JStr, repl: &JStr) -> JStr {
-		let (h, t) = (&self.0, &target.0);
-		let mut out = Vec::new();
+		let (h, t, r) = (self.units(), target.units(), repl.units());
+		if t.len() == 1 && r.len() == 1 {
+			// One-unit target and replacement (`replace('/', '.')` and the like): one exact
+			// allocation (PORTING.md 24g C7). Same result as the general loop below.
+			let (tc, rc) = (t.at(0), r.at(0));
+			let it = h.iter();
+			return JStr::from_units_exact(it.len(), it.map(|c| if c == tc { rc } else { c }));
+		}
+		let mut out: Vec<u16> = Vec::new();
 		if t.len() != 1 {
 			out.reserve_exact(h.len());
 		}
 		if t.is_empty() {
-			for &c in h.iter() {
-				out.extend_from_slice(&repl.0);
+			for c in h.iter() {
+				out.extend(r.iter());
 				out.push(c);
 			}
-			out.extend_from_slice(&repl.0);
-			return JStr(Arc::from(out));
+			out.extend(r.iter());
+			return JStr::from_utf16(&out);
 		}
 		if t.len() == 1 {
-			// One-unit target (`replace('/', '.')` and the like): no slice compare per unit, one
-			// allocation (PORTING.md 24g C7). Same result as the general loop below.
-			let (tc, r) = (t[0], &repl.0);
-			if r.len() == 1 {
-				let rc = r[0];
-				return JStr(h.iter().map(|&c| if c == tc { rc } else { c }).collect());
-			}
-			for &c in h.iter() {
+			let tc = t.at(0);
+			for c in h.iter() {
 				if c == tc {
-					out.extend_from_slice(r);
+					out.extend(r.iter());
 				} else {
 					out.push(c);
 				}
 			}
-			return JStr(Arc::from(out));
+			return JStr::from_utf16(&out);
 		}
 		let mut i = 0;
 		while i < h.len() {
-			if h.len() - i >= t.len() && &h[i..i + t.len()] == t.as_ref() {
-				out.extend_from_slice(&repl.0);
+			if h.len() - i >= t.len() && h.slice(i, i + t.len()) == t {
+				out.extend(r.iter());
 				i += t.len();
 			} else {
-				out.push(h[i]);
+				out.push(h.at(i));
 				i += 1;
 			}
 		}
-		JStr(Arc::from(out))
+		JStr::from_utf16(&out)
 	}
 
 	/// For logs/debugging only: lone surrogates become U+FFFD. Never use for output or ordering.
 	pub fn to_string_lossy(&self) -> String {
-		String::from_utf16_lossy(&self.0)
+		match self.units() {
+			JStrUnits::Latin1(b) => b.iter().map(|&c| c as char).collect(),
+			JStrUnits::Utf16(u) => String::from_utf16_lossy(u),
+		}
 	}
 
 	/// `String.trim()`: strips code units `<= U+0020` from both ends.
 	pub fn trim(&self) -> JStr {
-		let u = &self.0;
+		let u = self.units();
 		let mut st = 0;
 		let mut len = u.len();
-		while st < len && u[st] <= 0x20 {
+		while st < len && u.at(st) <= 0x20 {
 			st += 1;
 		}
-		while st < len && u[len - 1] <= 0x20 {
+		while st < len && u.at(len - 1) <= 0x20 {
 			len -= 1;
 		}
-		if st == 0 && len == u.len() { self.clone() } else { JStr::from_utf16(&u[st..len]) }
+		if st == 0 && len == u.len() { self.clone() } else { self.sub(st, len) }
 	}
 
 	/// `String.toLowerCase()`. The port assumes a root-like default locale (no Turkish /
@@ -254,7 +633,7 @@ impl JStr {
 	/// `String.toLowerCase(Locale.ROOT)`: simple mapping per code point, except `İ` (U+0130) →
 	/// `i̇` and the contextual final sigma (`Σ` → `ς`). Lone surrogates are kept.
 	pub fn to_lower_case_root(&self) -> JStr {
-		let u = &self.0;
+		let u = &*self.as_utf16();
 		let mut out = Vec::with_capacity(u.len());
 		let mut i = 0;
 		while i < u.len() {
@@ -266,7 +645,7 @@ impl JStr {
 			}
 			i += n;
 		}
-		JStr(Arc::from(out))
+		JStr::from_utf16(&out)
 	}
 
 	/// `String.toUpperCase()`; root-like default locale assumed (see `to_lower_case`).
@@ -276,7 +655,7 @@ impl JStr {
 
 	/// `String.toUpperCase(Locale.ROOT)`: full case mapping (`ß` → `SS`). Lone surrogates are kept.
 	pub fn to_upper_case_root(&self) -> JStr {
-		let u = &self.0;
+		let u = &*self.as_utf16();
 		let mut out = Vec::with_capacity(u.len());
 		let mut i = 0;
 		while i < u.len() {
@@ -284,20 +663,28 @@ impl JStr {
 			lang::push_upper_full(cp, &mut out);
 			i += n;
 		}
-		JStr(Arc::from(out))
+		JStr::from_utf16(&out)
 	}
 
 	/// `String.equalsIgnoreCase(String)` (non-null argument): same length, and each pair of
 	/// chars (code points for surrogate pairs in both) is equal, equal after
 	/// `Character.toUpperCase`, or equal after `toLowerCase(toUpperCase(..))`.
 	pub fn equals_ignore_case(&self, other: &JStr) -> bool {
-		let (a, b) = (&self.0, &other.0);
+		// PORTING.md §32 D5: read through the unit views; a surrogate pair can only be in a UTF16
+		// string, where `cp_at` reads the slice.
+		let (a, b) = (self.units(), other.units());
 		if a.len() != b.len() {
 			return false;
 		}
+		let cp = |v: JStrUnits<'_>, i: usize| -> i32 {
+			match v {
+				JStrUnits::Utf16(u) => lang::cp_at(u, i).0,
+				JStrUnits::Latin1(l) => l[i] as i32,
+			}
+		};
 		let mut i = 0;
 		while i < a.len() {
-			let (c1, c2) = (a[i] as i32, b[i] as i32);
+			let (c1, c2) = (a.at(i) as i32, b.at(i) as i32);
 			i += 1;
 			if c1 == c2 {
 				continue;
@@ -305,14 +692,14 @@ impl JStr {
 			let (mut cp1, mut cp2) = (c1, c2);
 			let is_hi = |c: i32| (0xD800..0xDC00).contains(&c);
 			let is_lo = |c: u16| (0xDC00..0xE000).contains(&c);
-			if is_hi(c1) && is_hi(c2) && i < a.len() && is_lo(a[i]) && is_lo(b[i]) {
-				cp1 = lang::cp_at(a, i - 1).0;
-				cp2 = lang::cp_at(b, i - 1).0;
+			if is_hi(c1) && is_hi(c2) && i < a.len() && is_lo(a.at(i)) && is_lo(b.at(i)) {
+				cp1 = cp(a, i - 1);
+				cp2 = cp(b, i - 1);
 				i += 1;
-			} else if is_lo(c1 as u16) && is_lo(c2 as u16) && i >= 2 && is_hi(a[i - 2] as i32) && is_hi(b[i - 2] as i32) {
+			} else if is_lo(c1 as u16) && is_lo(c2 as u16) && i >= 2 && is_hi(a.at(i - 2) as i32) && is_hi(b.at(i - 2) as i32) {
 				// High surrogates matched as chars; compare the pairs as code points (JDK 16+).
-				cp1 = lang::cp_at(a, i - 2).0;
-				cp2 = lang::cp_at(b, i - 2).0;
+				cp1 = cp(a, i - 2);
+				cp2 = cp(b, i - 2);
 			}
 			let u1 = lang::Character::to_upper_case_int(cp1);
 			let u2 = lang::Character::to_upper_case_int(cp2);
@@ -339,29 +726,30 @@ impl JStr {
 	/// last holds the rest); `limit == 0` drops trailing empty strings.
 	pub fn split_limit(&self, regex: &JStr, limit: i32) -> Vec<JStr> {
 		const META: &[u8] = b".$|()[]{}^?*+\\";
-		let r = regex.as_utf16();
+		let r = regex.units();
 		let is_meta = |c: u16| c < 0x80 && META.contains(&(c as u8));
-		let needle: &[u16] = if r.len() == 2 && r[0] == b'\\' as u16 && !(r[1] < 0x80 && (r[1] as u8).is_ascii_alphanumeric()) {
-			&r[1..]
-		} else if !r.is_empty() && !r.iter().any(|&c| is_meta(c)) {
-			r
-		} else {
-			panic!("JStr::split: unsupported regex {:?}", regex)
-		};
-		let u = &self.0;
+		let needle: JStrUnits<'_> =
+			if r.len() == 2 && r.at(0) == b'\\' as u16 && !(r.at(1) < 0x80 && (r.at(1) as u8).is_ascii_alphanumeric()) {
+				r.slice(1, 2)
+			} else if !r.is_empty() && !r.iter().any(is_meta) {
+				r
+			} else {
+				panic!("JStr::split: unsupported regex {:?}", regex)
+			};
+		let u = self.units();
 		let limited = limit > 0;
 		let mut list: Vec<JStr> = Vec::new();
 		let mut off = 0usize;
 		let mut found_any = false;
 		let mut pos = 0usize;
 		while pos + needle.len() <= u.len() {
-			if &u[pos..pos + needle.len()] != needle {
+			if u.slice(pos, pos + needle.len()) != needle {
 				pos += 1;
 				continue;
 			}
 			found_any = true;
 			if !limited || (list.len() as i32) < limit - 1 {
-				list.push(JStr::from_utf16(&u[off..pos]));
+				list.push(self.sub(off, pos));
 				off = pos + needle.len();
 				pos = off;
 			} else {
@@ -372,7 +760,7 @@ impl JStr {
 			return vec![self.clone()];
 		}
 		if !limited || (list.len() as i32) < limit {
-			list.push(JStr::from_utf16(&u[off..]));
+			list.push(self.sub(off, u.len()));
 		}
 		if limit == 0 {
 			while list.last().is_some_and(|s| s.is_empty()) {
@@ -383,28 +771,118 @@ impl JStr {
 	}
 }
 
-/// `StringBuilder`: UTF-16, so lone surrogates from DEX strings survive into output.
-#[derive(Clone, Default, Debug)]
-pub struct JStrBuilder(Vec<u16>);
+/// `Hash` of the former `Arc<[u16]>` storage (`<[u16]>::hash`: length prefix, then the units'
+/// bytes), so hashed collections behave exactly as before PORTING.md §32 D5. A LATIN1 string is
+/// widened into a stack buffer (a heap one past 256 units) to make the same calls.
+impl Hash for JStr {
+	fn hash<H: Hasher>(&self, state: &mut H) {
+		match self.units() {
+			JStrUnits::Utf16(u) => u.hash(state),
+			JStrUnits::Latin1(b) => {
+				const N: usize = 256;
+				if b.len() <= N {
+					let mut buf = [0u16; N];
+					for (d, &s) in buf.iter_mut().zip(b) {
+						*d = s as u16;
+					}
+					buf[..b.len()].hash(state);
+				} else {
+					let v: Vec<u16> = b.iter().map(|&c| c as u16).collect();
+					v[..].hash(state);
+				}
+			}
+		}
+	}
+}
+
+/// PORTING.md §32 D5: the builder's buffer, LATIN1 until a unit `> 0xFF` is appended, then UTF16
+/// (Java's `AbstractStringBuilder` coder and `inflate`).
+#[derive(Clone)]
+enum BuilderBuf {
+	Latin1(Vec<u8>),
+	Utf16(Vec<u16>),
+}
+
+/// `StringBuilder`: UTF-16 units, so lone surrogates from DEX strings survive into output.
+/// PORTING.md §32 D5: stored compact like [`JStr`].
+#[derive(Clone)]
+pub struct JStrBuilder(BuilderBuf);
+
+impl Default for JStrBuilder {
+	fn default() -> Self {
+		JStrBuilder(BuilderBuf::Latin1(Vec::new()))
+	}
+}
+
+/// Same text as the former `JStrBuilder(Vec<u16>)` derive.
+impl fmt::Debug for JStrBuilder {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.debug_tuple("JStrBuilder").field(&self.units()).finish()
+	}
+}
 
 impl JStrBuilder {
 	pub fn new() -> Self {
 		Self::default()
 	}
 
+	/// Switches a LATIN1 buffer to UTF16 with room for `extra` more units (Java `inflate`).
+	#[cold]
+	fn inflate(&mut self, extra: usize) -> &mut Vec<u16> {
+		if let BuilderBuf::Latin1(b) = &self.0 {
+			let mut v: Vec<u16> = Vec::with_capacity(b.capacity().max(b.len() + extra));
+			v.extend(b.iter().map(|&c| c as u16));
+			self.0 = BuilderBuf::Utf16(v);
+		}
+		match &mut self.0 {
+			BuilderBuf::Utf16(v) => v,
+			BuilderBuf::Latin1(_) => unreachable!(),
+		}
+	}
+
+	/// Appends the units of `u`.
+	fn append_units(&mut self, u: JStrUnits<'_>) {
+		if let (BuilderBuf::Latin1(_), JStrUnits::Utf16(w)) = (&self.0, u) {
+			self.inflate(w.len()).extend_from_slice(w);
+			return;
+		}
+		match (&mut self.0, u) {
+			(BuilderBuf::Latin1(v), JStrUnits::Latin1(b)) => v.extend_from_slice(b),
+			(BuilderBuf::Utf16(v), JStrUnits::Latin1(b)) => v.extend(b.iter().map(|&c| c as u16)),
+			(BuilderBuf::Utf16(v), JStrUnits::Utf16(w)) => v.extend_from_slice(w),
+			(BuilderBuf::Latin1(_), JStrUnits::Utf16(_)) => unreachable!(),
+		}
+	}
+
+	#[inline]
+	fn push_unit(&mut self, c: u16) {
+		match &mut self.0 {
+			BuilderBuf::Latin1(v) if c <= 0xFF => return v.push(c as u8),
+			BuilderBuf::Utf16(v) => return v.push(c),
+			BuilderBuf::Latin1(_) => {}
+		}
+		self.inflate(1).push(c);
+	}
+
 	pub fn append(&mut self, s: &JStr) -> &mut Self {
-		self.0.extend_from_slice(&s.0);
+		self.append_units(s.units());
 		self
 	}
 
 	/// Append ASCII/BMP literal text or Rust-formatted numbers.
 	pub fn append_str(&mut self, s: &str) -> &mut Self {
-		self.0.extend(s.encode_utf16());
+		if s.is_ascii() {
+			self.append_units(JStrUnits::Latin1(s.as_bytes()));
+		} else {
+			for c in s.encode_utf16() {
+				self.push_unit(c);
+			}
+		}
 		self
 	}
 
 	pub fn append_char(&mut self, c: u16) -> &mut Self {
-		self.0.push(c);
+		self.push_unit(c);
 		self
 	}
 
@@ -423,14 +901,14 @@ impl JStrBuilder {
 	pub fn append_code_point(&mut self, code_point: i32) -> &mut Self {
 		if (code_point as u32) >> 16 == 0 {
 			// Character.isBmpCodePoint
-			self.0.push(code_point as u16);
+			self.push_unit(code_point as u16);
 		} else if (code_point as u32) < 0x11_0000 {
 			// Character.isValidCodePoint -> Character.toSurrogates
 			let cp = code_point as u32;
 			// highSurrogate: (cp >>> 10) + (MIN_HIGH_SURROGATE - (MIN_SUPPLEMENTARY_CODE_POINT >>> 10))
-			self.0.push(((cp >> 10) + (0xD800 - (0x10000 >> 10))) as u16);
+			self.push_unit(((cp >> 10) + (0xD800 - (0x10000 >> 10))) as u16);
 			// lowSurrogate: (cp & 0x3ff) + MIN_LOW_SURROGATE
-			self.0.push(((cp & 0x3FF) + 0xDC00) as u16);
+			self.push_unit(((cp & 0x3FF) + 0xDC00) as u16);
 		} else {
 			throw(JavaThrowable::new(
 				&ILLEGAL_ARGUMENT_EXCEPTION,
@@ -441,28 +919,42 @@ impl JStrBuilder {
 	}
 
 	pub fn len_utf16(&self) -> usize {
-		self.0.len()
+		match &self.0 {
+			BuilderBuf::Latin1(v) => v.len(),
+			BuilderBuf::Utf16(v) => v.len(),
+		}
 	}
 
 	pub fn set_length(&mut self, len: usize) {
-		self.0.resize(len, 0);
+		match &mut self.0 {
+			BuilderBuf::Latin1(v) => v.resize(len, 0),
+			BuilderBuf::Utf16(v) => v.resize(len, 0),
+		}
 	}
 
 	pub fn build(&self) -> JStr {
-		JStr::from_utf16(&self.0)
+		self.units().to_jstr()
 	}
 
-	/// PORTING.md 31 a M2: the builder's UTF-16 units, borrowed (Java code reads the builder
-	/// through `toString()` / `substring`; this lets a caller build the one `String` it needs
-	/// without an intermediate copy).
-	pub fn as_utf16(&self) -> &[u16] {
-		&self.0
+	/// PORTING.md §32 D5: the builder's units in their stored form, borrowed.
+	pub fn units(&self) -> JStrUnits<'_> {
+		match &self.0 {
+			BuilderBuf::Latin1(v) => JStrUnits::Latin1(v),
+			BuilderBuf::Utf16(v) => JStrUnits::Utf16(v),
+		}
+	}
+
+	/// PORTING.md 31 a M2: the builder's UTF-16 units (Java code reads the builder through
+	/// `toString()` / `substring`). PORTING.md §32 D5: a widened copy while the buffer is LATIN1;
+	/// [`JStrBuilder::units`] borrows them without a copy.
+	pub fn as_utf16(&self) -> Cow<'_, [u16]> {
+		self.units().to_cow()
 	}
 
 	/// PORTING.md 31 a M2: `StringBuilder.append(CharSequence)` with another builder
 	/// (Java `buf.append(code.buf)`): appends its units without building a `String` first.
 	pub fn append_builder(&mut self, other: &JStrBuilder) -> &mut Self {
-		self.0.extend_from_slice(&other.0);
+		self.append_units(other.units());
 		self
 	}
 }
@@ -491,16 +983,16 @@ fn kt_is_whitespace(c: u16) -> bool {
 /// Kotlin `CharSequence.trim()` / `String.trim()`: strips UTF-16 units from both ends while
 /// Kotlin `Char.isWhitespace` holds. Distinct from Java `String.trim()` ([`JStr::trim`]).
 pub fn kt_trim(s: &JStr) -> JStr {
-	let u = s.as_utf16();
+	let u = s.units();
 	let mut start = 0;
 	let mut end = u.len();
-	while start < end && kt_is_whitespace(u[start]) {
+	while start < end && kt_is_whitespace(u.at(start)) {
 		start += 1;
 	}
-	while end > start && kt_is_whitespace(u[end - 1]) {
+	while end > start && kt_is_whitespace(u.at(end - 1)) {
 		end -= 1;
 	}
-	if start == 0 && end == u.len() { s.clone() } else { JStr::from_utf16(&u[start..end]) }
+	if start == 0 && end == u.len() { s.clone() } else { s.sub(start, end) }
 }
 
 /// Kotlin `String.substringBefore(Char)`: whole string when the delimiter is missing.
@@ -540,45 +1032,37 @@ pub fn kt_substring_after(s: &JStr, delimiter: u16) -> JStr {
 /// `String.hashCode()` over UTF-16 units: `s[0]*31^(n-1) + ... + s[n-1]` in wrapping `int`.
 /// Four units per step (`h*31^4 + c0*31^3 + c1*31^2 + c2*31 + c3`): the same polynomial in
 /// Z/2^32 (wrapping `*` and `+` are ring operations), with fewer dependent multiplies.
+/// PORTING.md §32 D5: generic over the unit type (a LATIN1 byte is the unit's value).
 #[inline]
-fn java_hash_units(units: &[u16]) -> i32 {
+fn java_hash_units<T: Copy + Into<u16>>(units: &[T]) -> i32 {
 	const P2: i32 = 31 * 31;
 	const P3: i32 = 31 * 31 * 31;
 	const P4: i32 = 31 * 31 * 31 * 31;
+	let v = |c: T| -> i32 { Into::<u16>::into(c) as i32 };
 	let mut h: i32 = 0;
 	let mut chunks = units.chunks_exact(4);
 	for c in &mut chunks {
 		h = h
 			.wrapping_mul(P4)
-			.wrapping_add((c[0] as i32).wrapping_mul(P3))
-			.wrapping_add((c[1] as i32).wrapping_mul(P2))
-			.wrapping_add((c[2] as i32).wrapping_mul(31))
-			.wrapping_add(c[3] as i32);
+			.wrapping_add(v(c[0]).wrapping_mul(P3))
+			.wrapping_add(v(c[1]).wrapping_mul(P2))
+			.wrapping_add(v(c[2]).wrapping_mul(31))
+			.wrapping_add(v(c[3]));
 	}
 	for &c in chunks.remainder() {
-		h = h.wrapping_mul(31).wrapping_add(c as i32);
+		h = h.wrapping_mul(31).wrapping_add(v(c));
 	}
 	h
 }
 
-/// UTF-16 of `s` in one exact allocation (the `Arc` slice; no growing `Vec` and copy).
-fn utf16_arc(s: &str) -> Arc<[u16]> {
-	if s.is_ascii() {
-		// `Bytes` + `Map` is `TrustedLen`: `Arc<[T]>::from_iter` allocates the exact length once.
-		return s.bytes().map(u16::from).collect();
-	}
-	let n = s.encode_utf16().count();
-	let mut a: Arc<[u16]> = std::iter::repeat_n(0u16, n).collect();
-	let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
-	for (d, u) in dst.iter_mut().zip(s.encode_utf16()) {
-		*d = u;
-	}
-	a
-}
-
 impl From<&str> for JStr {
 	fn from(s: &str) -> JStr {
-		JStr(utf16_arc(s))
+		if s.is_ascii() {
+			// PORTING.md §32 D5: ASCII text is its own LATIN1 bytes.
+			return JStr::new_latin1(s.as_bytes());
+		}
+		let it = s.encode_utf16();
+		JStr::from_units_exact(it.clone().count(), it)
 	}
 }
 
@@ -590,7 +1074,7 @@ impl From<String> for JStr {
 
 impl PartialEq<str> for JStr {
 	fn eq(&self, other: &str) -> bool {
-		self.0.iter().copied().eq(other.encode_utf16())
+		self.units().iter().eq(other.encode_utf16())
 	}
 }
 
@@ -603,8 +1087,20 @@ impl PartialEq<&str> for JStr {
 /// Writes UTF-16 as text; lone surrogates as U+FFFD (jadx escapes them before output).
 impl fmt::Display for JStr {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		for c in char::decode_utf16(self.0.iter().copied()) {
-			fmt::Write::write_char(f, c.unwrap_or('\u{FFFD}'))?;
+		match self.units() {
+			JStrUnits::Latin1(b) => {
+				if b.is_ascii() {
+					return f.write_str(std::str::from_utf8(b).expect("ASCII is UTF-8"));
+				}
+				for &c in b {
+					fmt::Write::write_char(f, c as char)?;
+				}
+			}
+			JStrUnits::Utf16(u) => {
+				for c in char::decode_utf16(u.iter().copied()) {
+					fmt::Write::write_char(f, c.unwrap_or('\u{FFFD}'))?;
+				}
+			}
 		}
 		Ok(())
 	}
@@ -674,8 +1170,8 @@ mod tests {
 	fn from_str_same_units_as_encode_utf16() {
 		for s in ["", "a", "hello", "ascii only 0123", "\u{e9}t\u{e9}", "\u{1F600}x\u{FF61}", "mixed \u{4e2d}\u{6587} text"] {
 			let expect: Vec<u16> = s.encode_utf16().collect();
-			assert_eq!(&*JStr::from(s).0, &expect[..]);
-			assert_eq!(&*JStr::from(s.to_string()).0, &expect[..]);
+			assert_eq!(&*JStr::from(s).as_utf16(), &expect[..]);
+			assert_eq!(&*JStr::from(s.to_string()).as_utf16(), &expect[..]);
 		}
 	}
 
@@ -715,7 +1211,7 @@ mod tests {
 		assert_eq!(JStr::from("İ").to_lower_case_root(), "i\u{307}");
 		assert_eq!(JStr::from("ABC").to_lower_case(), "abc");
 		let lone = JStr::from_utf16(&[0x41, 0xD800, 0x42]);
-		assert_eq!(lone.to_lower_case().as_utf16(), &[0x61, 0xD800, 0x62]);
+		assert_eq!(&*lone.to_lower_case().as_utf16(), &[0x61, 0xD800, 0x62]);
 		assert_eq!(JStr::from("\u{10400}").to_lower_case(), "\u{10428}");
 	}
 
@@ -829,6 +1325,257 @@ mod c5_tests {
 			assert_eq!(jb.java_cmp(&ja), naive(&b, &a), "{b:?} {a:?}");
 			assert_eq!(ja.java_cmp(&ja.clone()), Ordering::Equal);
 			assert_eq!(ja.java_cmp(&JStr::from_utf16(&a)), Ordering::Equal);
+		}
+	}
+}
+
+#[cfg(test)]
+#[path = "jstr_ref_utf16.rs"]
+mod jstr_ref_utf16;
+
+/// PORTING.md §32 D5: the compact `JStr` / `JStrBuilder` against the former one-buffer UTF-16
+/// implementation (`jstr_ref_utf16`, kept verbatim): every operation on random LATIN1 and
+/// non-LATIN1 strings gives the same result, and `Hash` makes the same `Hasher` calls.
+#[cfg(test)]
+mod d5_tests {
+	use super::jstr_ref_utf16 as old;
+	use super::*;
+	use crate::java::exceptions::java_try;
+	use std::hash::BuildHasher;
+
+	struct Rng(u64);
+	impl Rng {
+		fn next(&mut self) -> u64 {
+			self.0 ^= self.0 << 13;
+			self.0 ^= self.0 >> 7;
+			self.0 ^= self.0 << 17;
+			self.0
+		}
+		fn below(&mut self, n: usize) -> usize {
+			(self.next() % n as u64) as usize
+		}
+	}
+
+	/// Units drawn from a small alphabet (so searches hit), LATIN1-only or not.
+	fn units(r: &mut Rng, max_len: usize, latin1: bool) -> Vec<u16> {
+		const L1: [u16; 14] = [0x00, 0x09, 0x20, 0x2e, 0x2f, 0x41, 0x61, 0x62, 0x7f, 0x80, 0xb5, 0xdf, 0xe9, 0xff];
+		const WIDE: [u16; 10] = [0x100, 0x130, 0x3a3, 0x3c3, 0x2028, 0xd800, 0xd801, 0xdc00, 0xdc28, 0xffff];
+		let n = r.below(max_len + 1);
+		(0..n)
+			.map(|_| if !latin1 && r.below(4) == 0 { WIDE[r.below(WIDE.len())] } else { L1[r.below(L1.len())] })
+			.collect()
+	}
+
+	fn hash_of<T: Hash + ?Sized, B: BuildHasher>(b: &B, x: &T) -> u64 {
+		b.hash_one(x)
+	}
+
+	fn same(n: &JStr, o: &old::JStr) {
+		assert_eq!(&*n.as_utf16(), o.as_utf16());
+		assert_eq!(n.units(), o.as_utf16());
+		assert_eq!(n.is_latin1(), o.as_utf16().iter().all(|&c| c <= 0xFF), "canonical coder");
+		assert_eq!(n.is_empty(), o.is_empty());
+		assert_eq!(n.len_utf16(), o.len_utf16());
+	}
+
+	/// The result of `f`, or the thrown exception's message.
+	fn caught<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+		let mut out = None;
+		java_try(|| {
+			out = Some(f());
+			Ok(())
+		})
+		.map_err(|e| e.get_message().map(|m| m.to_string()).unwrap_or_default())?;
+		Ok(out.unwrap())
+	}
+
+	#[test]
+	fn d5_layout() {
+		assert_eq!(std::mem::size_of::<JStr>(), 16);
+		assert_eq!(std::mem::size_of::<Option<JStr>>(), 16);
+		assert_eq!(JStr::from("abc").0.len(), 4, "LATIN1: one byte per unit + coder");
+		assert_eq!(JStr::from("\u{e9}t\u{e9}").0.len(), 4);
+		assert_eq!(JStr::from("a\u{4e2d}").0.len(), 5, "UTF16: two bytes per unit + coder");
+		assert_eq!(JStr::new().0.len(), 0);
+		assert_eq!(JStr::from("").0.len(), 0);
+		assert_eq!(JStr::from_utf16(&[]).0.len(), 0);
+		for n in 0..300 {
+			let v: Vec<u16> = (0..n).map(|i| 0x100 + i as u16).collect();
+			let s = JStr::from_utf16(&v);
+			assert_eq!(s.units(), &v[..]);
+			assert!(s.0.as_ptr().cast::<u16>().is_aligned());
+		}
+	}
+
+	#[test]
+	fn d5_every_operation_matches_utf16_reference() {
+		let mut r = Rng(0x5DEE_CE66_D1CE_4E5B);
+		let fx = crate::java::util::FxBuildHasher::default();
+		let sip = std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default();
+		for round in 0..6000 {
+			let la = round % 3 != 0;
+			let lb = round % 5 != 0;
+			let ua = units(&mut r, if round % 7 == 0 { 300 } else { 24 }, la);
+			let ub = if r.below(4) == 0 && !ua.is_empty() {
+				let b = r.below(ua.len());
+				let e = b + r.below(ua.len() - b + 1).min(3);
+				ua[b..e].to_vec()
+			} else {
+				units(&mut r, 4, lb)
+			};
+			let (na, nb) = (JStr::from_utf16(&ua), JStr::from_utf16(&ub));
+			let (oa, ob) = (old::JStr::from_utf16(&ua), old::JStr::from_utf16(&ub));
+			same(&na, &oa);
+			same(&nb, &ob);
+			assert_eq!(JStr::from_arc(Arc::from(&ua[..])), na);
+			// equality, ordering, hashes
+			assert_eq!(na == nb, oa == ob);
+			assert_eq!(na == na.clone(), true);
+			assert_eq!(na.java_cmp(&nb), oa.java_cmp(&ob));
+			assert_eq!(nb.java_cmp(&na), ob.java_cmp(&oa));
+			assert_eq!(na.java_cmp(&JStr::from_utf16(&ua)), Ordering::Equal);
+			assert_eq!(na.java_hash(), oa.java_hash());
+			assert_eq!(hash_of(&fx, &na), hash_of(&fx, &oa));
+			assert_eq!(hash_of(&sip, &na), hash_of(&sip, &oa));
+			assert_eq!(hash_of(&fx, &[na.clone(), nb.clone()][..]), hash_of(&fx, &[oa.clone(), ob.clone()][..]));
+			// chars
+			let len = ua.len() as i32;
+			for i in [-1, 0, 1, len / 2, len - 1, len] {
+				assert_eq!(caught(|| na.char_at(i)), caught(|| oa.char_at(i)));
+				assert_eq!(caught(|| na.code_point_at(i)), caught(|| oa.code_point_at(i)));
+			}
+			// substrings
+			for _ in 0..4 {
+				let b = r.below(ua.len() + 3) as i32 - 1;
+				let e = r.below(ua.len() + 3) as i32 - 1;
+				let (x, y) = (caught(|| na.substring(b, e)), caught(|| oa.substring(b, e)));
+				assert_eq!(x.is_ok(), y.is_ok());
+				match (x, y) {
+					(Ok(x), Ok(y)) => same(&x, &y),
+					(x, y) => assert_eq!(x.unwrap_err(), y.unwrap_err()),
+				}
+				let (oc, nc) = (ua.first().copied().unwrap_or(0x61), *ub.first().unwrap_or(&0x100));
+				let (x, y) = (caught(|| na.substring_replace_char(b, e, oc, nc)), caught(|| oa.substring_replace_char(b, e, oc, nc)));
+				match (x, y) {
+					(Ok(x), Ok(y)) => same(&x, &y),
+					(x, y) => assert_eq!(x.unwrap_err(), y.unwrap_err()),
+				}
+				let (x, y) = (caught(|| na.substring_from(b)), caught(|| oa.substring_from(b)));
+				match (x, y) {
+					(Ok(x), Ok(y)) => same(&x, &y),
+					(x, y) => assert_eq!(x.unwrap_err(), y.unwrap_err()),
+				}
+				assert_eq!(na.index_of_from(&nb, b), oa.index_of_from(&ob, b));
+			}
+			// searches
+			assert_eq!(na.index_of(&nb), oa.index_of(&ob));
+			assert_eq!(na.last_index_of(&nb), oa.last_index_of(&ob));
+			assert_eq!(na.starts_with(&nb), oa.starts_with(&ob));
+			assert_eq!(na.ends_with(&nb), oa.ends_with(&ob));
+			assert_eq!(na.contains(&nb), oa.contains(&ob));
+			for c in [0x00, 0x2e, 0x61, 0xe9, 0xff, 0x100, 0xd800, 0xffff] {
+				assert_eq!(na.index_of_char(c), oa.index_of_char(c));
+				assert_eq!(na.last_index_of_char(c), oa.last_index_of_char(c));
+				same(&kt_substring_before_char(&na, c), &old::kt_substring_before_char(&oa, c));
+				same(&kt_substring_after_char(&na, c), &old::kt_substring_after_char(&oa, c));
+				same(&kt_substring_before_last_char(&na, c), &old::kt_substring_before_last_char(&oa, c));
+			}
+			same(&kt_substring_after_string(&na, &nb), &old::kt_substring_after_string(&oa, &ob));
+			// building
+			same(&na.concat(&nb), &oa.concat(&ob));
+			same(&nb.concat(&na), &ob.concat(&oa));
+			let lc = r.below(2) == 0;
+			let uc = units(&mut r, 3, lc);
+			let (nc, oc) = (JStr::from_utf16(&uc), old::JStr::from_utf16(&uc));
+			same(&na.replace(&nb, &nc), &oa.replace(&ob, &oc));
+			let one = JStr::from_utf16(&ua[..ua.len().min(1)]);
+			let one_old = old::JStr::from_utf16(&ua[..ua.len().min(1)]);
+			same(&na.replace(&one, &nc), &oa.replace(&one_old, &oc));
+			let rc = &uc[..uc.len().min(1)];
+			same(&na.replace(&one, &JStr::from_utf16(rc)), &oa.replace(&one_old, &old::JStr::from_utf16(rc)));
+			// text, case, trim, split
+			assert_eq!(na.to_string_lossy(), oa.to_string_lossy());
+			assert_eq!(na.to_string(), oa.to_string());
+			assert_eq!(format!("{:?}|{:>9}", na, na), format!("{:?}|{:>9}", oa, oa));
+			let st = String::from_utf16_lossy(&ua);
+			assert_eq!(na == *st.as_str(), oa == *st.as_str());
+			same(&JStr::from(st.as_str()), &old::JStr::from(st.as_str()));
+			same(&na.trim(), &oa.trim());
+			same(&kt_trim(&na), &old::kt_trim(&oa));
+			same(&na.to_lower_case(), &oa.to_lower_case());
+			same(&na.to_upper_case(), &oa.to_upper_case());
+			assert_eq!(na.equals_ignore_case(&nb), oa.equals_ignore_case(&ob));
+			let ia = na.to_upper_case();
+			if ia.len_utf16() == na.len_utf16() {
+				assert_eq!(na.equals_ignore_case(&ia), oa.equals_ignore_case(&oa.to_upper_case()));
+			}
+			for (re, limit) in [("ab", 0), ("\\.", 0), ("a", -1), ("/", 2), ("\u{e9}", 0), ("\u{100}", 1), (" \t", 0)] {
+				let x = na.split_limit(&re.into(), limit);
+				let y = oa.split_limit(&re.into(), limit);
+				assert_eq!(x.len(), y.len());
+				for (x, y) in x.iter().zip(&y) {
+					same(x, y);
+				}
+			}
+		}
+	}
+
+	#[test]
+	fn d5_builder_matches_utf16_reference() {
+		let mut r = Rng(0x0123_4567_89AB_CDEF);
+		for round in 0..3000 {
+			let mut nb = JStrBuilder::new();
+			let mut ob = old::JStrBuilder::new();
+			let latin1 = round % 2 == 0;
+			for _ in 0..r.below(20) {
+				match r.below(8) {
+					0 | 1 => {
+						let l = latin1 || r.below(3) != 0;
+						let u = units(&mut r, 6, l);
+						nb.append(&JStr::from_utf16(&u));
+						ob.append(&old::JStr::from_utf16(&u));
+					}
+					2 => {
+						let s = ["ab", "x\u{e9}", "\u{4e2d}", "", "null", "\u{1F600}"][r.below(6)];
+						nb.append_str(s);
+						ob.append_str(s);
+					}
+					3 => {
+						let c = [0x41u16, 0xff, 0x100, 0xd800][r.below(if latin1 { 2 } else { 4 })];
+						nb.append_char(c);
+						ob.append_char(c);
+					}
+					4 => {
+						let cp = [0x41, 0xe9, 0x4e2d, 0x1F600, 0x110000, -1][r.below(6)];
+						assert_eq!(caught(|| { nb.append_code_point(cp); }), caught(|| { ob.append_code_point(cp); }));
+					}
+					5 => {
+						let n = r.below(nb.len_utf16() + 3);
+						nb.set_length(n);
+						ob.set_length(n);
+					}
+					6 => {
+						let s = if r.below(2) == 0 { Some(JStr::from("q\u{e9}")) } else { None };
+						nb.append_nullable(s.as_ref());
+						ob.append_nullable(s.as_ref().map(|_| old::JStr::from("q\u{e9}")).as_ref());
+					}
+					_ => {
+						let mut other = JStrBuilder::new();
+						let mut other_old = old::JStrBuilder::new();
+						let u = units(&mut r, 5, latin1);
+						other.append(&JStr::from_utf16(&u));
+						other_old.append(&old::JStr::from_utf16(&u));
+						nb.append_builder(&other);
+						ob.append_builder(&other_old);
+					}
+				}
+				assert_eq!(nb.len_utf16(), ob.len_utf16());
+				assert_eq!(&*nb.as_utf16(), ob.as_utf16());
+				assert_eq!(nb.units(), ob.as_utf16());
+				assert_eq!(format!("{:?}", nb), format!("{:?}", ob));
+				same(&nb.build(), &ob.build());
+				same(&nb.clone().build(), &ob.build());
+			}
 		}
 	}
 }

@@ -329,6 +329,13 @@ impl<T> JList<T> {
 		std::mem::replace(&mut self.slice_mut()[i], e)
 	}
 
+	/// Not Java (PORTING.md §32 D1): the elements in place, with no immutability check and no
+	/// `modCount` change. Only for replacing parts of an element with equal values (string dedup),
+	/// which no Java list operation can observe.
+	pub fn elements_in_place(&mut self) -> &mut [T] {
+		self.slice_mut()
+	}
+
 	/// Mutable element access (stands for `set(i, ..)`), so immutable lists throw.
 	pub fn get_mut(&mut self, i: usize) -> &mut T {
 		self.check_mutable();

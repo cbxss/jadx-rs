@@ -128,7 +128,7 @@ fn match_req_ver_format(s: &[u16]) -> Option<(JStr, JStr)> {
 
 /// Java `private static RequiredVersionData parse(String reqVersionStr)`.
 fn parse(req_version_str: &JStr) -> RequiredVersionData {
-	match match_req_ver_format(req_version_str.as_utf16()) {
+	match match_req_ver_format(&req_version_str.as_utf16()) {
 		None => {
 			let mut sb = JStrBuilder::new();
 			sb.append_str("Expect format: ");

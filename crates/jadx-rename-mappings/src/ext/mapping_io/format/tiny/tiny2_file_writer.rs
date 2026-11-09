@@ -127,7 +127,7 @@ impl Utf8Writer {
 
 	/// `Writer.write(String)`.
 	fn write_str(&mut self, s: &JStr) -> JResult<()> {
-		self.write_units_impl(s.as_utf16())
+		self.write_units_impl(&s.as_utf16())
 	}
 
 	/// `Writer.close()`: the encoder is flushed (a leftover high surrogate is malformed), then

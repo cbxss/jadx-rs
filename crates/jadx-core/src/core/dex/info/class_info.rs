@@ -10,7 +10,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTI
 use crate::core::utils::string_utils;
 use crate::ir::{ClassId, ClassInfoId};
 use crate::java::exceptions::{throw, JavaThrowable};
-use crate::java::{JStr, JStrBuilder, JavaHash};
+use crate::java::{JStr, JStrBuilder, JStrUnits, JavaHash};
 
 pub struct ClassInfo {
     type_: ArgType,
@@ -37,20 +37,29 @@ impl ClassInfo {
 }
 
 pub fn from_type(root: &mut RootNode, type_: &ArgType) -> ClassInfoId {
-    let cls_type = check_class_type(type_);
+    from_type_owned(root, type_.clone())
+}
+
+/// `from_type` for a caller that hands its reference over (PORTING.md §32 D1): Java's `fromType`
+/// keeps the same object (`checkClassType` returns it), and so does this; a type object no one
+/// else references can have its name shared (`InfoStorage::dedup_arg_type`) before it is stored.
+pub fn from_type_owned(root: &mut RootNode, type_: ArgType) -> ClassInfoId {
+    let mut cls_type = check_class_type_owned(type_);
     let cls = root.get_info_storage().get_cls(&cls_type);
     if let Some(cls) = cls {
         return cls;
     }
     let can_be_inner = root.get_args().is_move_inner_classes();
-    let new_cls_info = ClassInfo::new(root, cls_type.clone(), can_be_inner);
+    root.get_info_storage_mut().dedup_arg_type(&mut cls_type);
+    let new_cls_info = ClassInfo::new(root, cls_type, can_be_inner);
     // InfoStorage::put_cls takes the type before borrowing root-owned storage mutably.
     let cls_type = ClassInfo::get_type(root, new_cls_info).clone();
     root.get_info_storage_mut().put_cls(new_cls_info, cls_type)
 }
 
 pub fn from_name(root: &mut RootNode, cls_name: &JStr) -> ClassInfoId {
-    from_type(root, &arg_type::object(cls_name))
+    // PORTING.md §32 D1: the temporary type is handed over (`from_type_owned`).
+    from_type_owned(root, arg_type::object(cls_name))
 }
 
 pub fn from_name_without_cache(root: &mut RootNode, full_cls_name: &JStr, can_be_inner: bool) -> ClassInfoId {
@@ -58,7 +67,7 @@ pub fn from_name_without_cache(root: &mut RootNode, full_cls_name: &JStr, can_be
     ClassInfo::new(root, arg_type::object(full_cls_name), can_be_inner)
 }
 
-fn check_class_type(type_: &ArgType) -> ArgType {
+fn check_class_type_owned(type_: ArgType) -> ArgType {
     // JAVA: type == null unreachable — non-null param (resolved q3); no Java caller passes null
     if type_.is_array() {
         // TODO: check case with method declared in array class like ( clone in int[])
@@ -73,7 +82,7 @@ fn check_class_type(type_: &ArgType) -> ArgType {
     if type_.is_generic() {
         return arg_type::object(&type_.get_object());
     }
-    type_.clone()
+    type_
 }
 
 impl ClassInfo {
@@ -177,11 +186,12 @@ impl ClassInfo {
     /// branches as `get_alias_full_name` / `make_alias_full_name` / `make_full_cls_name`
     /// (alias, non-raw) and matches `name` from its end, piece by piece, against the borrowed
     /// short names, `'.'` separators, and the parent's (recursive) alias full name or package.
-    pub fn alias_full_name_equals(root: &RootNode, this: ClassInfoId, name: &[u16]) -> bool {
+    /// PORTING.md §32 D5: `name` and the stored names are compared as unit views (no widened copy).
+    pub fn alias_full_name_equals(root: &RootNode, this: ClassInfoId, name: JStrUnits<'_>) -> bool {
         let info = &root.arenas.class_infos[this];
         if let Some(alias) = &info.alias {
             if let Some(alias_full_name) = alias.get_full_name() {
-                return alias_full_name.as_utf16() == name;
+                return alias_full_name.units() == name;
             }
             return Self::make_alias_full_name_equals(root, this, alias.get_short_name(), name);
         }
@@ -191,12 +201,12 @@ impl ClassInfo {
                 return Self::make_alias_full_name_equals(root, this, short_name, name);
             }
         }
-        Self::get_full_name_ref(root, this).as_utf16() == name
+        Self::get_full_name_ref(root, this).units() == name
     }
 
     /// `makeAliasFullName().equals(name)`; `alias_short_name` is `getAliasShortName()`.
-    fn make_alias_full_name_equals(root: &RootNode, this: ClassInfoId, alias_short_name: &JStr, name: &[u16]) -> bool {
-        let short = alias_short_name.as_utf16();
+    fn make_alias_full_name_equals(root: &RootNode, this: ClassInfoId, alias_short_name: &JStr, name: JStrUnits<'_>) -> bool {
+        let short = alias_short_name.units();
         let info = &root.arenas.class_infos[this];
         if let Some(parent_class) = info.parent_class {
             // parent.getAliasFullName() + '.' + aliasShortName
@@ -204,7 +214,7 @@ impl ClassInfo {
                 return false;
             }
             let sep = name.len() - short.len() - 1;
-            return name[sep] == '.' as u16 && Self::alias_full_name_equals(root, parent_class, &name[..sep]);
+            return name.at(sep) == '.' as u16 && Self::alias_full_name_equals(root, parent_class, name.slice(0, sep));
         }
         // Not inner: getAliasPkg() is the alias package, or getPackage() without an alias.
         let pkg = match &info.alias {
@@ -216,13 +226,13 @@ impl ClassInfo {
                 info.pkg.as_ref()
             }
         };
-        let pkg = pkg.expect("NPE: pkg").as_utf16();
+        let pkg = pkg.expect("NPE: pkg").units();
         if pkg.is_empty() {
             return short == name;
         }
         name.len() == pkg.len() + 1 + short.len()
             && name.starts_with(pkg)
-            && name[pkg.len()] == '.' as u16
+            && name.at(pkg.len()) == '.' as u16
             && name.ends_with(short)
     }
 
@@ -276,12 +286,17 @@ impl ClassInfo {
                 inner_cls = true;
             }
         }
+        // PORTING.md §32 D1: the package, short name and full name are shared copies (the full
+        // name of a top-level class equals its type's name, already shared by `from_type_owned`).
         if !inner_cls {
+            let cls_pkg = root.get_info_storage_mut().intern_str(cls_pkg);
             root.arenas.class_infos[this].pkg = Some(cls_pkg);
             root.arenas.class_infos[this].parent_class = None;
         }
+        let cls_name = root.get_info_storage_mut().intern_str(cls_name);
         root.arenas.class_infos[this].name = Some(cls_name);
         let full_name = Self::make_full_name(root, this);
+        let full_name = root.get_info_storage_mut().intern_str(full_name);
         root.arenas.class_infos[this].full_name = Some(full_name);
     }
 }

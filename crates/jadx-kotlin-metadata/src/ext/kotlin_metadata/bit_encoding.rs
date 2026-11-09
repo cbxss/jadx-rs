@@ -14,7 +14,8 @@ const _8TO7_MODE_MARKER: u16 = 0xffff;
 
 /// `BitEncoding.decodeBytes(data)`.
 pub fn decode_bytes(data: &[JStr]) -> JResult<Vec<u8>> {
-	let mut units: Vec<&[u16]> = data.iter().map(|s| s.as_utf16()).collect();
+	let owned: Vec<std::borrow::Cow<'_, [u16]>> = data.iter().map(|s| s.as_utf16()).collect();
+	let mut units: Vec<&[u16]> = owned.iter().map(|u| &**u).collect();
 	if let Some(first) = units.first().copied() {
 		if !first.is_empty() {
 			let possible_marker = first[0];

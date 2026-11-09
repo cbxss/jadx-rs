@@ -113,11 +113,12 @@ fn objects_equals_code_ref(a: Option<&dyn IJavaCodeRef>, b: Option<&dyn IJavaCod
 /// Java `String.compareTo(String)` with its exact int result: difference of the first differing
 /// UTF-16 code units, else difference of lengths.
 fn string_compare_to(a: &JStr, b: &JStr) -> i32 {
-	let (x, y) = (a.as_utf16(), b.as_utf16());
+	// PORTING.md §32 D5: read through the unit view (no widened copy).
+	let (x, y) = (a.units(), b.units());
 	let lim = x.len().min(y.len());
 	for k in 0..lim {
-		if x[k] != y[k] {
-			return x[k] as i32 - y[k] as i32;
+		if x.at(k) != y.at(k) {
+			return x.at(k) as i32 - y.at(k) as i32;
 		}
 	}
 	(x.len() as i32).wrapping_sub(y.len() as i32)
