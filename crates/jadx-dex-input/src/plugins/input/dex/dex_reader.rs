@@ -46,7 +46,14 @@ impl DexReader {
 	/// Java `public DexReader(int uniqId, String inputFileName, byte[] content, int offset)`.
 	/// Single constructor, so it is `new` (no `DexReader` row in OVERLOADS.tsv).
 	pub fn new(uniq_id: i32, input_file_name: JStr, content: Vec<u8>, offset: i32) -> DexReader {
-		let buf = ByteBuffer::wrap(content);
+		DexReader::new_from_buffer(uniq_id, input_file_name, ByteBuffer::wrap(content), offset)
+	}
+
+	/// Not Java (PORTING.md §33 E1): the constructor over an existing buffer, which must look like
+	/// `ByteBuffer.wrap(content)` (position 0, limit = capacity = content length, BIG_ENDIAN), e.g.
+	/// a read-only view of an uncompressed dex entry in the mapped APK. Readers of one container
+	/// share the buffer, as Java's sub-DEX readers share one `content` array.
+	pub fn new_from_buffer(uniq_id: i32, input_file_name: JStr, buf: ByteBuffer, offset: i32) -> DexReader {
 		// JAVA: this.header = new DexHeader(new SectionReader(this, offset));
 		// `header` is `None` until assigned (resolved question 13c): the `SectionReader` clone taken
 		// here has no header, and `DexHeader`'s constructor only reads bytes through it.

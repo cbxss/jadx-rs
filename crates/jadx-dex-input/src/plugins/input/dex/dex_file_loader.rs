@@ -28,6 +28,7 @@ use jadx_java::java::io::{
 	new_string, BufferedInputStream, ByteArrayOutputStream, Charset, File, FileInputStream, InputStream,
 };
 use jadx_java::java::{JList, JStr};
+use jadx_java::java::nio::ByteBuffer;
 use jadx_java::shared::Shared;
 use jadx_zip::zip::zip_reader::ZipReader;
 
@@ -166,6 +167,30 @@ impl DexFileLoader {
 		JList::empty_list()
 	}
 
+	/// Not Java (PORTING.md §33 E1): `loadFromZipEntry` over a buffer view of the entry
+	/// (`content` = the view's bytes); every reader shares the view.
+	fn load_from_zip_entry_view(&self, view: ByteBuffer, file_name: &JStr) -> JList<DexReader> {
+		let content = view.window();
+		if !(is_start_with_bytes(content, &dex_consts::DEX_FILE_MAGIC) || file_name.ends_with(&JStr::from(".dex"))) {
+			return JList::empty_list();
+		}
+		// Same steps as `load_dex_readers` / `load_single_dex`, reading `content` from the view.
+		let load_one = |offset: i32| -> DexReader {
+			let verify_checksum = self.options.get().is_verify_checksum();
+			if verify_checksum {
+				dex_check_sum::verify(file_name, content, offset);
+			}
+			let uniq_id = get_next_uniq_id();
+			DexReader::new_from_buffer(uniq_id, file_name.clone(), view.duplicate(), offset)
+		};
+		if let Some(dex_header_v41) = DexHeaderV41::read_if_present(content) {
+			let offsets = DexHeaderV41::read_sub_dex_offsets(content, &dex_header_v41);
+			let readers: Vec<DexReader> = offsets.iter().map(|&offset| load_one(offset)).collect();
+			return JList::from(readers);
+		}
+		JList::singleton_list(load_one(0))
+	}
+
 	/// Java `public List<DexReader> loadDexReaders(String fileName, byte[] content)`.
 	pub fn load_dex_readers(&self, file_name: &JStr, content: &[i8]) -> JList<DexReader> {
 		let dex_header_v41 = DexHeaderV41::read_if_present(content);
@@ -220,7 +245,13 @@ impl DexFileLoader {
 					match java_try(|| {
 						let readers: JList<DexReader>;
 						let prefer_bytes = entry.get().prefer_bytes();
-						if prefer_bytes {
+						// PORTING.md §33 E1: an uncompressed entry of a mapped APK is read in place
+						// (same bytes as `getBytes`, without the heap copy).
+						let view = if prefer_bytes { entry.get().get_stored_view() } else { None };
+						if let Some(view) = view {
+							let name = entry.get().get_name();
+							readers = self.load_from_zip_entry_view(view, &name);
+						} else if prefer_bytes {
 							let bytes = entry.get().get_bytes();
 							let name = entry.get().get_name();
 							readers = self.load_from_zip_entry(&bytes, &name);

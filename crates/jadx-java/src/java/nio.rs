@@ -363,6 +363,14 @@ impl ByteBuffer {
 		self.offset
 	}
 
+	/// Not Java (PORTING.md §33 E1): this buffer's elements `0 .. capacity` as a slice, for heap and
+	/// mapped buffers alike. For a heap buffer from `wrap(byte[])` (offset 0, capacity = array
+	/// length) this is exactly `array()`.
+	pub fn window(&self) -> &[i8] {
+		let start = self.offset as usize;
+		&self.hb[start..start + self.capacity as usize]
+	}
+
 	/// `slice()`: shares storage; starts at this position, capacity = limit = remaining, position 0,
 	/// no mark, BIG_ENDIAN (Java resets the order).
 	pub fn slice(&self) -> ByteBuffer {
@@ -879,6 +887,36 @@ mod d2_tests {
 	//! and for an empty region; slices and duplicates share it, and it outlives the channel.
 	use super::channels::{FileChannel, MapMode};
 	use super::*;
+
+	#[test]
+	/// PORTING.md §33 E1: `window()` of a heap buffer is `array()`; of a sub-range view of a
+	/// mapping (duplicate, limit, position, slice, as `get_stored_view` builds it) it is exactly
+	/// that range, and the view reads like `ByteBuffer.wrap` of a copy of the range.
+	fn e1_window_matches_array_and_copy() {
+		let data: Vec<u8> = (0..20_000u32).map(|i| (i.wrapping_mul(2654435761) >> 11) as u8).collect();
+		let heap = ByteBuffer::wrap(data.clone());
+		assert_eq!(heap.window(), heap.array());
+		let dir = std::env::temp_dir().join(format!("jadx-java-nio-e1-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let path = dir.join("data.bin");
+		std::fs::write(&path, &data).unwrap();
+		let fc = FileChannel::from_std_file(std::fs::File::open(&path).unwrap(), true, false);
+		let whole = fc.map(MapMode::READ_ONLY, 0, data.len() as i64).unwrap().order(ByteOrder::LITTLE_ENDIAN);
+		for (start, size) in [(0i32, 20_000i32), (30, 4000), (4096, 0), (19_990, 10)] {
+			let mut d = whole.duplicate();
+			d.limit_int(start + size);
+			d.position_int(start);
+			let view = d.slice();
+			let copy = ByteBuffer::wrap(data[start as usize..(start + size) as usize].to_vec());
+			assert_eq!(view.window(), copy.array());
+			assert_eq!((view.position(), view.limit(), view.capacity(), view.get_order()), (0, size, size, ByteOrder::BIG_ENDIAN));
+			if size >= 8 {
+				let (v, c) = (view.duplicate().order(ByteOrder::LITTLE_ENDIAN), copy.duplicate().order(ByteOrder::LITTLE_ENDIAN));
+				assert_eq!(v.get_int_int(size - 4), c.get_int_int(size - 4));
+			}
+		}
+		std::fs::remove_dir_all(&dir).ok();
+	}
 
 	#[test]
 	fn d2_map_same_bytes_as_read() {
