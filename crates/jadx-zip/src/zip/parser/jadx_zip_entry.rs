@@ -106,6 +106,11 @@ impl IZipEntry for JadxZipEntry {
 		true
 	}
 
+	/// Not Java (PORTING.md §33 E1): see `JadxZipParser::get_stored_view`.
+	fn get_stored_view(&self) -> Option<jadx_java::java::nio::ByteBuffer> {
+		self.parser.get().get_stored_view(self)
+	}
+
 	/// Java `public byte[] getBytes()`: `parser.getBytes(this)`.
 	/// JAVA: `JadxZipParser.getBytes` is `synchronized` (the `Shared` guard plays that role here).
 	fn get_bytes(&self) -> Box<[i8]> {

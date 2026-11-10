@@ -450,6 +450,36 @@ impl JadxZipParser {
 	}
 }
 
+impl JadxZipParser {
+	/// Not Java (PORTING.md §33 E1): for an uncompressed entry of a mapped (big, >= 100 MB) zip, a
+	/// read-only buffer over the entry's bytes in the mapping, instead of the `byte[]` copy
+	/// `getBytes` makes. Same bytes as `getBytes` returns: position 0, limit = capacity = size,
+	/// BIG_ENDIAN (as `ByteBuffer.wrap(getBytes())`). `None` (caller uses `getBytes`) for a
+	/// deflated entry, a heap-loaded zip, or a range `getBytes` would reject, so every failure
+	/// still takes Java's path. Runs `verifyEntry` exactly as `getBytes` does when it answers.
+	pub(crate) fn get_stored_view(&mut self, entry: &JadxZipEntry) -> Option<ByteBuffer> {
+		if entry.get_compress_method() == 8 {
+			return None;
+		}
+		let buf = self.byte_buffer.as_ref()?;
+		if !buf.is_direct() {
+			return None;
+		}
+		let start = entry.get_data_start();
+		let size = entry.get_uncompressed_size() as i32;
+		if start < 0 || size < 0 || (start as i64) + (size as i64) > buf.limit() as i64 {
+			return None;
+		}
+		if self.verify {
+			verify_entry(entry);
+		}
+		let mut d = buf.duplicate();
+		d.limit_int(start + size);
+		d.position_int(start);
+		Some(d.slice())
+	}
+}
+
 /// Java `private static void verifyEntry(JadxZipEntry entry)`.
 fn verify_entry(entry: &JadxZipEntry) {
 	let compress_method = entry.get_compress_method();

@@ -5862,6 +5862,39 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
        → 1.36 s: 4 KiB faults with THP off, D7); removing the `prctl` call trades it back for
        roughly half of D7's RSS gain.
 
+33. **Dex bytes read in place (wf/dexview).** E1: for an APK of 100 MB or more (the size at
+    which `JadxZipParser` maps the file, as Java does), an uncompressed (`STORED`) dex entry is
+    no longer copied onto the heap: `IZipEntry::get_stored_view` (not Java; default `None`;
+    `JadxZipEntry` -> `JadxZipParser::get_stored_view`) returns a read-only `ByteBuffer` over
+    the entry's bytes in the mapping, and `DexFileLoader` builds the `DexReader`s on it
+    (`DexReader::new_from_buffer`, `load_from_zip_entry_view`; sub-DEX readers share it as
+    Java's share one `byte[]`). The view is position 0, limit = capacity = size, BIG_ENDIAN,
+    exactly like `ByteBuffer.wrap(getBytes())`; `verifyEntry` runs as in `getBytes`. Deflated
+    entries, heap-loaded (< 100 MB) zips and any range `getBytes` would reject still take
+    Java's copy path, so every error path is unchanged. `ByteBuffer::window()` (not Java)
+    serves the smali listing, which read `array()` (equal for a wrapped `byte[]`).
+    Test: `e1_window_matches_array_and_copy`.
+    - **Effect.** The dex bytes (ubereats: 26 STORED dex, 182 MB) move from anonymous memory to
+      clean file-backed pages of the mapping. Max RSS is unchanged (touched mapped pages count
+      in RSS), but the kernel can drop and re-read them under memory pressure instead of
+      OOM-killing the process. Peak RssAnon / RssFile KB, main (0aa2701) -> E1, `-j 1`:
+
+      | app | max RSS | RssAnon | RssFile | user s |
+      |---|---|---|---|---|
+      | ubereats | 4,700,364 → 4,712,048 | 4,648,996 → 4,461,576 | 33,136 → 231,316 | 170.93 → 171.07 |
+      | duolingo | 2,498,232 → 2,549,200 | 2,398,608 → 2,319,348 | 99,616 → 227,360 | 100.41 → 99.42 |
+      | reddit | 3,096,220 → 3,103,592 | 3,072,484 → 2,963,948 | 23,700 → 135,976 | 125.45 → 125.84 |
+      | airbnb | 4,130,888 → 4,099,528 | 3,990,020 → 3,949,844 | 24,016 → 149,992 | 183.43 → 181.31 |
+      | doordash | 4,901,948 → 4,867,872 | 4,762,288 → 4,571,916 | 56,808 → 215,772 | 179.27 → 179.63 |
+      | whatsapp | 3,958,240 → 3,951,380 | 3,888,884 → 3,775,408 | 56,280 → 162,096 | 215.25 → 216.47 |
+
+      Under a 4.55 GB cgroup cap (`MemoryMax=4550M`, no swap), ubereats on main is OOM-killed
+      after 113,349 of 130,098 files; E1 completes (rc 3, 130,098 files, wall 3:07 vs 3:00
+      uncapped).
+    - **Identity.** `diff -r` and log diff main vs E1 empty for all six apps above (rc 3 = 3).
+      Smaller APKs (corpus, spotify, candycrush, vlc) never reach the new path.
+      Artifacts: `jadx-rs-wt/artifacts/dexview`.
+
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

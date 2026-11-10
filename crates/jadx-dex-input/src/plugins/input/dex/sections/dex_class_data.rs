@@ -354,10 +354,12 @@ impl IClassData for DexClassData {
 
 	/// Java `public String getDisassembledCode()`.
 	fn get_disassembled_code(&self) -> JStr {
+		// PORTING.md §33 E1: `window()` equals `array()` for a wrapped `byte[]` and also serves a
+		// mapped dex view.
 		// JAVA: `getBuf().array()` is evaluated before `getClassDefOffset()`; it does not read the
 		// reader position, so the offset is computed first to avoid a second guard on `in`.
 		let cls_def_offset = self.get_class_def_offset();
 		let r = self.in_.get_ref();
-		smali_utils::get_smali_code(r.get_dex_reader().get_buf().array(), cls_def_offset)
+		smali_utils::get_smali_code(r.get_dex_reader().get_buf().window(), cls_def_offset)
 	}
 }

@@ -54,4 +54,11 @@ pub trait IZipEntry {
 	/// `parser.getZipFile().getName() + ':' + fileName`. `FallbackZipEntry` does not override
 	/// it: `Object.toString()` (`jadx.zip.fallback.FallbackZipEntry@<identity hash hex>`).
 	fn to_jstring(&self) -> JStr;
+
+	/// Not Java (PORTING.md §33 E1): a zero-copy read-only view of this entry's bytes when the
+	/// implementor can give one (an uncompressed entry of a memory-mapped zip); otherwise `None`
+	/// and the caller uses `get_bytes`. Same bytes as `get_bytes`.
+	fn get_stored_view(&self) -> Option<jadx_java::java::nio::ByteBuffer> {
+		None
+	}
 }
