@@ -37,6 +37,22 @@ pub struct MethodInfo {
 	alias: Option<JStr>,
 }
 
+/// PORTING.md §34 F2: the final key fields `InfoStorage` reads to compare an entry.
+impl MethodInfo {
+	#[inline]
+	pub(crate) fn stored_hash(&self) -> i32 {
+		self.hash
+	}
+	#[inline]
+	pub(crate) fn stored_short_id(&self) -> &JStr {
+		&self.short_id
+	}
+	#[inline]
+	pub(crate) fn stored_decl_class(&self) -> ClassInfoId {
+		self.decl_class
+	}
+}
+
 const _: () = assert!(std::mem::size_of::<MethodInfo>() == 96);
 
 /// HotSpot's helpful NPE text for `name.equals(..)` on a null `MethodInfo.name`.
@@ -114,7 +130,7 @@ pub fn from_ref(root: &mut RootNode, method_ref: &mut dyn IMethodRef) -> MethodI
 	let short_id = make_short_id(&name, &args, Some(&return_type));
 	let name = Some(name);
 	let new_mth_key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, parent_class).clone());
-	let uniq_mth = match root.get_info_storage().find_method(&new_mth_key) {
+	let uniq_mth = match root.get_info_storage().find_method(&new_mth_key, &root.arenas) {
 		Some(prev) => prev,
 		None => {
 			drop(new_mth_key);
@@ -153,7 +169,7 @@ pub fn from_details_nullable(
 	// the relative order of kept slots are unchanged (PORTING.md 22f item 2).
 	let short_id = make_short_id_nullable(name.as_ref(), &args, Some(&ret_type));
 	let new_mth_key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
-	if let Some(prev) = root.get_info_storage().find_method(&new_mth_key) {
+	if let Some(prev) = root.get_info_storage().find_method(&new_mth_key, &root.arenas) {
 		return prev;
 	}
 	drop(new_mth_key);
@@ -181,7 +197,8 @@ fn alloc_new(
 	storage.dedup_arg_type(&mut ret_type);
 	let key = MethodInfoKey::new(short_id.clone(), ClassInfo::get_type(root, decl_class).clone());
 	let new_mth = MethodInfo::new(root, decl_class, name, args, ret_type, short_id);
-	root.get_info_storage_mut().put_method(new_mth, key)
+	let (storage, arenas) = root.info_storage_and_arenas();
+	storage.put_method(new_mth, key, arenas)
 }
 
 /// `name` is nullable (see the `name` field).

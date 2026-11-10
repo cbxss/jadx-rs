@@ -5895,6 +5895,44 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
       Smaller APKs (corpus, spotify, candycrush, vlc) never reach the new path.
       Artifacts: `jadx-rs-wt/artifacts/dexview`.
 
+34. **Memory diet 2 (wf/mem2).** Picked from a heaptrack profile of main 189e61f on ubereats
+    (`jadx-rs-wt/artifacts/prof/report.md`: live peak 4.05 GB, about half of it method bodies;
+    the two items below were the cheap, provably identical ones).
+    - **F1: `MethodThrowsAttr` set allocated on first add.** `list` is `Option<Box<HashSet>>`
+      (16 B instead of 136 B; 966k attributes live at the ubereats peak, most with no
+      exception). `new_empty()` replaces both `new MethodThrowsAttr(new HashSet<>())` sites;
+      `get_list_mut` creates the set with `HashSet::new()` on first use, which is the state the
+      eager empty set would have, so contents and iteration order are unchanged. Readers use
+      `list_iter()`. `mergeExceptions` is skipped while the set is not allocated (it changes
+      nothing on an empty set).
+    - **F2: ID-only `InfoStorage` tables.** `fields`, `uniqueMethods` and `methods` (uniq id) are
+      only looked up and inserted, never iterated, removed from or exposed, so their order cannot
+      reach output. They are now `hashbrown::HashTable`s of IDs (`(i32, MethodInfoId)` for
+      `methods`); an entry's key is read from the arena object (`MethodInfo` shortId + cached
+      hash, `FieldInfo` name/type, declaring `ClassInfo` type; all final in Java), so no key
+      copy and no per-entry Java-`HashMap` node is stored. Lookup uses Java's `hashCode` (as
+      the table hash) and `equals`. `put_by_uniq_id` keeps `put`'s replace semantics.
+      `hashbrown` (0.17, no default features) was already in `Cargo.lock` via indexmap.
+    - **Tests.** `MethodThrowsAttr` size assert; `f2_tables_match_reference_map` (3000 interning
+      calls checked against a std map; uniq-id put/replace). `cargo test --workspace`: 631 pass,
+      0 fail. Bridge: 1018 tests, pass 1011 / fail 7, pass->pass 1011, fail->fail 7.
+    - **Identity.** 14 corpus APKs: `.list` and udiff equal to `artifacts/deep/final`, 0 panics.
+      Play apps (7) and vlc: `diff -r` and log diff main vs F empty, rc 3 = 3.
+    - **Main (189e61f) vs F** (`-j 1`, one run each; max RSS KB, user s):
+
+      | app | max RSS | user s |
+      |---|---|---|
+      | ubereats | 4,719,244 → 4,463,820 (-5.4%) | 171.41 → 171.64 |
+      | doordash | 4,914,652 → 4,732,912 (-3.7%) | 179.56 → 180.35 |
+      | airbnb | 4,117,224 → 4,015,804 (-2.5%) | 181.80 → 182.71 |
+      | whatsapp | 3,958,188 → 3,857,116 (-2.6%) | 218.82 → 216.72 |
+      | spotify | 3,486,248 → 3,363,500 (-3.5%) | 118.21 → 117.57 |
+      | reddit | 3,105,260 → 2,952,340 (-4.9%) | 125.14 → 126.75 |
+      | duolingo | 2,553,716 → 2,455,156 (-3.9%) | 99.20 → 98.25 |
+      | vlc-3.7.2 | 914,876 → 862,124 (-5.8%) | |
+
+      Artifacts: `jadx-rs-wt/artifacts/mem2`.
+
 ## External libraries
 
 Java outside the JDK, and JDK areas `crate::java` doesn't otherwise cover, map to hand-written

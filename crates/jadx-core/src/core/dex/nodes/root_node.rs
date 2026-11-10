@@ -1295,6 +1295,12 @@ impl RootNode {
 		&mut self.info_storage
 	}
 
+	/// Not Java (PORTING.md §34 F2): the storage plus read access to the arenas its ID-only
+	/// tables compare against.
+	pub(crate) fn info_storage_and_arenas(&mut self) -> (&mut InfoStorage, &crate::ir::context::RootArenas) {
+		(&mut self.info_storage, &self.arenas)
+	}
+
 	pub fn get_cache_storage(&self) -> &CacheStorage {
 		&self.cache_storage
 	}

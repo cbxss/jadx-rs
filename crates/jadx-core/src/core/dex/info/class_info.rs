@@ -21,6 +21,14 @@ pub struct ClassInfo {
     alias: Option<ClassAliasInfo>,
 }
 
+/// PORTING.md §34 F2: the final `type` that `InfoStorage` reads to compare an entry.
+impl ClassInfo {
+    #[inline]
+    pub(crate) fn stored_type(&self) -> &ArgType {
+        &self.type_
+    }
+}
+
 impl ClassInfo {
     fn new(root: &mut RootNode, type_: ArgType, can_be_inner: bool) -> ClassInfoId {
         let this = root.arenas.class_infos.alloc(ClassInfo {

@@ -15,10 +15,18 @@ use crate::java::{JStr, JStrBuilder};
 /// constructor call site passes `new HashSet<>()`), `visited` is `bool` (no initializer, so `false`).
 /// The superclass `PinnedAttribute` has no fields. Stored as `AttrRef<MethodThrowsAttr>` (TYPES.tsv:
 /// equality `identity`, no `equals` / `hashCode` override, so no `PartialEq` is derived).
+///
+/// Layout (PORTING.md §34 F1): most methods throw nothing, so the set is boxed and only allocated
+/// on the first mutable access (`get_list_mut`); until then it reads as an empty set. A set
+/// created at that point by `HashSet::new()` is in exactly the state the eagerly created empty
+/// set would be in (no element was ever added before), so contents and iteration order are
+/// unchanged. 16 B instead of 136 B per attribute (most attributes of a large app hold no exception).
 pub struct MethodThrowsAttr {
-	list: HashSet<JStr>,
+	list: Option<Box<HashSet<JStr>>>,
 	visited: bool,
 }
+
+const _: () = assert!(std::mem::size_of::<MethodThrowsAttr>() == 16);
 
 crate::java_object!(MethodThrowsAttr, "jadx.core.dex.attributes.nodes.MethodThrowsAttr");
 
@@ -27,9 +35,15 @@ impl MethodThrowsAttr {
 	/// `visited` starts `false` (Java default for an uninitialized `boolean` field).
 	pub fn new(list: HashSet<JStr>) -> MethodThrowsAttr {
 		MethodThrowsAttr {
-			list,
+			list: Some(Box::new(list)),
 			visited: false,
 		}
+	}
+
+	/// `new MethodThrowsAttr(new HashSet<>())` (both Java call sites) without allocating the set
+	/// (PORTING.md §34 F1).
+	pub fn new_empty() -> MethodThrowsAttr {
+		MethodThrowsAttr { list: None, visited: false }
 	}
 
 	/// Java `public boolean isVisited()`.
@@ -42,16 +56,22 @@ impl MethodThrowsAttr {
 		self.visited = visited;
 	}
 
-	/// Java `public Set<String> getList()`: the internal set (live view), returned by reference
-	/// (PORTING.md "getter returning an internal list").
-	pub fn get_list(&self) -> &HashSet<JStr> {
-		&self.list
+	/// Java `public Set<String> getList()`, read side: the set's elements in its iteration order
+	/// (nothing for a set not yet allocated, which is empty; PORTING.md §34 F1).
+	pub fn list_iter(&self) -> impl Iterator<Item = &JStr> {
+		self.list.iter().flat_map(|l| l.iter())
 	}
 
 	/// Java `public Set<String> getList()`, mutable live view (callers add to / merge into the
-	/// returned set in place, e.g. MethodThrowsVisitor).
+	/// returned set in place, e.g. MethodThrowsVisitor). Allocates the empty set on first use.
 	pub fn get_list_mut(&mut self) -> &mut HashSet<JStr> {
-		&mut self.list
+		self.list.get_or_insert_with(|| Box::new(HashSet::new()))
+	}
+
+	/// `getList()` for in-place work that is a no-op on an empty set (`mergeExceptions`):
+	/// `None` while the set is not allocated, so such work does not allocate it.
+	pub fn get_list_mut_if_allocated(&mut self) -> Option<&mut HashSet<JStr>> {
+		self.list.as_deref_mut()
 	}
 
 	/// Java `public IJadxAttrType<MethodThrowsAttr> getAttrType()`: `return AType.METHOD_THROWS;`.
@@ -66,7 +86,7 @@ impl MethodThrowsAttr {
 		let mut sb = JStrBuilder::new();
 		sb.append_str("THROWS:");
 		sb.append_char('[' as u16);
-		for (i, exc) in self.list.iter().enumerate() {
+		for (i, exc) in self.list_iter().enumerate() {
 			if i > 0 {
 				sb.append_str(", ");
 			}

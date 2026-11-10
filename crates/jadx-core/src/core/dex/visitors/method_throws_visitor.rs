@@ -109,7 +109,7 @@ impl MethodThrowsVisitor {
 		let mut attr: Option<AttrRef<MethodThrowsAttr>> =
 			cx.root.arenas.methods[mth].get::<MethodThrowsAttr>(&a_type::METHOD_THROWS);
 		if attr.is_none() {
-			let new_attr: AttrRef<MethodThrowsAttr> = AttrRef::new(MethodThrowsAttr::new(HashSet::new()));
+			let new_attr: AttrRef<MethodThrowsAttr> = AttrRef::new(MethodThrowsAttr::new_empty());
 			cx.root.arenas.methods[mth].add_attr_i_jadx_attribute(new_attr.clone().upcast(|a| a as _));
 			attr = Some(new_attr);
 		}
@@ -147,7 +147,11 @@ impl MethodThrowsVisitor {
 			MethodNode::add_warn_comment_string(cx.root, mth, msg.build());
 		}
 		let mut guard = attr.get();
-		self.merge_exceptions(cx.root, guard.get_list_mut());
+		// PORTING.md §34 F1: mergeExceptions changes nothing on an empty set; a set that was never
+		// allocated is empty.
+		if let Some(exc_set) = guard.get_list_mut_if_allocated() {
+			self.merge_exceptions(cx.root, exc_set);
+		}
 		Ok(())
 	}
 
@@ -358,7 +362,7 @@ impl MethodThrowsVisitor {
 					// Snapshot of cAttr's set: visitThrows locks mth's attribute, which is the same
 					// object when cMth == mth. In that case every element added is already present,
 					// so Java's live iteration sees no modification either.
-					let c_list: Vec<JStr> = c_attr.get().get_list().iter().cloned().collect();
+					let c_list: Vec<JStr> = c_attr.get().list_iter().cloned().collect();
 					if !c_list.is_empty() {
 						for arg_type_str in c_list.iter() {
 							self.visit_throws(cx.root, mth, &arg_type::object(arg_type_str), excluded_exceptions);
