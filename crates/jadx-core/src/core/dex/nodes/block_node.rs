@@ -39,6 +39,7 @@ use crate::ir::{BlockId, InsnId, LoopId};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
 // JAVA: needs crate::java::util::BitSet (not yet in shared core; same path as empty_bit_set.rs).
 use crate::java::util::BitSet;
+use crate::java::thin_vec::ThinVec;
 use crate::java::hash::JavaHash;
 use crate::java::{JList, JStr, JStrBuilder};
 use crate::jthrow;
@@ -81,6 +82,21 @@ pub struct BlockNode {
 	/// `CleanSuccessors::SameAsSuccessors`, `None` without it `CleanSuccessors::Unset`.
 	clean_own: Option<Box<JList<BlockId>>>,
 
+	/// `cleanSuccessors != null` (see `clean_own`).
+	clean_set: bool,
+	// The dominance fields (`doms`, `domFrontier`, `postDoms`, `idom`, `iPostDom`, `dominatesOn`)
+	// are in `MethodBody.block_dom` (`BlockDom`, PORTING.md §35 R3).
+}
+
+// Layout check (PORTING.md 23 M2, 25 L5, 26 B7, §35 R3): boxed rare `cleanSuccessors` list, 24 B
+// `JList`s (26 B6), dominance fields in `BlockDom` (184 -> 112 B).
+const _: () = assert!(std::mem::size_of::<BlockNode>() == 112);
+
+/// Not Java (PORTING.md §35 R3): the dominance fields of one `BlockNode`, stored beside the block
+/// in `MethodBody.block_dom` (same index as the `BlockId`). Only passes read them; when a class is
+/// parked after all of its passes (`Unit::release_parked_analysis`), the table is freed and marked
+/// released, and a later read panics with "released dominance: " (`java_try` re-raises it).
+pub struct BlockDom {
 	/// All dominators, excluding self
 	doms: Option<BitSet>,
 
@@ -98,16 +114,69 @@ pub struct BlockNode {
 	/// Immediate post dominator (`NO_BLOCK` = null).
 	i_post_dom: u32,
 
-	/// `cleanSuccessors != null` (see `clean_own`).
-	clean_set: bool,
-
 	/// Blocks on which dominates this block
 	dominates_on: JList<BlockId>,
 }
 
-// Layout check (PORTING.md 23 M2, 25 L5, 26 B7): 16 B `BitSet`s, boxed rare `cleanSuccessors` list and
-// non-empty `postDoms`, `u32` block references, 24 B `JList`s (26 B6).
-const _: () = assert!(std::mem::size_of::<BlockNode>() == 184);
+const _: () = assert!(std::mem::size_of::<BlockDom>() == 72);
+
+/// Not Java (PORTING.md §35 R3): `MethodBody.block_dom`, one `BlockDom` per block. A `ThinVec`
+/// (8 B in `MethodBody`); `ThinVec::released()` marks a released table.
+#[derive(Default)]
+pub struct BlockDoms(ThinVec<BlockDom>);
+
+impl BlockDoms {
+	#[inline]
+	fn get(&self, b: BlockId) -> &BlockDom {
+		if self.0.is_released() {
+			released_dom_read();
+		}
+		&self.0[b.0 as usize]
+	}
+
+	#[inline]
+	fn get_mut(&mut self, b: BlockId) -> &mut BlockDom {
+		if self.0.is_released() {
+			released_dom_read();
+		}
+		&mut self.0[b.0 as usize]
+	}
+
+	/// Free the table of a parked body and mark it released.
+	pub fn release(&mut self) {
+		self.0 = ThinVec::released();
+	}
+
+	/// Give back the doubling slack (PORTING.md 23 M1); contents unchanged.
+	pub fn shrink_exact(&mut self) {
+		self.0.shrink_exact();
+	}
+
+	/// The block IDs the table holds (sweep tracing; blocks are never swept).
+	pub fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		for d in self.0.iter() {
+			d.trace(m);
+		}
+	}
+}
+
+/// PORTING.md 25 L1: the body IDs this object holds (blocks are never swept).
+impl crate::ir::sweep::Trace for BlockDom {
+	fn trace(&self, m: &mut crate::ir::sweep::Marker) {
+		use crate::ir::sweep::Trace as _;
+		opt_block(self.idom).trace(m);
+		opt_block(self.i_post_dom).trace(m);
+		self.dominates_on.trace(m);
+	}
+}
+
+/// A read or write of a released `BlockDoms` (PORTING.md §35 R3).
+#[cold]
+#[inline(never)]
+fn released_dom_read() -> ! {
+	panic!("released dominance: dominance data of a parked body was used after its class was parked (PORTING.md §35 R3)");
+}
 
 /// Null `idom` / `iPostDom` (block IDs are arena indices, far below `u32::MAX`).
 const NO_BLOCK: u32 = u32::MAX;
@@ -149,14 +218,23 @@ impl BlockNode {
 			predecessors: JList::with_capacity(1),
 			successors: JList::with_capacity(1),
 			clean_own: None,
-			doms: Some(empty_bit_set::empty()),
-			dom_frontier: None,
-			post_doms: None,
-			idom: NO_BLOCK,
-			i_post_dom: NO_BLOCK,
 			clean_set: false,
-			dominates_on: JList::with_capacity(3),
 		});
+		{
+			let dom = &mut cx.body_mut().block_dom.0;
+			if dom.is_released() {
+				released_dom_read();
+			}
+			debug_assert_eq!(dom.len(), id.0 as usize, "BlockDom index != BlockId");
+			dom.push(BlockDom {
+				doms: Some(empty_bit_set::empty()),
+				dom_frontier: None,
+				post_doms: None,
+				idom: NO_BLOCK,
+				i_post_dom: NO_BLOCK,
+				dominates_on: JList::with_capacity(3),
+			});
+		}
 		// JAVA: `impl JavaHash for BlockId` hashes by arena index, which must equal `cid`
 		// (`mth.getNextBlockCId()`, counted in creation order and reset with the body arena).
 		// Only DotGraphUtils' debug-only `new BlockNode(0, 0, 0)` breaks this.
@@ -219,11 +297,6 @@ impl BlockNode {
 		}
 	}
 
-	/// `this.isDominator(block)` where `block.getPos() == block_pos`.
-	#[inline]
-	pub(crate) fn is_dominator_pos(&self, block_pos: i32) -> bool {
-		self.doms.as_ref().expect("NPE: BlockNode.doms").get_int(block_pos)
-	}
 
 	/// Java `public int getCId()`.
 	pub fn get_c_id(cx: &Ctx<'_>, this: BlockId) -> i32 {
@@ -328,9 +401,10 @@ impl BlockNode {
 			node.set_clean_successors(clean);
 			let predecessors = std::mem::take(&mut node.predecessors);
 			node.predecessors = lock_list(predecessors);
-			let dominates_on = std::mem::take(&mut node.dominates_on);
-			node.dominates_on = lock_list(dominates_on);
-			if cx.body().blocks[this].dom_frontier.is_none() {
+			let dom = cx.body_mut().block_dom.get_mut(this);
+			let dominates_on = std::mem::take(&mut dom.dominates_on);
+			dom.dominates_on = lock_list(dominates_on);
+			if cx.body().block_dom.get(this).dom_frontier.is_none() {
 				jthrow!(JADX_RUNTIME_EXCEPTION, "Dominance frontier not set for block: {}", Self::to_jstring(cx, this));
 			}
 			Ok(())
@@ -399,29 +473,35 @@ impl BlockNode {
 	/// Check if 'block' dominated on this node
 	#[inline]
 	pub fn is_dominator(cx: &Ctx<'_>, this: BlockId, block: BlockId) -> bool {
-		let blocks = &cx.body().blocks;
-		let pos = blocks[block].pos;
-		blocks[this].doms.as_ref().expect("NPE: BlockNode.doms").get_int(pos)
+		let body = cx.body();
+		let pos = body.blocks[block].pos;
+		body.block_dom.get(this).doms.as_ref().expect("NPE: BlockNode.doms").get_int(pos)
+	}
+
+	/// `this.isDominator(block)` where `block.getPos() == block_pos`.
+	#[inline]
+	pub(crate) fn is_dominator_pos(cx: &Ctx<'_>, this: BlockId, block_pos: i32) -> bool {
+		cx.body().block_dom.get(this).doms.as_ref().expect("NPE: BlockNode.doms").get_int(block_pos)
 	}
 
 	/// Dominators of this node (exclude itself)
 	pub fn get_doms<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a BitSet {
-		cx.body().blocks[this].doms.as_ref().expect("NPE: BlockNode.doms")
+		cx.body().block_dom.get(this).doms.as_ref().expect("NPE: BlockNode.doms")
 	}
 
 	/// Java `getDoms()` for the caller that null-checks it (DominatorTree.java:120).
 	pub fn get_doms_nullable<'a>(cx: &'a Ctx<'_>, this: BlockId) -> Option<&'a BitSet> {
-		cx.body().blocks[this].doms.as_ref()
+		cx.body().block_dom.get(this).doms.as_ref()
 	}
 
 	/// Java `public void setDoms(BitSet doms)`.
 	pub fn set_doms(cx: &mut Ctx<'_>, this: BlockId, doms: Option<BitSet>) {
-		cx.body_mut().blocks[this].doms = doms;
+		cx.body_mut().block_dom.get_mut(this).doms = doms;
 	}
 
 	/// Java `public BitSet getPostDoms()`.
 	pub fn get_post_doms<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a BitSet {
-		match &cx.body().blocks[this].post_doms {
+		match &cx.body().block_dom.get(this).post_doms {
 			Some(bs) => bs,
 			None => &EMPTY_POST_DOMS,
 		}
@@ -431,59 +511,59 @@ impl BlockNode {
 	/// stored as `None`: every such value is equal and no caller mutates `postDoms` in place
 	/// (`get_post_doms` is read-only), so it reads back the same.
 	pub fn set_post_doms(cx: &mut Ctx<'_>, this: BlockId, post_doms: BitSet) {
-		cx.body_mut().blocks[this].post_doms = if post_doms.is_empty_kind() { None } else { Some(Box::new(post_doms)) };
+		cx.body_mut().block_dom.get_mut(this).post_doms = if post_doms.is_empty_kind() { None } else { Some(Box::new(post_doms)) };
 	}
 
 	/// Java `public BitSet getDomFrontier()` (`null` until set).
 	pub fn get_dom_frontier<'a>(cx: &'a Ctx<'_>, this: BlockId) -> Option<&'a BitSet> {
-		cx.body().blocks[this].dom_frontier.as_ref()
+		cx.body().block_dom.get(this).dom_frontier.as_ref()
 	}
 
 	/// `_mut` twin of `getDomFrontier()`: Java callers mutate the returned BitSet
 	/// (DominatorTree.java:159-164 `addToDF`).
 	pub fn get_dom_frontier_mut<'a>(cx: &'a mut Ctx<'_>, this: BlockId) -> Option<&'a mut BitSet> {
-		cx.body_mut().blocks[this].dom_frontier.as_mut()
+		cx.body_mut().block_dom.get_mut(this).dom_frontier.as_mut()
 	}
 
 	/// Java `public void setDomFrontier(BitSet domFrontier)`.
 	pub fn set_dom_frontier(cx: &mut Ctx<'_>, this: BlockId, dom_frontier: Option<BitSet>) {
-		cx.body_mut().blocks[this].dom_frontier = dom_frontier;
+		cx.body_mut().block_dom.get_mut(this).dom_frontier = dom_frontier;
 	}
 
 	/// Immediate dominator
 	pub fn get_i_dom(cx: &Ctx<'_>, this: BlockId) -> Option<BlockId> {
-		opt_block(cx.body().blocks[this].idom)
+		opt_block(cx.body().block_dom.get(this).idom)
 	}
 
 	/// Java `public void setIDom(BlockNode idom)`.
 	pub fn set_i_dom(cx: &mut Ctx<'_>, this: BlockId, idom: Option<BlockId>) {
-		cx.body_mut().blocks[this].idom = raw_block(idom);
+		cx.body_mut().block_dom.get_mut(this).idom = raw_block(idom);
 	}
 
 	/// Java `public BlockNode getIPostDom()`.
 	pub fn get_i_post_dom(cx: &Ctx<'_>, this: BlockId) -> Option<BlockId> {
-		opt_block(cx.body().blocks[this].i_post_dom)
+		opt_block(cx.body().block_dom.get(this).i_post_dom)
 	}
 
 	/// Java `public void setIPostDom(BlockNode iPostDom)`.
 	pub fn set_i_post_dom(cx: &mut Ctx<'_>, this: BlockId, i_post_dom: Option<BlockId>) {
-		cx.body_mut().blocks[this].i_post_dom = raw_block(i_post_dom);
+		cx.body_mut().block_dom.get_mut(this).i_post_dom = raw_block(i_post_dom);
 	}
 
 	/// Java `public List<BlockNode> getDominatesOn()` (live list).
 	pub fn get_dominates_on<'a>(cx: &'a Ctx<'_>, this: BlockId) -> &'a [BlockId] {
-		&cx.body().blocks[this].dominates_on
+		&cx.body().block_dom.get(this).dominates_on
 	}
 
 	/// `_mut` twin of `getDominatesOn()`: Java callers mutate the returned list
 	/// (BlockProcessor.java:854 `clear()`); after `lock()` the list is unmodifiable.
 	pub fn get_dominates_on_mut<'a>(cx: &'a mut Ctx<'_>, this: BlockId) -> &'a mut JList<BlockId> {
-		&mut cx.body_mut().blocks[this].dominates_on
+		&mut cx.body_mut().block_dom.get_mut(this).dominates_on
 	}
 
 	/// Java `public void addDominatesOn(BlockNode block)`.
 	pub fn add_dominates_on(cx: &mut Ctx<'_>, this: BlockId, block: BlockId) {
-		cx.body_mut().blocks[this].dominates_on.add(block);
+		cx.body_mut().block_dom.get_mut(this).dominates_on.add(block);
 	}
 
 	/// Java `public boolean isSynthetic()`.
@@ -607,8 +687,37 @@ impl crate::ir::sweep::Trace for BlockNode {
 		// Block references: blocks are never swept.
 		self.predecessors.trace(m);
 		self.successors.trace(m);
-		opt_block(self.idom).trace(m);
-		opt_block(self.i_post_dom).trace(m);
-		self.dominates_on.trace(m);
+	}
+}
+
+#[cfg(test)]
+mod r3_tests {
+	use super::{BlockDom, BlockDoms, NO_BLOCK};
+	use crate::ir::ids::BlockId;
+	use crate::java::JList;
+
+	#[test]
+	fn r3_released_dominance_fails_the_run() {
+		let mut d = BlockDoms::default();
+		d.0.push(BlockDom {
+			doms: None,
+			dom_frontier: None,
+			post_doms: None,
+			idom: NO_BLOCK,
+			i_post_dom: 7,
+			dominates_on: JList::new(),
+		});
+		assert_eq!(d.get(BlockId(0)).i_post_dom, 7);
+		d.shrink_exact();
+		d.release();
+		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			let _ = crate::java::exceptions::java_try(|| {
+				let _ = d.get(BlockId(0)).idom;
+				Ok(())
+			});
+		}));
+		let p = r.expect_err("read of released dominance must not be caught by java_try");
+		let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+		assert!(msg.starts_with("released dominance: "), "{msg}");
 	}
 }

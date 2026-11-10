@@ -46,11 +46,17 @@ pub struct SSAVar {
     code_var: OptId<CodeVarId>,
 }
 
-// Layout check (PORTING.md 23 M2, M4, §32 D6): boxed `used_in_phi`, `Vec`-backed `TypeInfo.bounds`,
+// Layout check (PORTING.md 23 M2, M4, §32 D6, §35 R2): boxed `used_in_phi`, `ThinVec`-backed
+// `TypeInfo.bounds` (80 -> 64 B),
 // 4 B `code_var` (88 -> 80 B).
-const _: () = assert!(std::mem::size_of::<SSAVar>() == 80);
+const _: () = assert!(std::mem::size_of::<SSAVar>() == 64);
 
 impl SSAVar {
+    /// Not Java (PORTING.md §35 R2): free this variable's type bounds (`TypeBounds::release`).
+    pub fn release_bounds(&mut self) {
+        self.type_info.release_bounds();
+    }
+
     pub fn new(cx: &mut Ctx<'_>, reg_num: i32, v: i32, assign: ArgId) -> SsaVarId {
         let type_info = TypeInfo::new();
         let this = cx.body_mut().ssa_vars.alloc(Self {

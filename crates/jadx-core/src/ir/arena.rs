@@ -265,6 +265,15 @@ impl<T> Store<T> {
 		}
 	}
 
+	/// Every object not freed by a sweep (audit-dead ones included), in no particular order.
+	fn items_mut(&mut self) -> &mut [T] {
+		if self.is_sparse() {
+			&mut self.sparse_mut().expect("sparse").items
+		} else {
+			self.dense_mut()
+		}
+	}
+
 	fn get2_mut(&mut self, a: usize, b: usize) -> (&mut T, &mut T) {
 		assert_ne!(a, b, "get2_mut on the same object");
 		let (items, ai, bi): (&mut [T], usize, usize) = if self.is_sparse() {
@@ -462,6 +471,12 @@ impl<I: ArenaId, T> Arena<I, T> {
 	/// Two distinct objects mutably at once (e.g. `a.copyFrom(b)` within one arena).
 	pub fn get2_mut(&mut self, a: I, b: I) -> (&mut T, &mut T) {
 		self.store.get2_mut(a.index(), b.index())
+	}
+
+	/// Not Java (PORTING.md §35 R2): every object a sweep has not freed, in no particular order
+	/// (for whole-arena updates that do not depend on order).
+	pub fn items_mut(&mut self) -> &mut [T] {
+		self.store.items_mut()
 	}
 
 	/// Number of IDs handed out (swept ones included): the next `alloc` returns this ID.
