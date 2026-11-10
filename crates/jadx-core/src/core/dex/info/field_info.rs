@@ -19,6 +19,22 @@ pub struct FieldInfo {
     alias: Option<JStr>,
 }
 
+/// PORTING.md §34 F2: the final key fields `InfoStorage` reads to compare an entry.
+impl FieldInfo {
+    #[inline]
+    pub(crate) fn stored_name(&self) -> &JStr {
+        &self.name
+    }
+    #[inline]
+    pub(crate) fn stored_type(&self) -> &ArgType {
+        &self.type_
+    }
+    #[inline]
+    pub(crate) fn stored_decl_class(&self) -> ClassInfoId {
+        self.decl_class
+    }
+}
+
 fn field(root: &RootNode, id: FieldInfoId) -> &FieldInfo {
     &root.arenas.field_infos[id]
 }
@@ -45,7 +61,7 @@ pub fn from(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: Arg
 /// returned object and the relative order of kept slots are unchanged (PORTING.md 22f item 1).
 fn intern(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgType) -> FieldInfoId {
     let key = FieldInfoKey::new(name.clone(), type_.clone(), ClassInfo::get_type(root, decl_class).clone());
-    if let Some(f) = root.get_info_storage().find_field(&key) {
+    if let Some(f) = root.get_info_storage().find_field(&key, &root.arenas) {
         return f;
     }
     // Not Java (PORTING.md 26 B2): the new object and its key share the interned name.
@@ -56,7 +72,8 @@ fn intern(root: &mut RootNode, decl_class: ClassInfoId, name: JStr, type_: ArgTy
     root.get_info_storage_mut().dedup_arg_type(&mut type_);
     let key = FieldInfoKey::new(name.clone(), type_.clone(), ClassInfo::get_type(root, decl_class).clone());
     let field = FieldInfo::new(root, decl_class, name, type_);
-    root.get_info_storage_mut().put_field(field, key)
+    let (storage, arenas) = root.info_storage_and_arenas();
+    storage.put_field(field, key, arenas)
 }
 
 pub fn from_ref(root: &mut RootNode, field_ref: &dyn IFieldRef) -> FieldInfoId {

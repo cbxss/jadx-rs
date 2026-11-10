@@ -1004,7 +1004,7 @@ impl MethodNode {
 		let throws_attr = m.get::<MethodThrowsAttr>(&a_type::METHOD_THROWS);
 		if let Some(throws_attr) = throws_attr {
 			// Utils.collectionMap over the HashSet, in its iteration order
-			let list: Vec<JStr> = throws_attr.get().get_list().iter().cloned().collect();
+			let list: Vec<JStr> = throws_attr.get().list_iter().cloned().collect();
 			return utils::collection_map(&list, |s| arg_type::object(s));
 		}
 		let exceptions_attr = m.get::<ExceptionsAttr>(&jadx_attr_type::EXCEPTIONS);

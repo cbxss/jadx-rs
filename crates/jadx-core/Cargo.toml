@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# PORTING.md §34 F2: ID-only lookup tables in InfoStorage (raw `HashTable`; already in Cargo.lock via indexmap).
+hashbrown = { version = "0.17", default-features = false }
 indexmap = "2"
 jadx-java = { path = "../jadx-java" }
 jadx-input-api = { path = "../jadx-input-api" }

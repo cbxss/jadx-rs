@@ -780,7 +780,7 @@ pub(crate) mod tests {
 			body_epoch: Epoch::default(),
 		});
 		root.arenas.classes[c].methods.as_mut().expect("methods").add(m);
-		let throws: AttrRef<MethodThrowsAttr> = AttrRef::new(MethodThrowsAttr::new(HashSet::new()));
+		let throws: AttrRef<MethodThrowsAttr> = AttrRef::new(MethodThrowsAttr::new_empty());
 		throws.get().set_visited(true);
 		root.arenas.methods[m].add_attr_i_jadx_attribute(throws.upcast(|a| a as _));
 		m
