@@ -428,6 +428,28 @@ impl Unit {
 		}
 	}
 
+	/// Not Java (PORTING.md §35 R2, R3): free the type bounds (R2) and the dominance table (R3) of
+	/// every loaded body of this unit whose top-level class is `PROCESS_COMPLETE` (all passes ran;
+	/// only passes read them, and a class processed again reloads its bodies). Called with the
+	/// sweep, where no pass of this unit is on the stack, and before it, so that objects only the
+	/// bounds held are swept too.
+	pub fn release_parked_analysis(&mut self, root: &RootNode) {
+		use crate::core::dex::nodes::process_state::ProcessState;
+		for entry in self.bodies.iter_mut() {
+			let cls = MethodNode::get_parent_class(root, entry.mth);
+			let top = ClassNode::get_top_parent_class(root, cls);
+			if ClassNode::get_state(root, top) != ProcessState::PROCESS_COMPLETE {
+				continue;
+			}
+			if let Some(body) = entry.live_mut() {
+				for v in body.ssa_vars.items_mut() {
+					v.release_bounds();
+				}
+				body.block_dom.release();
+			}
+		}
+	}
+
 	/// Not Java (PORTING.md 23 M1): trim every arena of every loaded body of this unit, and the
 	/// unit's `code_vars`, to exact capacity. Called where a class is left loaded after
 	/// processing (`ProcessClass.process`); layout only, IDs and contents are unchanged.
@@ -858,6 +880,8 @@ pub struct MethodBody {
 	pub regions: Arena<RegionId, AbstractRegion>,
 	pub conds: Arena<CondId, IfCondition>,
 	pub compares: Arena<CompareId, Compare>,
+	/// Not Java (PORTING.md §35 R3): the dominance fields of each block (`BlockDom`), by `BlockId`.
+	pub block_dom: crate::core::dex::nodes::block_node::BlockDoms,
 	/// The arenas most bodies never allocate in (`rare()` / `rare_mut()`); `None` until the first
 	/// allocation in one of them. Layout only (PORTING.md 23 M2).
 	rare: Option<Box<RareArenas>>,
@@ -1049,6 +1073,7 @@ impl MethodBody {
 		for id in self.blocks.ids() {
 			self.blocks[id].trace(m);
 		}
+		self.block_dom.trace(m);
 		if let Some(rare) = self.rare.as_deref() {
 			for id in rare.insn_containers.ids() {
 				rare.insn_containers[id].trace(m);
@@ -1089,6 +1114,7 @@ impl MethodBody {
 	/// Not Java (PORTING.md 23 M1): `Arena::shrink_exact` on every arena of this body.
 	pub fn shrink_arenas(&mut self) {
 		self.blocks.shrink_exact();
+		self.block_dom.shrink_exact();
 		self.insns.shrink_exact();
 		self.args.shrink_exact();
 		self.ssa_vars.shrink_exact();
@@ -1118,6 +1144,7 @@ impl MethodBody {
 			regions: Arena::new(),
 			conds: Arena::new(),
 			compares: Arena::new(),
+			block_dom: Default::default(),
 			rare: None,
 			this_arg: OptId::NONE,
 			args_list: None,

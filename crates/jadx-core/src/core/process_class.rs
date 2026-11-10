@@ -489,6 +489,9 @@ fn retained_unit(cx: &mut Ctx<'_>, busy: u32) {
 	}
 	cx.unit.sweep_pending = false;
 	if !unit_on_stack(cx, busy) {
+		// PORTING.md §35 R2/R3: analysis data of parked bodies first, so the sweep also frees what
+		// only it held.
+		cx.unit.release_parked_analysis(cx.root);
 		cx.unit.sweep(cx.root);
 	}
 	cx.unit.compact_bodies();

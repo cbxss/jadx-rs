@@ -26,6 +26,12 @@ unsafe impl<T: Sync> Sync for ThinVec<T> {}
 
 const _: () = assert!(std::mem::size_of::<ThinVec<u64>>() == 8);
 
+/// Not Java (PORTING.md §35 R2): the shared header of every released `ThinVec` (`released()`).
+/// A live block always has `cap > 0`, so `cap == 0` marks this one; it is never written or freed.
+#[repr(C, align(16))]
+struct ReleasedHeader(Header);
+static RELEASED: ReleasedHeader = ReleasedHeader(Header { len: 0, cap: 0 });
+
 impl<T> Default for ThinVec<T> {
 	fn default() -> Self {
 		ThinVec::new()
@@ -36,6 +42,59 @@ impl<T> ThinVec<T> {
 	/// Empty, no allocation.
 	pub const fn new() -> Self {
 		ThinVec { ptr: None, _t: PhantomData }
+	}
+
+	/// Not Java (PORTING.md §35 R2): an empty vector marked as released (its data was freed on
+	/// purpose and must not be read again). No allocation; reads see an empty slice, so owners
+	/// check `is_released` first; growing it panics.
+	pub fn released() -> Self {
+		const { assert!(std::mem::align_of::<T>() <= 16) };
+		ThinVec { ptr: Some(NonNull::from(&RELEASED.0)), _t: PhantomData }
+	}
+
+	/// Whether this is a `released()` vector.
+	#[inline]
+	pub fn is_released(&self) -> bool {
+		match self.ptr {
+			Some(p) => std::ptr::eq(p.as_ptr(), &RELEASED.0),
+			None => false,
+		}
+	}
+
+	/// `Vec::reserve_exact`: room for `additional` more elements, exactly.
+	pub fn reserve_exact(&mut self, additional: usize) {
+		let need = self.len().checked_add(additional).expect("ThinVec capacity overflow");
+		if need > self.capacity() {
+			self.reserve_exact_total(need);
+		}
+	}
+
+	/// Moves the elements into a block of exactly `len` (none when empty). A plain `realloc` is not
+	/// enough: mimalloc keeps a block in place when the new size is at least half the old one.
+	pub fn shrink_exact(&mut self) {
+		let len = self.len();
+		if self.is_released() || self.ptr.is_none() || len == self.capacity() {
+			return;
+		}
+		let mut exact: ThinVec<T> = ThinVec::with_capacity(len);
+		unsafe {
+			ptr::copy_nonoverlapping(self.data(), exact.data(), len);
+			exact.set_len(len);
+			self.set_len(0);
+		}
+		*self = exact;
+	}
+
+	/// `Vec::clear`: drops the elements, keeps the block.
+	pub fn clear(&mut self) {
+		let len = self.len();
+		if len == 0 {
+			return;
+		}
+		unsafe {
+			self.set_len(0);
+			ptr::drop_in_place(std::slice::from_raw_parts_mut(self.data(), len));
+		}
 	}
 
 	/// `cap == 0`: no allocation.
@@ -100,6 +159,7 @@ impl<T> ThinVec<T> {
 
 	/// Grows the block to exactly `new_cap` elements (`new_cap` > current capacity).
 	fn reserve_exact_total(&mut self, new_cap: usize) {
+		assert!(!self.is_released(), "released ThinVec grown");
 		assert!(new_cap <= u32::MAX as usize, "ThinVec capacity overflow");
 		let (new_layout, _) = Self::layout(new_cap);
 		let len = self.len() as u32;
@@ -181,6 +241,18 @@ impl<T> From<Vec<T>> for ThinVec<T> {
 	}
 }
 
+/// `Vec::clone`: capacity is the length (an empty vector, or a released one, clones to an
+/// unallocated empty vector).
+impl<T: Clone> Clone for ThinVec<T> {
+	fn clone(&self) -> Self {
+		let mut t = ThinVec::with_capacity(self.len());
+		for x in self.iter() {
+			t.push(x.clone());
+		}
+		t
+	}
+}
+
 impl<T> Deref for ThinVec<T> {
 	type Target = [T];
 	#[inline]
@@ -206,6 +278,9 @@ impl<'a, T> IntoIterator for &'a ThinVec<T> {
 
 impl<T> Drop for ThinVec<T> {
 	fn drop(&mut self) {
+		if self.is_released() {
+			return;
+		}
 		if let Some(p) = self.ptr {
 			unsafe {
 				ptr::drop_in_place(std::slice::from_raw_parts_mut(self.data(), self.len()));
@@ -238,5 +313,39 @@ mod tests {
 		assert_eq!(Rc::strong_count(&marker), 1);
 		let e: ThinVec<u8> = ThinVec::new();
 		assert!(e.is_empty() && e.iter().next().is_none());
+	}
+
+	#[test]
+	fn released_reserve_clear_clone() {
+		let marker = Rc::new(());
+		let mut v: ThinVec<Rc<()>> = ThinVec::new();
+		v.reserve_exact(1);
+		assert_eq!(v.capacity(), 1);
+		v.push(marker.clone());
+		v.reserve_exact(1);
+		assert_eq!(v.capacity(), 2);
+		let c = v.clone();
+		assert_eq!((c.len(), c.capacity()), (1, 1));
+		v.clear();
+		assert!(v.is_empty() && v.capacity() == 2);
+		assert_eq!(Rc::strong_count(&marker), 2);
+		drop(c);
+		assert_eq!(Rc::strong_count(&marker), 1);
+		let r: ThinVec<Rc<()>> = ThinVec::released();
+		assert!(r.is_released() && r.is_empty() && !v.is_released());
+		assert!(!r.clone().is_released());
+		drop(r);
+		let mut s: ThinVec<Rc<()>> = ThinVec::new();
+		for _ in 0..5 {
+			s.push(marker.clone());
+		}
+		s.shrink_exact();
+		assert_eq!((s.len(), s.capacity()), (5, 5));
+		s.clear();
+		s.shrink_exact();
+		assert_eq!(s.capacity(), 0);
+		assert_eq!(Rc::strong_count(&marker), 1);
+		let mut r2: ThinVec<u64> = ThinVec::released();
+		assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r2.push(1))).is_err());
 	}
 }

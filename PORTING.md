@@ -5932,6 +5932,57 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
       | vlc-3.7.2 | 914,876 → 862,124 (-5.8%) | |
 
       Artifacts: `jadx-rs-wt/artifacts/mem2`.
+35. **Method-body analysis data released at park (wf/body).** Plan and census:
+    `jadx-rs-wt/artifacts/body/census.md` (from the 189e61f ubereats profile). The peak is set by
+    the bodies of K1 classes (27a) parked between their processing and their own codegen; Java
+    keeps them whole and they must stay (22a). Two kinds of data in them are read only by passes,
+    so they are freed when the class is parked: at `retained_unit`, when no pass of the unit is
+    on the stack (the sweep's guard), `Unit::release_parked_analysis` visits every loaded body
+    whose top-level class is `PROCESS_COMPLETE` and releases them, then the sweep runs (it also
+    frees the args and other objects only the released data held). A class processed again
+    reloads fresh bodies; codegen and the cross-class readers of 27b read neither kind. A read
+    after the release panics with a prefix `java_try` re-raises (`released bounds: `,
+    `released dominance: `), so a missed reader fails the run instead of changing output.
+    - **R2: type bounds.** `TypeInfo.bounds` (`TypeBounds`) is a `ThinVec` (8 B; `TypeInfo`
+      32 -> 16 B, `SSAVar` 80 -> 64 B). Readers of bounds: TypeInferenceVisitor, FixTypesVisitor,
+      TypeSearch, and `TypeUpdate.inBounds` through every later `TypeUpdate.apply`
+      (MethodInvokeVisitor, OverrideMethodVisitor, DebugInfoApplyVisitor, ProcessVariables, ...):
+      all passes, so the release cannot be at FinishTypeInference, only at park.
+      `ThinVec::released()` (a shared static header with `cap == 0`, never written or freed)
+      marks a released set; `ThinVec` also gained `reserve_exact`, `clear`, `shrink_exact` and
+      `Clone`. Growth of the set is unchanged (1, 2, 3, 4, then doubling).
+    - **R3: dominance fields.** `doms`, `domFrontier`, `postDoms`, `idom`, `iPostDom` and
+      `dominatesOn` move from `BlockNode` to `MethodBody.block_dom` (`BlockDoms`, a `ThinVec` of
+      `BlockDom` indexed by `BlockId`; one entry pushed per `BlockNode::new`). `BlockNode`
+      184 -> 112 B. All accessors already took `(cx, BlockId)`, so no caller changed except
+      `block_utils` (`BlockNode::is_dominator_pos(cx, ..)`). Codegen reads none of these fields.
+    - **Not done (census).** Short lists stored inline in `JList` (R1): ~70 MB live at the peak,
+      mostly allocation count. Packing parked arenas (R4): needs a decision on CPU cost.
+    - **Tests.** `thin_vec::tests::released_reserve_clear_clone`;
+      `type_info::r2_tests::r2_released_bounds_fail_the_run` and
+      `block_node::r3_tests::r3_released_dominance_fails_the_run` (a read of released data is
+      re-raised through `java_try`, never caught as a Java exception); size asserts (`TypeInfo`
+      16, `SSAVar` 64, `BlockNode` 112, `BlockDom` 72). `tools/sweep_trace_audit.py`: `BlockDom`
+      has a `Trace`.
+    - **Identity.** 14 corpus APKs: `.list` and udiff equal to `artifacts/deep/final`, 0 panics.
+      Play apps (7) and vlc: `diff -r` and log diff main vs R2+R3 empty, rc 3 = 3; no run read
+      released data.
+    - **Main (869d7db) vs R2+R3** (`-j 1`, one run each; max RSS KB, user s). R2 alone:
+      ubereats 4,452,484 -> 4,284,408 (-3.8%), vlc 873,212 -> 853,228.
+
+      | app | max RSS | user s |
+      |---|---|---|
+      | ubereats | 4,461,976 -> 4,068,168 (-8.8%) | 173.18 -> 173.08 |
+      | doordash | 4,730,304 -> 4,423,364 (-6.5%) | 187.31 -> 186.43 |
+      | airbnb | 3,992,496 -> 3,498,944 (-12.4%) | 193.23 -> 191.25 |
+      | whatsapp | 3,858,636 -> 3,238,956 (-16.1%) | 226.49 -> 259.34 (first run; reruns main 220.35 / 215.55, R2+R3 222.31 / 221.43) |
+      | spotify | 3,368,180 -> 2,927,000 (-13.1%) | 123.76 -> 116.71 |
+      | reddit | 2,960,736 -> 2,658,552 (-10.2%) | 126.37 -> 126.27 |
+      | duolingo | 2,460,956 -> 2,154,140 (-12.5%) | 98.15 -> 98.57 |
+      | vlc-3.7.2 | 876,352 -> 829,888 (-5.3%) | 30.11 -> 29.81 |
+
+      Artifacts: `jadx-rs-wt/artifacts/body`.
+
 
 ## External libraries
 

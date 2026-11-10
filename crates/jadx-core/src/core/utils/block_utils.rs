@@ -1067,7 +1067,7 @@ fn traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(
 		let id = blocks[s].pos_of();
 		if !visited.get_int(id) {
 			visited.set_int(id);
-			if blocks[until].is_dominator_pos(id) {
+			if BlockNode::is_dominator_pos(cx, until, id) {
 				return true;
 			}
 			if traverse_successors_until_block_node_block_node_bit_set_boolean_predicate(cx, s, until, visited, clean, pred) {

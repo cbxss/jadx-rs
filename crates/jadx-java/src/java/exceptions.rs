@@ -253,6 +253,11 @@ fn is_guard_conflict_panic(payload: &(dyn std::any::Any + Send)) -> bool {
 		// stale): fail the run, not the class.
 		|| msg.starts_with("stale body reference: ")
 		|| msg.starts_with("GenArena: stale ID ")
+		// PORTING.md §35 R2: a read of type bounds freed when their class was parked
+		// (`TypeBounds::release`): fail the run, not the class.
+		|| msg.starts_with("released bounds: ")
+		// PORTING.md §35 R3: the same for the dominance table of a parked body (`BlockDoms`).
+		|| msg.starts_with("released dominance: ")
 }
 
 fn from_panic(payload: Box<dyn std::any::Any + Send>) -> JavaThrowable {
