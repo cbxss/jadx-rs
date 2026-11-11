@@ -326,7 +326,7 @@ impl SignatureProcessor {
 			}
 			if MethodInfo::is_constructor(root, mth_info) && !mth_arg_types.is_empty() && !parsed_arg_types.is_empty() {
 				// add synthetic arg for outer class (see test TestGeneric8)
-				let mut new_arg_types: JList<ArgType> = JList::from(parsed_arg_types.to_vec());
+				let mut new_arg_types: JList<ArgType> = JList::from_slice(&parsed_arg_types);
 				new_arg_types.insert(0, mth_arg_types[0].clone());
 				if new_arg_types.len() == mth_arg_types.len() {
 					return Some(new_arg_types);

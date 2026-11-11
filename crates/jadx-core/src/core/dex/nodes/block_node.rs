@@ -232,7 +232,9 @@ impl BlockNode {
 				post_doms: None,
 				idom: NO_BLOCK,
 				i_post_dom: NO_BLOCK,
-				dominates_on: JList::with_capacity(3),
+				// Java `new ArrayList<>(3)`; capacity is not observable, so it starts inline
+				// and moves to the heap at a third element (§35 R1).
+				dominates_on: JList::new(),
 			});
 		}
 		// JAVA: `impl JavaHash for BlockId` hashes by arena index, which must equal `cid`
@@ -446,7 +448,7 @@ impl BlockNode {
 		if to_remove.is_empty() {
 			return CleanSuccessors::SameAsSuccessors;
 		}
-		let mut result: JList<BlockId> = JList::from(Self::get_successors(cx, block).to_vec());
+		let mut result: JList<BlockId> = JList::from_slice(Self::get_successors(cx, block));
 		// Java `result.removeAll(toRemove)`: removes every element `e` with `toRemove.contains(e)`
 		// (`BlockNode.equals`, by `cid`).
 		let blocks = &cx.body().blocks;

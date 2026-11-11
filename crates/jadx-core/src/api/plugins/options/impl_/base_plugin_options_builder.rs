@@ -148,7 +148,7 @@ impl BasePluginOptionsBuilder {
 		let mut data = OptionData::<E>::new(name);
 		data.r#type(OptionType::STRING)
 			// JAVA: Arrays.asList(values) (fixed-size list; never mutated)
-			.values_list(JList::from(values.to_vec()))
+			.values_list(JList::from_slice(&values))
 			// JAVA: v -> v.name().toLowerCase(Locale.ROOT)
 			.formatter(Box::new(move |v: E| -> JStr { JStr::from(enum_name(v)).to_lower_case_root() }))
 			// JAVA: v -> valueOf.apply(v.toUpperCase(Locale.ROOT))

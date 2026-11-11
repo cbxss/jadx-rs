@@ -158,7 +158,7 @@ impl IfCondition {
 			// Java `Collections.emptyList()`.
 			None
 		} else {
-			Some(Box::new(JList::from(cx.body().conds[c].args().to_vec())))
+			Some(Box::new(JList::from_slice(&cx.body().conds[c].args())))
 		};
 		cx.body_mut().conds.alloc(IfCondition { attr_node: AttrNode::new(), mode: c_mode, compare: c_compare, args })
 	}
@@ -509,7 +509,7 @@ pub fn simplify(cx: &mut Ctx, cond: CondId) -> CondId {
 		let simpl = simplify(cx, arg);
 		if simpl != arg {
 			if args.is_none() {
-				args = Some(JList::from(IfCondition::get_args(cx, cond).to_vec()));
+				args = Some(JList::from_slice(&IfCondition::get_args(cx, cond)));
 			}
 			args.as_mut().unwrap().set(i, simpl);
 		}

@@ -349,7 +349,7 @@ impl TypeCompare {
 				return JList::empty_list();
 			}
 			// JAVA: new ArrayList<>(extendTypes)
-			let mut result: JList<ArgType> = JList::from(extend_types.to_vec());
+			let mut result: JList<ArgType> = JList::from_slice(&extend_types);
 			// JAVA: result.remove(ArgType.OBJECT) — removes the first element equal to OBJECT
 			result.remove_first(|t| *t == *arg_type::OBJECT);
 			return result;

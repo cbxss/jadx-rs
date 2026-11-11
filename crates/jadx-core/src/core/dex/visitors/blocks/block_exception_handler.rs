@@ -430,8 +430,8 @@ fn check_try_catch_relation(
 		// same try blocks -> merge handlers
 		let handlers: JList<HandlerId> = {
 			let cxr: &Ctx<'_> = cx;
-			let a: JList<HandlerId> = JList::from(TryCatchBlockAttr::get_handlers(cxr, outer_try_block).to_vec());
-			let b: JList<HandlerId> = JList::from(TryCatchBlockAttr::get_handlers(cxr, inner_try_block).to_vec());
+			let a: JList<HandlerId> = JList::from_slice(&TryCatchBlockAttr::get_handlers(cxr, outer_try_block));
+			let b: JList<HandlerId> = JList::from_slice(&TryCatchBlockAttr::get_handlers(cxr, inner_try_block));
 			utils::concat_distinct_by(&a, &b, |x, y| ExceptionHandler::java_equals(cxr, *x, *y))
 		};
 		// JAVA-DIVERGENCE (list aliasing): the new attr stores outerTryBlock's `blocks` list object
@@ -479,8 +479,8 @@ fn check_try_catch_relation(
 		// JAVA-DIVERGENCE (list aliasing): concatDistinct may return outer's or inner's own list
 		// (other side empty), shared with outer by setBlocks; copied here (see same-blocks branch).
 		let merged_blocks: JList<BlockId> = utils::concat_distinct(
-			&JList::from(TryCatchBlockAttr::get_blocks(cx, outer_try_block).to_vec()),
-			&JList::from(TryCatchBlockAttr::get_blocks(cx, inner_try_block).to_vec()),
+			&JList::from_slice(&TryCatchBlockAttr::get_blocks(cx, outer_try_block)),
+			&JList::from_slice(&TryCatchBlockAttr::get_blocks(cx, inner_try_block)),
 		);
 		// innerTryBlock.getHandlers().removeAll(outerTryBlock.getHandlers())
 		let kept: Vec<HandlerId> = {
@@ -512,13 +512,13 @@ fn check_try_catch_relation(
 		// JAVA-DIVERGENCE (list aliasing): concatDistinct may return an input list itself (other side
 		// empty), which the new attr then shares; copied here (see same-blocks branch).
 		let merged_blocks: JList<BlockId> = utils::concat_distinct(
-			&JList::from(TryCatchBlockAttr::get_blocks(cx, outer_try_block).to_vec()),
-			&JList::from(TryCatchBlockAttr::get_blocks(cx, inner_try_block).to_vec()),
+			&JList::from_slice(&TryCatchBlockAttr::get_blocks(cx, outer_try_block)),
+			&JList::from_slice(&TryCatchBlockAttr::get_blocks(cx, inner_try_block)),
 		);
 		let handlers: JList<HandlerId> = {
 			let cxr: &Ctx<'_> = cx;
-			let a: JList<HandlerId> = JList::from(TryCatchBlockAttr::get_handlers(cxr, outer_try_block).to_vec());
-			let b: JList<HandlerId> = JList::from(TryCatchBlockAttr::get_handlers(cxr, inner_try_block).to_vec());
+			let a: JList<HandlerId> = JList::from_slice(&TryCatchBlockAttr::get_handlers(cxr, outer_try_block));
+			let b: JList<HandlerId> = JList::from_slice(&TryCatchBlockAttr::get_handlers(cxr, inner_try_block));
 			utils::concat_distinct_by(&a, &b, |x, y| ExceptionHandler::java_equals(cxr, *x, *y))
 		};
 		let id: i32 = try_blocks.len() as i32;

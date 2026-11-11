@@ -314,9 +314,9 @@ fn undo_anonymous_mark(root: &mut RootNode, cls: ClassId) {
 		.expect("NPE: ProcessAnonymous.java:114: cls.get(AType.ANONYMOUS_CLASS)");
 	let outer_cls: ClassId = attr.get().get_outer_cls();
 	let outer_top: ClassId = ClassNode::get_top_parent_class(&*root, outer_cls);
-	let deps = list_utils::safe_add(JList::from(ClassNode::get_dependencies(&*root, cls).to_vec()), outer_top);
+	let deps = list_utils::safe_add(JList::from_slice(&ClassNode::get_dependencies(&*root, cls)), outer_top);
 	ClassNode::set_dependencies(root, cls, deps);
-	let use_in = list_utils::safe_add(JList::from(ClassNode::get_use_in(&*root, outer_cls).to_vec()), cls);
+	let use_in = list_utils::safe_add(JList::from_slice(&ClassNode::get_use_in(&*root, outer_cls)), cls);
 	ClassNode::set_use_in(root, outer_cls, use_in);
 
 	root.arenas.classes[cls].remove_i_jadx_attr_type(&a_type::ANONYMOUS_CLASS);

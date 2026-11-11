@@ -164,8 +164,8 @@ fn attach_catch_attr(cx: &mut Ctx<'_>, mth: MethodId, catch_attr: &AttrRef<Catch
 		// Java: Utils.concat(existAttr.getHandlers(), catchAttr.getHandlers()); when one side is
 		// empty Java returns the other list itself, which CatchAttr.build then sorts in place; it is
 		// already sorted by build, so a copy is equivalent.
-		let exist_handlers: JList<HandlerId> = JList::from(exist_attr.get().get_handlers().to_vec());
-		let new_handlers: JList<HandlerId> = JList::from(catch_attr.get().get_handlers().to_vec());
+		let exist_handlers: JList<HandlerId> = JList::from_slice(&exist_attr.get().get_handlers());
+		let new_handlers: JList<HandlerId> = JList::from_slice(&catch_attr.get().get_handlers());
 		let handlers: JList<HandlerId> = utils::concat(&exist_handlers, &new_handlers);
 		let merged: AttrRef<CatchAttr> = Shared::new(catch_attr::build(cx, handlers.into_items()));
 		cx.body_of_mut(mth).insns[insn].add_attr_i_jadx_attribute(merged.upcast(|a| a as _));
