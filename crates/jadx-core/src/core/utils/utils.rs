@@ -443,13 +443,13 @@ pub fn lock_list<T>(list: JList<T>) -> JList<T> {
 		return JList::empty_list();
 	}
 	if list.len() == 1 {
-		let first = list.into_items().into_iter().next().expect("size == 1");
-		return JList::singleton_list(first);
+		// Java: Collections.singletonList(list.get(0)); the element moves, no copy (§35 R1).
+		return list.rekind(true);
 	}
 	// Java: new ImmutableList<>(list). JList's unmodifiable kind is the shared-core stand-in: its
 	// mutators throw UnsupportedOperationException like ImmutableList's. (ImmutableList.toString
 	// is "ImmutableList{[..]}"; no output path prints a locked list.)
-	JList::unmodifiable(list.into_items())
+	list.rekind(false)
 }
 
 /// Sub list from startIndex (inclusive) to list end

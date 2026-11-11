@@ -405,8 +405,8 @@ fn process_annotation_value(root: &mut RootNode, node: &CodeNodeRef, value: &Enc
 
 /// Java `public static void replaceMethodUsage(MethodNode mergeIntoMth, MethodNode sourceMth)`.
 pub fn replace_method_usage(root: &mut RootNode, merge_into_mth: MethodId, source_mth: MethodId) {
-	let first: JList<MethodId> = JList::from(MethodNode::get_use_in(root, merge_into_mth).to_vec());
-	let second: JList<MethodId> = JList::from(MethodNode::get_use_in(root, source_mth).to_vec());
+	let first: JList<MethodId> = JList::from_slice(&MethodNode::get_use_in(root, merge_into_mth));
+	let second: JList<MethodId> = JList::from_slice(&MethodNode::get_use_in(root, source_mth));
 	let mut merged_usage: JList<MethodId> = {
 		let root_ref: &RootNode = &*root;
 		list_utils::distinct_merge_sorted_lists(first, second, |a, b| MethodNode::compare_to(root_ref, *a, *b))

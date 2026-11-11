@@ -216,8 +216,8 @@ impl MergePass {
 		visitor: Shared<dyn IDexTreeVisitor>,
 		info: Shared<dyn JadxPassInfo>,
 	) -> MergePass {
-		let before = JList::from(info.get().run_before().to_vec());
-		let after = JList::from(info.get().run_after().to_vec());
+		let before = JList::from_slice(&info.get().run_before());
+		let after = JList::from_slice(&info.get().run_after());
 		MergePass { pass, visitor, info, before, after }
 	}
 

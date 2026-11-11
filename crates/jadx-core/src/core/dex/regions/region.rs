@@ -61,7 +61,7 @@ impl Region {
 	/// Returns an owned snapshot of the live `blocks` list (IRegion's read use). Callers that
 	/// mutate the result use `get_sub_blocks_mut`.
 	pub fn get_sub_blocks(cx: &Ctx<'_>, this: RegionId) -> JList<Container> {
-		JList::from(Region::data(cx, this).blocks.clone())
+		JList::from_slice(&Region::data(cx, this).blocks)
 	}
 
 	/// The live `blocks` list, borrowed (read-only `getSubBlocks()` callers that don't keep the

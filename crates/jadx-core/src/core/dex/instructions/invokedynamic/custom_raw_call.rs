@@ -91,7 +91,7 @@ pub fn build(cx: &mut Ctx<'_>, mth: MethodId, insn: &dyn InsnData, is_range: boo
 		is_range,
 	);
 	// JAVA: the caller's list is stored by reference; the caller's copy is not read after this call
-	InvokeCustomRawNode::set_call_site_values(cx, custom_raw_node, Some(JList::from(values.to_vec())));
+	InvokeCustomRawNode::set_call_site_values(cx, custom_raw_node, Some(JList::from_slice(&values)));
 	custom_raw_node
 }
 

@@ -13,6 +13,9 @@ pub mod io;
 pub mod jstr;
 pub mod lang;
 pub mod list;
+#[cfg(test)]
+#[path = "list_ref.rs"]
+mod list_ref;
 pub mod nio;
 pub mod object;
 pub mod props;

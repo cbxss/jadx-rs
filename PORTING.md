@@ -5956,8 +5956,10 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
       `BlockDom` indexed by `BlockId`; one entry pushed per `BlockNode::new`). `BlockNode`
       184 -> 112 B. All accessors already took `(cx, BlockId)`, so no caller changed except
       `block_utils` (`BlockNode::is_dominator_pos(cx, ..)`). Codegen reads none of these fields.
-    - **Not done (census).** Short lists stored inline in `JList` (R1): ~70 MB live at the peak,
-      mostly allocation count. Packing parked arenas (R4): needs a decision on CPU cost.
+    - **Not done (census).** Packing parked arenas (R4): needs a decision on CPU cost. A
+      "codegen-only compact form" of parked bodies was checked and dropped: codegen reads nearly
+      every field (block preds/succs/instructions, insn type/args/result/offset/attrs, arg type
+      and kind, SSA assign/use count/code var), so it would be R4 under another name.
     - **Tests.** `thin_vec::tests::released_reserve_clear_clone`;
       `type_info::r2_tests::r2_released_bounds_fail_the_run` and
       `block_node::r3_tests::r3_released_dominance_fails_the_run` (a read of released data is
@@ -5982,6 +5984,44 @@ Cluster 1 left `todo!`s for these; they are decided, not open:
       | vlc-3.7.2 | 876,352 -> 829,888 (-5.3%) | 30.11 -> 29.81 |
 
       Artifacts: `jadx-rs-wt/artifacts/body`.
+    - **R1: short lists inline in `JList` (wf/body1).** A `JList` (still 24 B) stores up to
+      `INLINE = 8 / size_of::<T>()` elements (2 IDs of 4 B, 1 of 8 B; 0 for larger or 16-aligned
+      types) in its pointer slot (`union Store`) and owns no heap block; a third element moves
+      them to a heap buffer (capacity `max(2n, n + 1, 4)`), which then grows like `Vec`. Java's
+      `ArrayList` has no observable capacity, so where the elements live changes nothing a caller
+      sees: contents, `modCount`, list class, exceptions and their order, comparator / predicate
+      call order are unchanged. A heap list never moves back inline while mutated (as `Vec` never
+      shrinks); `clone`, `From<Vec>`, `from_slice` and `rekind` store short lists inline.
+      `add` / `insert` / `remove_at` work in place for both modes (growth is the only slow path),
+      so they no longer lend the buffer as a `Vec` per call; consuming iteration (`IntoIter`)
+      takes inline elements out without a buffer. New: `JList::from_slice` (`new ArrayList<>(c)`
+      of a borrowed list; 28 `JList::from(x.to_vec())` sites), `JList::rekind` (`Utils.lockList`
+      without a copy). `BlockNode.dominatesOn` starts inline (Java `new ArrayList<>(3)`).
+      - **Tests.** `list::r1_tests::r1_matches_heap_reference`: the former implementation kept
+        verbatim as `list_ref.rs` (test only); random sequences of every mutator, `java_get`,
+        `clone`, `rekind`, `into_items`, partial `into_iter` from both ends, throwing predicates /
+        comparators / iterators, on `u8`, `u32`, `u64`, `[u32; 3]`, `Rc<u32>` and a drop-counting
+        type: same elements, `modCount`, kind, results, call counts and no leaked or doubly
+        dropped element after every step. `cargo test --workspace` 640 pass, 0 fail. Bridge
+        1011 pass->pass, 7 fail->fail.
+      - **Identity.** 14 corpus APKs: `.list` and udiff equal, 0 panics. Play apps (7) and vlc:
+        `diff -r` and log diff R2+R3 vs R1 empty, rc 3 = 3.
+      - **CPU.** A first version (inline/heap branch on every mutation, `Vec` loan per call,
+        `into_iter` through a temporary `Vec`) cost +1.06% instructions and ~+1% user time; the
+        in-place paths turned it into -0.8% instructions (Spotify `perf stat`, user:
+        1,496.0G -> 1,483.9G), cycles within run-to-run noise.
+      - **R2+R3 (0d97638) vs R1** (`-j 1`, one run each; max RSS KB, user s):
+
+        | app | max RSS | user s |
+        |---|---|---|
+        | ubereats | 4,066,260 -> 3,961,240 (-2.6%) | 170.90 -> 169.28 |
+        | doordash | 4,411,616 -> 4,357,272 (-1.2%) | 180.05 -> 177.42 |
+        | airbnb | 3,502,912 -> 3,405,080 (-2.8%) | 182.76 -> 179.50 |
+        | whatsapp | 3,278,256 -> 3,149,236 (-3.9%) | 217.71 -> 216.05 |
+        | spotify | 2,925,736 -> 2,843,576 (-2.8%) | 116.38 -> 116.09 |
+        | reddit | 2,666,608 -> 2,599,344 (-2.5%) | 125.54 -> 123.25 |
+        | duolingo | 2,112,588 -> 2,121,652 (+0.4%; R2+R3 runs vary 2.11-2.16 GB) | 98.43 -> 99.05 |
+        | vlc-3.7.2 | 830,276 -> 820,764 (-1.1%) | 30.05 -> 29.65 |
 
 
 ## External libraries

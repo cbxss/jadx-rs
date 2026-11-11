@@ -174,7 +174,7 @@ impl MethodInvokeVisitor {
 	fn process_unknown(&self, cx: &mut Ctx<'_>, invoke_insn: InsnId) {
 		let args_offset: i32 = BaseInvokeNode::get_first_arg_offset(cx, invoke_insn);
 		let compiler_var_types: JList<ArgType> = self.collect_compiler_var_types(cx, invoke_insn, args_offset);
-		let mut cast_types: JList<ArgType> = JList::from(compiler_var_types.to_vec());
+		let mut cast_types: JList<ArgType> = JList::from_slice(&compiler_var_types);
 		let call_mth: MethodInfoId = BaseInvokeNode::get_call_mth(cx, invoke_insn);
 		let mth_arg_types: Vec<ArgType> = MethodInfo::get_arguments_types(&*cx.root, call_mth).to_vec();
 		if self.replace_unknown_types(&mut cast_types, &mth_arg_types) {
@@ -361,10 +361,10 @@ impl MethodInvokeVisitor {
 	) -> JList<ArgType> {
 		// try compiler types
 		if self.is_overload_resolved(&*cx.root, mth_details, overloaded_methods, compiler_var_types) {
-			return JList::from(compiler_var_types.to_vec());
+			return JList::from_slice(&compiler_var_types);
 		}
 		let args_count = compiler_var_types.len();
-		let mut cast_types: JList<ArgType> = JList::from(compiler_var_types.to_vec());
+		let mut cast_types: JList<ArgType> = JList::from_slice(&compiler_var_types);
 
 		// replace unknown types
 		let mth_arg_types: Vec<ArgType> = i_method_details::get_arg_types(&*cx.root, mth_details);
