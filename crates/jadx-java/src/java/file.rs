@@ -534,14 +534,15 @@ pub mod path {
 		JavaThrowable::new(class, s)
 	}
 
-	pub(crate) const ENOENT: i32 = 2;
-	pub(crate) const EACCES: i32 = 13;
-	pub(crate) const EEXIST: i32 = 17;
-	pub(crate) const EXDEV: i32 = 18;
-	pub(crate) const ENOTDIR: i32 = 20;
-	pub(crate) const EISDIR: i32 = 21;
-	pub(crate) const ENOTEMPTY: i32 = 39;
-	pub(crate) const ELOOP: i32 = 40;
+	// errno values differ between platforms (ENOTEMPTY is 39 on Linux, 66 on macOS).
+	pub(crate) const ENOENT: i32 = libc::ENOENT;
+	pub(crate) const EACCES: i32 = libc::EACCES;
+	pub(crate) const EEXIST: i32 = libc::EEXIST;
+	pub(crate) const EXDEV: i32 = libc::EXDEV;
+	pub(crate) const ENOTDIR: i32 = libc::ENOTDIR;
+	pub(crate) const EISDIR: i32 = libc::EISDIR;
+	pub(crate) const ENOTEMPTY: i32 = libc::ENOTEMPTY;
+	pub(crate) const ELOOP: i32 = libc::ELOOP;
 
 	/// `strerror(errno)` (std's Display minus the `" (os error N)"` suffix).
 	pub(crate) fn error_string(e: &std::io::Error) -> String {
@@ -1842,7 +1843,8 @@ mod tests {
 
 	#[test]
 	fn path_to_real_path_nofollow() {
-		let d = scratch();
+		// resolved first: the temp dir itself may sit behind a link (macOS /var -> /private/var)
+		let d = scratch().to_real_path(true).unwrap();
 		let real = d.to_real_path(false).unwrap();
 		files::create_directory(&d.resolve(&j("x"))).unwrap();
 		files::create_directory(&d.resolve(&j("x/y"))).unwrap();
