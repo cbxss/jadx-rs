@@ -8,6 +8,7 @@ members = ["crates/jadx-java", "crates/jadx-core", "crates/jadx-input-api", "cra
 [workspace.package]
 edition = "2024"
 license = "Apache-2.0"
+repository = "https://github.com/cbxss/jadx-rs"
 
 # Java exceptions unwind (PORTING.md "Shared core API").
 [profile.dev]

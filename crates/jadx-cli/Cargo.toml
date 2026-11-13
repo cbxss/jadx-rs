@@ -3,6 +3,8 @@ name = "jadx-cli"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+description = "Dex to Java decompiler: a Rust port of jadx with the same output"
 
 [dependencies]
 # PORTING.md §32 D7: mimalloc v2 (segment-based) instead of the crate's default v3: lower peak RSS

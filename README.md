@@ -7,20 +7,40 @@ jadx's output. The port was done file by file following [`PORTING.md`](PORTING.m
 ownership/type/overload tables), with adversarial review workflows checking each ported file against
 its Java source.
 
+jadx-rs is a command-line tool only. There is no port of jadx-gui.
+
 ## Status
 
 - **Java JUnit suite** (`:jadx-core:test`, run through the test bridge): 1011 pass / 7 fail, the same
   as Java jadx itself. That count includes 211 Rust ports of Java unit tests and 51 tests on
   Java-class input.
-- **Workspace `cargo test`**: 528 pass.
+- **Workspace `cargo test`**: 640 pass.
 - **Real-APK corpus**: 10 F-Droid APKs (~46k output files, see `tools/apk-diff/CORPUS.md`). About 20
   files still differ after normalization, all documented in [`DIVERGENCES.md`](DIVERGENCES.md). Error
   counts match Java.
-- **Speed**: single-threaded jadx-rs is now at or below Java jadx `-j 1` on most APKs (e.g.
-  antennapod 14.8 s vs 16.7 s, vlc 55 s vs 60 s, newpipe 24 s vs 22 s). Further layout work is in
-  progress.
 - **`-j`**: decompilation always runs serially, so output is byte-identical for every `-j`. With
   `-j` > 1 the only extra thread is an async output-file writer (PORTING.md resolved question 20).
+
+### Speed and memory
+
+Release build, `-j 1`, one run each on a 12-thread desktop with 15 GB of RAM (November 2026). Max
+RSS is the peak resident memory of the whole process.
+
+| APK | `.java` files | wall | user | max RSS |
+|---|---:|---:|---:|---:|
+| vlc 3.7.2 (F-Droid) | 15,298 | 31 s | 30 s | 0.8 GB |
+| Duolingo | 78,870 | 1:45 | 99 s | 2.1 GB |
+| Reddit | 91,351 | 2:09 | 123 s | 2.6 GB |
+| Spotify | 101,680 | 2:02 | 116 s | 2.8 GB |
+| WhatsApp | 105,010 | 3:44 | 216 s | 3.1 GB |
+| Airbnb | 107,302 | 3:07 | 180 s | 3.4 GB |
+| DoorDash | 109,998 | 3:06 | 177 s | 4.4 GB |
+| Uber Eats | 130,098 | 2:58 | 169 s | 4.0 GB |
+
+For comparison, Java jadx `-j 1` with a 6 GB heap (`-Xmx6g`) does not finish Reddit or Spotify: once
+the heap is full it stops about 80% of the way through (Reddit at 56,488 of 69,646 classes, Spotify
+at 60,214 of 75,061; PORTING.md, memory study). On vlc, Java jadx `-j 1` took about 60 s
+when last measured. The Play-store APKs are not part of this repository.
 
 ## Crates
 
@@ -40,15 +60,42 @@ its Java source.
 | `jadx-kotlin-source-debug-extension` | Kotlin SMAP (`SourceDebugExtension`) plugin |
 | `jadx-rename-mappings` | rename-mappings plugin (mapping-io 0.8.0 subset: 14 formats, read and write) |
 
-## Build and run
+## Install
+
+Prebuilt binaries for Linux (x86_64, arm64) and macOS (arm64) are attached to each
+[GitHub release](https://github.com/cbxss/jadx-rs/releases). Or build from source with a recent
+stable Rust (edition 2024):
+
+```
+cargo install --locked --git https://github.com/cbxss/jadx-rs jadx-cli   # installs `jadx-rs`
+```
+
+or from a clone:
 
 ```
 cargo build --release -p jadx-cli
 ./target/release/jadx-rs -d out app.apk
 ```
 
-The CLI mirrors Java `jadx-cli`'s options (`./target/release/jadx-rs --help`). Big APKs need a lot
-of memory: several GB, e.g. vlc takes about 6.6 GB.
+`tools/pgo-build.sh` makes a profile-guided build that is about 10% faster with the same output
+(see the script for the toolchain it needs).
+
+Linux and macOS only for now: file and mmap code uses Unix APIs, so Windows does not build.
+
+## Usage
+
+The CLI mirrors Java `jadx-cli`'s options (`jadx-rs --help`). `jadx-rs --version` prints `dev`,
+like a Java jadx development build: the version string changes jadx behavior (plugin version checks,
+debug events), so release builds keep the value the output was verified with.
+
+Exit codes are the same as Java jadx's:
+
+| code | meaning |
+|---|---|
+| 0 | done, no errors |
+| 1 | bad arguments, or the run failed |
+| 2 | errors while loading the input; nothing was decompiled |
+| 3 | finished with errors: all output was written, but some methods or classes failed to decompile (they are marked in the output with `JADX WARN`/`JADX ERROR` comments). Normal for big APKs, and Java jadx reports the same errors. |
 
 ## Testing
 
@@ -101,3 +148,8 @@ tools/apk-diff/normalize.py FILE                  # print one file normalized
 Java site and the Rust behavior. Most are JVM runtime artifacts that are not emulated: stack traces,
 identity hashes (and the hash-order effects they cause), thread scheduling, and `StackOverflowError`
 depth.
+
+## License
+
+Apache License 2.0, the same as jadx. jadx-rs is a port of jadx by Skylot and the jadx
+contributors; see [`NOTICE`](NOTICE) and [`LICENSE`](LICENSE).
