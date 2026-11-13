@@ -10,6 +10,7 @@
 
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::jstr::JStr;
 
@@ -135,9 +136,49 @@ impl fmt::Display for JavaThrowable {
 	}
 }
 
-/// Throw an unchecked Java exception (unwinds).
+/// Throw an unchecked Java exception (unwinds). `track_caller`: a panic report names the throw site.
+#[track_caller]
 pub fn throw(t: JavaThrowable) -> ! {
+	if !PANIC_HOOK_INSTALLED.load(Ordering::Relaxed) {
+		install_describing_hook();
+	}
 	panic::panic_any(t)
+}
+
+/// Set by `install_panic_hook` (the CLI calls it first thing, so it never sees the hook below).
+static PANIC_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// For programs that never call `install_panic_hook` (test binaries, library users): the default
+/// hook prints a `JavaThrowable` payload only as `Box<dyn Any>`. This hook prints the exception
+/// (class, message, causes) instead and leaves every other panic to the previous hook.
+#[cold]
+fn install_describing_hook() {
+	static ONCE: std::sync::Once = std::sync::Once::new();
+	ONCE.call_once(|| {
+		if PANIC_HOOK_INSTALLED.load(Ordering::Relaxed) {
+			return;
+		}
+		let previous = panic::take_hook();
+		panic::set_hook(Box::new(move |info| match info.payload().downcast_ref::<JavaThrowable>() {
+			Some(t) => {
+				let thread = std::thread::current();
+				let name = thread.name().unwrap_or("<unnamed>");
+				let mut s = format!("\nthread '{name}' panicked at ");
+				match info.location() {
+					Some(l) => s.push_str(&format!("{}:{}:{}", l.file(), l.line(), l.column())),
+					None => s.push_str("<unknown>"),
+				}
+				s.push_str(&format!(":\nJava exception thrown: {t}"));
+				let mut cause = t.cause.as_deref();
+				while let Some(c) = cause {
+					s.push_str(&format!("\nCaused by: {c}"));
+					cause = c.cause.as_deref();
+				}
+				eprintln!("{s}");
+			}
+			None => previous(info),
+		}));
+	});
 }
 
 /// `throw new <CLASS>(msg)` for unchecked classes.
@@ -392,6 +433,7 @@ fn index_panic(msg: &str) -> Option<JavaThrowable> {
 /// Install once at startup: silences the default panic print for Java throws and for the port's
 /// explicit Java exception stand-in panics inside `java_try` (see `is_caught_java_exception_panic`).
 pub fn install_panic_hook() {
+	PANIC_HOOK_INSTALLED.store(true, Ordering::Relaxed);
 	let default = panic::take_hook();
 	panic::set_hook(Box::new(move |info| {
 		let payload = info.payload();

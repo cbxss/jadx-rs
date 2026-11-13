@@ -252,6 +252,7 @@ fn setup(name: &str, builder: impl FnOnce(&mut Vec<(JStr, bool)>)) -> (JadxArgs,
 /// Java: TestKotlinMetadata#testMethodArgs
 #[test]
 fn test_method_args() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("method-args", |m| set(m, &METHOD_ARGS_OPT, true));
 	assert_that_class(args, &dir).contains_one("public boolean equals(Object other) {");
 }
@@ -259,6 +260,7 @@ fn test_method_args() {
 /// Java: TestKotlinMetadata#testIgnoreMethodArgs
 #[test]
 fn test_ignore_method_args() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("ignore-method-args", |_| {});
 	assert_that_class(args, &dir).contains_one("public boolean equals(Object obj) {");
 }
@@ -266,6 +268,7 @@ fn test_ignore_method_args() {
 /// Java: TestKotlinMetadata#testFields
 #[test]
 fn test_fields() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("fields", |m| set(m, &FIELDS_OPT, true));
 	assert_that_class(args, &dir)
 		.contains_one("private final String name;")
@@ -277,6 +280,7 @@ fn test_fields() {
 /// Java: TestKotlinMetadata#testIgnoreFields
 #[test]
 fn test_ignore_fields() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("ignore-fields", |_| {});
 	assert_that_class(args, &dir)
 		.contains_one("private final String a;")
@@ -288,6 +292,7 @@ fn test_ignore_fields() {
 /// Java: TestKotlinMetadata#testCompanion
 #[test]
 fn test_companion() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("companion", |m| set(m, &COMPANION_OPT, true));
 	assert_that_class(args, &dir)
 		.contains_one("public static final Companion INSTANCE = new Companion(null);")
@@ -298,6 +303,7 @@ fn test_companion() {
 /// Java: TestKotlinMetadata#testIgnoreCompanion
 #[test]
 fn test_ignore_companion() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("ignore-companion", |_| {});
 	assert_that_class(args, &dir)
 		.contains_one("public static final b d = new b(null);")
@@ -308,6 +314,7 @@ fn test_ignore_companion() {
 /// Java: TestKotlinMetadata#testDataClass
 #[test]
 fn test_data_class() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("data-class", |m| set(m, &DATA_CLASS_OPT, true));
 	assert_that_class(args, &dir).contains_one("/* data */");
 }
@@ -315,6 +322,7 @@ fn test_data_class() {
 /// Java: TestKotlinMetadata#testIgnoreDataClass
 #[test]
 fn test_ignore_data_class() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("ignore-data-class", |_| {});
 	assert_that_class(args, &dir).count_string(0, "/* data */");
 }
@@ -322,6 +330,7 @@ fn test_ignore_data_class() {
 /// Java: TestKotlinMetadata#testToString
 #[test]
 fn test_to_string() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("to-string", |m| set(m, &TO_STRING_OPT, true));
 	assert_that_class(args, &dir)
 		.contains_one("public final class DataClassSample {")
@@ -333,6 +342,7 @@ fn test_to_string() {
 /// Java: TestKotlinMetadata#testIgnoreToString
 #[test]
 fn test_ignore_to_string() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("ignore-to-string", |_| {});
 	assert_that_class(args, &dir)
 		.contains_one("public final class a {")
@@ -344,6 +354,7 @@ fn test_ignore_to_string() {
 /// Java: TestKotlinMetadata#testGetters
 #[test]
 fn test_getters() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("getters", |m| set(m, &GETTERS_OPT, true));
 	assert_that_class(args, &dir)
 		.contains_one("public final String getA() {")
@@ -353,6 +364,7 @@ fn test_getters() {
 /// Java: TestKotlinMetadata#testGettersAlias
 #[test]
 fn test_getters_alias() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("getters-alias", |m| {
 		set(m, &FIELDS_OPT, true);
 		set(m, &GETTERS_OPT, true);
@@ -365,6 +377,7 @@ fn test_getters_alias() {
 /// Java: TestKotlinMetadata#testIgnoreGetters
 #[test]
 fn test_ignore_getters() {
+	let _serial = crate::decompiler_test_lock();
 	let (args, dir) = setup("ignore-getters", |_| {});
 	assert_that_class(args, &dir).count_string(0, "reason: from getter");
 }

@@ -74,6 +74,7 @@ fn file_input_stream(path: &PathBuf) -> FileInputStream {
 /// Java: CustomLoadTest#loadFiles
 #[test]
 fn load_files() {
+	let _serial = crate::decompiler_test_lock();
 	let t = CustomLoadTest::init();
 	let files: Vec<PathBuf> =
 		["HelloWorld.class", "HelloWorld$HelloInner.class"].iter().map(|n| t.get_sample(n)).collect();
@@ -89,6 +90,7 @@ fn load_files() {
 /// Java: CustomLoadTest#loadFromInputStream
 #[test]
 fn load_from_input_stream() {
+	let _serial = crate::decompiler_test_lock();
 	let t = CustomLoadTest::init();
 	let file_name = "HelloWorld$HelloInner.class";
 	let mut in_ = file_input_stream(&t.get_sample(file_name));
@@ -105,6 +107,7 @@ fn load_from_input_stream() {
 /// Java: CustomLoadTest#loadSingleClass
 #[test]
 fn load_single_class() {
+	let _serial = crate::decompiler_test_lock();
 	let t = CustomLoadTest::init();
 	let file_name = "HelloWorld.class";
 	let content = files::read_all_bytes(&t.get_sample(file_name)).expect("readAllBytes");
@@ -121,6 +124,7 @@ fn load_single_class() {
 /// Java: CustomLoadTest#load
 #[test]
 fn load() {
+	let _serial = crate::decompiler_test_lock();
 	let t = CustomLoadTest::init();
 	let load_result = JavaInputPlugin::load(|loader| {
 		let mut inputs: JList<JavaClassReader> = JList::with_capacity(2);

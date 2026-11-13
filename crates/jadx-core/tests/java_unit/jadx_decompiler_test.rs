@@ -68,6 +68,7 @@ fn assert_contains_one(code: &str, substring: &str) {
 /// Java: jadx.api.JadxDecompilerTest#testExampleUsage
 #[test]
 fn test_example_usage() {
+	let _serial = crate::decompiler_test_lock();
 	register_test_plugins();
 	let test_dir = TempDir::new("example-usage");
 	let sample_apk = get_file_from_sample_dir("app-with-fake-dex.apk");
@@ -100,6 +101,7 @@ fn test_example_usage() {
 /// Java: jadx.api.JadxDecompilerTest#testDirectDexInput
 #[test]
 fn test_direct_dex_input() {
+	let _serial = crate::decompiler_test_lock();
 	register_test_plugins();
 	// try (JadxDecompiler jadx = new JadxDecompiler(); InputStream in = new FileInputStream(...)) { ... }
 	let jadx = JadxDecompiler::new();
@@ -122,6 +124,7 @@ fn test_direct_dex_input() {
 /// Java: jadx.api.JadxDecompilerTest#testResourcesLoad
 #[test]
 fn test_resources_load() {
+	let _serial = crate::decompiler_test_lock();
 	register_test_plugins();
 	let test_dir = TempDir::new("resources-load");
 	let sample_apk = get_file_from_sample_dir("app-with-fake-dex.apk");
@@ -154,6 +157,7 @@ fn full_names(root: &RootNode, pkgs: &[JavaPackage]) -> Vec<String> {
 /// Java: jadx.api.JadxDecompilerTest#testConvertPackageHierarchy
 #[test]
 fn test_convert_package_hierarchy() {
+	let _serial = crate::decompiler_test_lock();
 	let jadx = JadxDecompiler::new();
 	let mut root = RootNode::new_jadx_decompiler(jadx.clone(), &jadx.get_ref());
 	let leaf_pkg_node: PackageId = package_node::get_or_build(&mut root, &JStr::from("com.example.app"));
@@ -188,6 +192,7 @@ fn pkg_of(node_ref: &CodeNodeRef) -> Option<PackageId> {
 /// the same `PackageNode`" plus "the conversion was cached on the `PackageNode`".
 #[test]
 fn test_get_java_node_by_ref_reuses_converted_package() {
+	let _serial = crate::decompiler_test_lock();
 	let jadx = JadxDecompiler::new();
 	let mut root = RootNode::new_jadx_decompiler(jadx.clone(), &jadx.get_ref());
 	let pkg_node: PackageId = package_node::get_or_build(&mut root, &JStr::from("com.example"));

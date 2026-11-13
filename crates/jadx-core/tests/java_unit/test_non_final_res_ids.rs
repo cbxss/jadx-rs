@@ -136,6 +136,7 @@ fn load_resource_content(dir: &str, filename: &str) -> String {
 /// Java: jadx.tests.export.TestNonFinalResIds#test
 #[test]
 fn test() {
+	let _serial = crate::decompiler_test_lock();
 	let t = ExportGradleTest::new("non-final-res-ids");
 	t.root.get().get_root_mut().get_gradle_info_storage_mut().set_non_final_res_ids(false);
 	t.export_gradle("OptionalTargetSdkVersion.xml", "strings.xml");

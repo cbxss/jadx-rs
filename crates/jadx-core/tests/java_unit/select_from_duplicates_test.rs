@@ -32,6 +32,7 @@ fn init() -> Shared<JadxDecompiler> {
 /// Java: jadx.core.dex.nodes.utils.SelectFromDuplicatesTest#testSelectBySource
 #[test]
 fn test_select_by_source() {
+	let _serial = crate::decompiler_test_lock();
 	let decompiler = init();
 	select_by_sources(&decompiler, 0, false, &["classes.dex", "classes2.dex"]);
 	select_by_sources(&decompiler, 2, false, &["classes10.dex", "classes20.dex", "classes2.dex"]);
@@ -41,6 +42,7 @@ fn test_select_by_source() {
 /// (`@RepeatedTest(10)`: each repetition gets a fresh `@BeforeEach` root)
 #[test]
 fn test_select_by_source_shuffled() {
+	let _serial = crate::decompiler_test_lock();
 	for _repetition in 0..10 {
 		let decompiler = init();
 		select_first_by_shuffle_sources(&decompiler, &["classes.dex", "classes2.dex", "classes4.dex"]);

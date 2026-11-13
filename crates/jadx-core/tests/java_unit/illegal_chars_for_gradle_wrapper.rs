@@ -128,6 +128,7 @@ fn load_resource_content(dir: &str, filename: &str) -> String {
 /// Java: jadx.tests.export.IllegalCharsForGradleWrapper#test
 #[test]
 fn test() {
+	let _serial = crate::decompiler_test_lock();
 	let t = ExportGradleTest::new("illegal-chars-for-gradle-wrapper");
 	t.export_gradle("IllegalCharsForGradleWrapper.xml", "strings.xml");
 

@@ -70,6 +70,7 @@ fn init_args(test_dir: &TempDir) -> JadxArgs {
 /// Java: jadx.tests.integration.others.TestUsageApacheHttpClient#test
 #[test]
 fn test() {
+	let _serial = crate::decompiler_test_lock();
 	register_test_plugins();
 	let test_dir = TempDir::new("usage-apache-http-client");
 	let mut args = init_args(&test_dir);

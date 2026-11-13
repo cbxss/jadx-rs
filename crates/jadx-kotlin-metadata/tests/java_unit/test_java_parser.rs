@@ -154,6 +154,7 @@ impl CodeAssert {
 /// Java: TestJavaParser#test
 #[test]
 fn test() {
+	let _serial = crate::decompiler_test_lock();
 	register_test_plugins();
 	let test_dir = TempDir::new("java-parser");
 	let args = init_args(&test_dir);

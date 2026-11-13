@@ -1,6 +1,15 @@
 //! Rust ports of Java jadx JUnit unit tests (tests of Java internals that the
 //! integration test bridge cannot run). One module per JUnit class.
 
+/// Tests that load or close a `JadxDecompiler` take this lock for their whole run. The decompiler
+/// keeps its temp directories in process-wide statics (`FileUtils` temp root, `TempFilesGetter`),
+/// and `close()` deletes them, so two decompilers in one process must not overlap. JUnit runs
+/// these tests one after another; the Rust test harness runs them in parallel threads.
+pub(crate) fn decompiler_test_lock() -> std::sync::MutexGuard<'static, ()> {
+	static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+	LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 mod res_name_utils_test;
 mod primitive_conversions_tests;
 mod signature_parser_test;

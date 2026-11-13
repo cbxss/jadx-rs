@@ -131,6 +131,7 @@ fn load_resource_content(dir: &str, filename: &str) -> String {
 /// Java: jadx.tests.export.OptionalTargetSdkVersion#test
 #[test]
 fn test() {
+	let _serial = crate::decompiler_test_lock();
 	let t = ExportGradleTest::new("optional-target-sdk-version");
 	t.export_gradle("OptionalTargetSdkVersion.xml", "strings.xml");
 

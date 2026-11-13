@@ -131,6 +131,7 @@ fn load_resource_content(dir: &str, filename: &str) -> String {
 /// Java: jadx.tests.export.VectorDrawablesUseSupportLibrary#test
 #[test]
 fn test() {
+	let _serial = crate::decompiler_test_lock();
 	let t = ExportGradleTest::new("vector-drawables-use-support-library");
 	t.root.get().get_root_mut().get_gradle_info_storage_mut().set_vector_fill_type(true);
 	t.export_gradle("OptionalTargetSdkVersion.xml", "strings.xml");
