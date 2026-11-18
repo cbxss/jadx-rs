@@ -3,9 +3,10 @@
 A faithful Rust port of [jadx](https://github.com/skylot/jadx), the DEX-to-Java decompiler, pinned
 at skylot/jadx `6b3116f0c42c2d34feee7babd26af93e6ed128bf` (local Java source: `~/Code/jadx`).
 The goal is the same jadx in Rust: for the same input and options, jadx-rs output should match Java
-jadx's output. The port was done file by file following [`PORTING.md`](PORTING.md) (shared core,
-ownership/type/overload tables), with adversarial review workflows checking each ported file against
-its Java source.
+jadx's output. The port was done file by file, with review workflows checking each ported file against its Java
+source. The porting notes and tables (`PORTING.md`, `TYPES.tsv`, `OWNERSHIP.tsv`, `OVERLOADS.tsv`,
+`port-map.tsv`) were removed once the port was finished; the `PORTING.md §N` references in code
+comments and `DIVERGENCES.md` point to them as of commit `05ec064`.
 
 jadx-rs is a command-line tool only. There is no port of jadx-gui.
 
@@ -19,7 +20,7 @@ jadx-rs is a command-line tool only. There is no port of jadx-gui.
   files still differ after normalization, all documented in [`DIVERGENCES.md`](DIVERGENCES.md). Error
   counts match Java.
 - **`-j`**: decompilation always runs serially, so output is byte-identical for every `-j`. With
-  `-j` > 1 the only extra thread is an async output-file writer (PORTING.md resolved question 20).
+  `-j` > 1 the only extra thread is an async output-file writer (see `DIVERGENCES.md`).
 
 ### Speed and memory
 
