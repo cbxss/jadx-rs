@@ -10,7 +10,7 @@ scheduling-dependent output:
 
   jadx-java-ref/bin/jadx -j 1 -d ref/<name> apks/<name>.apk > ref/<name>.log 2>&1
 
-Not included here (covered elsewhere, see /home/cbass/Code/oreo/apk):
+Not listed here (also used in the corpus runs, sourced separately):
 oreo-a11y.apk, AuroraStore-4.8.1.apk.
 
 name                     | source URL                                                              | why

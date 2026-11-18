@@ -8,7 +8,8 @@ source. The porting notes and tables (`PORTING.md`, `TYPES.tsv`, `OWNERSHIP.tsv`
 `port-map.tsv`) were removed once the port was finished; the `PORTING.md §N` references in code
 comments and `DIVERGENCES.md` point to them as of commit `05ec064`.
 
-jadx-rs is a command-line tool only. There is no port of jadx-gui.
+jadx-rs is an unofficial port and is not affiliated with the jadx project; report jadx-rs problems
+here, not upstream. It is a command-line tool only. There is no port of jadx-gui.
 
 ## Status
 
