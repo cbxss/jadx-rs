@@ -37,10 +37,23 @@ RSS is the peak resident memory of the whole process.
 | DoorDash | 109,998 | 3:06 | 177 s | 4.4 GB |
 | Uber Eats | 130,098 | 2:58 | 169 s | 4.0 GB |
 
-For comparison, Java jadx `-j 1` with a 6 GB heap (`-Xmx6g`) does not finish Reddit or Spotify: once
-the heap is full it stops about 80% of the way through (Reddit at 56,488 of 69,646 classes, Spotify
-at 60,214 of 75,061; PORTING.md, memory study). On vlc, Java jadx `-j 1` took about 60 s
-when last measured. The Play-store APKs are not part of this repository.
+The Play-store APKs are not part of this repository.
+
+### Compared with Java jadx
+
+Java jadx at the pinned commit, `-j 1 -Xmx6g`, same machine, single runs:
+
+| APK | Java jadx | jadx-rs |
+|---|---|---|
+| vlc 3.7.2 | 60 s | 31 s |
+| connectbot 1.11.1 | 14:50 | 19 s |
+| Duolingo | 2:22, 7.1 GB | 1:45, 2.1 GB |
+| Reddit | runs out of heap at ~80% | 2:09, 2.6 GB |
+| Spotify | runs out of heap at ~80% | 2:02, 2.8 GB |
+
+Java jadx's default mode decompiles in parallel, so it is faster in wall time when it has the memory
+(Duolingo 1:04). jadx-rs stays serial to keep output deterministic, and uses about a third of
+Java's CPU time and memory.
 
 ## Crates
 
