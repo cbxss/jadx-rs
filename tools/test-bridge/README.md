@@ -19,7 +19,7 @@ command line + output, the code used) is in the JUnit XML under
 
 ## How it works
 
-`run.sh` extracts the pinned tree with `git -C ~/Code/jadx archive` (read-only: the Java clone's
+`run.sh` extracts the pinned tree with `git -C "$JADX" archive` (`JADX` is a skylot/jadx clone, default `~/Code/jadx`; read-only: the clone's
 working tree and refs are never touched) into `target/tmp/jadx-bridge` (rsync, keeping `build/` so
 Gradle stays incremental), applies `bridge.patch`, runs Gradle `--offline` with `JADX_RS_BIN` set,
 then `score.py`.

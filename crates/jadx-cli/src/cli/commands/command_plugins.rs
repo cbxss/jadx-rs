@@ -18,7 +18,7 @@ use crate::cli::log_helper::LogLevelEnum;
 // in `i_command.rs` (see guide_gaps). `JadxPluginsTools`, `JadxPluginsList`,
 // `JadxPluginListEntry`, `JadxPluginMetadata`, `JadxPluginUpdate` live in jadx-plugins-tools, which
 // is outside port scope v1 (no port-map.tsv / TYPES.tsv rows): their names are left unresolved and
-// every `getInstance()` call site is a `todo!`.
+// every `getInstance()` call site calls `unsupported`, which exits with an error.
 // JAVA: the getter signatures used on those unresolved types are unverified until jadx-plugins-tools
 // has TYPES.tsv rows. Nullability follows the Java source: `JadxPluginMetadata.getVersion()` /
 // `getRequiredJadxVersion()` and `JadxPluginUpdate.getOldVersion()` / `getNewVersion()` are
@@ -248,7 +248,7 @@ impl ICommand for CommandPlugins {
     }
 
     // JAVA: @SuppressWarnings("UnnecessaryReturnStatement")
-    #[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
+    #[allow(unreachable_code)] // jadx-plugins-tools calls are `unsupported` (not in port scope)
     fn process(&self, jcw: &JCommanderWrapper, sub_commander: &JCommander) {
         if self.print_help {
             jcw.print_usage_j_commander(sub_commander);
@@ -298,13 +298,13 @@ impl ICommand for CommandPlugins {
         if let Some(uninstall) = &self.uninstall {
             let _ = uninstall;
             let uninstalled: bool =
-                todo!("CommandPlugins.java:92: JadxPluginsTools.getInstance().uninstall(..): jadx-plugins-tools not in port scope");
+                unsupported("CommandPlugins.java:92: JadxPluginsTools.getInstance().uninstall(..): jadx-plugins-tools not in port scope");
             println!("{}", if uninstalled { "Uninstalled" } else { "Plugin not found" });
             return;
         }
         if self.update {
             let updates: JList<JadxPluginUpdate> =
-                todo!("CommandPlugins.java:97: JadxPluginsTools.getInstance().updateAll(): jadx-plugins-tools not in port scope");
+                unsupported("CommandPlugins.java:97: JadxPluginsTools.getInstance().updateAll(): jadx-plugins-tools not in port scope");
             if updates.is_empty() {
                 println!("No updates");
             } else {
@@ -331,7 +331,7 @@ impl ICommand for CommandPlugins {
         }
         if self.list {
             let installed: JList<JadxPluginMetadata> =
-                todo!("CommandPlugins.java:109: JadxPluginsTools.getInstance().getInstalled(): jadx-plugins-tools not in port scope");
+                unsupported("CommandPlugins.java:109: JadxPluginsTools.getInstance().getInstalled(): jadx-plugins-tools not in port scope");
             print_plugins(&installed);
             return;
         }
@@ -345,7 +345,7 @@ impl ICommand for CommandPlugins {
         }
         if self.available {
             let available_list: JList<JadxPluginListEntry> =
-                todo!("CommandPlugins.java:121: JadxPluginsList.getInstance().get(): jadx-plugins-tools not in port scope");
+                unsupported("CommandPlugins.java:121: JadxPluginsList.getInstance().get(): jadx-plugins-tools not in port scope");
             println!("Available plugins: {}", available_list.len());
             for plugin in available_list.iter() {
                 let mut sb = JStrBuilder::new();
@@ -364,7 +364,7 @@ impl ICommand for CommandPlugins {
         if let Some(disable) = &self.disable {
             let changed: bool = {
                 let _ = disable;
-                todo!("CommandPlugins.java:131: JadxPluginsTools.getInstance().changeDisabledStatus(disable, true): jadx-plugins-tools not in port scope")
+                unsupported("CommandPlugins.java:131: JadxPluginsTools.getInstance().changeDisabledStatus(disable, true): jadx-plugins-tools not in port scope")
             };
             if changed {
                 println!("Plugin '{}' disabled.", disable);
@@ -376,7 +376,7 @@ impl ICommand for CommandPlugins {
         if let Some(enable) = &self.enable {
             let changed: bool = {
                 let _ = enable;
-                todo!("CommandPlugins.java:139: JadxPluginsTools.getInstance().changeDisabledStatus(enable, false): jadx-plugins-tools not in port scope")
+                unsupported("CommandPlugins.java:139: JadxPluginsTools.getInstance().changeDisabledStatus(enable, false): jadx-plugins-tools not in port scope")
             };
             if changed {
                 println!("Plugin '{}' enabled.", enable);
@@ -386,6 +386,15 @@ impl ICommand for CommandPlugins {
             return;
         }
     }
+}
+
+/// jadx-rs: stands in for every jadx-plugins-tools call. Plugin management (install, list,
+/// update, ...) is not ported, so instead of panicking this reports that and exits with code 1,
+/// like Java jadx-cli does when a command fails. `java_site` names the Java call it replaces.
+fn unsupported(java_site: &str) -> ! {
+    let _ = java_site;
+    eprintln!("ERROR - plugin management is not supported in jadx-rs (jadx-plugins-tools is not ported)");
+    std::process::exit(1)
 }
 
 /// Java `private static void printPlugins(List<JadxPluginMetadata> installed)`.
@@ -414,12 +423,12 @@ fn print_plugins(installed: &JList<JadxPluginMetadata>) {
 
 impl CommandPlugins {
     /// Java `private void printVersions(String locationId, int limit)`.
-    #[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
+    #[allow(unreachable_code)] // jadx-plugins-tools calls are `unsupported` (not in port scope)
     fn print_versions(&self, location_id: &JStr, limit: i32) {
         println!("Loading ...");
         let versions: JList<JadxPluginMetadata> = {
             let _ = (location_id, limit);
-            todo!("CommandPlugins.java:168: JadxPluginsTools.getInstance().getVersionsByLocation(locationId, 1, limit): jadx-plugins-tools not in port scope")
+            unsupported("CommandPlugins.java:168: JadxPluginsTools.getInstance().getVersionsByLocation(locationId, 1, limit): jadx-plugins-tools not in port scope")
         };
         if versions.is_empty() {
             println!("No versions found");
@@ -449,10 +458,10 @@ impl CommandPlugins {
 }
 
 /// Java `private static void printAllPlugins()`.
-#[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
+#[allow(unreachable_code)] // jadx-plugins-tools calls are `unsupported` (not in port scope)
 fn print_all_plugins() {
     let installed: JList<JadxPluginMetadata> =
-        todo!("CommandPlugins.java:186: JadxPluginsTools.getInstance().getInstalled(): jadx-plugins-tools not in port scope");
+        unsupported("CommandPlugins.java:186: JadxPluginsTools.getInstance().getInstalled(): jadx-plugins-tools not in port scope");
     print_plugins(&installed);
     let mut installed_set: HashSet<JStr> = HashSet::new();
     for p in installed.iter() {
@@ -460,7 +469,7 @@ fn print_all_plugins() {
     }
 
     let plugins: JList<JadxPluginInfo> =
-        todo!("CommandPlugins.java:190: JadxPluginsTools.getInstance().getAllPluginsInfo(): jadx-plugins-tools not in port scope");
+        unsupported("CommandPlugins.java:190: JadxPluginsTools.getInstance().getAllPluginsInfo(): jadx-plugins-tools not in port scope");
     println!("Other plugins: {}", plugins.len());
     for plugin in plugins.iter() {
         if !installed_set.contains(plugin.get_plugin_id()) {
@@ -513,11 +522,11 @@ fn replace_all_linebreaks(s: &JStr, repl: &JStr) -> JStr {
 
 impl CommandPlugins {
     /// Java `private void installPlugin(String locationId)`.
-    #[allow(unreachable_code)] // jadx-plugins-tools calls are todo!() (not in port scope)
+    #[allow(unreachable_code)] // jadx-plugins-tools calls are `unsupported` (not in port scope)
     fn install_plugin(&self, location_id: &JStr) {
         let plugin: JadxPluginMetadata = {
             let _ = location_id;
-            todo!("CommandPlugins.java:215: JadxPluginsTools.getInstance().install(locationId): jadx-plugins-tools not in port scope")
+            unsupported("CommandPlugins.java:215: JadxPluginsTools.getInstance().install(locationId): jadx-plugins-tools not in port scope")
         };
         let mut sb = JStrBuilder::new();
         sb.append_str("Plugin installed: ");
@@ -533,7 +542,7 @@ impl CommandPlugins {
 }
 
 // JAVA: jadx-plugins-tools types (`jadx.plugins.tools.data.*`). The module is outside port scope
-// (PORTING.md "External libraries": call sites stay `todo!`), so they are uninhabited stand-ins
+// (PORTING.md "External libraries": call sites call `unsupported`), so they are uninhabited stand-ins
 // (the `java::ext::gui` pattern) carrying only the getters this file calls, with the Java
 // nullability; no value of them can exist, so the bodies are unreachable.
 

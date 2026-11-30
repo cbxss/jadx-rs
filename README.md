@@ -1,15 +1,19 @@
 # jadx-rs
 
-A faithful Rust port of [jadx](https://github.com/skylot/jadx), the DEX-to-Java decompiler, pinned
-at skylot/jadx `6b3116f0c42c2d34feee7babd26af93e6ed128bf` (local Java source: `~/Code/jadx`).
-The goal is the same jadx in Rust: for the same input and options, jadx-rs output should match Java
-jadx's output. The port was done file by file, with review workflows checking each ported file against its Java
-source. The porting notes and tables (`PORTING.md`, `TYPES.tsv`, `OWNERSHIP.tsv`, `OVERLOADS.tsv`,
-`port-map.tsv`) were removed once the port was finished; the `PORTING.md §N` references in code
-comments and `DIVERGENCES.md` point to them as of commit `05ec064`.
+**jadx-rs is a Rust port of [jadx](https://github.com/skylot/jadx)**, the Android DEX-to-Java
+decompiler. It is not a new decompiler: it is jadx's own code, ported file by file to Rust, and for
+the same input and options it produces the same Java output as jadx. It is faster than Java jadx on
+a single thread and uses far less memory (see [Speed and memory](#speed-and-memory)).
 
 jadx-rs is an unofficial port and is not affiliated with the jadx project; report jadx-rs problems
-here, not upstream. It is a command-line tool only. There is no port of jadx-gui.
+here, not upstream. All credit for the decompiler itself goes to Skylot and the jadx contributors.
+It is a command-line tool only. There is no port of jadx-gui.
+
+It tracks skylot/jadx at commit `6b3116f0c42c2d34feee7babd26af93e6ed128bf`. The port was done file
+by file, with review workflows checking each ported file against its Java source. The porting notes
+and tables (`PORTING.md`, `TYPES.tsv`, `OWNERSHIP.tsv`, `OVERLOADS.tsv`, `port-map.tsv`) were
+removed once the port was finished; the `PORTING.md §N` references in code comments and
+`DIVERGENCES.md` point to them as of commit `05ec064`.
 
 ## Status
 
@@ -77,7 +81,7 @@ Java's CPU time and memory.
 
 ## Install
 
-Prebuilt binaries for Linux (x86_64, arm64) and macOS (arm64) are attached to each
+Prebuilt binaries for Linux (x86_64, arm64) and macOS (Apple Silicon, Intel) are attached to each
 [GitHub release](https://github.com/cbxss/jadx-rs/releases). Or build from source with a recent
 stable Rust (edition 2024):
 
@@ -120,8 +124,8 @@ cargo test                                   # workspace unit and module tests
 
 **Test bridge** (`tools/test-bridge/`, see its README): runs Java jadx's own `:jadx-core:test`
 suite at the pinned commit with jadx-rs output swapped in for the Java decompiler's code. Needs a
-built `jadx-rs` (debug by default, override with `JADX_RS_BIN`), the Java clone and offline Gradle
-caches.
+built `jadx-rs` (debug by default, override with `JADX_RS_BIN`), a skylot/jadx clone (`JADX`,
+default `~/Code/jadx`) and offline Gradle caches.
 
 ```
 cargo build -p jadx-cli
@@ -149,7 +153,7 @@ tools/apk-diff/normalize.py FILE                  # print one file normalized
 ## Not ported
 
 - `jadx plugins` CLI command (installing and managing external plugins; jadx-plugins-tools). The
-  command is parsed but its actions are `todo!`, and installed plugins are never loaded.
+  command is parsed but every action exits with "not supported", and installed plugins are never loaded.
 - jadx-smali-input (`.smali` input) and jadx-raung-input plugins.
 - jadx-java-convert plugin (d8/dx `.class` to DEX conversion): `.class`/`.jar` always load through
   jadx-java-input.
