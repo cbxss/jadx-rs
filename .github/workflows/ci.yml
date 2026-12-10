@@ -11,12 +11,14 @@ env:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - { name: linux, runner: [self-hosted, linux, x64] }
+          - { name: macos, runner: [self-hosted, macOS, ARM64] }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - name: Rust toolchain
