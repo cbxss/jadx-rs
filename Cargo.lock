@@ -115,117 +115,116 @@ dependencies = [
 ]
 
 [[package]]
-name = "jadx-aab-input"
-version = "0.1.0"
+name = "jadx-rs"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
- "tracing",
-]
-
-[[package]]
-name = "jadx-analysis"
-version = "0.1.0"
-dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-java",
- "tracing",
-]
-
-[[package]]
-name = "jadx-apkm-input"
-version = "0.1.0"
-dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
- "tracing",
-]
-
-[[package]]
-name = "jadx-apks-input"
-version = "0.1.0"
-dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
- "tracing",
-]
-
-[[package]]
-name = "jadx-app-commons"
-version = "0.1.0"
-dependencies = [
- "jadx-java",
- "tracing",
-]
-
-[[package]]
-name = "jadx-cli"
-version = "0.1.0"
-dependencies = [
- "jadx-aab-input",
- "jadx-analysis",
- "jadx-apkm-input",
- "jadx-apks-input",
- "jadx-app-commons",
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
- "jadx-java-input",
- "jadx-kotlin-metadata",
- "jadx-kotlin-source-debug-extension",
- "jadx-rename-mappings",
- "jadx-xapk-input",
- "jadx-zip",
+ "jadx-rs-aab-input",
+ "jadx-rs-analysis",
+ "jadx-rs-apkm-input",
+ "jadx-rs-apks-input",
+ "jadx-rs-app-commons",
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-java-input",
+ "jadx-rs-kotlin-metadata",
+ "jadx-rs-kotlin-source-debug-extension",
+ "jadx-rs-rename-mappings",
+ "jadx-rs-xapk-input",
+ "jadx-rs-zip",
  "libc",
  "mimalloc",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-core"
-version = "0.1.0"
+name = "jadx-rs-aab-input"
+version = "0.1.2"
+dependencies = [
+ "jadx-rs-core",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-rs-analysis"
+version = "0.1.2"
+dependencies = [
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-java",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-rs-apkm-input"
+version = "0.1.2"
+dependencies = [
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-rs-apks-input"
+version = "0.1.2"
+dependencies = [
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-rs-app-commons"
+version = "0.1.2"
+dependencies = [
+ "jadx-rs-java",
+ "tracing",
+]
+
+[[package]]
+name = "jadx-rs-core"
+version = "0.1.2"
 dependencies = [
  "hashbrown",
  "indexmap",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-dex-input"
-version = "0.1.0"
+name = "jadx-rs-dex-input"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
+ "jadx-rs-core",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-input-api"
-version = "0.1.0"
+name = "jadx-rs-input-api"
+version = "0.1.2"
 dependencies = [
- "jadx-java",
- "tracing",
+ "jadx-rs-java",
 ]
 
 [[package]]
-name = "jadx-java"
-version = "0.1.0"
+name = "jadx-rs-java"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "indexmap",
@@ -235,67 +234,67 @@ dependencies = [
 ]
 
 [[package]]
-name = "jadx-java-input"
-version = "0.1.0"
+name = "jadx-rs-java-input"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
+ "jadx-rs-core",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-kotlin-metadata"
-version = "0.1.0"
+name = "jadx-rs-kotlin-metadata"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
- "jadx-java-input",
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-java-input",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-kotlin-source-debug-extension"
-version = "0.1.0"
+name = "jadx-rs-kotlin-source-debug-extension"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-rename-mappings"
-version = "0.1.0"
+name = "jadx-rs-rename-mappings"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-xapk-input"
-version = "0.1.0"
+name = "jadx-rs-xapk-input"
+version = "0.1.2"
 dependencies = [
- "jadx-core",
- "jadx-dex-input",
- "jadx-input-api",
- "jadx-java",
- "jadx-zip",
+ "jadx-rs-core",
+ "jadx-rs-dex-input",
+ "jadx-rs-input-api",
+ "jadx-rs-java",
+ "jadx-rs-zip",
  "tracing",
 ]
 
 [[package]]
-name = "jadx-zip"
-version = "0.1.0"
+name = "jadx-rs-zip"
+version = "0.1.2"
 dependencies = [
- "jadx-java",
+ "jadx-rs-java",
  "tracing",
 ]
 
@@ -365,9 +364,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "proc-macro2"

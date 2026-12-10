@@ -1,14 +1,23 @@
 [package]
-name = "jadx-rename-mappings"
-version = "0.1.0"
+name = "jadx-rs-rename-mappings"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../README.md"
+description = "Rename mappings plugin: Tiny, Enigma, SRG, ProGuard and other formats (port of jadx-rename-mappings). Internal part of jadx-rs, a Rust port of the jadx decompiler; no stable API"
+
+# The package has the jadx-rs prefix on crates.io; code uses the library as `jadx_rename_mappings`.
+[lib]
+name = "jadx_rename_mappings"
 
 [dependencies]
-jadx-java = { path = "../jadx-java" }
-jadx-input-api = { path = "../jadx-input-api" }
-jadx-core = { path = "../jadx-core" }
+jadx-rs-java.workspace = true
+jadx-rs-input-api.workspace = true
+jadx-rs-core.workspace = true
 tracing = "0.1"
 
 [dev-dependencies]
-jadx-dex-input = { path = "../jadx-dex-input" }
+jadx-rs-dex-input = { path = "../jadx-dex-input" }

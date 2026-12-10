@@ -1,9 +1,14 @@
 [package]
-name = "jadx-cli"
-version = "0.1.0"
+# The package is named after the binary, so that `cargo install jadx-rs` works; the directory
+# and the library keep the name of the jadx module they port.
+name = "jadx-rs"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+keywords.workspace = true
+categories = ["command-line-utilities", "development-tools"]
+readme = "../../README.md"
 description = "Dex to Java decompiler: a Rust port of jadx with the same output"
 
 [dependencies]
@@ -11,22 +16,25 @@ description = "Dex to Java decompiler: a Rust port of jadx with the same output"
 # on long runs (less retained fragmentation), same or lower CPU. Output is unaffected.
 mimalloc = { version = "0.1", default-features = false, features = ["v2"] }
 libc = "0.2"
-jadx-java = { path = "../jadx-java" }
-jadx-input-api = { path = "../jadx-input-api" }
-jadx-core = { path = "../jadx-core" }
-jadx-zip = { path = "../jadx-zip" }
-jadx-dex-input = { path = "../jadx-dex-input" }
-jadx-java-input = { path = "../jadx-java-input" }
-jadx-rename-mappings = { path = "../jadx-rename-mappings" }
-jadx-kotlin-metadata = { path = "../jadx-kotlin-metadata" }
-jadx-kotlin-source-debug-extension = { path = "../jadx-kotlin-source-debug-extension" }
-jadx-xapk-input = { path = "../jadx-xapk-input" }
-jadx-aab-input = { path = "../jadx-aab-input" }
-jadx-apkm-input = { path = "../jadx-apkm-input" }
-jadx-apks-input = { path = "../jadx-apks-input" }
-jadx-app-commons = { path = "../jadx-app-commons" }
-jadx-analysis = { path = "../jadx-analysis" }
+jadx-rs-java.workspace = true
+jadx-rs-input-api.workspace = true
+jadx-rs-core.workspace = true
+jadx-rs-zip.workspace = true
+jadx-rs-dex-input.workspace = true
+jadx-rs-java-input.workspace = true
+jadx-rs-rename-mappings.workspace = true
+jadx-rs-kotlin-metadata.workspace = true
+jadx-rs-kotlin-source-debug-extension.workspace = true
+jadx-rs-xapk-input.workspace = true
+jadx-rs-aab-input.workspace = true
+jadx-rs-apkm-input.workspace = true
+jadx-rs-apks-input.workspace = true
+jadx-rs-app-commons.workspace = true
+jadx-rs-analysis.workspace = true
 tracing = "0.1"
+
+[lib]
+name = "jadx_cli"
 
 [[bin]]
 name = "jadx-rs"

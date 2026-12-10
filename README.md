@@ -16,8 +16,12 @@ Download a prebuilt binary for Linux (x86_64, arm64) or macOS (Apple Silicon, In
 stable Rust:
 
 ```
-cargo install --locked --git https://github.com/cbxss/jadx-rs jadx-cli
+cargo install --locked jadx-rs
 ```
+
+The prebuilt binaries are built with link-time optimization and are a little faster. For the
+same build from source, add
+`--config 'profile.release.lto="fat"' --config profile.release.codegen-units=1`.
 
 Windows is not supported yet (WSL works).
 
@@ -54,8 +58,8 @@ decompiles serially so its output is deterministic.
 
 - jadx's own test suite, run against jadx-rs output: the same results as Java jadx.
 - 10 real F-Droid APKs (~46k output files): about 20 files differ, each one explained in
-  [`DIVERGENCES.md`](DIVERGENCES.md). Most are JVM runtime details that aren't emulated, such
-  as stack traces and identity-hash ordering.
+  [`DIVERGENCES.md`](https://github.com/cbxss/jadx-rs/blob/main/DIVERGENCES.md). Most are JVM
+  runtime details that aren't emulated, such as stack traces and identity-hash ordering.
 
 The port tracks jadx 1.5.6 plus later commits up to `6b3116f`.
 
@@ -65,4 +69,7 @@ baksmali's.
 
 ## License
 
-Apache License 2.0, the same as jadx. See [`NOTICE`](NOTICE) and [`LICENSE`](LICENSE).
+Apache License 2.0, the same as jadx; code ported from the libraries jadx uses keeps those
+libraries' licenses. See
+[`NOTICE`](https://github.com/cbxss/jadx-rs/blob/main/NOTICE) and
+[`LICENSE`](https://github.com/cbxss/jadx-rs/blob/main/LICENSE).

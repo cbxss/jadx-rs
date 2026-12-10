@@ -6,9 +6,35 @@ members = ["crates/jadx-java", "crates/jadx-core", "crates/jadx-input-api", "cra
 	"crates/jadx-rename-mappings", "crates/jadx-aab-input", "crates/jadx-analysis"]
 
 [workspace.package]
+version = "0.1.2"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/cbxss/jadx-rs"
+keywords = ["android", "decompiler", "dex", "apk", "jadx"]
+categories = ["development-tools"]
+
+# On crates.io the libraries are named jadx-rs-<jadx module> (the command-line tool is jadx-rs);
+# their directories and library names (`jadx_core`, ...) keep the jadx module name.
+# The crates are released together and their APIs are internal, so each one depends on exactly
+# this version of the others. For a release, change the version above and every pin below.
+# Dev-dependencies between the crates stay path-only (no version), so they are left out of the
+# published manifests: jadx-core's tests use jadx-dex-input, which depends on jadx-core.
+[workspace.dependencies]
+jadx-rs-java = { path = "crates/jadx-java", version = "=0.1.2" }
+jadx-rs-input-api = { path = "crates/jadx-input-api", version = "=0.1.2" }
+jadx-rs-zip = { path = "crates/jadx-zip", version = "=0.1.2" }
+jadx-rs-app-commons = { path = "crates/jadx-app-commons", version = "=0.1.2" }
+jadx-rs-core = { path = "crates/jadx-core", version = "=0.1.2" }
+jadx-rs-dex-input = { path = "crates/jadx-dex-input", version = "=0.1.2" }
+jadx-rs-java-input = { path = "crates/jadx-java-input", version = "=0.1.2" }
+jadx-rs-analysis = { path = "crates/jadx-analysis", version = "=0.1.2" }
+jadx-rs-rename-mappings = { path = "crates/jadx-rename-mappings", version = "=0.1.2" }
+jadx-rs-kotlin-metadata = { path = "crates/jadx-kotlin-metadata", version = "=0.1.2" }
+jadx-rs-kotlin-source-debug-extension = { path = "crates/jadx-kotlin-source-debug-extension", version = "=0.1.2" }
+jadx-rs-xapk-input = { path = "crates/jadx-xapk-input", version = "=0.1.2" }
+jadx-rs-aab-input = { path = "crates/jadx-aab-input", version = "=0.1.2" }
+jadx-rs-apkm-input = { path = "crates/jadx-apkm-input", version = "=0.1.2" }
+jadx-rs-apks-input = { path = "crates/jadx-apks-input", version = "=0.1.2" }
 
 # Java exceptions unwind (PORTING.md "Shared core API").
 [profile.dev]

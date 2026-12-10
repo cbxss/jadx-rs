@@ -4,7 +4,7 @@ Runs Java jadx's own suite (`./gradlew :jadx-core:test`, pinned 6b3116f) with ja
 swapped in for the Java decompiler's code, and scores it against `tests/java-baseline.tsv`.
 
 ```
-cargo build --offline -p jadx-cli          # CARGO_BUILD_JOBS=2 TMPDIR=$PWD/target/tmp
+cargo build --offline -p jadx-rs          # CARGO_BUILD_JOBS=2 TMPDIR=$PWD/target/tmp
 tools/test-bridge/run.sh                    # full suite
 tools/test-bridge/run.sh --tests 'jadx.tests.integration.loops.*'   # subset (any gradle args)
 BRIDGE_TMP=target/tmp/b2 RESULTS=target/tmp/b2/results.tsv tools/test-bridge/run.sh ...  # concurrent run

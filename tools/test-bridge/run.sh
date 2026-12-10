@@ -23,7 +23,7 @@ LOG=$TMP/jadx-bridge-log
 REPORT=$TMP/jadx-bridge-report
 export JADX_RS_BIN=${JADX_RS_BIN:-$REPO/target/debug/jadx-rs}
 export JADX_RS_BRIDGE_LOG=$LOG
-[ -x "$JADX_RS_BIN" ] || { echo "jadx-rs binary not found: $JADX_RS_BIN (cargo build -p jadx-cli)" >&2; exit 1; }
+[ -x "$JADX_RS_BIN" ] || { echo "jadx-rs binary not found: $JADX_RS_BIN (cargo build -p jadx-rs)" >&2; exit 1; }
 
 # 1. pristine pinned tree, read-only from the Java clone (its working tree is never touched);
 #    build/ and .gradle/ in $WORK are kept so Gradle stays incremental between runs.

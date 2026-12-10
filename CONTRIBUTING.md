@@ -22,7 +22,7 @@ built `jadx-rs` (debug by default, override with `JADX_RS_BIN`), a skylot/jadx c
 default `~/Code/jadx`) and offline Gradle caches.
 
 ```
-cargo build -p jadx-cli
+cargo build -p jadx-rs
 tools/test-bridge/run.sh                                      # full suite
 tools/test-bridge/run.sh --tests 'jadx.tests.integration.loops.*'   # subset (gradle args)
 BRIDGE_TMP=target/tmp/b2 RESULTS=target/tmp/b2/results.tsv tools/test-bridge/run.sh   # separate work dir
@@ -43,3 +43,16 @@ tools/apk-diff/normalize.py REF_DIR RS_DIR        # list files that still differ
 tools/apk-diff/normalize.py REF_DIR RS_DIR -u     # with unified diffs
 tools/apk-diff/normalize.py FILE                  # print one file normalized
 ```
+
+## Releasing
+
+All crates share one version. Set it in the root `Cargo.toml` (`[workspace.package]` and every
+`=` pin under `[workspace.dependencies]`), run `cargo check` so `Cargo.lock` follows, and commit.
+
+```
+tools/publish.sh --dry-run                  # packages and builds every crate as crates.io would get it
+git tag v0.1.2 && git push origin v0.1.2    # GitHub release with binaries (.github/workflows/release.yml)
+tools/publish.sh                            # crates.io, dependencies first; safe to rerun
+```
+
+A version published to crates.io cannot be replaced, only yanked.

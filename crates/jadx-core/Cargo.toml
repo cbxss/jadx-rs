@@ -1,18 +1,27 @@
 [package]
-name = "jadx-core"
-version = "0.1.0"
+name = "jadx-rs-core"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../README.md"
+description = "The decompiler core (port of jadx-core). Internal part of jadx-rs, a Rust port of the jadx decompiler; no stable API"
+
+# The package has the jadx-rs prefix on crates.io; code uses the library as `jadx_core`.
+[lib]
+name = "jadx_core"
 
 [dependencies]
 # PORTING.md §34 F2: ID-only lookup tables in InfoStorage (raw `HashTable`; already in Cargo.lock via indexmap).
 hashbrown = { version = "0.17", default-features = false }
 indexmap = "2"
-jadx-java = { path = "../jadx-java" }
-jadx-input-api = { path = "../jadx-input-api" }
-jadx-zip = { path = "../jadx-zip" }
+jadx-rs-java.workspace = true
+jadx-rs-input-api.workspace = true
+jadx-rs-zip.workspace = true
 tracing = "0.1"
 
 
 [dev-dependencies]
-jadx-dex-input = { path = "../jadx-dex-input" }
+jadx-rs-dex-input = { path = "../jadx-dex-input" }

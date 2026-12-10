@@ -25,7 +25,7 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 export TMPDIR=${TMPDIR:-$PWD/target/tmp}; mkdir -p "$TMPDIR"
 P=$PWD/target/pgo-data; rm -rf "$P"; mkdir -p "$P/raw"
 # 1. instrumented build
-RUSTFLAGS="-Cprofile-generate=$P/raw" "$CARGO" build --release -p jadx-cli --target-dir target/pgo-gen
+RUSTFLAGS="-Cprofile-generate=$P/raw" "$CARGO" build --release -p jadx-rs --target-dir target/pgo-gen
 # 2. training at -j 1; only jadx-rs profiles are merged (instrumented build scripts write default_*.profraw)
 for apk in "$@"; do
 	rc=0
@@ -37,5 +37,5 @@ ls "$P"/raw/jadx-*.profraw >/dev/null || { echo "no training profiles written" >
 # 3. merge
 "$PROFDATA" merge -o "$P/merged.profdata" "$P"/raw/jadx-*.profraw
 # 4. optimized build
-RUSTFLAGS="-Cprofile-use=$P/merged.profdata" "$CARGO" build --release -p jadx-cli --target-dir target/pgo-use
+RUSTFLAGS="-Cprofile-use=$P/merged.profdata" "$CARGO" build --release -p jadx-rs --target-dir target/pgo-use
 echo "built target/pgo-use/release/jadx-rs"

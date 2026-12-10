@@ -1,8 +1,18 @@
 [package]
-name = "jadx-java"
-version = "0.1.0"
+name = "jadx-rs-java"
+version.workspace = true
 edition.workspace = true
-license.workspace = true
+# Parts are ported from OpenJDK classes (GPL v2 with the Classpath exception, see NOTICE).
+license = "Apache-2.0 AND GPL-2.0-only WITH Classpath-exception-2.0"
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../README.md"
+description = "Java runtime semantics (strings, collections, I/O, exceptions) shared by the jadx-rs crates. Internal part of jadx-rs, a Rust port of the jadx decompiler; no stable API"
+
+# The package has the jadx-rs prefix on crates.io; code uses the library as `jadx_java`.
+[lib]
+name = "jadx_java"
 
 [dependencies]
 indexmap = "2"
