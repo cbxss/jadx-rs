@@ -2787,7 +2787,13 @@ pub mod concurrent {
 									text.push_str(&format!("\nCaused by: {c}"));
 									cause = c.cause.as_deref();
 								}
-								eprintln!("{text}");
+								// `System.err` is a `PrintStream`: a failed write (stderr closed) is
+								// ignored. `eprintln!` panics instead, which the `catch_unwind` around
+								// this turns into an abort of the whole process.
+								{
+									use std::io::Write as _;
+									let _ = writeln!(std::io::stderr(), "{text}");
+								}
 							}
 						}
 					}

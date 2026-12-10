@@ -151,6 +151,10 @@ static PANIC_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
 /// For programs that never call `install_panic_hook` (test binaries, library users): the default
 /// hook prints a `JavaThrowable` payload only as `Box<dyn Any>`. This hook prints the exception
 /// (class, message, causes) instead and leaves every other panic to the previous hook.
+///
+/// It prints with `eprintln!` on purpose: the hook runs on every throw, caught or not, and the
+/// test harness captures `eprintln!` output but not a direct write to stderr. The cost is that a
+/// throw aborts the process when stderr is closed (a panic inside a panic hook).
 #[cold]
 fn install_describing_hook() {
 	static ONCE: std::sync::Once = std::sync::Once::new();
