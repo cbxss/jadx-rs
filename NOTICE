@@ -18,10 +18,9 @@ sources, they were rewritten in Rust and are not the originals:
 - the message definitions of bundletool 1.18.3 and aapt2-proto 9.2.1
   (crates/jadx-aab-input), Apache License 2.0
 - classes of the Java class library, from OpenJDK (crates/jadx-java; among them
-  java.util.TimSort, java.util.BitSet, java.util.Properties, java.util.HashMap and the
-  javax.imageio PNG reader), GNU General Public License version 2 with the Classpath
-  exception (the text is in LICENSE-OPENJDK, at the top of the repository and in
-  crates/jadx-java)
+  java.util.TimSort, java.util.BitSet and java.util.Properties), GNU General Public
+  License version 2 with the Classpath exception (the text is in LICENSE-OPENJDK, at the
+  top of the repository and in crates/jadx-java)
 - protobuf-java 3.25.3 (crates/jadx-aab-input) and the protobuf 2.6.1 runtime bundled in
   kotlin-metadata-jvm (crates/jadx-kotlin-metadata), under the following license:
 
