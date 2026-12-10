@@ -39,6 +39,20 @@ use crate::cli::single_class_mode;
 // JAVA: `public class JadxCLI` has only static members (implicit default constructor, never
 // instantiated), so they are free functions in this module.
 
+/// Not Java (DIVERGENCES.md, `--version`): the version the CLI prints (`--version` and the help
+/// header), where Java prints `JadxDecompiler.getVersion()`. A jadx release is stamped with its
+/// version when it is built (`JADX_VERSION`); a jadx-rs build is not and would print `dev`, so
+/// for an unstamped build this is the jadx-rs release version. `JadxDecompiler.getVersion()`
+/// itself stays `dev`: the jadx version a plugin requires is checked against it
+/// (`VerifyRequiredVersion`), and `dev` is what turns `Consts.DEBUG_EVENTS` on.
+pub fn get_version() -> JStr {
+	if jadx_core::core::jadx::is_dev_version() {
+		JStr::from(env!("CARGO_PKG_VERSION"))
+	} else {
+		jadx_core::api::jadx_decompiler::get_version()
+	}
+}
+
 /// Java `public static void main(String[] args)`.
 pub fn main(args: &[JStr]) -> ! {
 	let mut result: i32 = 1;

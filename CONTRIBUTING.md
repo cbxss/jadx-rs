@@ -51,7 +51,7 @@ All crates share one version. Set it in the root `Cargo.toml` (`[workspace.packa
 
 ```
 tools/publish.sh --dry-run                  # packages and builds every crate as crates.io would get it
-git tag v0.1.2 && git push origin v0.1.2    # GitHub release with binaries (.github/workflows/release.yml)
+git tag vX.Y.Z && git push origin vX.Y.Z    # GitHub release with binaries (.github/workflows/release.yml)
 tools/publish.sh                            # crates.io, dependencies first; safe to rerun
 ```
 

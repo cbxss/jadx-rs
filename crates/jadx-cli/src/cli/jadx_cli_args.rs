@@ -408,7 +408,8 @@ impl JadxCLIArgs {
 			return false;
 		}
 		if self.print_version {
-			println!("{}", jadx_decompiler::get_version());
+			// JAVA: System.out.println(JadxDecompiler.getVersion());
+			println!("{}", crate::cli::jadx_cli::get_version());
 			return false;
 		}
 		// unknown options added to 'files', run checks

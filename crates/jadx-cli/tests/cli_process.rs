@@ -1,0 +1,67 @@
+//! Checks of the `jadx-rs` process itself (not Java tests): the version it prints, and that a
+//! closed stdout is not an error.
+
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+fn jadx_rs() -> Command {
+	Command::new(env!("CARGO_BIN_EXE_jadx-rs"))
+}
+
+fn text(bytes: &[u8]) -> String {
+	String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// Not Java (DIVERGENCES.md, `--version`): a build that is not stamped with `JADX_VERSION` prints
+/// the jadx-rs release version where Java prints `dev`.
+#[test]
+fn version_is_the_release_version() {
+	if option_env!("JADX_VERSION").is_some() {
+		return; // a stamped build prints its stamp
+	}
+	let version = jadx_rs().arg("--version").output().unwrap();
+	assert!(version.status.success(), "{version:?}");
+	assert_eq!(text(&version.stdout), concat!(env!("CARGO_PKG_VERSION"), "\n"));
+
+	let help = jadx_rs().arg("--help").output().unwrap();
+	assert!(help.status.success(), "{help:?}");
+	let header = concat!("jadx - dex to java decompiler, version: ", env!("CARGO_PKG_VERSION"), "\n");
+	assert!(text(&help.stdout).contains(header), "{}", text(&help.stdout));
+}
+
+/// Runs `jadx-rs` with a stdout nobody reads any more, as after `jadx-rs ... | head` once
+/// `head` has exited: every write to it fails with `EPIPE`. The read end is closed before the
+/// process starts, so the result does not depend on timing.
+#[cfg(unix)]
+fn run_with_closed_stdout(args: &[&str]) -> Output {
+	let (reader, writer) = std::io::pipe().unwrap();
+	drop(reader);
+	jadx_rs().args(args).stdout(writer).stderr(Stdio::piped()).output().unwrap()
+}
+
+/// Java's `System.out` is a `PrintStream`, which ignores failed writes: jadx carries on and
+/// exits normally when its stdout is closed.
+#[cfg(unix)]
+#[test]
+fn closed_stdout_is_ignored() {
+	for args in [&["--help"][..], &["--version"]] {
+		let out = run_with_closed_stdout(args);
+		assert!(out.status.success(), "{args:?}: {out:?}");
+		assert_eq!(text(&out.stderr), "", "{args:?}");
+	}
+}
+
+/// As above for a decompile, which logs and prints the progress line: the output is still written.
+#[cfg(unix)]
+#[test]
+fn closed_stdout_does_not_stop_a_decompile() {
+	let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/resources/samples/hello.dex");
+	let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("closed-stdout-decompile");
+	let _ = std::fs::remove_dir_all(&out_dir);
+	let out = run_with_closed_stdout(&["-d", out_dir.to_str().unwrap(), input.to_str().unwrap()]);
+	assert!(out.status.success(), "{out:?}");
+	assert_eq!(text(&out.stderr), "");
+	let java = out_dir.join("sources/defpackage/HelloWorld.java");
+	assert!(text(&std::fs::read(&java).unwrap()).contains("System.out.println(\"Hello, World\");"));
+	std::fs::remove_dir_all(&out_dir).unwrap();
+}

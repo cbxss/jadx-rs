@@ -137,7 +137,8 @@ impl JCommanderWrapper {
 		{
 			let mut line = JStrBuilder::new();
 			line.append_str("jadx - dex to java decompiler, version: ");
-			line.append(&jadx_decompiler::get_version());
+			// JAVA: JadxDecompiler.getVersion()
+			line.append(&crate::cli::jadx_cli::get_version());
 			println!("{}", line.build());
 		}
 		println!();

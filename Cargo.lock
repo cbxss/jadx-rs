@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-aab-input",
  "jadx-rs-analysis",
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-aab-input"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-input-api",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-analysis"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-apkm-input"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-apks-input"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-app-commons"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-java",
  "tracing",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hashbrown",
  "indexmap",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-dex-input"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-input-api",
@@ -217,14 +217,14 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-input-api"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-java",
 ]
 
 [[package]]
 name = "jadx-rs-java"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "chrono",
  "indexmap",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-java-input"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-input-api",
@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-kotlin-metadata"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-kotlin-source-debug-extension"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -269,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-rename-mappings"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-xapk-input"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-core",
  "jadx-rs-dex-input",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "jadx-rs-zip"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jadx-rs-java",
  "tracing",
