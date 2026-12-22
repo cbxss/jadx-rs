@@ -1,5 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/ProcessClass.java
 
+use std::collections::HashSet;
+
 use crate::api::decompilation_mode::DecompilationMode;
 use crate::api::i_code_info::ICodeInfo;
 use crate::api::impl_::simple_code_info::SimpleCodeInfo;
@@ -11,10 +13,13 @@ use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
 use crate::core::dex::attributes::nodes::anonymous_class_attr::AnonymousClassAttr;
 use crate::core::dex::attributes::nodes::decompile_mode_override_attr::DecompileModeOverrideAttr;
 use crate::core::dex::attributes::nodes::inlined_attr::InlinedAttr;
+use crate::core::dex::attributes::nodes::method_inline_attr::MethodInlineAttr;
 use crate::core::dex::attributes::nodes::method_throws_attr::MethodThrowsAttr;
 use crate::core::dex::info::class_info::ClassInfo;
 use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::nodes::class_node::ClassNode;
+use crate::core::dex::nodes::i_method_details::{MethodDetails, MethodDetailsAttr};
+use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::nodes::load_stage::LoadStage;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::process_state::ProcessState::{
@@ -29,7 +34,7 @@ use crate::core::utils::utils;
 use crate::ir::body_drop;
 use crate::ir::context::Ctx;
 use crate::core::dex::instructions::args::arg_type::ArgType;
-use crate::ir::{ClassId, IdBitSet, MethodId, Shared, UnitId};
+use crate::ir::{Arena, ClassId, IdBitSet, InsnId, MethodId, Shared, UnitId};
 use crate::java::exceptions::{java_try, throw, JavaThrowable, EXCEPTION, STACK_OVERFLOW_ERROR};
 use crate::java::object::JavaObject;
 use crate::java::util::EnumMap;
@@ -520,7 +525,9 @@ fn unit_on_stack(cx: &Ctx<'_>, busy: u32) -> bool {
 /// Drop the loaded body of every method of `cls` and of its inner classes (recursively) in this
 /// unit, unless a keep rule says such a reader can reach it (`keep_rule`, `codegen_host_elsewhere`)
 /// or a holder pinned it (rule (6), retention only: a pinned drop would free nothing), or it is a
-/// constructor an inlined anonymous subclass can resolve to (rule (7), `anonymous_ctor_ancestors`).
+/// constructor an inlined anonymous subclass can resolve to (rule (7), `anonymous_ctor_ancestors`),
+/// or the body of a lambda that is inlined into other classes along with the method that creates it
+/// (rule (8), `inlined_lambda_bodies`).
 /// Every rule is decided from data that does not change afterwards, and a read of a dropped body
 /// panics (`Unit::body`), so a hole in the rules fails loudly instead of changing output.
 /// Root attributes, IDs and slots are untouched; the sweep that follows (`retained_unit`) frees the
@@ -542,6 +549,8 @@ fn drop_completed_bodies(cx: &mut Ctx<'_>, cls: ClassId) {
 		k += 1;
 		classes.extend_from_slice(ClassNode::get_inner_classes(cx.root, c));
 	}
+	// Rule (8), before any body of these classes is dropped.
+	let inlined_lambdas: HashSet<MethodId> = inlined_lambda_bodies(cx, &classes);
 	for c in classes {
 		// Rule (4), one decision per class.
 		let host_kind: Option<u8> = codegen_host_elsewhere(cx.root, c, top);
@@ -560,12 +569,63 @@ fn drop_completed_bodies(cx: &mut Ctx<'_>, cls: ClassId) {
 					(anon_super && MethodInfo::is_constructor(cx.root, cx.root.arenas.methods[m].mth_info))
 						.then_some(body_drop::KIND_ANON_SUPER_CTOR)
 				})
+				.or_else(|| inlined_lambdas.contains(&m).then_some(body_drop::KIND_INLINED_LAMBDA))
 				.unwrap_or(body_drop::KIND_DROP);
 			body_drop::count_decision(kind);
 			if audit {
 				cx.unit.mark_body(cx.root, m, kind);
 			} else if kind == body_drop::KIND_DROP {
 				cx.unit.drop_body(&mut cx.root.arenas.method_body_slot, m);
+			}
+		}
+	}
+}
+
+/// Keep rule (8): the lambda methods whose bodies InsnGen.makeInlinedLambdaMethod can read from
+/// another top's codegen. A method inlined into its callers (Scala 3 calls a lambda's creator in
+/// another class through a static accessor) takes its `invoke-custom` insns along, and the lambda
+/// body they call stays in the class of the inlined method (CustomLambdaCall inlines only lambdas of
+/// the same class). So: every lambda called from the inline template of a method of `classes`, or
+/// from the body of one that can still get a template (rule (1)), and the lambdas inside those.
+fn inlined_lambda_bodies(cx: &Ctx<'_>, classes: &[ClassId]) -> HashSet<MethodId> {
+	let root: &RootNode = &*cx.root;
+	let mut found: HashSet<MethodId> = HashSet::new();
+	let mut queue: Vec<MethodId> = Vec::new();
+	for &c in classes {
+		for &m in ClassNode::get_methods(root, c) {
+			let n = &root.arenas.methods[m];
+			if let Some(inline) = n.get::<MethodInlineAttr>(&a_type::METHOD_INLINE) {
+				if let Some(tree) = inline.get_ref().get_insn() {
+					collect_inlined_lambdas(&tree.insns, &mut queue);
+				}
+			} else if n.contains_a_flag(AFlag::METHOD_CANDIDATE_FOR_INLINE) {
+				if let Some(body) = cx.unit.raw_body(root, m) {
+					collect_inlined_lambdas(&body.insns, &mut queue);
+				}
+			}
+		}
+	}
+	while let Some(m) = queue.pop() {
+		if found.insert(m) {
+			if let Some(body) = cx.unit.raw_body(root, m) {
+				collect_inlined_lambdas(&body.insns, &mut queue);
+			}
+		}
+	}
+	found
+}
+
+fn collect_inlined_lambdas(insns: &Arena<InsnId, InsnNode>, out: &mut Vec<MethodId>) {
+	for id in insns.ids() {
+		let Some(InsnNodeKind::InvokeCustomNode(node)) = insns.try_get(id).map(|insn| &insn.kind) else {
+			continue;
+		};
+		let Some(call_insn) = node.inlined_call_insn().and_then(|call| insns.try_get(call)) else {
+			continue;
+		};
+		if let Some(details) = call_insn.get::<MethodDetailsAttr>(&a_type::METHOD_DETAILS) {
+			if let MethodDetails::Mth(m) = details.get_ref().0 {
+				out.push(m);
 			}
 		}
 	}

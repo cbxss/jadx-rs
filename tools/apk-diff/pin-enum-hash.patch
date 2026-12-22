@@ -1,0 +1,24 @@
+diff -ru a/jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java b/jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java
+--- a/jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java
++++ b/jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java
+@@ -205,7 +205,7 @@
+ 
+ 		PrimitiveArg(PrimitiveType type) {
+ 			this.type = type;
+-			this.hash = type.hashCode();
++			this.hash = type.ordinal();
+ 		}
+ 
+ 		@Override
+diff -ru a/jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdge.java b/jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdge.java
+--- a/jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdge.java
++++ b/jadx-core/src/main/java/jadx/core/dex/trycatch/TryEdge.java
+@@ -73,7 +73,7 @@
+ 
+ 	@Override
+ 	public int hashCode() {
+-		return Objects.hash(source, target, type, handler);
++		return Objects.hash(source, target, type.ordinal(), handler);
+ 	}
+ 
+ 	public BlockNode getSource() {

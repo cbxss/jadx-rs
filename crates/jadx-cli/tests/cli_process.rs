@@ -65,3 +65,26 @@ fn closed_stdout_does_not_stop_a_decompile() {
 	assert!(text(&std::fs::read(&java).unwrap()).contains("System.out.println(\"Hello, World\");"));
 	std::fs::remove_dir_all(&out_dir).unwrap();
 }
+
+/// A lambda whose creating method is a synthetic static accessor of another class (Scala 3 emits
+/// them) is inlined into that accessor's caller, so its body is generated from another top class.
+/// `LambdaOwner.class` is compiled from `LambdaOwner.java` with `ACC_SYNTHETIC` then set on the
+/// `accessor$*` methods; `LambdaUser.expected` is the output of Java jadx 6b3116f. A process
+/// run, because only the CLI's batch save drops the bodies of an already generated class
+/// (`LambdaOwner` here), and the lambda bodies must survive that (`inlined_lambda_bodies`).
+#[test]
+fn lambda_of_another_class_is_inlined() {
+	let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/resources/samples/inlined-lambda");
+	let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("inlined-lambda");
+	let _ = std::fs::remove_dir_all(&out_dir);
+	let out = jadx_rs()
+		.args(["-j", "1", "-d"])
+		.arg(&out_dir)
+		.args(["LambdaHelper.class", "LambdaOwner.class", "LambdaUser.class"].map(|name| samples.join(name)))
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{out:?}");
+	let java = std::fs::read(out_dir.join("sources/defpackage/LambdaUser.java")).unwrap();
+	assert_eq!(text(&java), include_str!("resources/samples/inlined-lambda/LambdaUser.expected"));
+	std::fs::remove_dir_all(&out_dir).unwrap();
+}
