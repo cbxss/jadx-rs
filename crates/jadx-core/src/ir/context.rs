@@ -705,6 +705,22 @@ impl Unit {
 		}
 	}
 
+	/// `body` for the usual case, small enough to stay a leaf function: `mth`'s latest entry is in
+	/// this unit and loaded. `None` says nothing (`body` decides).
+	#[inline(always)]
+	fn loaded_body(&self, root: &RootNode, mth: MethodId) -> Option<&MethodBody> {
+		let loc = root.arenas.method_body_slot.slot(mth)?;
+		if loc.unit != self.id {
+			return None;
+		}
+		// `NO_SLOT` without the `MULTI` bit is past the end of any `bodies`.
+		let e = self.bodies.get((loc.slot & !BodySlot::MULTI) as usize)?;
+		if e.mth != mth {
+			return None;
+		}
+		e.body.as_deref()
+	}
+
 	/// `body` on a slot without a current body: `None`, unless it is marked (panic on a dropped
 	/// body; an audit read is recorded and the audit-marked body returned).
 	#[cold]
@@ -720,6 +736,16 @@ impl Unit {
 	/// `&mut` twin of `body` (same panic on a dropped body).
 	#[inline]
 	pub fn body_mut(&mut self, root: &RootNode, mth: MethodId) -> Option<&mut MethodBody> {
+		if self.loaded_body(root, mth).is_some() {
+			let slot = root.arenas.method_body_slot.slot(mth)?.slot & !BodySlot::MULTI;
+			return self.bodies[slot as usize].body.as_deref_mut();
+		}
+		self.body_mut_slow(root, mth)
+	}
+
+	#[cold]
+	#[inline(never)]
+	fn body_mut_slow(&mut self, root: &RootNode, mth: MethodId) -> Option<&mut MethodBody> {
 		let slot = self.slot_of(root, mth)?;
 		let e = &mut self.bodies[slot as usize];
 		if e.body.is_none() && e.mark.get() != 0 {
@@ -1184,7 +1210,7 @@ pub struct Ctx<'a> {
 	/// The unit that was current when this unit was re-entered through `with_unit`. That unit is
 	/// parked back in `RootNode` while the re-entered unit runs (as is every unit further up the
 	/// stack), so it is reachable through `with_unit` / `with_outer_unit` at any depth.
-	outer_unit: Option<std::sync::Arc<OuterUnit>>,
+	outer_unit: Option<jadx_java::jarc::JArc<OuterUnit>>,
 	/// Read-only view override of `mth` for `body()` (see `with_body_view`); with an epoch, the view
 	/// reads that version of the body (see `with_body_at_view`); or a body owned by no unit (see
 	/// `with_detached_body_view`).
@@ -1229,13 +1255,25 @@ impl<'a> Ctx<'a> {
 	/// NullPointerException (Java would NPE on unloaded data).
 	#[inline]
 	pub fn body(&self) -> &MethodBody {
-		// Hot path inlined into the arena accessors (PORTING.md 24g C2); views and the NPE are cold.
+		// Hot path inlined into the arena accessors (PORTING.md 24g C2); views, the NPE and the
+		// other cases of `body_of` are cold.
 		if self.view_mth.get().is_none() {
 			if let Some(mth) = self.mth {
-				return self.body_of(mth);
+				if let Some(b) = self.unit.loaded_body(self.root, mth) {
+					return b;
+				}
 			}
 		}
-		self.body_view_or_npe()
+		self.body_slow()
+	}
+
+	#[cold]
+	#[inline(never)]
+	fn body_slow(&self) -> &MethodBody {
+		match (self.view_mth.get(), self.mth) {
+			(None, Some(mth)) => self.body_of(mth),
+			_ => self.body_view_or_npe(),
+		}
 	}
 
 	#[cold]
@@ -1456,7 +1494,7 @@ impl<'a> Ctx<'a> {
 		}
 		let cur_id: UnitId = self.unit.id;
 		let cur_top: ClassId = self.unit.top;
-		let outer = std::sync::Arc::new(OuterUnit {
+		let outer = jadx_java::jarc::JArc::new(OuterUnit {
 			id: cur_id,
 			parent: self.outer_unit.clone(),
 		});
@@ -1527,7 +1565,7 @@ impl<'a> Ctx<'a> {
 pub struct OuterUnit {
 	pub id: UnitId,
 	/// The unit parked before this one (next entry further up the re-entry stack), if any.
-	parent: Option<std::sync::Arc<OuterUnit>>,
+	parent: Option<jadx_java::jarc::JArc<OuterUnit>>,
 }
 
 impl OuterUnit {

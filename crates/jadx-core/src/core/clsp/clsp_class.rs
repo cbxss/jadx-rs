@@ -15,6 +15,8 @@ use crate::java::{JList, JStr};
 ///
 /// Root-scope arena object, addressed by `ClspClassId` (TYPES.tsv); stored in
 /// `root.arenas.clsp_classes`.
+type MethodsByName = std::collections::HashMap<JStr, Vec<ClspMethodId>, crate::java::util::FxBuildHasher>;
+
 pub struct ClspClass {
 	cls_type: ArgType,
 	id: i32,
@@ -23,6 +25,9 @@ pub struct ClspClass {
 	/// JAVA: initialized to `Collections.emptyMap()` (immutable); Java never mutates it before
 	/// `setMethodsMap` replaces it.
 	methods_map: HashMap<JStr, ClspMethodId>,
+	/// Not Java: the values of `methods_map` by method name, in the order of the map's values.
+	/// Built on first use, dropped by `set_methods_map`.
+	methods_by_name: std::cell::OnceCell<Box<MethodsByName>>,
 	/// JAVA: initialized to `Collections.emptyList()`.
 	type_parameters: Vec<ArgType>,
 
@@ -37,6 +42,7 @@ impl ClspClass {
 			acc_flags,
 			parents: None,
 			methods_map: HashMap::new(),
+			methods_by_name: std::cell::OnceCell::new(),
 			type_parameters: Vec::new(),
 			source,
 		}
@@ -78,6 +84,22 @@ impl ClspClass {
 		&root.arenas.clsp_classes[this].methods_map
 	}
 
+	/// Not Java: the methods of `get_methods_map(..).values()` named `name`, in the same order
+	/// (a method's name never changes).
+	pub fn methods_named<'r>(root: &'r RootNode, this: ClspClassId, name: &JStr) -> &'r [ClspMethodId] {
+		let cls = &root.arenas.clsp_classes[this];
+		let index = cls.methods_by_name.get_or_init(|| {
+			let mut index = MethodsByName::default();
+			for &m in cls.methods_map.values() {
+				if let Some(n) = MethodInfo::get_name_nullable(root, ClspMethod::get_method_info(root, m)) {
+					index.entry(n.clone()).or_default().push(m);
+				}
+			}
+			Box::new(index)
+		});
+		index.get(name).map_or(&[], |v| &v[..])
+	}
+
 	pub fn get_sorted_methods_list(root: &RootNode, this: ClspClassId) -> JList<ClspMethodId> {
 		let methods_map = &root.arenas.clsp_classes[this].methods_map;
 		let mut list: JList<ClspMethodId> = JList::with_capacity(methods_map.len());
@@ -90,6 +112,7 @@ impl ClspClass {
 	pub fn set_methods_map(root: &mut RootNode, this: ClspClassId, methods_map: HashMap<JStr, ClspMethodId>) {
 		// JAVA: Objects.requireNonNull(methodsMap) — non-null by type
 		root.arenas.clsp_classes[this].methods_map = methods_map;
+		root.arenas.clsp_classes[this].methods_by_name = std::cell::OnceCell::new();
 	}
 
 	pub fn set_methods(root: &mut RootNode, this: ClspClassId, methods: &[ClspMethodId]) {

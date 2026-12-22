@@ -44,7 +44,7 @@ use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::core::codegen::annotation_gen::AnnotationGen;
 use crate::core::codegen::insn_gen::{self, InsnGen};
 use crate::core::codegen::method_gen::{self, MethodGen};
-use crate::core::codegen::name_gen::NameGen;
+use crate::core::codegen::name_gen::{NameGen, NameSet};
 use crate::core::codegen::type_gen;
 use crate::core::codegen::utils::code_gen_utils;
 use crate::core::consts;
@@ -120,16 +120,22 @@ impl JavaHash for ClassInfoKey {
 #[derive(Debug, Default)]
 pub struct ImportSet {
 	set: HashSet<ClassInfoKey>,
+	/// The elements in insertion order, for scans whose result does not depend on the order.
+	ids: Vec<ClassInfoId>,
 }
 
 impl ImportSet {
 	pub fn new() -> Self {
-		ImportSet { set: HashSet::new() }
+		ImportSet::default()
 	}
 
 	/// `Set.add`: true if newly added.
 	pub fn add(&mut self, root: &RootNode, class_info: ClassInfoId) -> bool {
-		self.set.add(ClassInfoKey { id: class_info, hash: ClassInfo::java_hash(root, class_info) })
+		let added = self.set.add(ClassInfoKey { id: class_info, hash: ClassInfo::java_hash(root, class_info) });
+		if added {
+			self.ids.push(class_info);
+		}
+		added
 	}
 
 	pub fn len(&self) -> usize {
@@ -141,7 +147,8 @@ impl ImportSet {
 	}
 
 	pub fn clear(&mut self) {
-		self.set.clear()
+		self.set.clear();
+		self.ids.clear();
 	}
 
 	pub fn iter(&self) -> impl Iterator<Item = &ClassInfoId> {
@@ -170,6 +177,9 @@ pub struct ClassGen<'a> {
 	cls_decl_offset: Cell<i32>,
 
 	body_gen_started: Cell<bool>,
+
+	/// Names every method `NameGen` of this class starts with (`NameGen::names_used_in_class`).
+	names_used_in_class: std::cell::OnceCell<std::rc::Rc<NameSet>>,
 
 	/// `@Nullable`. Borrowed for `'a`, so the outer generator cannot change while this one (and
 	/// every method `NameGen` that borrows it) is alive.
@@ -222,6 +232,7 @@ impl<'a> ClassGen<'a> {
 			imports: RefCell::new(ImportSet::new()),
 			cls_decl_offset: Cell::new(0),
 			body_gen_started: Cell::new(false),
+			names_used_in_class: std::cell::OnceCell::new(),
 			outer_name_gen: None,
 		}
 	}
@@ -1030,9 +1041,8 @@ impl<'a> ClassGen<'a> {
 
 	/// Java `private String useClassInternal(ClassInfo useCls, ClassInfo extClsInfo)`.
 	fn use_class_internal(&self, root: &RootNode, use_cls: ClassInfoId, ext_cls_info: ClassInfoId) -> JStr {
-		let mut full_name = ClassInfo::get_alias_full_name(root, ext_cls_info);
 		if self.fallback || !self.use_imports {
-			return full_name;
+			return ClassInfo::get_alias_full_name(root, ext_cls_info);
 		}
 		let short_name = ClassInfo::get_alias_short_name(root, ext_cls_info);
 		if ClassInfo::java_equals(root, use_cls, Some(ext_cls_info)) {
@@ -1051,31 +1061,31 @@ impl<'a> ClassGen<'a> {
 		if check_inner_collision(root, Some(use_cls), ext_cls_info)
 			|| check_in_package_collision(root, use_cls, ext_cls_info)
 		{
-			return full_name;
+			return ClassInfo::get_alias_full_name(root, ext_cls_info);
 		}
 		if is_both_classes_in_one_top_class(root, use_cls, ext_cls_info) {
 			return short_name;
 		}
 		// don't add import for top classes from 'java.lang' package (subpackages excluded)
-		if ClassInfo::get_package(root, ext_cls_info) == JStr::from("java.lang")
+		if ClassInfo::get_package(root, ext_cls_info) == "java.lang"
 			&& ClassInfo::get_parent_class(root, ext_cls_info).is_none()
 		{
 			return short_name;
 		}
-		if str_equals(&ClassInfo::get_alias_pkg(root, ext_cls_info), &ClassInfo::get_alias_pkg(root, use_cls)) {
+		let same_package = str_equals(&ClassInfo::get_alias_pkg(root, ext_cls_info), &ClassInfo::get_alias_pkg(root, use_cls));
+		if same_package {
 			if !ClassInfo::is_inner(root, ext_cls_info) {
 				// don't add import if this class from same package
 				return short_name;
 			}
-			full_name = ClassInfo::get_alias_name_without_package(root, ext_cls_info);
 		}
-		// Snapshot of `getImports()`: the loop returns right after the only call that can add to
-		// the set, so iteration never continues over a modified set.
-		let imports: Vec<ClassInfoId> = self.get_imports().borrow().iter().copied().collect();
-		for import_cls in imports {
-			if !ClassInfo::java_equals(root, import_cls, Some(ext_cls_info))
-				&& ClassInfo::get_alias_short_name(root, import_cls) == short_name
-			{
+		// Every colliding import gives the same result, so the order of the set does not matter.
+		let collision = self.get_imports().borrow().ids.iter().any(|&import_cls| {
+			*ClassInfo::alias_short_name_ref(root, import_cls) == short_name
+				&& !ClassInfo::java_equals(root, import_cls, Some(ext_cls_info))
+		});
+		{
+			if collision {
 				if ClassInfo::is_inner(root, ext_cls_info) {
 					let parent = self.use_class_internal(
 						root,
@@ -1085,8 +1095,10 @@ impl<'a> ClassGen<'a> {
 					let mut sb = JStrBuilder::new();
 					sb.append(&parent).append_char(b'.' as u16).append(&short_name);
 					return sb.build();
+				} else if same_package {
+					return ClassInfo::get_alias_name_without_package(root, ext_cls_info);
 				} else {
-					return full_name;
+					return ClassInfo::get_alias_full_name(root, ext_cls_info);
 				}
 			}
 		}
@@ -1173,6 +1185,12 @@ impl<'a> ClassGen<'a> {
 	/// Java `public void setBodyGenStarted(boolean bodyGenStarted)`.
 	pub fn set_body_gen_started(&self, body_gen_started: bool) {
 		self.body_gen_started.set(body_gen_started);
+	}
+
+	/// Not Java: `NameGen.addNamesUsedInClass()` of this class, built once. No pass that renames
+	/// fields or classes runs on a class after its code generation started.
+	pub(crate) fn names_used_in_class(&self, build: impl FnOnce() -> NameSet) -> std::rc::Rc<NameSet> {
+		self.names_used_in_class.get_or_init(|| std::rc::Rc::new(build())).clone()
 	}
 
 	/// Java `@Nullable public NameGen getOuterNameGen()`.

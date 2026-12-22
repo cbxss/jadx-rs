@@ -174,9 +174,13 @@ impl MethodUtils {
 				Some(cls_details) => cls_details,
 			};
 			// the loop body only reads `root`: iterate the map's values directly, in the same order
-			// (24f C1)
+			// (24f C1); only methods with the same name can be overloads
 			let root_ref: &RootNode = root;
-			for &clsp_mth in ClspClass::get_methods_map(root_ref, cls_details).values() {
+			let named: &[ClspMethodId] = match MethodInfo::get_name_nullable(root_ref, mth_info) {
+				Some(name) => ClspClass::methods_named(root_ref, cls_details, name),
+				None => &[],
+			};
+			for &clsp_mth in named {
 				if MethodInfo::is_overloaded_by(root_ref, mth_info, ClspMethod::get_method_info(root_ref, clsp_mth)) {
 					match collected_mths.as_deref_mut() {
 						None => return true,

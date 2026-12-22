@@ -174,6 +174,15 @@ impl ClassInfo {
         }
     }
 
+    /// `getAliasShortName()` borrowed.
+    pub fn alias_short_name_ref(root: &RootNode, this: ClassInfoId) -> &JStr {
+        let info = &root.arenas.class_infos[this];
+        match &info.alias {
+            None => info.name.as_ref().expect("NPE: ClassInfo.name"),
+            Some(alias) => alias.get_short_name(),
+        }
+    }
+
     pub fn get_alias_full_name(root: &RootNode, this: ClassInfoId) -> JStr {
         if let Some(alias) = &root.arenas.class_infos[this].alias {
             let alias_full_name = alias.get_full_name();

@@ -134,6 +134,7 @@ dependencies = [
  "jadx-rs-xapk-input",
  "jadx-rs-zip",
  "libc",
+ "libmimalloc-sys",
  "mimalloc",
  "tracing",
 ]

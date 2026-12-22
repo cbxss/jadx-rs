@@ -1,11 +1,65 @@
 //! `jadx-rs` binary: Java `jadx.cli.JadxCLI.main(String[])`.
 
+use std::alloc::{GlobalAlloc, Layout};
+
 use jadx_java::java::JStr;
+use libmimalloc_sys as ffi;
 
 /// The port allocates many short-lived objects (Java has a bump allocator + young-gen GC);
 /// mimalloc handles that pattern much faster than the system allocator. Output is unaffected.
 #[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL: Alloc = Alloc;
+
+struct Alloc;
+
+/// Alignment every mimalloc block of at least this size has.
+const MI_ALIGN: usize = 16;
+
+/// `mimalloc::MiMalloc` calls `mi_malloc_aligned` for every request, which checks the alignment
+/// again on each call. `mi_malloc` already aligns blocks to 16 (to 8 below 16 bytes).
+#[inline(always)]
+fn plain(layout: &Layout) -> bool {
+	layout.align() <= MI_ALIGN && layout.align() <= layout.size()
+}
+
+// SAFETY: all blocks come from mimalloc and go back to it; `plain` requests are aligned as asked.
+unsafe impl GlobalAlloc for Alloc {
+	#[inline]
+	unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+		if plain(&layout) {
+			// SAFETY: no preconditions.
+			return unsafe { ffi::mi_malloc(layout.size()) }.cast();
+		}
+		// SAFETY: same contract.
+		unsafe { mimalloc::MiMalloc.alloc(layout) }
+	}
+
+	#[inline]
+	unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+		if plain(&layout) {
+			// SAFETY: no preconditions.
+			return unsafe { ffi::mi_zalloc(layout.size()) }.cast();
+		}
+		// SAFETY: same contract.
+		unsafe { mimalloc::MiMalloc.alloc_zeroed(layout) }
+	}
+
+	#[inline]
+	unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
+		// SAFETY: `ptr` came from mimalloc.
+		unsafe { ffi::mi_free(ptr.cast()) }
+	}
+
+	#[inline]
+	unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+		if layout.align() <= MI_ALIGN && layout.align() <= new_size {
+			// SAFETY: `ptr` came from mimalloc.
+			return unsafe { ffi::mi_realloc(ptr.cast(), new_size) }.cast();
+		}
+		// SAFETY: same contract.
+		unsafe { mimalloc::MiMalloc.realloc(ptr, layout, new_size) }
+	}
+}
 
 /// Native stack for the thread running the JVM `main` body (reserved lazily by the OS).
 /// The Java code relies on catching `StackOverflowError` at many sites (DepthTraversal,
