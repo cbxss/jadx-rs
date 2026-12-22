@@ -961,6 +961,217 @@ impl JStrBuilder {
 	}
 }
 
+/// A `StringBuilder` for very large texts (not a Java type): the text is kept in pieces, so that it
+/// never moves when it grows, one unit `> 0xFF` widens only its own piece, and
+/// [`ChunkedBuilder::finish`] frees each piece once it is copied into the final string.
+///
+/// A surrogate pair is never split between two pieces, so pieces can be encoded one by one.
+#[derive(Clone, Default)]
+pub struct ChunkedBuilder {
+	/// The pieces before `last`.
+	full: Vec<JStrBuilder>,
+	/// Units in `full`.
+	full_len: usize,
+	last: JStrBuilder,
+}
+
+impl ChunkedBuilder {
+	/// Room of a piece. Small, because one wide unit doubles the size of its piece.
+	const CHUNK_UNITS: usize = 1 << 14;
+	/// A piece of at least this many units is not appended to any more: a usual append still fits
+	/// in the room left, so pieces do not grow past `CHUNK_UNITS`.
+	const FULL_UNITS: usize = Self::CHUNK_UNITS - 512;
+
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	#[inline]
+	fn close_full_piece(&mut self) {
+		if self.last.len_utf16() >= Self::FULL_UNITS && !self.ends_in_high_surrogate() {
+			self.close_piece();
+		}
+	}
+
+	fn ends_in_high_surrogate(&self) -> bool {
+		self.last.units().last().is_some_and(|c| (0xD800..0xDC00).contains(&c))
+	}
+
+	#[cold]
+	fn close_piece(&mut self) {
+		if self.last.len_utf16() != 0 {
+			self.full_len += self.last.len_utf16();
+			let next = JStrBuilder(BuilderBuf::Latin1(Vec::with_capacity(Self::CHUNK_UNITS)));
+			self.full.push(std::mem::replace(&mut self.last, next));
+		}
+	}
+
+	pub fn append(&mut self, s: &JStr) -> &mut Self {
+		self.last.append(s);
+		self.close_full_piece();
+		self
+	}
+
+	pub fn append_char(&mut self, c: u16) -> &mut Self {
+		self.last.append_char(c);
+		self.close_full_piece();
+		self
+	}
+
+	/// Appends a copy of `other`'s text.
+	pub fn append_builder(&mut self, other: &ChunkedBuilder) -> &mut Self {
+		for piece in other.pieces() {
+			self.last.append_builder(piece);
+			self.close_full_piece();
+		}
+		self
+	}
+
+	/// Appends `other`'s text, taking over its pieces when it is large.
+	pub fn append_owned(&mut self, mut other: ChunkedBuilder) -> &mut Self {
+		if other.full.is_empty() || self.ends_in_high_surrogate() {
+			return self.append_builder(&other);
+		}
+		self.full_len += self.last.len_utf16() + other.full_len;
+		self.full.push(std::mem::replace(&mut self.last, other.last));
+		self.full.append(&mut other.full);
+		self
+	}
+
+	pub fn len_utf16(&self) -> usize {
+		self.full_len + self.last.len_utf16()
+	}
+
+	fn pieces(&self) -> impl Iterator<Item = &JStrBuilder> + Clone {
+		self.full.iter().chain(std::iter::once(&self.last))
+	}
+
+	/// The pieces of the text, in order.
+	pub fn units(&self) -> Vec<JStrUnits<'_>> {
+		self.pieces().map(JStrBuilder::units).collect()
+	}
+
+	/// Whether the text is in more than one piece.
+	pub fn is_chunked(&self) -> bool {
+		!self.full.is_empty()
+	}
+
+	/// Removes the first `n` units (Java `delete(0, n)`).
+	pub fn delete_front(&mut self, mut n: usize) {
+		assert!(n <= self.len_utf16(), "ChunkedBuilder: deleting more units than there are");
+		for piece in self.full.iter_mut() {
+			if n == 0 {
+				return;
+			}
+			let k = n.min(piece.len_utf16());
+			piece.delete_front(k);
+			self.full_len -= k;
+			n -= k;
+		}
+		self.last.delete_front(n);
+	}
+
+	pub fn starts_with(&self, p: &JStr) -> bool {
+		let n = p.len_utf16();
+		n <= self.len_utf16() && self.pieces().flat_map(|b| b.units().iter()).take(n).eq(p.units().iter())
+	}
+
+	/// The text, leaving the builder as it is.
+	pub fn build(&self) -> JStr {
+		if self.full.is_empty() {
+			return self.last.build();
+		}
+		self.join(0, self.pieces())
+	}
+
+	/// The text from unit `skip` on.
+	pub fn finish(mut self, skip: usize) -> JStr {
+		if self.full.is_empty() {
+			let u = self.last.units();
+			return u.slice(skip, u.len()).to_jstr();
+		}
+		let full = std::mem::take(&mut self.full);
+		let last = std::mem::take(&mut self.last);
+		let latin1 = full.iter().chain([&last]).all(JStrBuilder::fits_latin1);
+		let n = self.full_len + last.len_utf16();
+		JStr::join_pieces(n, latin1, skip, full.into_iter().chain([last]))
+	}
+
+	fn join<'a>(&'a self, skip: usize, pieces: impl Iterator<Item = &'a JStrBuilder> + Clone) -> JStr {
+		let latin1 = pieces.clone().all(JStrBuilder::fits_latin1);
+		JStr::join_pieces(self.len_utf16(), latin1, skip, pieces)
+	}
+}
+
+impl JStrBuilder {
+	fn delete_front(&mut self, n: usize) {
+		match &mut self.0 {
+			BuilderBuf::Latin1(v) => drop(v.drain(..n)),
+			BuilderBuf::Utf16(v) => drop(v.drain(..n)),
+		}
+	}
+
+	fn fits_latin1(&self) -> bool {
+		match &self.0 {
+			BuilderBuf::Latin1(_) => true,
+			BuilderBuf::Utf16(v) => v.iter().all(|&c| c <= 0xFF),
+		}
+	}
+}
+
+impl JStr {
+	/// The string of the units of `pieces` (`n` in total, every one `<= 0xFF` iff `latin1`) without
+	/// the first `skip`. Each piece is dropped before the next one is read.
+	fn join_pieces<P: std::borrow::Borrow<JStrBuilder>>(
+		n: usize,
+		latin1: bool,
+		mut skip: usize,
+		pieces: impl Iterator<Item = P>,
+	) -> JStr {
+		assert!(skip <= n, "JStr: skipping more units than there are");
+		let n = n - skip;
+		if n == 0 {
+			return JStr::default();
+		}
+		let width = if latin1 { 1 } else { 2 };
+		// SAFETY: writes units `0..n` of `width` bytes (the asserts; a panic leaks the unfinished
+		// block) and the coder byte; `dst` is aligned for `u16` (checked).
+		JStr(unsafe {
+			JArc::new_slice_with(width * n + 1, |dst| {
+				assert!(dst.cast::<u16>().is_aligned(), "JStr: Arc data not 2-aligned");
+				let mut k = 0;
+				for piece in pieces {
+					let u = piece.borrow().units();
+					let s = skip.min(u.len());
+					skip -= s;
+					let u = u.slice(s, u.len());
+					assert!(u.len() <= n - k, "JStr: more units than announced");
+					let to = dst.add(width * k);
+					match (u, latin1) {
+						(JStrUnits::Latin1(b), true) => std::ptr::copy_nonoverlapping(b.as_ptr(), to, b.len()),
+						(JStrUnits::Utf16(w), false) => {
+							std::ptr::copy_nonoverlapping(w.as_ptr(), to.cast::<u16>(), w.len())
+						}
+						(JStrUnits::Latin1(b), false) => {
+							for (i, &c) in b.iter().enumerate() {
+								to.cast::<u16>().add(i).write(c as u16);
+							}
+						}
+						(JStrUnits::Utf16(w), true) => {
+							for (i, &c) in w.iter().enumerate() {
+								to.add(i).write(c as u8);
+							}
+						}
+					}
+					k += u.len();
+				}
+				assert_eq!(k, n, "JStr: fewer units than announced");
+				dst.add(width * n).write(if latin1 { CODER_LATIN1 } else { CODER_UTF16 });
+			})
+		})
+	}
+}
+
 /// `String.valueOf(Object)` for a possibly-null string: `None` -> `"null"`.
 pub fn value_of_nullable(s: Option<&JStr>) -> JStr {
 	match s {
@@ -1136,6 +1347,90 @@ mod tests {
 		assert_eq!(msg(|| { s.substring(1, 9); }), "Range [1, 9) out of bounds for length 4");
 		assert_eq!(msg(|| { s.substring_from(5); }), "Range [5, 4) out of bounds for length 4");
 		assert_eq!(msg(|| { s.substring_replace_char(3, 2, 0x61, 0x62); }), "Range [3, 2) out of bounds for length 4");
+	}
+
+	/// `ChunkedBuilder` gives the strings a plain `JStrBuilder` gives, whatever piece a wide unit or
+	/// the skipped prefix is in.
+	#[test]
+	fn chunked_builder_same_as_builder() {
+		const N: usize = ChunkedBuilder::CHUNK_UNITS;
+		let plain = |parts: &[&JStr]| {
+			let mut b = JStrBuilder::new();
+			for p in parts {
+				b.append(p);
+			}
+			b.build()
+		};
+		let long = JStr::from("0123456789abcde\n".repeat(N / 16).as_str());
+		let head = JStr::from("\npackage p;");
+		let wide = JStr::from("\u{4e2d}\u{1F600}");
+		let one = JStr::from("\n");
+		for parts in [
+			vec![],
+			vec![&head],
+			vec![&long],
+			vec![&one, &long, &long, &head],
+			vec![&long, &wide, &long, &head],
+			vec![&head, &long, &long, &wide],
+		] {
+			let expect = plain(&parts);
+			let mut b = ChunkedBuilder::new();
+			for p in &parts {
+				b.append(p);
+			}
+			assert_eq!(b.len_utf16(), expect.len_utf16());
+			assert!(b.build() == expect);
+			assert_eq!(b.build().units().is_latin1(), expect.units().is_latin1());
+			assert_eq!(b.starts_with(&head), expect.starts_with(&head));
+			assert_eq!(b.starts_with(&one), expect.starts_with(&one));
+
+			let mut outer = ChunkedBuilder::new();
+			outer.append_char(b'\n' as u16);
+			let mut copied = outer.clone();
+			copied.append_builder(&b);
+			outer.append_owned(b);
+			let expect = one.concat(&expect);
+			assert!(copied.build() == expect);
+			assert!(outer.build() == expect);
+			for skip in [0, 1, 2] {
+				if skip <= expect.len_utf16() {
+					let mut cut = outer.clone();
+					cut.delete_front(skip);
+					assert_eq!(cut.len_utf16(), expect.len_utf16() - skip);
+					assert!(cut.build() == expect.substring_from(skip as i32));
+					let got = outer.clone().finish(skip);
+					assert!(got == expect.substring_from(skip as i32));
+					assert_eq!(got.units().is_latin1(), expect.units().is_latin1());
+				}
+			}
+			outer.append(&head);
+			assert!(outer.finish(0) == expect.concat(&head));
+		}
+	}
+
+	#[test]
+	fn chunked_builder_keeps_surrogate_pairs_together() {
+		let pair = JStr::from("\u{1F600}");
+		let (hi, lo) = (pair.char_at(0), pair.char_at(1));
+		for before in 0..3 {
+			let mut b = ChunkedBuilder::new();
+			for _ in 0..ChunkedBuilder::FULL_UNITS - before {
+				b.append_char(b'x' as u16);
+			}
+			b.append_char(hi);
+			let mut tail = ChunkedBuilder::new();
+			tail.append_char(lo);
+			for _ in 0..2 * ChunkedBuilder::CHUNK_UNITS {
+				tail.append_char(b'y' as u16);
+			}
+			assert!(tail.is_chunked());
+			b.append_owned(tail);
+			assert!(b.is_chunked());
+			for u in b.units() {
+				assert_ne!(u.last(), Some(hi));
+				assert_ne!(u.first(), Some(lo));
+			}
+		}
 	}
 
 	#[test]

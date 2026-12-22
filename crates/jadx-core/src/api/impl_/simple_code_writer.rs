@@ -18,7 +18,7 @@ use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::core::utils::utils;
 use crate::ir::Shared;
 use crate::java::util::HashMap;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::{ChunkedBuilder, JStr};
 
 /// Subclass kinds of `SimpleCodeWriter` (PORTING.md resolved question 2/5).
 pub enum SimpleCodeWriterKind {
@@ -33,7 +33,7 @@ pub struct SimpleCodeWriter {
 	pub(crate) kind: SimpleCodeWriterKind,
 	/// Java `protected StringBuilder buf = new StringBuilder()`; OWNERSHIP.tsv: assigned null in
 	/// `finish()`.
-	pub(crate) buf: Option<JStrBuilder>,
+	pub(crate) buf: Option<ChunkedBuilder>,
 	/// Java `protected String indentStr = ""`.
 	pub(crate) indent_str: JStr,
 	/// Java `protected int indent = 0`.
@@ -51,11 +51,11 @@ pub struct SimpleCodeWriter {
 }
 
 /// Java `buf` field read: `buf` is only null after `finish()`; using it then is Java's NPE.
-fn buf_mut(this: &mut SimpleCodeWriter) -> &mut JStrBuilder {
+fn buf_mut(this: &mut SimpleCodeWriter) -> &mut ChunkedBuilder {
 	this.buf.as_mut().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)")
 }
 
-fn buf_ref(this: &SimpleCodeWriter) -> &JStrBuilder {
+fn buf_ref(this: &SimpleCodeWriter) -> &ChunkedBuilder {
 	this.buf.as_ref().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)")
 }
 
@@ -71,7 +71,7 @@ impl SimpleCodeWriter {
 	pub(crate) fn new_kind(kind: SimpleCodeWriterKind, args: &JadxArgs) -> SimpleCodeWriter {
 		let mut w = SimpleCodeWriter {
 			kind,
-			buf: Some(JStrBuilder::new()),
+			buf: Some(ChunkedBuilder::new()),
 			indent_str: JStr::from(""),
 			indent: 0,
 			insert_line_numbers: args.is_insert_debug_lines(),
@@ -93,7 +93,7 @@ impl SimpleCodeWriter {
 	pub fn new() -> SimpleCodeWriter {
 		SimpleCodeWriter {
 			kind: SimpleCodeWriterKind::SimpleCodeWriter,
-			buf: Some(JStrBuilder::new()),
+			buf: Some(ChunkedBuilder::new()),
 			indent_str: JStr::from(""),
 			indent: 0,
 			insert_line_numbers: false,
@@ -144,19 +144,14 @@ impl SimpleCodeWriter {
 		self.update_indent();
 	}
 
-	/// Java `private String getStringWithoutFirstEmptyLine()`.
-	///
-	/// PORTING.md 31 a M2: `buf.substring(0, len).equals(newLineStr)` is compared on the builder's
-	/// units and the result (`buf.substring(len)` or `buf.toString()`) is built once from them,
-	/// instead of building the whole string and then copying its tail.
-	fn get_string_without_first_empty_line(&self) -> JStr {
-		// PORTING.md §32 D5: on the unit views (no widened copy of a LATIN1 buffer).
-		let nl = self.new_line_str.units();
-		let units = buf_ref(self).units();
-		if units.len() > nl.len() && units.slice(0, nl.len()) == nl {
-			return units.slice(nl.len(), units.len()).to_jstr();
+	/// Java `private String getStringWithoutFirstEmptyLine()`, for `finish()`: takes the buffer.
+	fn take_buf_without_first_empty_line(&mut self) -> ChunkedBuilder {
+		let mut buf = self.take_raw_buf();
+		let len = self.new_line_str.len_utf16();
+		if buf.len_utf16() > len && buf.starts_with(&self.new_line_str) {
+			buf.delete_front(len);
 		}
-		units.to_jstr()
+		buf
 	}
 
 	/// Java `public String toString()`.
@@ -258,7 +253,7 @@ impl ICodeWriter for SimpleCodeWriter {
 	/// Java `public ICodeWriter add(ICodeWriter cw)`.
 	fn add_i_code_writer(&mut self, cw: &Shared<dyn ICodeWriter>) -> &mut dyn ICodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
-			return AnnotatedCodeWriter::add_i_code_writer(self, cw);
+			return AnnotatedCodeWriter::add_i_code_writer(self, cw, false);
 		}
 		// JAVA: buf.append(cw.getCodeStr()). PORTING.md 31 a M2: `getCodeStr()` of the only
 		// ICodeWriter (SimpleCodeWriter) is `buf.toString()`, so its builder is appended directly,
@@ -363,9 +358,8 @@ impl ICodeWriter for SimpleCodeWriter {
 		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
 			return AnnotatedCodeWriter::finish(self);
 		}
-		let code = self.get_string_without_first_empty_line();
-		self.buf = None;
-		Shared::new(SimpleCodeInfo::new(code)).upcast(|a| a as _)
+		let code = self.take_buf_without_first_empty_line();
+		Shared::new(SimpleCodeInfo::new_from_builder(code)).upcast(|a| a as _)
 	}
 
 	/// Java `public int getLength()`.
@@ -376,8 +370,21 @@ impl ICodeWriter for SimpleCodeWriter {
 	/// Java `public StringBuilder getRawBuf()`.
 	/// JAVA: returns null after `finish()`; the trait returns a non-null reference, so that state
 	/// panics here (Java's caller would NPE on use).
-	fn get_raw_buf(&self) -> &JStrBuilder {
+	fn get_raw_buf(&self) -> &ChunkedBuilder {
 		buf_ref(self)
+	}
+
+	fn add_i_code_writer_owned(&mut self, cw: Shared<dyn ICodeWriter>) {
+		if let SimpleCodeWriterKind::AnnotatedCodeWriter(_) = self.kind {
+			AnnotatedCodeWriter::add_i_code_writer(self, &cw, true);
+			return;
+		}
+		let src = cw.get().take_raw_buf();
+		buf_mut(self).append_owned(src);
+	}
+
+	fn take_raw_buf(&mut self) -> ChunkedBuilder {
+		self.buf.take().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)")
 	}
 
 	/// Java `public Map<Integer, ICodeAnnotation> getRawAnnotations()`:
@@ -473,6 +480,16 @@ mod tests {
 			}
 			// The appended writer is unchanged and still usable.
 			assert_eq!(inner.get().get_code_str(), inner_text);
+
+			// Moving the writer in gives the same writer as copying it.
+			let mut moved = mk(outer_ann);
+			moved.add_string(&JStr::from("package p;"));
+			moved.new_line();
+			moved.add_i_code_writer_owned(inner);
+			assert_eq!(moved.get_code_str(), outer.get_code_str());
+			assert_eq!(moved.get_line(), outer.get_line());
+			assert_eq!(moved.get_line_start_pos(), outer.get_line_start_pos());
+			assert!(moved.get_raw_annotations().keys().eq(outer.get_raw_annotations().keys()));
 		}
 	}
 }

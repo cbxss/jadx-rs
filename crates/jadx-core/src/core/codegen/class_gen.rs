@@ -255,10 +255,9 @@ impl<'a> ClassGen<'a> {
 		self.add_package(cx.root, &mut *cls_code_w);
 		cls_code_w.new_line();
 		self.add_imports(cx.root, &mut *cls_code_w);
-		cls_code_w.add_i_code_writer(&cls_body);
-		// PORTING.md 31 a M2: Java's `clsBody` is garbage once appended; drop the only handle so
-		// its buffer (the whole class body) is freed before `finish()` builds the final string.
-		drop(cls_body);
+		// JAVA: clsCode.add(clsBody). `clsBody` is garbage afterwards, so its text (the whole class
+		// body) is moved, not copied.
+		cls_code_w.add_i_code_writer_owned(cls_body);
 		Ok(cls_code_w.finish())
 	}
 

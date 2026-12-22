@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::api::impl_::simple_code_info::SimpleCodeInfo;
 use crate::api::metadata::i_code_metadata::ICodeMetadata;
 use crate::ir::Shared;
-use crate::java::JStr;
+use crate::java::{JStr, JStrUnits};
 
 /// Java `public interface ICodeInfo`.
 ///
@@ -18,6 +18,12 @@ pub trait ICodeInfo {
 	/// Java `String getCodeStr()`.
 	/// Returns an owned copy of the stored code (the implementors keep it as a `JStr` field).
 	fn get_code_str(&self) -> JStr;
+
+	/// Not Java: calls `f` with the code in pieces that do not split a surrogate pair, so that a
+	/// very large code need not be one string.
+	fn with_code_pieces(&self, f: &mut dyn FnMut(&[JStrUnits<'_>])) {
+		f(&[self.get_code_str().units()]);
+	}
 
 	/// Java `ICodeMetadata getCodeMetadata()`.
 	fn get_code_metadata(&self) -> Shared<dyn ICodeMetadata>;

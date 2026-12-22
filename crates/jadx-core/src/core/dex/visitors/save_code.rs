@@ -17,7 +17,7 @@ use crate::ir::{ClassId, Shared};
 use crate::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION};
 use crate::java::io::{self as jio, File};
 use crate::java::nio::files;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::{JStr, JStrBuilder, JStrUnits};
 
 // JAVA: `private static final Logger LOG = LoggerFactory.getLogger(SaveCode.class);` -> `tracing`
 // macros.
@@ -54,8 +54,12 @@ pub fn save_file_class_node_i_code_info(
 	if code.ptr_eq(&i_code_info::empty()) {
 		return;
 	}
-	let code_str = code.get().get_code_str();
-	if code_str.is_empty() {
+	code.get().with_code_pieces(&mut |pieces| save_code_pieces(root, dir, cls, pieces));
+}
+
+/// The rest of `save(File, ClassNode, ICodeInfo)`, with `code.getCodeStr()` in pieces.
+fn save_code_pieces(root: &RootNode, dir: &File, cls: ClassId, code_str: &[JStrUnits<'_>]) {
+	if code_str.iter().all(|p| p.is_empty()) {
 		return;
 	}
 	let args = root.get_args();
@@ -67,12 +71,12 @@ pub fn save_file_class_node_i_code_info(
 	if !args.get_security().get().is_valid_entry_name(&file_name) {
 		return;
 	}
-	save_string_file(&code_str, &File::new_file_string(dir, &file_name));
+	save_pieces_file(code_str, &File::new_file_string(dir, &file_name));
 }
 
 /// Java `public static void save(ICodeInfo codeInfo, File file)`.
 pub fn save_i_code_info_file(code_info: &Shared<dyn ICodeInfo>, file: &File) {
-	save_string_file(&code_info.get().get_code_str(), file);
+	code_info.get().with_code_pieces(&mut |pieces| save_pieces_file(pieces, file));
 }
 
 /// Java `public static void save(String code, File file)`.
@@ -83,11 +87,19 @@ pub fn save_i_code_info_file(code_info: &Shared<dyn ICodeInfo>, file: &File) {
 /// a string whose reference count this thread also updates (`jadx_java::jarc`). Without a writer,
 /// and for a text too large to queue, everything runs inline.
 pub fn save_string_file(code: &JStr, file: &File) {
+	save_pieces_file(&[code.units()], file);
+}
+
+/// `save(String, File)` with the string in pieces (no surrogate pair split between two).
+fn save_pieces_file(code: &[JStrUnits<'_>], file: &File) {
 	let out_file = output_writer::prepare_file(file);
 	if output_writer::is_active() {
-		if code.len_utf16() < output_writer::MAX_BYTES_IN_FLIGHT {
-			let mut data = Vec::with_capacity(code.len_utf16() + LINE_SEPARATOR.len());
-			jio::append_utf8(code.units(), &mut data);
+		let len: usize = code.iter().map(|p| p.len()).sum();
+		if len < output_writer::MAX_BYTES_IN_FLIGHT {
+			let mut data = Vec::with_capacity(len + LINE_SEPARATOR.len());
+			for &piece in code {
+				jio::append_utf8(piece, &mut data);
+			}
 			data.extend_from_slice(LINE_SEPARATOR);
 			output_writer::submit(Job::Text { file: out_file.to_path(), data });
 			return;
@@ -98,7 +110,7 @@ pub fn save_string_file(code: &JStr, file: &File) {
 }
 
 /// The `try`/`catch` part of `save(String, File)`, after `prepareFile`.
-fn save_string_file_body(code: &JStr, out_file: &File) {
+fn save_string_file_body(code: &[JStrUnits<'_>], out_file: &File) {
 	// JAVA: try (PrintWriter out = new PrintWriter(outFile, StandardCharsets.UTF_8)) { out.println(code); }
 	// catch (Exception e) { LOG.error("Save file error", e); }
 	match java_try(|| {
@@ -147,25 +159,27 @@ pub fn get_file_extension(root: &RootNode) -> JStr {
 /// write errors; here `Files.write` reports both as an IOException. Either way the only caller
 /// catches `Exception` and logs "Save file error", so the observable difference is only the
 /// logged exception class/message.
-fn print_writer_file_utf8_println(file: &File, s: &JStr) -> JResult<()> {
+fn print_writer_file_utf8_println(file: &File, s: &[JStrUnits<'_>]) -> JResult<()> {
 	let path = file.to_path();
 	files::write_chunks(&path, |write| {
 		// Encoded piece by piece, so that a very large class is not in memory once more as bytes.
-		let units = s.units();
-		let n = units.len();
-		let mut data: Vec<u8> = Vec::with_capacity(n.min(ENCODE_UNITS) + LINE_SEPARATOR.len());
-		let mut start = 0;
-		while start < n {
-			let mut end = n.min(start + ENCODE_UNITS);
-			if end < n && (0xD800..0xDC00).contains(&units.at(end - 1)) {
-				// keep a surrogate pair in one piece
-				end += 1;
-			}
-			jio::append_utf8(units.slice(start, end), &mut data);
-			start = end;
-			if start < n {
-				write(&data)?;
-				data.clear();
+		let len: usize = s.iter().map(|p| p.len()).sum();
+		let mut data: Vec<u8> = Vec::with_capacity(len.min(ENCODE_UNITS) + LINE_SEPARATOR.len());
+		for units in s {
+			let n = units.len();
+			let mut start = 0;
+			while start < n {
+				if data.len() >= ENCODE_UNITS {
+					write(&data)?;
+					data.clear();
+				}
+				let mut end = n.min(start + ENCODE_UNITS);
+				while end < n && (0xD800..0xDC00).contains(&units.at(end - 1)) {
+					// keep a surrogate pair in one piece (the unit added may start one itself)
+					end += 1;
+				}
+				jio::append_utf8(units.slice(start, end), &mut data);
+				start = end;
 			}
 		}
 		data.extend_from_slice(LINE_SEPARATOR);
@@ -196,10 +210,15 @@ mod tests {
 				let mut u: Vec<u16> = vec![0x78; ENCODE_UNITS - before];
 				u.extend_from_slice(tail);
 				let s = JStr::from_utf16(&u);
-				print_writer_file_utf8_println(&file, &s).unwrap();
+				print_writer_file_utf8_println(&file, &[s.units()]).unwrap();
 				let mut expect: Vec<u8> = jio::get_bytes(&s, jio::Charset::UTF_8).into_iter().map(|b| b as u8).collect();
 				expect.extend_from_slice(LINE_SEPARATOR);
 				assert!(std::fs::read(dir.join("a.txt")).unwrap() == expect, "{tail:x?} {before}");
+				// the same text as two pieces (cut away from any surrogate pair)
+				let (a, b) = u.split_at(ENCODE_UNITS / 2);
+				let pieces = [JStrUnits::Utf16(a), JStrUnits::Utf16(b)];
+				print_writer_file_utf8_println(&file, &pieces).unwrap();
+				assert!(std::fs::read(dir.join("a.txt")).unwrap() == expect, "{tail:x?} {before} pieces");
 			}
 		}
 		let _ = std::fs::remove_dir_all(&dir);
