@@ -1353,13 +1353,45 @@ pub mod files {
 	}
 
 	fn write_raw(path: &Path, data: &[u8]) -> JResult<()> {
+		write_chunks(path, |w| w(data)).map_err(|e| e.into_throwable(path))
+	}
+
+	/// Not Java: why [`write_plain`] / [`write_chunks`] failed, before it is a Java exception
+	/// (so a thread that must not create Java objects can report it to one that may).
+	#[derive(Debug)]
+	pub enum WriteError {
+		Open(std::io::Error),
+		Write(std::io::Error),
+	}
+
+	impl WriteError {
+		/// The exception `Files.write(path, ..)` throws for this error.
+		pub fn into_throwable(self, path: &Path) -> JavaThrowable {
+			match self {
+				WriteError::Open(e) => translate(&e, path, None),
+				WriteError::Write(e) => JavaThrowable::new(&IO_EXCEPTION, path::error_string(&e)),
+			}
+		}
+	}
+
+	/// Not Java: `write` that reports a failure as a plain [`WriteError`].
+	pub fn write_plain(path: &Path, data: &[u8]) -> Result<(), WriteError> {
+		write_chunks(path, |w| w(data))
+	}
+
+	/// Not Java: opens `path` as `Files.write` does and writes the pieces `fill` passes to its
+	/// argument, in order.
+	pub fn write_chunks(
+		path: &Path,
+		fill: impl FnOnce(&mut dyn FnMut(&[u8]) -> Result<(), WriteError>) -> Result<(), WriteError>,
+	) -> Result<(), WriteError> {
 		let mut f = fs::OpenOptions::new()
 			.write(true)
 			.create(true)
 			.truncate(true)
 			.open(path)
-			.map_err(|e| translate(&e, path, None))?;
-		f.write_all(data).map_err(|e| JavaThrowable::new(&IO_EXCEPTION, path::error_string(&e)))
+			.map_err(WriteError::Open)?;
+		fill(&mut |data| f.write_all(data).map_err(WriteError::Write))
 	}
 
 	/// `Files.write(path, bytes)` (CREATE, TRUNCATE_EXISTING, WRITE).

@@ -14,8 +14,8 @@ use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::utils::exceptions::jadx_runtime_exception::{self, JADX_RUNTIME_EXCEPTION};
 use crate::core::utils::tasks::output_writer::{self, Job};
 use crate::ir::{ClassId, Shared};
-use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
-use crate::java::io::{self as jio, Charset, File};
+use crate::java::exceptions::{java_try, throw, JResult, JavaThrowable, EXCEPTION};
+use crate::java::io::{self as jio, File};
 use crate::java::nio::files;
 use crate::java::{JStr, JStrBuilder};
 
@@ -79,14 +79,26 @@ pub fn save_i_code_info_file(code_info: &Shared<dyn ICodeInfo>, file: &File) {
 ///
 /// With the `-j N > 1` output writer (PORTING.md 20c), `prepareFile` (`cutFileName` + mkdirs)
 /// still runs here on the stage thread, outside the `try` as in Java; only the `try` body and its
-/// catch become a queued job (`save_string_file_body`). Without a writer both run inline.
+/// catch become a queued job. The text is encoded here: the writer thread gets plain bytes, never
+/// a string whose reference count this thread also updates (`jadx_java::jarc`). Without a writer,
+/// and for a text too large to queue, everything runs inline.
 pub fn save_string_file(code: &JStr, file: &File) {
 	let out_file = output_writer::prepare_file(file);
-	output_writer::submit(Job::Text { file: out_file, code: code.clone() });
+	if output_writer::is_active() {
+		if code.len_utf16() < output_writer::MAX_BYTES_IN_FLIGHT {
+			let mut data = Vec::with_capacity(code.len_utf16() + LINE_SEPARATOR.len());
+			jio::append_utf8(code.units(), &mut data);
+			data.extend_from_slice(LINE_SEPARATOR);
+			output_writer::submit(Job::Text { file: out_file.to_path(), data });
+			return;
+		}
+		output_writer::barrier();
+	}
+	save_string_file_body(code, &out_file);
 }
 
-/// The `try`/`catch` part of `save(String, File)`, after `prepareFile` (an output-writer job body).
-pub(crate) fn save_string_file_body(code: &JStr, out_file: &File) {
+/// The `try`/`catch` part of `save(String, File)`, after `prepareFile`.
+fn save_string_file_body(code: &JStr, out_file: &File) {
 	// JAVA: try (PrintWriter out = new PrintWriter(outFile, StandardCharsets.UTF_8)) { out.println(code); }
 	// catch (Exception e) { LOG.error("Save file error", e); }
 	match java_try(|| {
@@ -94,12 +106,16 @@ pub(crate) fn save_string_file_body(code: &JStr, out_file: &File) {
 		print_writer_file_utf8_println(out_file, code)
 	}) {
 		Ok(()) => {}
-		Err(e) if e.is_instance_of(&EXCEPTION) => {
-			tracing::error!(error = %e, "Save file error");
-		}
+		Err(e) if e.is_instance_of(&EXCEPTION) => log_save_error(&e),
 		// not an Exception (an Error): unchecked, propagate
 		Err(e) => throw(e),
 	}
+}
+
+/// The `catch (Exception)` log of `save(String, File)` (also for a write that failed on the output
+/// writer thread).
+pub(crate) fn log_save_error(e: &JavaThrowable) {
+	tracing::error!(error = %e, "Save file error");
 }
 
 /// Java `public static String getFileExtension(RootNode root)`.
@@ -132,10 +148,60 @@ pub fn get_file_extension(root: &RootNode) -> JStr {
 /// catches `Exception` and logs "Save file error", so the observable difference is only the
 /// logged exception class/message.
 fn print_writer_file_utf8_println(file: &File, s: &JStr) -> JResult<()> {
-	// JAVA: System.lineSeparator()
-	let line_separator: &[u8] = if cfg!(windows) { b"\r\n" } else { b"\n" };
-	// PORTING.md 31 a M2: room for the separator up front (no realloc + copy of the whole file).
-	let mut bytes = jio::get_bytes_reserve(s, Charset::UTF_8, line_separator.len());
-	bytes.extend(line_separator.iter().map(|&b| b as i8));
-	files::write(&file.to_path(), &bytes)
+	let path = file.to_path();
+	files::write_chunks(&path, |write| {
+		// Encoded piece by piece, so that a very large class is not in memory once more as bytes.
+		let units = s.units();
+		let n = units.len();
+		let mut data: Vec<u8> = Vec::with_capacity(n.min(ENCODE_UNITS) + LINE_SEPARATOR.len());
+		let mut start = 0;
+		while start < n {
+			let mut end = n.min(start + ENCODE_UNITS);
+			if end < n && (0xD800..0xDC00).contains(&units.at(end - 1)) {
+				// keep a surrogate pair in one piece
+				end += 1;
+			}
+			jio::append_utf8(units.slice(start, end), &mut data);
+			start = end;
+			if start < n {
+				write(&data)?;
+				data.clear();
+			}
+		}
+		data.extend_from_slice(LINE_SEPARATOR);
+		write(&data)
+	})
+	.map_err(|e| e.into_throwable(&path))
+}
+
+/// JAVA: System.lineSeparator()
+const LINE_SEPARATOR: &[u8] = if cfg!(windows) { b"\r\n" } else { b"\n" };
+
+/// UTF-16 units encoded per write in `print_writer_file_utf8_println`.
+const ENCODE_UNITS: usize = 1 << 20;
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// Pieces of `ENCODE_UNITS` give the same file as encoding the whole string, also when a
+	/// surrogate pair, a lone surrogate or the end of the text sits on a piece boundary.
+	#[test]
+	fn println_in_pieces_same_bytes() {
+		let dir = std::env::temp_dir().join(format!("jadx-save-code-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let file = File::new(&JStr::from(dir.join("a.txt").to_str().unwrap()));
+		for tail in [&[][..], &[0x61], &[0xD83D, 0xDE00], &[0xD83D], &[0xDE00, 0x4e2d], &[0xD83D, 0xD83D, 0xDE00, 0xe9]] {
+			for before in 0..3 {
+				let mut u: Vec<u16> = vec![0x78; ENCODE_UNITS - before];
+				u.extend_from_slice(tail);
+				let s = JStr::from_utf16(&u);
+				print_writer_file_utf8_println(&file, &s).unwrap();
+				let mut expect: Vec<u8> = jio::get_bytes(&s, jio::Charset::UTF_8).into_iter().map(|b| b as u8).collect();
+				expect.extend_from_slice(LINE_SEPARATOR);
+				assert!(std::fs::read(dir.join("a.txt")).unwrap() == expect, "{tail:x?} {before}");
+			}
+		}
+		let _ = std::fs::remove_dir_all(&dir);
+	}
 }

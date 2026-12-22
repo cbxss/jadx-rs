@@ -2753,6 +2753,8 @@ pub mod concurrent {
 				exceptions::throw(JavaThrowable::without_message(&ILLEGAL_THREAD_STATE_EXCEPTION));
 			}
 			self.0.alive.store(true, Ordering::SeqCst);
+			// Not Java: the new thread shares strings and objects with this one.
+			crate::jarc::leave_single_threaded();
 			let me = self.clone();
 			let target = lock(&self.0.target).take();
 			let spawned = std::thread::Builder::new().name(self.get_name().to_string()).stack_size(super::JAVA_THREAD_STACK).spawn(move || {

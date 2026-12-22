@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use super::exceptions::{throw, JavaThrowable, ILLEGAL_ARGUMENT_EXCEPTION, STRING_INDEX_OUT_OF_BOUNDS_EXCEPTION};
 use super::lang;
+use crate::jarc::JArc;
 
 /// PORTING.md §32 D5: storage layout. The `Arc<[u8]>` holds the units followed by one coder byte:
 /// LATIN1 `[b0 .. bn-1, LATIN1]` (`n + 1` bytes), UTF16 `[u0 .. un-1 (native endian), UTF16]`
@@ -26,7 +27,7 @@ const CODER_LATIN1: u8 = 0;
 const CODER_UTF16: u8 = 1;
 
 #[derive(Clone, PartialEq, Eq, Default)]
-pub struct JStr(Arc<[u8]>);
+pub struct JStr(JArc<[u8]>);
 
 /// PORTING.md §32 D5: a borrowed view of a string's UTF-16 code units in its stored form.
 #[derive(Clone, Copy)]
@@ -316,14 +317,13 @@ impl JStr {
 		if b.is_empty() {
 			return JStr::default();
 		}
-		let mut a = Arc::<[u8]>::new_uninit_slice(b.len() + 1);
-		let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
-		for (d, &s) in dst.iter_mut().zip(b) {
-			d.write(s);
-		}
-		dst[b.len()].write(CODER_LATIN1);
-		// SAFETY: every byte was written above.
-		JStr(unsafe { a.assume_init() })
+		// SAFETY: writes the `b.len()` bytes of `b` and the coder byte.
+		JStr(unsafe {
+			JArc::new_slice_with(b.len() + 1, |dst| {
+				std::ptr::copy_nonoverlapping(b.as_ptr(), dst, b.len());
+				dst.add(b.len()).write(CODER_LATIN1);
+			})
+		})
 	}
 
 	/// PORTING.md §32 D5: the string of the `n` units of `it` in one exact allocation; LATIN1 when
@@ -335,35 +335,37 @@ impl JStr {
 			return JStr::default();
 		}
 		if it.clone().all(|c| c <= 0xFF) {
-			let mut a = Arc::<[u8]>::new_uninit_slice(n + 1);
-			let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
-			let mut k = 0;
-			for c in it {
-				assert!(k < n, "JStr: more units than announced");
-				dst[k].write(c as u8);
-				k += 1;
-			}
-			assert_eq!(k, n, "JStr: fewer units than announced");
-			dst[n].write(CODER_LATIN1);
-			// SAFETY: bytes 0..n and the coder byte were written above.
-			JStr(unsafe { a.assume_init() })
+			// SAFETY: writes units `0..n` (the asserts below; a panic leaks the unfinished block)
+			// and the coder byte.
+			JStr(unsafe {
+				JArc::new_slice_with(n + 1, |dst| {
+					let mut k = 0;
+					for c in it {
+						assert!(k < n, "JStr: more units than announced");
+						dst.add(k).write(c as u8);
+						k += 1;
+					}
+					assert_eq!(k, n, "JStr: fewer units than announced");
+					dst.add(n).write(CODER_LATIN1);
+				})
+			})
 		} else {
-			let mut a = Arc::<[u8]>::new_uninit_slice(2 * n + 1);
-			let dst = Arc::get_mut(&mut a).expect("fresh Arc is unique");
-			let p = dst.as_mut_ptr().cast::<u16>();
-			assert!(p.is_aligned(), "JStr: Arc data not 2-aligned");
-			let mut k = 0;
-			for c in it {
-				assert!(k < n, "JStr: more units than announced");
-				// SAFETY: `k < n`, so unit `k` lies in bytes `2k..2k+2 <= 2n` of the buffer; `p`
-				// is aligned for `u16`.
-				unsafe { p.add(k).write(c) };
-				k += 1;
-			}
-			assert_eq!(k, n, "JStr: fewer units than announced");
-			dst[2 * n].write(CODER_UTF16);
-			// SAFETY: bytes 0..2n (the units) and the coder byte were written above.
-			JStr(unsafe { a.assume_init() })
+			// SAFETY: as above; unit `k < n` lies in bytes `2k..2k+2 <= 2n`, and `dst` is aligned
+			// for `u16` (checked).
+			JStr(unsafe {
+				JArc::new_slice_with(2 * n + 1, |dst| {
+					let p = dst.cast::<u16>();
+					assert!(p.is_aligned(), "JStr: Arc data not 2-aligned");
+					let mut k = 0;
+					for c in it {
+						assert!(k < n, "JStr: more units than announced");
+						p.add(k).write(c);
+						k += 1;
+					}
+					assert_eq!(k, n, "JStr: fewer units than announced");
+					dst.add(2 * n).write(CODER_UTF16);
+				})
+			})
 		}
 	}
 
@@ -454,7 +456,7 @@ impl JStr {
 		// differing code unit, else length), with the common prefix skipped eight units at a time
 		// and the same storage short-cut to Equal. PORTING.md §32 D5: LATIN1 with LATIN1 is the
 		// byte-slice order (unsigned bytes = the units), mixed pairs compare unit by unit.
-		if Arc::ptr_eq(&self.0, &other.0) {
+		if JArc::ptr_eq(&self.0, &other.0) {
 			return Ordering::Equal;
 		}
 		match (self.units(), other.units()) {

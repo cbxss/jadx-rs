@@ -2063,6 +2063,43 @@ pub fn get_bytes(s: &JStr, charset: Charset) -> Vec<i8> {
 	get_bytes_reserve(s, charset, 0)
 }
 
+/// Appends the UTF-8 encoding of `units` to `out`: the bytes of `get_bytes(.., UTF_8)` (a lone
+/// surrogate gives `?`), with ASCII runs copied as a whole.
+pub fn append_utf8(units: super::jstr::JStrUnits<'_>, out: &mut Vec<u8>) {
+	use super::jstr::JStrUnits;
+	match units {
+		JStrUnits::Latin1(b) if b.is_ascii() => out.extend_from_slice(b),
+		JStrUnits::Latin1(b) => {
+			let mut rest = b;
+			while !rest.is_empty() {
+				let ascii = rest.iter().position(|&c| c >= 0x80).unwrap_or(rest.len());
+				out.extend_from_slice(&rest[..ascii]);
+				rest = &rest[ascii..];
+				while let Some((&c, tail)) = rest.split_first().filter(|(c, _)| **c >= 0x80) {
+					out.extend_from_slice(&[0xC0 | (c >> 6), 0x80 | (c & 0x3F)]);
+					rest = tail;
+				}
+			}
+		}
+		JStrUnits::Utf16(u) => {
+			let mut rest = u;
+			while !rest.is_empty() {
+				let ascii = rest.iter().position(|&c| c >= 0x80).unwrap_or(rest.len());
+				out.extend(rest[..ascii].iter().map(|&c| c as u8));
+				rest = &rest[ascii..];
+				let other = rest.iter().position(|&c| c < 0x80).unwrap_or(rest.len());
+				for c in char::decode_utf16(rest[..other].iter().copied()) {
+					match c {
+						Ok(c) => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+						Err(_) => out.push(b'?'),
+					}
+				}
+				rest = &rest[other..];
+			}
+		}
+	}
+}
+
 /// PORTING.md 31 a M2: `get_bytes` whose buffer has room for `extra` more bytes, so a caller that
 /// appends a suffix (`PrintWriter.println`'s line separator) does not reallocate and copy the
 /// whole encoded string. Same bytes as `get_bytes`.
@@ -2682,7 +2719,10 @@ mod m2_tests {
 
 	#[test]
 	fn m2_get_bytes_reserve_same_bytes() {
-		let cases: [&[u16]; 6] = [
+		let cases: [&[u16]; 9] = [
+			&[0xE9, 0xFF, 0x61, 0x62, 0x80, 0x7F],
+			&[0x61, 0xDC00, 0xD800, 0x62, 0x7FF, 0x800, 0xFFFF, 0x63],
+			&[0xD83D, 0x61, 0xDE00],
 			&[],
 			&[0x61, 0x62],
 			&[0xE9, 0x4E2D],
@@ -2695,6 +2735,11 @@ mod m2_tests {
 			for cs in [Charset::UTF_8, Charset::UTF_16LE, Charset::US_ASCII] {
 				let b = get_bytes_reserve(&s, cs, 2);
 				assert_eq!(b, get_bytes(&s, cs));
+				if cs == Charset::UTF_8 {
+					let mut out = Vec::new();
+					append_utf8(s.units(), &mut out);
+					assert_eq!(out.iter().map(|&b| b as i8).collect::<Vec<i8>>(), b);
+				}
 				if u.iter().all(|&c| c < 0x80) && cs != Charset::UTF_16LE {
 					assert!(b.capacity() >= b.len() + 2);
 				}

@@ -6,17 +6,16 @@
 //! - Enabled while a `TaskExecutor` runs its stages with `threads_count > 1`
 //!   (`OutputWriterGuard::install`), installed as a thread-local on the stage thread. With no
 //!   writer installed every entry point runs inline, exactly the `-j 1` code path.
-//! - Jobs are a closed enum of owned plain data (`Job`): no closures, no `Shared` handles. A job
-//!   body is exactly what Java runs inside the `try` of `SaveCode.save(String, File)` /
-//!   `ResourcesSaver.saveToFile` (`DECODED_DATA`), including the `catch (Exception)` log; the
-//!   bodies live in those files (`save_code::save_string_file_body`,
-//!   `ResourcesSaver::write_decoded_data_body`).
+//! - Jobs are a closed enum of owned plain data (`Job`): no closures, no `Shared` handles, no
+//!   strings of the port. A job body is what Java runs inside the `try` of
+//!   `SaveCode.save(String, File)` / `ResourcesSaver.saveToFile` (`DECODED_DATA`). A failed write
+//!   goes back to the stage thread, whose next call into this file (or the guard's drop) writes
+//!   the `catch (Exception)` log.
 //! - mkdirs stays on the stage thread (`prepare_file` / `make_dirs_for_file`): fast path when the
 //!   parent already is a directory, else `barrier()` then the Java `makeDirs` (which may throw).
 //! - The queue is bounded by bytes in flight (`MAX_BYTES_IN_FLIGHT`); a larger job runs inline
 //!   after `barrier()`.
-//! - Errors (20g): a job that unwinds (only a non-`Exception` throwable can, the body catches
-//!   `Exception`) is recorded in a first-panic slot; afterwards the writer discards every queued
+//! - Errors (20g): a job that unwinds (a write error does not unwind) is recorded in a first-panic slot; afterwards the writer discards every queued
 //!   job, and every stage-thread entry point re-raises the slot (`resume_unwind`, a clone each
 //!   time) instead of touching the filesystem.
 
@@ -24,6 +23,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
@@ -31,19 +31,22 @@ use crate::core::dex::visitors::save_code;
 use crate::core::utils::files::file_utils;
 use crate::core::xmlgen::resources_saver::ResourcesSaver;
 use crate::java::io::File;
-use crate::java::{JStr, JavaThrowable};
+use crate::java::nio::files::{self, WriteError};
+use crate::java::JavaThrowable;
 
 /// Bound on the bytes held by queued and running jobs (20c, 20g: 16 MiB).
 pub const MAX_BYTES_IN_FLIGHT: usize = 16 << 20;
 
-/// One output-file write. Owned plain data only (PORTING.md 20c).
+/// One output-file write. Owned plain data only (PORTING.md 20c), without Java objects: the writer
+/// thread must not touch reference counts, which the stage thread updates without locks
+/// (`jadx_java::jarc`).
 pub enum Job {
-	/// `SaveCode.save(String code, File file)` after `prepareFile`: the `try` body
-	/// (`PrintWriter` + `println`) and its `"Save file error"` catch.
-	Text { file: File, code: JStr },
-	/// `ResourcesSaver.saveToFile` `DECODED_DATA` after `makeDirsForFile`: `Files.write` and its
-	/// `"Resource '{}' not saved, got exception"` catch (`name` is `rc.getName()`).
-	Bytes { file: File, data: Vec<i8>, name: JStr },
+	/// The `try` body of `SaveCode.save(String code, File file)` after `prepareFile`: the encoded
+	/// text with its line separator.
+	Text { file: PathBuf, data: Vec<u8> },
+	/// `ResourcesSaver.saveToFile` `DECODED_DATA` after `makeDirsForFile`: `Files.write`
+	/// (`name` is `rc.getName()`).
+	Bytes { file: PathBuf, data: Vec<u8>, name: String },
 	/// Test only: a job that throws a non-`Exception` throwable (an `Error`).
 	#[cfg(test)]
 	TestError,
@@ -52,22 +55,40 @@ pub enum Job {
 	TestBlockThenError(Arc<(Mutex<bool>, Condvar)>),
 }
 
+/// A write that failed. The `catch (Exception)` log of the Java code needs a Java exception, so it
+/// is written on the stage thread (`Failed::log`).
+struct Failed {
+	file: PathBuf,
+	/// `Job::Bytes.name`; `None` for a `Job::Text`.
+	name: Option<String>,
+	error: WriteError,
+}
+
+impl Failed {
+	fn log(self) {
+		let e = self.error.into_throwable(&self.file);
+		match self.name {
+			None => save_code::log_save_error(&e),
+			Some(name) => ResourcesSaver::log_not_saved(&name, &e),
+		}
+	}
+}
+
 impl Job {
 	/// Bytes this job holds while queued (bound accounting only).
 	fn size(&self) -> usize {
 		match self {
-			Job::Text { code, .. } => code.len_utf16() * 2,
-			Job::Bytes { data, .. } => data.len(),
+			Job::Text { data, .. } | Job::Bytes { data, .. } => data.len(),
 			#[cfg(test)]
 			Job::TestError | Job::TestBlockThenError(_) => 0,
 		}
 	}
 
-	/// Run the Java `try` body and its `catch (Exception)`. Anything else unwinds, as in Java.
-	fn run(self) {
-		match self {
-			Job::Text { file, code } => save_code::save_string_file_body(&code, &file),
-			Job::Bytes { file, data, name } => ResourcesSaver::write_decoded_data_body(&file, &data, &name),
+	/// Run the Java `try` body. Creates no Java object (see `Job`).
+	fn run(self) -> Result<(), Failed> {
+		let (file, data, name) = match self {
+			Job::Text { file, data } => (file, data, None),
+			Job::Bytes { file, data, name } => (file, data, Some(name)),
 			#[cfg(test)]
 			Job::TestError => crate::java::exceptions::throw(JavaThrowable::new(&crate::java::exceptions::ERROR, "test error")),
 			#[cfg(test)]
@@ -80,6 +101,14 @@ impl Job {
 				drop(open);
 				crate::java::exceptions::throw(JavaThrowable::new(&crate::java::exceptions::ERROR, "test error"))
 			}
+		};
+		files::write_plain(&file, &data).map_err(|error| Failed { file, name, error })
+	}
+
+	/// `run` and its `catch (Exception)` on the stage thread.
+	fn run_inline(self) {
+		if let Err(failed) = self.run() {
+			failed.log();
 		}
 	}
 }
@@ -127,6 +156,8 @@ struct State {
 	bytes: usize,
 	/// A popped job is still running (or being discarded).
 	busy: bool,
+	/// Failed writes the stage thread has not logged yet.
+	failed: Vec<Failed>,
 	/// First writer panic (20g).
 	panic: Option<Recorded>,
 	/// Set by the stage thread when the slot was re-raised at least once.
@@ -172,16 +203,20 @@ fn writer_loop(inner: Arc<Inner>) {
 		let result = if discard {
 			// 20g: after the first panic, remaining jobs are dropped without running.
 			drop(job);
-			Ok(())
+			Ok(Ok(()))
 		} else {
 			panic::catch_unwind(AssertUnwindSafe(|| job.run()))
 		};
 		let mut s = inner.lock();
 		s.busy = false;
 		s.bytes -= size;
-		if let Err(payload) = result {
-			if s.panic.is_none() {
-				s.panic = Some(Recorded::from_payload(payload));
+		match result {
+			Ok(Ok(())) => {}
+			Ok(Err(failed)) => s.failed.push(failed),
+			Err(payload) => {
+				if s.panic.is_none() {
+					s.panic = Some(Recorded::from_payload(payload));
+				}
 			}
 		}
 		drop(s);
@@ -207,9 +242,15 @@ pub fn is_active() -> bool {
 	ACTIVE.with(|a| a.borrow().is_some())
 }
 
-/// If the writer panicked: release the lock and re-raise the slot (20g). Otherwise hand the
-/// guard back.
-fn check_slot(mut s: MutexGuard<'_, State>) -> MutexGuard<'_, State> {
+/// Logs the writes that failed since the last call. If the writer panicked: release the lock and
+/// re-raise the slot (20g). Otherwise hand the guard back.
+fn check_slot<'g>(inner: &'g Inner, mut s: MutexGuard<'g, State>) -> MutexGuard<'g, State> {
+	while !s.failed.is_empty() {
+		let failed = std::mem::take(&mut s.failed);
+		drop(s);
+		failed.into_iter().for_each(Failed::log);
+		s = inner.lock();
+	}
 	if let Some(recorded) = s.panic.clone() {
 		s.raised = true;
 		drop(s);
@@ -222,7 +263,7 @@ fn check_slot(mut s: MutexGuard<'_, State>) -> MutexGuard<'_, State> {
 fn wait_idle(inner: &Inner) {
 	let mut s = inner.lock();
 	loop {
-		s = check_slot(s);
+		s = check_slot(inner, s);
 		if s.queue.is_empty() && !s.busy {
 			return;
 		}
@@ -234,18 +275,18 @@ fn wait_idle(inner: &Inner) {
 /// larger than the bound (after `barrier()`). Re-raises a writer panic instead of queueing.
 pub fn submit(job: Job) {
 	let Some(inner) = active() else {
-		job.run();
+		job.run_inline();
 		return;
 	};
 	let size = job.size();
 	if size > MAX_BYTES_IN_FLIGHT {
 		wait_idle(&inner);
-		job.run();
+		job.run_inline();
 		return;
 	}
 	let mut s = inner.lock();
 	loop {
-		s = check_slot(s);
+		s = check_slot(&inner, s);
 		if s.bytes + size <= MAX_BYTES_IN_FLIGHT {
 			break;
 		}
@@ -274,7 +315,7 @@ pub fn make_dirs_for_file(file: &File) {
 		file_utils::make_dirs_for_file_file(file);
 		return;
 	};
-	drop(check_slot(inner.lock()));
+	drop(check_slot(&inner, inner.lock()));
 	if let Some(parent) = file.get_parent_file() {
 		if !parent.is_directory() {
 			wait_idle(&inner);
@@ -315,6 +356,7 @@ impl OutputWriterGuard {
 				queue: VecDeque::new(),
 				bytes: 0,
 				busy: false,
+				failed: Vec::new(),
 				panic: None,
 				raised: false,
 				closed: false,
@@ -359,7 +401,8 @@ impl Drop for OutputWriterGuard {
 			// The writer catches every job panic, so a join error is not expected.
 			let _ = thread.join();
 		}
-		let s = writer.inner.lock();
+		let mut s = writer.inner.lock();
+		std::mem::take(&mut s.failed).into_iter().for_each(Failed::log);
 		if let Some(recorded) = &s.panic {
 			if !s.raised || std::thread::panicking() {
 				tracing::error!("Output writer failed, remaining output files not written: {}", recorded.describe());
@@ -371,6 +414,7 @@ impl Drop for OutputWriterGuard {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::java::JStr;
 	use std::time::Duration;
 
 	fn temp_dir(name: &str) -> std::path::PathBuf {
@@ -397,14 +441,14 @@ mod tests {
 		{
 			let guard = OutputWriterGuard::install(true);
 			assert!(guard.is_owner());
-			submit(Job::Text { file: file_in(&dir, "a.txt"), code: JStr::from("one") });
-			submit(Job::Text { file: file_in(&dir, "a.txt"), code: JStr::from("two") });
+			submit(Job::Text { file: file_in(&dir, "a.txt").to_path(), data: b"one\n".to_vec() });
+			submit(Job::Text { file: file_in(&dir, "a.txt").to_path(), data: b"two\n".to_vec() });
 			barrier();
 			guard.finish();
 		}
 		assert!(!is_active());
 		assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "two\n");
-		submit(Job::Bytes { file: file_in(&dir, "b.bin"), data: vec![1, 2], name: JStr::from("b") });
+		submit(Job::Bytes { file: file_in(&dir, "b.bin").to_path(), data: vec![1, 2], name: "b".to_string() });
 		assert_eq!(std::fs::read(dir.join("b.bin")).unwrap(), vec![1u8, 2]);
 		let _ = std::fs::remove_dir_all(&dir);
 	}
@@ -413,13 +457,13 @@ mod tests {
 	fn later_jobs_not_written_after_writer_error() {
 		let dir = temp_dir("error");
 		let guard = OutputWriterGuard::install(true);
-		submit(Job::Text { file: file_in(&dir, "before.txt"), code: JStr::from("x") });
+		submit(Job::Text { file: file_in(&dir, "before.txt").to_path(), data: b"x\n".to_vec() });
 		submit(Job::TestError);
-		submit_ignoring_error(Job::Text { file: file_in(&dir, "after.txt"), code: JStr::from("y") });
+		submit_ignoring_error(Job::Text { file: file_in(&dir, "after.txt").to_path(), data: b"y\n".to_vec() });
 		let err = catch(barrier).expect("barrier re-raises the writer error");
 		assert!(err.is_instance_of(&crate::java::exceptions::ERROR));
 		// Every later entry point re-raises too, and writes nothing.
-		assert!(catch(|| submit(Job::Text { file: file_in(&dir, "late.txt"), code: JStr::from("z") })).is_some());
+		assert!(catch(|| submit(Job::Text { file: file_in(&dir, "late.txt").to_path(), data: b"z\n".to_vec() })).is_some());
 		assert!(catch(|| make_dirs_for_file(&file_in(&dir, "newdir/f.txt"))).is_some());
 		guard.finish();
 		assert!(dir.join("before.txt").exists());
@@ -427,6 +471,21 @@ mod tests {
 		assert!(!dir.join("late.txt").exists());
 		assert!(!dir.join("newdir").exists());
 		assert!(!is_active());
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	#[test]
+	fn failed_write_does_not_stop_later_jobs() {
+		let dir = temp_dir("failed");
+		let guard = OutputWriterGuard::install(true);
+		// a directory cannot be opened for writing: logged by the stage thread, as `catch` does
+		submit(Job::Text { file: dir.clone(), data: vec![1] });
+		submit(Job::Bytes { file: dir.clone(), data: vec![1], name: "b".to_string() });
+		submit(Job::Text { file: dir.join("after.txt"), data: b"x\n".to_vec() });
+		barrier();
+		assert!(active().unwrap().lock().failed.is_empty(), "barrier logs every failure");
+		guard.finish();
+		assert_eq!(std::fs::read_to_string(dir.join("after.txt")).unwrap(), "x\n");
 		let _ = std::fs::remove_dir_all(&dir);
 	}
 
@@ -441,8 +500,8 @@ mod tests {
 		let gate = Arc::new((Mutex::new(false), Condvar::new()));
 		submit(Job::TestBlockThenError(gate.clone()));
 		// Fill the queue to the bound; the writer is blocked, so the next submit must wait.
-		let big = JStr::from("a".repeat(MAX_BYTES_IN_FLIGHT / 2 - 16).as_str());
-		submit(Job::Text { file: file_in(&dir, "big1.txt"), code: big.clone() });
+		let big = vec![b'a'; MAX_BYTES_IN_FLIGHT - 16];
+		submit(Job::Text { file: file_in(&dir, "big1.txt").to_path(), data: big.clone() });
 		let opener = {
 			let gate = gate.clone();
 			std::thread::spawn(move || {
@@ -452,7 +511,7 @@ mod tests {
 				cv.notify_all();
 			})
 		};
-		let err = catch(|| submit(Job::Text { file: file_in(&dir, "big2.txt"), code: big.clone() }));
+		let err = catch(|| submit(Job::Text { file: file_in(&dir, "big2.txt").to_path(), data: big.clone() }));
 		assert!(err.is_some(), "submit on a full queue re-raises the writer error");
 		opener.join().unwrap();
 		assert!(catch(barrier).is_some());
@@ -467,9 +526,9 @@ mod tests {
 		let dir = temp_dir("unwind");
 		let result = panic::catch_unwind(AssertUnwindSafe(|| {
 			let _guard = OutputWriterGuard::install(true);
-			submit(Job::Text { file: file_in(&dir, "queued.txt"), code: JStr::from("q") });
+			submit(Job::Text { file: file_in(&dir, "queued.txt").to_path(), data: b"q\n".to_vec() });
 			submit(Job::TestError);
-			submit_ignoring_error(Job::Text { file: file_in(&dir, "dropped.txt"), code: JStr::from("d") });
+			submit_ignoring_error(Job::Text { file: file_in(&dir, "dropped.txt").to_path(), data: b"d\n".to_vec() });
 			panic::resume_unwind(Box::new("stage thread panic".to_string()));
 		}));
 		let payload = result.expect_err("the stage panic propagates");

@@ -48,6 +48,10 @@ fn disable_transparent_huge_pages() {
 fn real_main() {
 	// StackOverflowError budget for unbounded recursion (PORTING.md 26 B1).
 	jadx_java::java::stack::enter_thread();
+	// SAFETY: this thread runs all Java code. The thread that started it only waits for it to end,
+	// `Thread.start` leaves this mode before it starts another, and the output writer thread
+	// (jadx-core `output_writer.rs`) gets no Java objects.
+	unsafe { jadx_java::jarc::enter_single_threaded() };
 	// logback configures itself on first use (logback.xml); install the stand-in first.
 	jadx_cli::ext::logging::init();
 	// ServiceLoader registry: META-INF/services of the plugin jars on Java's classpath, in
