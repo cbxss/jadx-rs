@@ -33,6 +33,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::utils;
 use crate::ir::body_drop;
 use crate::ir::context::Ctx;
+use crate::ir::process_record;
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::ir::{Arena, ClassId, IdBitSet, InsnId, MethodId, Shared, UnitId};
 use crate::java::exceptions::{java_try, throw, JavaThrowable, EXCEPTION, STACK_OVERFLOW_ERROR};
@@ -128,6 +129,28 @@ impl ProcessClass {
 			let r = java_try(|| {
 				// Not Java (PORTING.md 27): a dependency that was already generated (K2).
 				let was_generated = ClassNode::get_state(cx.root, cls) == GENERATED_AND_UNLOADED;
+				// Not Java (`ir/process_record.rs`): this class was generated already, and everything
+				// that other classes read from it is recorded.
+				let use_records = cx.root.is_drop_completed_bodies() && process_record::enabled();
+				if use_records
+					&& was_generated
+					&& !codegen
+					&& !cx.root.arenas.classes[cls].contains_a_flag(AFlag::CLASS_DEEP_RELOAD)
+					&& !cx.root.arenas.classes[cls].contains_a_flag(AFlag::CLASS_UNLOADED)
+					&& process_record::replay(cx.root, cls)
+				{
+					// As after the K2 body drop: a read of a body that the record can't replace fails
+					// loudly.
+					for c in process_record::with_inner_classes(cx.root, cls) {
+						for m in ClassNode::get_methods(cx.root, c).to_vec() {
+							cx.root.arenas.methods[m].loaded = true;
+							cx.unit.mark_dropped(&cx.root.arenas.method_body_slot, m);
+						}
+						ClassNode::set_load_stage(cx.root, c, LoadStage::PROCESS_STAGE);
+					}
+					ClassNode::set_state(cx.root, cls, PROCESS_COMPLETE);
+					return Ok(None);
+				}
 				if cx.root.arenas.classes[cls].contains_a_flag(AFlag::CLASS_DEEP_RELOAD) {
 					cx.root.arenas.classes[cls].remove_a_flag(AFlag::CLASS_DEEP_RELOAD);
 					ClassNode::deep_unload(cx, cls);
@@ -151,19 +174,37 @@ impl ProcessClass {
 				} else {
 					ClassNode::set_load_stage(cx.root, cls, LoadStage::PROCESS_STAGE);
 				}
-				if ClassNode::get_state(cx.root, cls) == NOT_LOADED {
-					ClassNode::load(cx, cls);
+				let record = use_records && matches!(ClassNode::get_state(cx.root, cls), NOT_LOADED | LOADED);
+				if record {
+					process_record::begin(cx.root, cls);
 				}
-				if ClassNode::get_state(cx.root, cls) == LOADED {
-					ClassNode::set_state(cx.root, cls, PROCESS_STARTED);
-					for visitor in passes.iter() {
-						// Shared, nestable guard (PORTING.md 18b).
-						depth_traversal::visit_i_dex_tree_visitor_class_node(&*visitor.get_ref(), cx, cls);
+				let processed = java_try(|| {
+					if ClassNode::get_state(cx.root, cls) == NOT_LOADED {
+						ClassNode::load(cx, cls);
 					}
-					ClassNode::set_state(cx.root, cls, PROCESS_COMPLETE);
+					if ClassNode::get_state(cx.root, cls) == LOADED {
+						ClassNode::set_state(cx.root, cls, PROCESS_STARTED);
+						for visitor in passes.iter() {
+							// Shared, nestable guard (PORTING.md 18b).
+							depth_traversal::visit_i_dex_tree_visitor_class_node(&*visitor.get_ref(), cx, cls);
+						}
+						ClassNode::set_state(cx.root, cls, PROCESS_COMPLETE);
+					}
+					Ok(())
+				});
+				if record {
+					match &processed {
+						Ok(()) => process_record::end(cx.root, cls),
+						Err(_) => process_record::discard(cx.root, cls),
+					}
 				}
+				processed?;
 				if codegen {
 					utils::check_thread_interrupt();
+					if use_records {
+						let replaceable = is_record_sufficient(cx, cls);
+						process_record::set_replaceable(cx.root, cls, replaceable);
+					}
 					let code: Shared<dyn ICodeInfo> = code_gen::generate(cx, cls);
 					if !cx.root.arenas.classes[cls].contains_a_flag(AFlag::DONT_UNLOAD_CLASS) {
 						ClassNode::unload(cx, cls);
@@ -629,6 +670,30 @@ fn collect_inlined_lambdas(insns: &Arena<InsnId, InsnNode>, out: &mut Vec<Method
 			}
 		}
 	}
+}
+
+/// Not Java (`ir/process_record.rs`): whether nothing but the process record of the processed
+/// top-level class `cls` is needed by the classes that depend on it: no method body that a keep rule
+/// of the K2 body drop holds, and no enum attribute.
+fn is_record_sufficient(cx: &Ctx<'_>, cls: ClassId) -> bool {
+	let root: &RootNode = cx.root;
+	let top: ClassId = ClassNode::get_top_parent_class(root, cls);
+	let classes: Vec<ClassId> = process_record::with_inner_classes(root, cls);
+	let nodes_sufficient = classes.iter().all(|&c| {
+		let node = &root.arenas.classes[c];
+		if node.contains_i_jadx_attr_type(&a_type::ENUM_CLASS)
+			|| node.contains_i_jadx_attr_type(&a_type::ENUM_MAP)
+			|| codegen_host_elsewhere(root, c, top).is_some()
+		{
+			return false;
+		}
+		let anon_super: bool = root.is_anon_ctor_ancestor(c);
+		ClassNode::get_methods(root, c).iter().all(|&m| {
+			keep_rule(root, m, None).is_none()
+				&& !(anon_super && MethodInfo::is_constructor(root, root.arenas.methods[m].mth_info))
+		})
+	});
+	nodes_sufficient && inlined_lambda_bodies(cx, &classes).is_empty()
 }
 
 /// PORTING.md 27 d: the first keep rule that holds for method `m` of a K2 class (rules (1)-(3) are

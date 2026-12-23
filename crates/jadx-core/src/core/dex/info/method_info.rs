@@ -364,7 +364,9 @@ impl MethodInfo {
 
 	/// Java `setAlias(String alias)`: `alias` may be null (`UserRenames`; PORTING.md 28 h).
 	pub fn set_alias(root: &mut RootNode, this: MethodInfoId, alias: impl Into<Option<JStr>>) {
-		root.arenas.method_infos[this].alias = alias.into();
+		let alias: Option<JStr> = alias.into();
+		root.process_records.on_method_alias(this, &alias);
+		root.arenas.method_infos[this].alias = alias;
 	}
 
 	pub fn remove_alias(root: &mut RootNode, this: MethodInfoId) {

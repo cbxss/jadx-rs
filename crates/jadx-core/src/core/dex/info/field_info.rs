@@ -109,7 +109,9 @@ impl FieldInfo {
 
     /// Java `setAlias(String alias)`: `alias` may be null.
     pub fn set_alias(root: &mut RootNode, this: FieldInfoId, alias: impl Into<Option<JStr>>) {
-        field_mut(root, this).alias = alias.into();
+        let alias: Option<JStr> = alias.into();
+        root.process_records.on_field_alias(this, &alias);
+        field_mut(root, this).alias = alias;
     }
 
     pub fn remove_alias(root: &mut RootNode, this: FieldInfoId) {
