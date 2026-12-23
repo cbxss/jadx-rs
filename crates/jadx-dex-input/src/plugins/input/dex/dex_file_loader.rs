@@ -161,7 +161,7 @@ impl DexFileLoader {
 
 	/// Java `private List<DexReader> loadFromZipEntry(byte[] content, String fileName)`.
 	fn load_from_zip_entry(&self, content: &[i8], file_name: &JStr) -> JList<DexReader> {
-		if is_start_with_bytes(content, &dex_consts::DEX_FILE_MAGIC) || file_name.ends_with(&JStr::from(".dex")) {
+		if is_dex(content, file_name) {
 			return self.load_dex_readers(file_name, content);
 		}
 		JList::empty_list()
@@ -171,7 +171,7 @@ impl DexFileLoader {
 	/// (`content` = the view's bytes); every reader shares the view.
 	fn load_from_zip_entry_view(&self, view: ByteBuffer, file_name: &JStr) -> JList<DexReader> {
 		let content = view.window();
-		if !(is_start_with_bytes(content, &dex_consts::DEX_FILE_MAGIC) || file_name.ends_with(&JStr::from(".dex"))) {
+		if !is_dex(content, file_name) {
 			return JList::empty_list();
 		}
 		// Same steps as `load_dex_readers` / `load_single_dex`, reading `content` from the view.
@@ -248,6 +248,15 @@ impl DexFileLoader {
 						// PORTING.md §33 E1: an uncompressed entry of a mapped APK is read in place
 						// (same bytes as `getBytes`, without the heap copy).
 						let view = if prefer_bytes { entry.get().get_stored_view() } else { None };
+						// Not Java: most entries are not dex files, which their first bytes and name tell
+						// without unpacking them.
+						let first_bytes =
+							if prefer_bytes && view.is_none() { entry.get().get_first_bytes(dex_consts::DEX_FILE_MAGIC.len()) } else { None };
+						if let Some(first_bytes) = first_bytes {
+							if !is_dex(&first_bytes, &entry.get().get_name()) {
+								return Ok(JList::empty_list());
+							}
+						}
 						if let Some(view) = view {
 							let name = entry.get().get_name();
 							readers = self.load_from_zip_entry_view(view, &name);
@@ -327,6 +336,11 @@ fn read_all_bytes(in_: &mut dyn InputStream) -> JResult<Vec<i8>> {
 		buf.write_byte_arr_int_int(&data, 0, read);
 	}
 	Ok(buf.to_byte_array())
+}
+
+/// Not Java: the check of `loadFromZipEntry`. `content`: at least the first bytes of the entry.
+fn is_dex(content: &[i8], file_name: &JStr) -> bool {
+	is_start_with_bytes(content, &dex_consts::DEX_FILE_MAGIC) || file_name.ends_with(&JStr::from(".dex"))
 }
 
 /// Java `private static synchronized int getNextUniqId()`.

@@ -62,6 +62,14 @@ pub trait IZipEntry {
 		None
 	}
 
+	/// Not Java: the first `n` bytes of `get_bytes` (all of them if the entry is shorter) without
+	/// unpacking the rest, or `None` if the implementor can't give them (the caller uses
+	/// `get_bytes`). Lets a loader check an entry's magic number cheaply. An error in the
+	/// compressed data after these bytes is not found.
+	fn get_first_bytes(&self, _n: usize) -> Option<Vec<i8>> {
+		None
+	}
+
 	/// Not Java: lets the implementor drop the zip file's bytes it keeps in memory. Entries stay
 	/// readable; the next read loads the file again.
 	fn release_zip_memory(&self) {}
