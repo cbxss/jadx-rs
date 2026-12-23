@@ -23,16 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: rustup toolchain install stable --profile minimal --component llvm-tools && rustup default stable
       - name: cargo test
         run: cargo test --workspace --locked
-      - name: Build release binary
-        run: cargo build --release --locked -p jadx-rs
+      - name: Build release binary (profile-guided)
+        run: tools/pgo-build.sh
       - name: Package
         run: |
           name=jadx-rs-${GITHUB_REF_NAME}-${{ matrix.target }}
           mkdir "$name"
-          cp target/release/jadx-rs LICENSE LICENSE-OPENJDK NOTICE README.md "$name"/
+          cp target/pgo-use/release/jadx-rs LICENSE LICENSE-OPENJDK NOTICE README.md "$name"/
           tar czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v7
         with:
