@@ -151,13 +151,21 @@ impl SectionReader {
 		self.buf.get_short() as i32
 	}
 
+	/// How many of `count` (not negative) elements of at least `elem_size` bytes the rest of the
+	/// buffer can hold. A count from a damaged file can ask for gigabytes; reading its elements
+	/// fails at the end of the buffer, so no more than this is ever stored.
+	pub(crate) fn capacity_for(&self, count: i32, elem_size: i32) -> usize {
+		count.min(self.buf.remaining() / elem_size) as usize
+	}
+
 	/// Java `public byte[] readByteArray(int len)`.
 	pub fn read_byte_array(&mut self, len: i32) -> Vec<i8> {
 		// Java `new byte[len]`: a negative length throws NegativeArraySizeException (message = len).
 		if len < 0 {
 			jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", len);
 		}
-		let mut arr: Vec<i8> = vec![0; len as usize];
+		// One byte past the end is enough for `get` to throw BufferUnderflowException.
+		let mut arr: Vec<i8> = vec![0; len.min(self.buf.remaining().saturating_add(1)) as usize];
 		self.buf.get_byte_arr(&mut arr);
 		arr
 	}
@@ -168,10 +176,10 @@ impl SectionReader {
 		if size < 0 {
 			jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", size);
 		}
-		let mut arr: Vec<i32> = vec![0; size as usize];
+		let mut arr: Vec<i32> = Vec::with_capacity(self.capacity_for(size, 2));
 		let mut i: i32 = 0;
 		while i < size {
-			arr[i as usize] = self.read_u_short();
+			arr.push(self.read_u_short());
 			i += 1;
 		}
 		arr
@@ -420,4 +428,42 @@ fn duplicate(base_buffer: &ByteBuffer, off: i32) -> ByteBuffer {
 	let mut dup_buf = base_buffer.duplicate().order(ByteOrder::LITTLE_ENDIAN);
 	dup_buf.position_int(off);
 	dup_buf
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use jadx_java::java::exceptions::java_try;
+
+	/// Sizes from a damaged file: every read fails at the end of the data, without first reserving
+	/// memory for the whole array.
+	#[test]
+	fn huge_sizes_fail_at_end_of_data() {
+		let mut bytes = vec![0u8; 0x70];
+		bytes[..8].copy_from_slice(b"dex\n035\0");
+		bytes[0x28..0x2C].copy_from_slice(&0x12345678i32.to_le_bytes());
+		bytes[0x34..0x38].copy_from_slice(&0x78i32.to_le_bytes());
+		bytes.extend_from_slice(&i32::MAX.to_le_bytes()); // type list size
+		bytes.extend_from_slice(&[0; 8]);
+		let dex = DexReader::new(0, JStr::from("t.dex"), bytes, 0);
+		let mut reader = SectionReader::new_dex_reader_int(&dex, 0);
+
+		assert_eq!(reader.abs_pos(0x70).capacity_for(i32::MAX, 2), 6);
+		assert_eq!(reader.capacity_for(3, 2), 3);
+		let reads: [fn(&mut SectionReader); 3] = [
+			|r| drop(r.read_type_list()),
+			|r| drop(r.read_u_short_array(i32::MAX)),
+			|r| drop(r.read_byte_array(i32::MAX)),
+		];
+		for read in reads {
+			reader.abs_pos(0x70);
+			let e = java_try(|| {
+				read(&mut reader);
+				Ok(())
+			})
+			.unwrap_err();
+			assert_eq!(e.class.name, "java.nio.BufferUnderflowException");
+		}
+		assert_eq!(reader.abs_pos(0x74).read_byte_array(8).len(), 8);
+	}
 }

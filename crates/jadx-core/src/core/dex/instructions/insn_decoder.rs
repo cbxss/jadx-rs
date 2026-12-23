@@ -57,8 +57,11 @@ use crate::core::utils::utils;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, FieldInfoId, InsnId, MethodId, Shared};
 use crate::java::exceptions::{java_try, throw, EXCEPTION};
-use crate::java::lang::{array_len, aset};
+use crate::java::lang::{array_len, check_array_index};
 use crate::java::{JResult, JStr, JStrBuilder, JavaThrowable};
+
+/// The largest instruction array allocated before any instruction is read.
+const MAX_INITIAL_UNITS: usize = 1 << 16;
 
 pub struct InsnDecoder {
 	/// Java `private final MethodNode method;`
@@ -92,9 +95,11 @@ impl InsnDecoder {
 	pub fn process(&self, cx: &mut Ctx<'_>, code_reader: &mut dyn ICodeReader) -> Box<[Option<InsnId>]> {
 		debug_assert_eq!(cx.mth, Some(self.method));
 		let units_count = code_reader.get_units_count();
-		let mut instructions: Vec<Option<InsnId>> =
-			// JAVA: `new InsnNode[codeReader.getUnitsCount()]`: NegativeArraySizeException with the length
-		vec![None; array_len(units_count)];
+		// JAVA: `new InsnNode[codeReader.getUnitsCount()]`: NegativeArraySizeException with the length
+		let units_len = array_len(units_count);
+		// A damaged file can have a count of up to 2^31. Reading its instructions fails at the end of
+		// the data, so a large array is only filled up as far as there are instructions.
+		let mut instructions: Vec<Option<InsnId>> = vec![None; units_len.min(MAX_INITIAL_UNITS)];
 		code_reader.visit_instructions(&mut |raw_insn: &mut dyn InsnData| {
 			let offset = raw_insn.get_offset();
 			let insn: InsnId;
@@ -139,8 +144,13 @@ impl InsnDecoder {
 			InsnNode::set_offset(cx, insn, offset);
 			// JAVA: `instructions[offset] = insn` (InsnDecoder.java:63), an `InsnNode[]` store: an
 			// out-of-range offset (either direction) throws ArrayIndexOutOfBoundsException.
-			aset(&mut instructions, offset, Some(insn));
+			let idx = check_array_index(units_len, offset);
+			if idx >= instructions.len() {
+				instructions.resize(idx + 1, None);
+			}
+			instructions[idx] = Some(insn);
 		});
+		instructions.resize(units_len, None);
 		instructions.into_boxed_slice()
 	}
 

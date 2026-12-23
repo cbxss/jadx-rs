@@ -162,6 +162,13 @@ impl DataReader {
 		high.wrapping_shl(32) | low
 	}
 
+	/// How many of `count` (not negative) elements of `elem_size` bytes the rest of the data can
+	/// hold: the most that can be read before the end, whatever count a damaged file has.
+	pub(crate) fn capacity_for(&self, count: i32, elem_size: i32) -> usize {
+		let remaining = (self.get_bytes().len() as i32).saturating_sub(self.get_offset()).max(0);
+		count.min(remaining / elem_size) as usize
+	}
+
 	/// Java `public byte[] readBytes(int len)`.
 	pub fn read_bytes(&self, len: i32) -> Box<[i8]> {
 		let pos = self.get_offset();
