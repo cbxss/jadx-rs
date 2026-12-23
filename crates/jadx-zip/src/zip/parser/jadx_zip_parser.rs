@@ -70,6 +70,8 @@ pub struct JadxZipParser {
 	file: Option<RandomAccessFile>,
 	file_channel: Option<FileChannel>,
 	byte_buffer: Option<ByteBuffer>,
+	/// Not Java: the file's size when `release_memory` dropped `byte_buffer`.
+	released_size: Option<i32>,
 
 	end_of_cd_start: i32,
 
@@ -97,6 +99,7 @@ impl JadxZipParser {
 			file: None,
 			file_channel: None,
 			byte_buffer: None,
+			released_size: None,
 			end_of_cd_start: -2,
 			fallback_zip_content: None,
 		}
@@ -148,6 +151,9 @@ impl JadxZipParser {
 	/// Java `private ByteBuffer getBuffer()`: the live buffer object (position changes are seen by
 	/// later calls).
 	fn get_buffer(&mut self) -> &mut ByteBuffer {
+		if self.byte_buffer.is_none() && self.released_size.is_some() {
+			self.reload();
+		}
 		match self.byte_buffer.as_mut() {
 			Some(buf) => buf,
 			None => {
@@ -156,6 +162,34 @@ impl JadxZipParser {
 				sb.append(&self.zip_file.to_jstring());
 				throw(JavaThrowable::new(&RUNTIME_EXCEPTION, sb.build()))
 			}
+		}
+	}
+
+	/// Not Java: drops the copy of the file in memory (a mapped file has none). Only for an opened
+	/// parser; `get_buffer` loads the file again when an entry is read later.
+	pub(crate) fn release_memory(&mut self) {
+		if let Some(buf) = self.byte_buffer.as_ref().filter(|b| !b.is_direct()) {
+			self.released_size = Some(buf.capacity());
+			self.byte_buffer = None;
+		}
+	}
+
+	#[cold]
+	fn reload(&mut self) {
+		let size = self.released_size.take();
+		let r = self.load();
+		let same_size = self.byte_buffer.as_ref().map(|b| b.capacity()) == size;
+		if r.is_err() || !same_size {
+			self.byte_buffer = None;
+			self.released_size = size;
+			let mut sb = JStrBuilder::new();
+			sb.append_str("Zip file changed or can't be read again: ");
+			sb.append(&self.zip_file.to_jstring());
+			let e = JavaThrowable::new(&RUNTIME_EXCEPTION, sb.build());
+			throw(match r {
+				Err(cause) => e.with_cause(cause),
+				Ok(()) => e,
+			})
 		}
 	}
 
@@ -681,6 +715,7 @@ impl Closeable for JadxZipParser {
 		self.file_channel = None;
 		self.file = None;
 		self.byte_buffer = None;
+		self.released_size = None;
 		self.end_of_cd_start = -2;
 		self.fallback_zip_content = None;
 		match r {
@@ -709,5 +744,57 @@ impl JadxZipParser {
 		sb.append(&self.zip_file.to_jstring());
 		sb.append_char(b'}' as u16);
 		sb.build()
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::zip::zip_reader::ZipReader;
+
+	/// A zip with one stored entry `a.txt` = `hello`.
+	fn stored_zip() -> Vec<u8> {
+		let (name, data) = (b"a.txt", b"hello");
+		let mut common: Vec<u8> = vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+		common.extend_from_slice(&0x3610_a686u32.to_le_bytes());
+		common.extend_from_slice(&(data.len() as u32).to_le_bytes());
+		common.extend_from_slice(&(data.len() as u32).to_le_bytes());
+		common.extend_from_slice(&(name.len() as u16).to_le_bytes());
+		common.extend_from_slice(&[0, 0]);
+		let mut z: Vec<u8> = b"PK\x03\x04".to_vec();
+		z.extend_from_slice(&common);
+		z.extend_from_slice(name);
+		z.extend_from_slice(data);
+		let cd = z.len() as u32;
+		z.extend_from_slice(b"PK\x01\x02\x14\x00");
+		z.extend_from_slice(&common);
+		z.extend_from_slice(&[0; 14]);
+		z.extend_from_slice(name);
+		let cd_len = z.len() as u32 - cd;
+		z.extend_from_slice(b"PK\x05\x06\x00\x00\x00\x00\x01\x00\x01\x00");
+		z.extend_from_slice(&cd_len.to_le_bytes());
+		z.extend_from_slice(&cd.to_le_bytes());
+		z.extend_from_slice(&[0, 0]);
+		z
+	}
+
+	#[test]
+	fn entries_stay_readable_after_release() {
+		let path = std::env::temp_dir().join(format!("jadx-zip-release-{}.zip", std::process::id()));
+		std::fs::write(&path, stored_zip()).unwrap();
+		let content = ZipReader::new().open(&File::new(&JStr::from(path.to_str().unwrap()))).unwrap();
+		let entry = content.get_entries()[0].clone();
+		let read = || entry.get().get_bytes().iter().map(|&b| b as u8).collect::<Vec<u8>>();
+		assert_eq!(read(), b"hello");
+		for _ in 0..2 {
+			entry.get().release_zip_memory();
+			entry.get().release_zip_memory();
+			assert_eq!(read(), b"hello");
+		}
+		// a file that changed in between is an error, not garbage
+		entry.get().release_zip_memory();
+		std::fs::write(&path, b"PK").unwrap();
+		assert!(java_try(|| Ok(read())).is_err());
+		let _ = std::fs::remove_file(&path);
 	}
 }
