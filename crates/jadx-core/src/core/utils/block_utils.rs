@@ -1474,16 +1474,20 @@ pub fn get_bottom_block_list_boolean(cx: &Ctx<'_>, blocks: &[BlockId], clean: bo
 	}
 
 	// attempt 2: look for a block with a path from every other block
+	// Not Java: a `from` that is asked again gets an `AnyReach`, which has the value and exceptions
+	// of `isAnyPathExists` (the first query for each stays one early-exit search).
+	let mut reaches: Vec<PathQueries<'_>> = Vec::new();
+	reaches.resize_with(if clean { 0 } else { blocks.len() }, PathQueries::default);
 	for &bottom_candidate in blocks {
 		let mut bottom = true;
-		for &from in blocks {
+		for (i, &from) in blocks.iter().enumerate() {
 			if clean {
 				if bottom_candidate != from && !is_path_exists_block_node_block_node(cx, from, bottom_candidate) {
 					bottom = false;
 					break;
 				}
 			} else {
-				if bottom_candidate != from && !is_any_path_exists(cx, from, bottom_candidate) {
+				if bottom_candidate != from && !reaches[i].is_any_path_exists(cx, from, bottom_candidate) {
 					bottom = false;
 					break;
 				}
@@ -1494,6 +1498,32 @@ pub fn get_bottom_block_list_boolean(cx: &Ctx<'_>, blocks: &[BlockId], clean: bo
 		}
 	}
 	None
+}
+
+/// Not Java: `isAnyPathExists(from, end)` queries for one `from`.
+#[derive(Default)]
+enum PathQueries<'a> {
+	#[default]
+	None,
+	One,
+	Many(AnyReach<'a>),
+}
+
+impl<'a> PathQueries<'a> {
+	fn is_any_path_exists(&mut self, cx: &'a Ctx<'_>, from: BlockId, end: BlockId) -> bool {
+		match self {
+			PathQueries::None => {
+				*self = PathQueries::One;
+				return is_any_path_exists(cx, from, end);
+			}
+			PathQueries::One => *self = PathQueries::Many(AnyReach::new(cx, from)),
+			PathQueries::Many(_) => {}
+		}
+		match self {
+			PathQueries::Many(reach) => reach.is_any_path_exists(cx, end),
+			_ => unreachable!(),
+		}
+	}
 }
 
 /// Not Java (PORTING.md 29 H3): `get_bottom_block_list(cx, blocks)` (`getBottomBlock(blocks,
