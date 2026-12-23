@@ -1576,8 +1576,18 @@ impl<'a> InsnGen<'a> {
 		let impl_mth_info =
 			InvokeCustomNode::get_impl_mth_info(cx, custom_node).expect("NPE: customNode.getImplMthInfo() is null");
 		let impl_args: Vec<ArgType> = MethodInfo::get_arguments_types(&*cx.root, impl_mth_info).to_vec();
-		// callArgs belong to the body of callMth (lambda method of the same unit)
-		let call_args: Vec<ArgId> = MethodNode::get_arg_regs(cx, call_mth).to_vec();
+		// Not Java: the unit of `callMth` when it is not the current one. The lambda body is a method of
+		// the class that creates the lambda, but InlineMethods can move the creating insn into another
+		// class (Scala 3: a synthetic static accessor that returns the lambda). The lambda body is then
+		// read and generated on its own unit, with stand-ins for the CodeVars both share.
+		let call_cls = MethodNode::get_parent_class(&*cx.root, call_mth);
+		let call_unit: Option<UnitId> = if cx.root.unit_top_class(call_cls) != cx.unit.top {
+			Some(cx.root.get_class_unit(call_cls))
+		} else {
+			None
+		};
+		let call_args: Vec<ArgId> =
+			with_anon_unit(cx, call_unit, |cx| MethodNode::get_arg_regs(cx, call_mth).to_vec());
 		if impl_args.is_empty() {
 			code.get().add_string(&JStr::from("()"));
 		} else {
@@ -1586,22 +1596,26 @@ impl<'a> InsnGen<'a> {
 			if call_args_count.wrapping_sub(start_arg) > 1 {
 				code.get().add_char('(' as u16);
 			}
-			for i in start_arg..call_args_count {
-				if i != start_arg {
-					code.get().add_string(&JStr::from(", "));
+			with_anon_unit(cx, call_unit, |cx| {
+				for i in start_arg..call_args_count {
+					if i != start_arg {
+						code.get().add_string(&JStr::from(", "));
+					}
+					let arg_code_var: CodeVarId = {
+						let call_cx = cx.for_mth(call_mth);
+						let s_var = RegisterArg::get_s_var(&call_cx, call_args[i as usize])
+							.expect("NPE: callArg.getSVar() is null");
+						SSAVar::get_code_var(&call_cx, s_var)
+					};
+					self.def_var(cx, code, arg_code_var);
 				}
-				let arg_code_var: CodeVarId = {
-					let call_cx = cx.for_mth(call_mth);
-					let s_var =
-						RegisterArg::get_s_var(&call_cx, call_args[i as usize]).expect("NPE: callArg.getSVar() is null");
-					SSAVar::get_code_var(&call_cx, s_var)
-				};
-				self.def_var(cx, code, arg_code_var);
-			}
+			});
 			if call_args_count.wrapping_sub(start_arg) > 1 {
 				code.get().add_char(')' as u16);
 			}
 		}
+		// Not Java: (outer CodeVar, stand-in CodeVar in `call_unit`) pairs, see `CodeVarState`.
+		let mut shared_vars: Vec<(CodeVarId, CodeVarId)> = Vec::new();
 		// force set external arg names into call method args
 		let ext_args_count = InsnNode::get_args_count(cx, custom_node);
 		let start_arg: i32 =
@@ -1615,17 +1629,39 @@ impl<'a> InsnGen<'a> {
 				call_arg += 1;
 				let ext_s_var = RegisterArg::get_s_var(cx, ext_arg).expect("NPE: extArg.getSVar() is null");
 				let code_var = SSAVar::get_code_var(cx, ext_s_var);
-				let mut call_cx = cx.for_mth(call_mth);
-				let call_s_var = RegisterArg::get_s_var(&call_cx, call_reg_arg).expect("NPE: callRegArg.getSVar() is null");
-				SSAVar::set_code_var(&mut call_cx, call_s_var, code_var);
+				let known_proxy = shared_vars.iter().find(|&&(outer, _)| outer == code_var).map(|&(_, proxy)| proxy);
+				let state =
+					if call_unit.is_some() && known_proxy.is_none() { Some(CodeVarState::read(cx, code_var)) } else { None };
+				let call_code_var = with_anon_unit(cx, call_unit, |cx| {
+					let call_code_var = match state {
+						Some(state) => {
+							let proxy = CodeVar::new(cx);
+							state.write(cx, proxy);
+							proxy
+						}
+						None => known_proxy.unwrap_or(code_var),
+					};
+					let mut call_cx = cx.for_mth(call_mth);
+					let call_s_var =
+						RegisterArg::get_s_var(&call_cx, call_reg_arg).expect("NPE: callRegArg.getSVar() is null");
+					SSAVar::set_code_var(&mut call_cx, call_s_var, call_code_var);
+					call_code_var
+				});
+				if call_unit.is_some() && known_proxy.is_none() {
+					shared_vars.push((code_var, call_code_var));
+				}
 			} else {
 				let simple_name = cx.body().args[arg].kind.simple_name();
 				jthrow!(JADX_RUNTIME_EXCEPTION, "Unexpected argument type in lambda call: {}", simple_name);
 			}
 		}
+		// `SSAVar.setCodeVar` can change the shared CodeVar
+		sync_shared_vars(cx, call_unit, &shared_vars, false);
 		code.get().add_string(&JStr::from(" -> {"));
 		code.get().inc_indent();
-		call_mth_gen.add_instructions(&mut cx.for_mth(call_mth), code)?;
+		let r = with_anon_unit(cx, call_unit, |cx| call_mth_gen.add_instructions(&mut cx.for_mth(call_mth), code));
+		sync_shared_vars(cx, call_unit, &shared_vars, false);
+		r?;
 
 		code.get().dec_indent();
 		code.get().start_line_char('}' as u16);
@@ -1871,8 +1907,9 @@ fn make_static_field_access_i_code_writer_field_info_field_node_class_gen(
 	}
 }
 
-/// Not Java: runs `f` on the unit of an inlined anonymous class when it is not the current unit
-/// (see `InsnGen::inline_anonymous_constructor`), else on `cx`.
+/// Not Java: runs `f` on the unit of an inlined anonymous class or lambda method when it is not the
+/// current unit (see `InsnGen::inline_anonymous_constructor`, `make_inlined_lambda_method`), else
+/// on `cx`.
 fn with_anon_unit<R>(cx: &mut Ctx<'_>, anon_unit: Option<UnitId>, f: impl FnOnce(&mut Ctx<'_>) -> R) -> R {
 	match anon_unit {
 		None => f(cx),

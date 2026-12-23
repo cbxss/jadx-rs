@@ -4,8 +4,8 @@
 //! generated and unloaded and is then re-processed as a dependency of a later class (K2) is never
 //! generated again in a CLI batch save, and its bodies are read afterwards only by the readers of
 //! PORTING.md 27 b. `ProcessClass.process` (`core/process_class.rs` `drop_completed_bodies`) drops
-//! the bodies no such reader can reach (keep rules d(1)-d(5) and d(7), the constructors of a
-//! superclass of an anonymous class), and keeps a body pinned at its current epoch (d(6): a drop
+//! the bodies no such reader can reach (keep rules d(1)-d(5), d(7), the constructors of a
+//! superclass of an anonymous class, and d(8), lambda bodies of an inlined method), and keeps a body pinned at its current epoch (d(6): a drop
 //! would only move it to `retired`). A dropped slot keeps a `DROPPED`
 //! mark (`Unit::drop_body`): `Unit::body` / `body_mut` panic on it (`marked_read`), and so do the
 //! epoch accessors when no retired copy exists (`dropped_read`), so a hole in the keep rules fails the run instead of changing output. This changes only what is retained, never
@@ -60,7 +60,8 @@ pub const KIND_ARRAY_RET: u8 = 6;
 pub const KIND_PINNED: u8 = 7;
 pub const KIND_DROP: u8 = 8;
 pub const KIND_ANON_SUPER_CTOR: u8 = 9;
-const KINDS: usize = 10;
+pub const KIND_INLINED_LAMBDA: u8 = 10;
+const KINDS: usize = 11;
 const KIND_NAMES: [&str; KINDS] = [
 	"",
 	"keep (1) inline candidate without METHOD_INLINE",
@@ -72,6 +73,7 @@ const KIND_NAMES: [&str; KINDS] = [
 	"keep (6) pinned at the current epoch (BodyRef holder)",
 	"dropped",
 	"keep (7) constructor of a superclass of an anonymous class",
+	"keep (8) lambda body of a method inlined into its callers",
 ];
 
 /// The drop mode for this process (from `JADX_DROP_AUDIT`, see the module doc).

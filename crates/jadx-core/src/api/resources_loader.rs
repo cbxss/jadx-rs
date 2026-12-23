@@ -273,9 +273,14 @@ impl ResourcesLoader {
 				// Cached parser is taken out for the parse (its lifetime narrows to the stream) and
 				// detached back to <'static> for the cache afterwards.
 				let mut p: BinaryXMLParser<'_> = self.load_binary_xml_parser(root);
-				let r = p.parse(root, input_stream);
+				// JAVA: the one parser is also reused after a file that failed, with the state it was
+				// left in (`namespaceDepth`, `isLastEnd`, ..), so keep it when `parse` unwinds too.
+				let r = java_try(|| p.parse(root, input_stream));
 				self.binary_xml_parser = Some(p.detach());
-				let content: Shared<dyn ICodeInfo> = r?;
+				let content: Shared<dyn ICodeInfo> = match r {
+					Ok(content) => content,
+					Err(e) => return e.rethrow(),
+				};
 				Ok(res_container::text_resource(res_file.get_deobf_name().clone(), content))
 			}
 

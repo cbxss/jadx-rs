@@ -236,6 +236,12 @@ impl InvokeCustomNode {
 		Self::data(cx, this).inline_insn
 	}
 
+	/// Not Java: the call insn when codegen inlines the lambda body (`isInlineInsn()`), for a reader
+	/// of an insn arena that is not the current body (an `InsnTree`, a parked body).
+	pub(crate) fn inlined_call_insn(&self) -> Option<InsnId> {
+		if self.inline_insn { self.call_insn } else { None }
+	}
+
 	/// Java `public void setInlineInsn(boolean inlineInsn)`.
 	pub fn set_inline_insn(cx: &mut Ctx<'_>, this: InsnId, inline_insn: bool) {
 		Self::data_mut(cx, this).inline_insn = inline_insn;

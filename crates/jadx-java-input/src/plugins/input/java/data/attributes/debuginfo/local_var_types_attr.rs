@@ -48,14 +48,10 @@ impl LocalVarTypesAttr {
 				let var_num = reader.read_u2();
 				// JAVA: the LocalVariableTypeTable entry carries a generic signature, so `type`
 				// is passed as `null` and the utf8 at `typeIdx` goes into the `sign` slot.
-				// JAVA: a null name (nameIdx 0) is stored and NPEs only when later dereferenced;
-				// JavaLocalVar.name is a non-null JStr (OWNERSHIP), so this panics eagerly instead
-				// (same as LocalVarsAttr).
+				// JAVA: a null name (nameIdx 0) is stored, as in LocalVarsAttr.
 				vars_list.push(JavaLocalVar::new(
 					var_num,
-					const_pool
-						.get_utf8(name_idx)
-						.expect("NPE: LocalVarTypesAttr: null local var name (OWNERSHIP JavaLocalVar.name non-null)"),
+					const_pool.get_utf8(name_idx),
 					None,
 					const_pool.get_utf8(type_idx),
 					start_offset,

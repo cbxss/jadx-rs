@@ -47,14 +47,10 @@ impl LocalVarsAttr {
 				let name_idx = reader.read_u2();
 				let type_idx = reader.read_u2();
 				let var_num = reader.read_u2();
-				// JAVA: `getUtf8` returns null for index 0. `JavaLocalVar.name` is non-null
-				// (OWNERSHIP), so a null name panics here; Java would store it and only NPE later in
-				// `JavaLocalVar.hashCode`/`equals`. `type` is `@Nullable`, so the Option passes through.
+				// JAVA: `getUtf8` returns null for index 0; a null name or type is stored.
 				vars_list.push(JavaLocalVar::new(
 					var_num,
-					const_pool
-						.get_utf8(name_idx)
-						.expect("NPE: LocalVarsAttr: null local var name (OWNERSHIP JavaLocalVar.name non-null)"),
+					const_pool.get_utf8(name_idx),
 					const_pool.get_utf8(type_idx),
 					None,
 					start_offset,

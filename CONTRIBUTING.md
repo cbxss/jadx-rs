@@ -45,6 +45,12 @@ tools/apk-diff/normalize.py REF_DIR RS_DIR -u     # with unified diffs
 tools/apk-diff/normalize.py FILE                  # print one file normalized
 ```
 
+Java's own output depends on two enum identity hashes (`TryEdgeType` and `PrimitiveType`,
+[`DIVERGENCES.md`](DIVERGENCES.md)), which mostly shows up as a `catch (Throwable th) { throw th; }`
+wrapper that is present on one side only. To tell that apart from a port bug, build the Java
+reference with `tools/apk-diff/pin-enum-hash.patch` applied: it gives both hashes the values
+jadx-rs uses, and the trees should then be equal.
+
 ## Releasing
 
 All crates share one version. Set it in the root `Cargo.toml` (`[workspace.package]` and every

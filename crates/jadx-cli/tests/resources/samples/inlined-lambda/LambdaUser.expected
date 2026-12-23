@@ -1,0 +1,29 @@
+package defpackage;
+
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/* JADX INFO: loaded from: LambdaUser.class */
+public class LambdaUser {
+    public String repeat(String title, int times) {
+        Function<String, String> f = s -> {
+            StringBuilder sb = new StringBuilder(title);
+            for (int i = 0; i < times; i++) {
+                sb.append(s);
+            }
+            return sb.toString();
+        };
+        return f.apply(title) + times;
+    }
+
+    public String same(Object value) {
+        BiFunction<String, String, Supplier<String>> f = (x, y) -> {
+            String joined = x + String.valueOf(value) + y;
+            return () -> {
+                return LambdaHelper.join(joined, value);
+            };
+        };
+        return f.apply("a", "b").get() + String.valueOf(value);
+    }
+}
