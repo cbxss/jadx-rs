@@ -1,0 +1,3 @@
+class BadField {
+	int value;
+}

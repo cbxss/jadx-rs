@@ -20,8 +20,10 @@ use crate::core::dex::nodes::insn_node::{InsnNode, InsnNodeKind};
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, ClassInfoId, InsnId, MethodId, MethodInfoId};
+use crate::java::exceptions::ILLEGAL_ARGUMENT_EXCEPTION;
 use crate::java::util::JavaEnum;
 use crate::java::{JStr, JStrBuilder};
+use crate::jthrow;
 
 /// Fields declared by Java `ConstructorInsn` (subclass data in `InsnNodeKind::ConstructorInsn`).
 #[derive(Clone)]
@@ -117,6 +119,11 @@ impl ConstructorInsn {
 		// this.callMth = callMth;
 		// this.callType = getCallType(mth, callMth.getDeclClass(), invoke.getArg(0));
 		// (computed before allocation: it only reads `callMth`, `mth` and the arg, and has no side effects)
+		// JAVA: `super(..)` runs first, so an invoke without args (damaged dex) fails in
+		// `new ArrayList<>(-1)`, not in `invoke.getArg(0)`.
+		if args_count < 0 {
+			jthrow!(ILLEGAL_ARGUMENT_EXCEPTION, "Illegal Capacity: {}", args_count);
+		}
 		let decl_class = MethodInfo::get_decl_class(&*cx.root, call_mth);
 		let instance_arg = InsnNode::get_arg(cx, invoke, 0);
 		let call_type = Self::get_call_type_method_node_class_info_insn_arg(cx, call_mth, mth, decl_class, instance_arg);

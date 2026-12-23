@@ -1,0 +1,8 @@
+package defpackage;
+
+/*  JADX ERROR: Load error
+    jadx.core.utils.exceptions.JadxRuntimeException: Error decode class: BadField
+    Caused by: jadx.core.utils.exceptions.JadxRuntimeException: Unknown type char: '?' (0x3f)
+    */
+class BadField {
+}

@@ -11,13 +11,16 @@ use jadx_java::java::{JStr, JStrBuilder, JavaHash};
 /// `type` `@Nullable`, and `LocalVarTypesAttr.reader()` really passes `null` for it
 /// (LocalVarTypesAttr.java:32-36). `ILocalVar::get_type` is `Option<&JStr>` anyway.
 ///
+/// `name` is `Option<JStr>` too: both readers pass `constPool.getUtf8(nameIdx)`, which is null for
+/// index 0 (damaged class files). Java stores the null and throws only where it is dereferenced.
+///
 /// Java overrides `equals`/`hashCode` with value semantics over regNum, name, startOffset and
 /// endOffset (type and sign excluded), so `PartialEq`/`Eq`/`JavaHash` are implemented by hand.
 /// `JavaCodeReader` keys a `HashMap<JavaLocalVar, JavaLocalVar>` with them.
 #[derive(Clone, Debug)]
 pub struct JavaLocalVar {
 	reg_num: i32,
-	name: JStr,
+	name: Option<JStr>,
 	type_: Option<JStr>,
 	sign: Option<JStr>,
 
@@ -30,7 +33,7 @@ impl JavaLocalVar {
 	/// int startOffset, int endOffset)`.
 	pub fn new(
 		reg_num: i32,
-		name: JStr,
+		name: Option<JStr>,
 		type_: Option<JStr>,
 		sign: Option<JStr>,
 		start_offset: i32,
@@ -46,8 +49,8 @@ impl JavaLocalVar {
 	}
 
 	/// Java `public String getName()`.
-	pub fn get_name(&self) -> &JStr {
-		&self.name
+	pub fn get_name(&self) -> Option<&JStr> {
+		self.name.as_ref()
 	}
 
 	/// Java `public int getRegNum()`.
@@ -103,9 +106,16 @@ impl JavaLocalVar {
 		sb.append_str(": r");
 		sb.append_str(&self.reg_num.to_string());
 		sb.append_str(" '");
-		sb.append(&self.name);
+		// JAVA: string concat renders a null name or type as "null".
+		match &self.name {
+			Some(name) => {
+				sb.append(name);
+			}
+			None => {
+				sb.append_str("null");
+			}
+		}
 		sb.append_str("' ");
-		// JAVA: string concat renders a null type as "null".
 		match &self.type_ {
 			Some(type_) => {
 				sb.append(type_);
@@ -125,9 +135,10 @@ impl JavaLocalVar {
 /// Java `public int hashCode()`.
 impl JavaHash for JavaLocalVar {
 	fn java_hash(&self) -> i32 {
+		let name = self.name.as_ref().expect("NPE: JavaLocalVar.name is null");
 		// JAVA: int arithmetic wraps on overflow.
 		let mut result = self.reg_num;
-		result = 31i32.wrapping_mul(result).wrapping_add(self.name.java_hash());
+		result = 31i32.wrapping_mul(result).wrapping_add(name.java_hash());
 		result = 31i32.wrapping_mul(result).wrapping_add(self.start_offset);
 		result = 31i32.wrapping_mul(result).wrapping_add(self.end_offset);
 		result
@@ -150,9 +161,7 @@ impl Eq for JavaLocalVar {}
 
 impl ILocalVar for JavaLocalVar {
 	fn get_name(&self) -> Option<&JStr> {
-		// JAVA: never null here (the constructor parameter is not @Nullable); the trait returns
-		// Option because DexLocalVar's name can be null.
-		Some(JavaLocalVar::get_name(self))
+		JavaLocalVar::get_name(self)
 	}
 
 	fn get_reg_num(&self) -> i32 {

@@ -1,0 +1,15 @@
+package defpackage;
+
+/* JADX INFO: loaded from: Names.class */
+class Names {
+    Names() {
+    }
+
+    static int sum(int[] values, int limit) {
+        int total = 0;
+        for (int i : values) {
+            total += i;
+        }
+        return Math.min(total, limit);
+    }
+}
