@@ -731,7 +731,12 @@ pub(crate) fn anonymous_ctor_ancestors(root: &RootNode) -> IdBitSet<ClassId> {
 	let mut marks: IdBitSet<ClassId> = IdBitSet::with_capacity(n);
 	let mut stack: Vec<ClassId> = Vec::new();
 	for u in root.arenas.classes.ids() {
-		let ctors = ClassNode::get_methods(root, u)
+		// A class whose constructor threw at load (`RootNode.loadClasses` adds a dummy class instead)
+		// is unreachable in Java but stays in the arena, without its method list: nothing resolves it.
+		let Some(methods) = root.arenas.classes[u].methods.as_deref() else {
+			continue;
+		};
+		let ctors = methods
 			.iter()
 			.filter(|&&m| MethodInfo::is_constructor(root, root.arenas.methods[m].mth_info))
 			.count();
