@@ -25,7 +25,10 @@ fn shortest_sci_f64(a: f64) -> String {
 	let s = format!("{:e}", a);
 	let mant = s.split_once('e').unwrap().0;
 	if mant.len() != 1 {
-		return s;
+		return match even_tie(&s, |prec| format!("{a:.prec$e}")) {
+			Some(even) if even.parse::<f64>().map_or(false, |p| p.to_bits() == a.to_bits()) => even,
+			_ => s,
+		};
 	}
 	let two = format!("{:.1e}", a);
 	if two.parse::<f64>().map_or(false, |p| p.to_bits() == a.to_bits()) {
@@ -42,7 +45,10 @@ fn shortest_sci_f32(a: f32) -> String {
 	let s = format!("{:e}", a);
 	let mant = s.split_once('e').unwrap().0;
 	if mant.len() != 1 {
-		return s;
+		return match even_tie(&s, |prec| format!("{a:.prec$e}")) {
+			Some(even) if even.parse::<f32>().map_or(false, |p| p.to_bits() == a.to_bits()) => even,
+			_ => s,
+		};
 	}
 	let two = format!("{:.1e}", a);
 	if two.parse::<f32>().map_or(false, |p| p.to_bits() == a.to_bits()) {
@@ -52,6 +58,32 @@ fn shortest_sci_f32(a: f32) -> String {
 	} else {
 		s
 	}
+}
+
+// JAVA: Double/Float.toString (JDK 19+): when two shortest decimals are equally close to the exact
+// value, "the one whose least-significant digit is even" is chosen; Rust's `{:e}` rounds such a tie
+// up (1.28515625f -> "1.2851563", Java "1.2851562"). `sci` is Rust's choice "d.ddde<exp>"; returns
+// the even neighbour below it when the exact value lies halfway between the two. The caller checks
+// that it round-trips. `exact(prec)` formats the value as `{:.prec$e}`.
+fn even_tie(sci: &str, exact: impl Fn(usize) -> String) -> Option<String> {
+	let (mant, exp) = sci.split_once('e')?;
+	let last = mant.as_bytes()[mant.len() - 1];
+	// rounding up from an even digit gives an odd one, never '0', so there is no borrow
+	if (last - b'0') % 2 == 0 {
+		return None;
+	}
+	let lower = format!("{}{}", &mant[..mant.len() - 1], char::from(last - 1));
+	let half = format!("{lower}5");
+	let is_half = |s: &str| {
+		s.split_once('e').is_some_and(|(m, e)| {
+			e == exp && m.strip_prefix(half.as_str()).is_some_and(|rest| rest.bytes().all(|b| b == b'0'))
+		})
+	};
+	// one digit more rules out nearly every value; an `f64` has at most 767 significant digits
+	if !is_half(&exact(half.len() - 2)) || !is_half(&exact(766)) {
+		return None;
+	}
+	Some(format!("{lower}e{exp}"))
 }
 
 fn java_float_layout(nan: bool, inf: bool, neg: bool, zero: bool, sci: String) -> String {
@@ -174,6 +206,25 @@ mod tests {
 		assert_eq!(double_to_string(0.1), "0.1");
 		assert_eq!(double_to_string(100.0), "100.0");
 		assert_eq!(double_to_string(1.0e-4), "1.0E-4");
+	}
+
+	/// A value halfway between the two shortest decimals takes the even digit (expected strings from
+	/// JDK 25).
+	#[test]
+	fn java_tie_to_string() {
+		for (f, s) in [
+			(1.28515625f32, "1.2851562"), (1.53515625, "1.5351562"), (1.61328125, "1.6132812"), (1.08203125, "1.0820312"),
+			(1.46484375, "1.4648438"), (-1.28515625, "-1.2851562"),
+		] {
+			assert_eq!(float_to_string(f), s);
+		}
+		for (d, s) in [
+			(f64::from_bits(0x43188f7b6a73bb21), "1.7282899176936402E15"),
+			(f64::from_bits(0x43096a4d93e48b6a), "8.942194805026372E14"),
+			(f64::from_bits(0x42d549e0719779c8), "9.362816934653512E13"),
+		] {
+			assert_eq!(double_to_string(d), s);
+		}
 	}
 
 	/// Expected strings from JDK 25: `List.of(1, 2, 3).toString()`, `new ArrayList<>().toString()`,
