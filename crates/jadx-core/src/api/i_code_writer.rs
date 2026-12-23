@@ -7,7 +7,7 @@ use crate::api::metadata::i_code_annotation::ICodeAnnotation;
 use crate::api::metadata::i_code_node_ref::CodeNodeRef;
 use crate::ir::Shared;
 use crate::java::util::HashMap;
-use crate::java::{JStr, JStrBuilder};
+use crate::java::{ChunkedBuilder, JStr};
 
 /// Java `public interface ICodeWriter`.
 ///
@@ -109,7 +109,14 @@ pub trait ICodeWriter: Any + crate::java::object::JavaObject {
 
 	/// Java `StringBuilder getRawBuf()`.
 	/// Live view of the internal buffer. No caller in jadx mutates it, so no `_mut` twin.
-	fn get_raw_buf(&self) -> &JStrBuilder;
+	fn get_raw_buf(&self) -> &ChunkedBuilder;
+
+	/// Not Java: `add(cw)` for a writer that is not used afterwards. Its text may be moved, which
+	/// leaves `cw` finished.
+	fn add_i_code_writer_owned(&mut self, cw: Shared<dyn ICodeWriter>);
+
+	/// Not Java: the internal buffer moved out, which leaves this writer finished.
+	fn take_raw_buf(&mut self) -> ChunkedBuilder;
 
 	/// Java `@ApiStatus.Internal Map<Integer, ICodeAnnotation> getRawAnnotations()`.
 	/// Live view of the internal map (`AnnotatedCodeWriter.annotations`).

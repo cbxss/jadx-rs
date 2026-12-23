@@ -111,6 +111,10 @@ impl IZipEntry for JadxZipEntry {
 		self.parser.get().get_stored_view(self)
 	}
 
+	fn release_zip_memory(&self) {
+		self.parser.get().release_memory();
+	}
+
 	/// Java `public byte[] getBytes()`: `parser.getBytes(this)`.
 	/// JAVA: `JadxZipParser.getBytes` is `synchronized` (the `Shared` guard plays that role here).
 	fn get_bytes(&self) -> Box<[i8]> {

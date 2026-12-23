@@ -20,7 +20,7 @@ use crate::core::utils::exceptions::jadx_runtime_exception;
 use crate::core::utils::tasks::output_writer::{self, Job};
 use crate::core::xmlgen::res_container::{DataType, ResContainer};
 use crate::ir::Shared;
-use crate::java::exceptions::{java_try, throw, EXCEPTION, STACK_OVERFLOW_ERROR};
+use crate::java::exceptions::{java_try, throw, JavaThrowable, EXCEPTION, STACK_OVERFLOW_ERROR};
 use crate::java::file::files;
 use crate::java::io::{File, InputStream};
 use crate::java::{JResult, JStr};
@@ -106,9 +106,9 @@ impl ResourcesSaver {
 				output_writer::make_dirs_for_file(out_file);
 				if output_writer::is_active() {
 					output_writer::submit(Job::Bytes {
-						file: out_file.clone(),
-						data: data.to_vec(),
-						name: rc.get_name().clone(),
+						file: file_to_path(out_file),
+						data: data.iter().map(|&b| b as u8).collect(),
+						name: rc.get_name().to_string(),
 					});
 				} else {
 					Self::write_decoded_data_body(out_file, data, rc.get_name());
@@ -139,17 +139,21 @@ impl ResourcesSaver {
 		}
 	}
 
-	/// The `DECODED_DATA` `try`/`catch` of `saveToFile`, after `makeDirsForFile` (an
-	/// output-writer job body). `name` is `rc.getName()`.
-	pub(crate) fn write_decoded_data_body(out_file: &File, data: &[i8], name: &JStr) {
+	/// The `DECODED_DATA` `try`/`catch` of `saveToFile`, after `makeDirsForFile`. `name` is
+	/// `rc.getName()`.
+	fn write_decoded_data_body(out_file: &File, data: &[i8], name: &JStr) {
 		match java_try(|| files_write(&file_to_path(out_file), data)) {
 			Ok(()) => {}
-			Err(e) if e.is_instance_of(&EXCEPTION) => {
-				tracing::warn!(error = %e, "Resource '{}' not saved, got exception", name);
-			}
+			Err(e) if e.is_instance_of(&EXCEPTION) => Self::log_not_saved(&name.to_string(), &e),
 			// Java: an Error is not caught by `catch (Exception e)`: propagates.
 			Err(e) => throw(e),
 		}
+	}
+
+	/// The `catch (Exception)` log of `write_decoded_data_body` (also for a write that failed on the
+	/// output writer thread).
+	pub(crate) fn log_not_saved(name: &str, e: &JavaThrowable) {
+		tracing::warn!(error = %e, "Resource '{}' not saved, got exception", name);
 	}
 
 	/// Not Java (test hook): `run()` with an already loaded `ResContainer` in place of

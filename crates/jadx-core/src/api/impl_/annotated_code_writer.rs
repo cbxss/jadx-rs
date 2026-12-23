@@ -12,7 +12,7 @@
 //! and delegates here.
 //!
 //! Inherited protected fields (`buf`, `indentStr`, `newLineStr`) are read on the base:
-//! `this.buf` (`Option<JStrBuilder>`, OWNERSHIP.tsv: assigned null in `finish`), `this.indent_str`,
+//! `this.buf` (`Option<ChunkedBuilder>`, OWNERSHIP.tsv: assigned null in `finish`), `this.indent_str`,
 //! `this.new_line_str`.
 //!
 //! Construction order: Java's `super(args)` may call the overridden `add(String)` (when
@@ -71,8 +71,17 @@ fn data_mut(this: &mut SimpleCodeWriter) -> &mut AnnotatedCodeWriter {
 }
 
 /// Java `buf` field read: `buf` is only null after `finish()`; using it then is Java's NPE.
-fn buf_mut(this: &mut SimpleCodeWriter) -> &mut crate::java::JStrBuilder {
+fn buf_mut(this: &mut SimpleCodeWriter) -> &mut crate::java::ChunkedBuilder {
 	this.buf.as_mut().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)")
+}
+
+/// `buf.append(src.buf)`; `take`: moves `src.buf`.
+fn append_buf(this: &mut SimpleCodeWriter, src: &mut dyn ICodeWriter, take: bool) {
+	if take {
+		buf_mut(this).append_owned(src.take_raw_buf());
+	} else {
+		buf_mut(this).append_builder(src.get_raw_buf());
+	}
 }
 
 impl AnnotatedCodeWriter {
@@ -129,16 +138,17 @@ impl AnnotatedCodeWriter {
 	/// Java `@Override public ICodeWriter add(ICodeWriter cw)`.
 	///
 	/// `cw` is a different writer object (Java never appends a writer to itself); its state is
-	/// read under its lock and snapshotted before `this` is mutated.
+	/// read under its lock and snapshotted before `this` is mutated. `take`: move its buffer
+	/// (`ICodeWriter::add_i_code_writer_owned`).
 	pub fn add_i_code_writer<'a>(
 		this: &'a mut SimpleCodeWriter,
 		cw: &Shared<dyn ICodeWriter>,
+		take: bool,
 	) -> &'a mut SimpleCodeWriter {
 		if !cw.get().is_metadata_supported() {
 			// JAVA: buf.append(cw.getCodeStr()); PORTING.md 31 a M2: the builder is appended
 			// directly (see `SimpleCodeWriter::add_i_code_writer`).
-			let src = cw.get();
-			buf_mut(this).append_builder(src.get_raw_buf());
+			append_buf(this, &mut *cw.get(), take);
 			return this;
 		}
 		// JAVA: AnnotatedCodeWriter code = (AnnotatedCodeWriter) cw;
@@ -175,9 +185,7 @@ impl AnnotatedCodeWriter {
 			d.line = d.line.wrapping_add(code_line);
 			d.offset = code_offset;
 		}
-		let code = code_handle.get();
-		let code_buf = code.buf.as_ref().expect("NPE: SimpleCodeWriter.buf is null (writer already finished)");
-		buf_mut(this).append_builder(code_buf);
+		append_buf(this, &mut *code_handle.get(), take);
 		this
 	}
 
@@ -267,8 +275,7 @@ impl AnnotatedCodeWriter {
 	/// Java hands its maps to `AnnotatedCodeInfo` by reference and nulls `buf`; the writer is
 	/// unusable afterwards (any further use NPEs on `buf`), so the maps are moved out.
 	pub fn finish(this: &mut SimpleCodeWriter) -> Shared<dyn ICodeInfo> {
-		let code = buf_mut(this).build();
-		this.buf = None;
+		let code = this.take_raw_buf().finish(0);
 		let d = data_mut(this);
 		// Java passes its `TreeMap` lineMap by reference (sorted `getLineMapping()` order).
 		let line_map = std::mem::take(&mut d.line_map);

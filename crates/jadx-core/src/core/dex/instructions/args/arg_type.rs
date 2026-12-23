@@ -1,7 +1,9 @@
 // Ported from jadx-core/src/main/java/jadx/core/dex/instructions/args/ArgType.java
 
 use std::fmt;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex};
+
+use jadx_java::jarc::JArc;
 
 use crate::core::consts::{
     CLASS_CLASS, CLASS_ENUM, CLASS_ERROR, CLASS_EXCEPTION, CLASS_OBJECT, CLASS_RUNTIME_EXCEPTION, CLASS_STRING,
@@ -21,7 +23,7 @@ use crate::java::{JavaHash, JavaThrowable, JList, JStr, JStrBuilder};
 
 /// Copying this handle copies a Java reference, not the type object.
 #[derive(Clone)]
-pub struct ArgType(Arc<ArgTypeData>);
+pub struct ArgType(JArc<ArgTypeData>);
 
 pub struct ArgTypeData {
     hash: i32,
@@ -617,12 +619,12 @@ fn primitive_type_identity_hash(type_: PrimitiveType) -> i32 {
 
 impl ArgType {
     fn from_data(hash: i32, kind: ArgTypeKind) -> Self {
-        Self(Arc::new(ArgTypeData { hash, kind }))
+        Self(JArc::new(ArgTypeData { hash, kind }))
     }
 
     /// Java reference identity, distinct from equals.
     pub fn same(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        JArc::ptr_eq(&self.0, &other.0)
     }
 
     /// Not Java (PORTING.md §32 D1): replaces the class-name strings inside this type with the
@@ -631,7 +633,7 @@ impl ArgType {
     /// replaced or merged, so `same()` (Java `==`) and every `equals`/`hashCode` give what they
     /// gave before. A type object that has other references is left as it is, with its parts.
     pub(crate) fn dedup_names_in_place(&mut self, dedup: &mut dyn FnMut(&JStr) -> JStr) {
-        let Some(data) = Arc::get_mut(&mut self.0) else {
+        let Some(data) = JArc::get_mut(&mut self.0) else {
             return;
         };
         fn name(o: &mut ObjectType, dedup: &mut dyn FnMut(&JStr) -> JStr) {

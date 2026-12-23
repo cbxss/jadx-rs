@@ -142,6 +142,9 @@ pub struct RootNode {
 
 	/// Java `Map<ClassInfo, ClassNode> clsMap = new HashMap<>()`: keyed by `ClassInfo.equals`.
 	cls_map: HashMap<ClassInfoKey, ClassId>,
+	/// Not Java: answers of `resolve_class_class_info` by `ClassInfoId` (outer `None`: not asked
+	/// yet). A `ClassInfo`'s type (the key) is final; `cls_map_insert` clears it.
+	cls_by_info: std::cell::RefCell<Vec<Option<Option<ClassId>>>>,
 	raw_cls_map: HashMap<JStr, ClassId>,
 	classes: Vec<ClassId>,
 
@@ -259,6 +262,7 @@ impl RootNode {
 			code_data_update_listeners,
 			gradle_info_storage,
 			cls_map,
+			cls_by_info: Default::default(),
 			raw_cls_map,
 			classes,
 			pkg_map,
@@ -577,7 +581,7 @@ impl RootNode {
 
 			// keep only selected class in classes maps
 			let key = ClassInfoKey::of(self, cls_info);
-			self.cls_map.insert(key, selected_cls);
+			self.cls_map_insert(key, selected_cls);
 			let raw_name = ClassNode::get_raw_name(self, selected_cls);
 			self.raw_cls_map.insert(raw_name, selected_cls);
 
@@ -616,7 +620,7 @@ impl RootNode {
 	pub fn add_class_node(&mut self, cls_node: ClassId) {
 		self.classes.push(cls_node);
 		let key = ClassInfoKey::of(self, ClassNode::get_class_info(self, cls_node));
-		self.cls_map.insert(key, cls_node);
+		self.cls_map_insert(key, cls_node);
 		let raw_name = ClassNode::get_raw_name(self, cls_node);
 		self.raw_cls_map.insert(raw_name, cls_node);
 	}
@@ -1025,7 +1029,22 @@ impl RootNode {
 	}
 
 	pub fn resolve_class_class_info(&self, cls_info: ClassInfoId) -> Option<ClassId> {
-		self.cls_map.get(&ClassInfoKey::of(self, cls_info)).copied()
+		let i = crate::ir::arena::ArenaId::index(cls_info);
+		if let Some(&Some(known)) = self.cls_by_info.borrow().get(i) {
+			return known;
+		}
+		let cls = self.cls_map.get(&ClassInfoKey::of(self, cls_info)).copied();
+		let mut by_info = self.cls_by_info.borrow_mut();
+		if by_info.len() <= i {
+			by_info.resize(i + 1, None);
+		}
+		by_info[i] = Some(cls);
+		cls
+	}
+
+	fn cls_map_insert(&mut self, key: ClassInfoKey, cls: ClassId) {
+		self.cls_by_info.get_mut().clear();
+		self.cls_map.insert(key, cls);
 	}
 
 	pub fn resolve_class_arg_type(&mut self, cls_type: &ArgType) -> Option<ClassId> {

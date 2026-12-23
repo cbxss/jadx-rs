@@ -387,28 +387,31 @@ impl DexInsnFormat {
 						}
 					}
 					2 => {
-						let mut array = vec![0i16; new_array_len(size)];
+						new_array_len(size);
+						let mut array: Vec<i16> = Vec::with_capacity(in_.capacity_for(size, 2));
 						let mut i = 0;
 						while i < size {
-							array[i as usize] = in_.read_short() as i16;
+							array.push(in_.read_short() as i16);
 							i += 1;
 						}
 						data = ArrayPayload::I16(array.into_boxed_slice());
 					}
 					4 => {
-						let mut array = vec![0i32; new_array_len(size)];
+						new_array_len(size);
+						let mut array: Vec<i32> = Vec::with_capacity(in_.capacity_for(size, 4));
 						let mut i = 0;
 						while i < size {
-							array[i as usize] = in_.read_int();
+							array.push(in_.read_int());
 							i += 1;
 						}
 						data = ArrayPayload::I32(array.into_boxed_slice());
 					}
 					8 => {
-						let mut array = vec![0i64; new_array_len(size)];
+						new_array_len(size);
+						let mut array: Vec<i64> = Vec::with_capacity(in_.capacity_for(size, 8));
 						let mut i = 0;
 						while i < size {
-							array[i as usize] = in_.read_long();
+							array.push(in_.read_long());
 							i += 1;
 						}
 						data = ArrayPayload::I64(array.into_boxed_slice());

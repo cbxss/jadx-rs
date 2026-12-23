@@ -565,7 +565,7 @@ impl Arrays {
 /// as IndexOutOfBoundsException. Use it only where the Java source indexes an array; a Java
 /// `List.get(i)` stays plain indexing (IndexOutOfBoundsException is right there).
 #[inline]
-fn check_array_index(len: usize, i: i32) -> usize {
+pub fn check_array_index(len: usize, i: i32) -> usize {
 	if i < 0 || i as usize >= len {
 		throw(JavaThrowable::new(
 			&ARRAY_INDEX_OUT_OF_BOUNDS_EXCEPTION,

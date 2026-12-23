@@ -8,7 +8,8 @@ The porting notes and tables (`PORTING.md`, `TYPES.tsv`, `OWNERSHIP.tsv`, `OVERL
 `port-map.tsv`) were removed once the port was finished; `PORTING.md §N` references in code
 comments and `DIVERGENCES.md` point to them as of commit `05ec064`.
 
-`tools/pgo-build.sh` makes a profile-guided build that is about 10% faster with the same output.
+`tools/pgo-build.sh` makes a profile-guided build that is about 6 to 10% faster with the same
+output (needs `rustup component add llvm-tools`). The release workflow ships this build.
 
 ## Testing
 

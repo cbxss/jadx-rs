@@ -31,6 +31,8 @@ use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Weak};
 
+use crate::jarc::{single_threaded, JArc};
+
 /// Allocation behind a `Shared`: concrete type, borrow state (0 free, >0 shared count, -1
 /// exclusive), then the value. The unsized field is last so `Arc<SharedCell<C>>` coerces to
 /// `Arc<SharedCell<dyn Trait>>`.
@@ -59,28 +61,43 @@ unsafe impl<T: ?Sized + Send> Send for SharedCell<T> {}
 unsafe impl<T: ?Sized + Send + Sync> Sync for SharedCell<T> {}
 
 impl<T: ?Sized> SharedCell<T> {
+	/// Takes the exclusive borrow if the object is free.
+	#[inline(always)]
+	fn try_borrow_mut(&self) -> bool {
+		if single_threaded() {
+			let free = self.borrow.load(Ordering::Relaxed) == 0;
+			if free {
+				self.borrow.store(-1, Ordering::Relaxed);
+			}
+			return free;
+		}
+		self.borrow.compare_exchange(0, -1, Ordering::Acquire, Ordering::Relaxed).is_ok()
+	}
+
+	#[cold]
+	#[inline(never)]
 	fn conflict(&self, kind: &str) -> ! {
 		panic!("re-entrant Shared access ({kind}) to {}", std::any::type_name::<T>())
 	}
 }
 
-pub struct Shared<T: ?Sized>(Arc<SharedCell<T>>);
+pub struct Shared<T: ?Sized>(JArc<SharedCell<T>>);
 
 impl<T: ?Sized> Clone for Shared<T> {
 	fn clone(&self) -> Self {
-		Shared(Arc::clone(&self.0))
+		Shared(self.0.clone())
 	}
 }
 
 impl<T: Any> Shared<T> {
 	pub fn new(v: T) -> Self {
-		Shared(Arc::new(SharedCell { type_id: type_id_ref::<T>(), borrow: AtomicI32::new(0), value: UnsafeCell::new(v) }))
+		Shared(JArc::new(SharedCell { type_id: type_id_ref::<T>(), borrow: AtomicI32::new(0), value: UnsafeCell::new(v) }))
 	}
 
 	/// Build an object that keeps a weak reference to itself (Java `this` passed on). The weak
 	/// handle may be stored inside `f` but not upgraded there (the object does not exist yet).
 	pub fn new_cyclic(f: impl FnOnce(&WeakShared<T>) -> T) -> Self {
-		Shared(Arc::new_cyclic(|w| SharedCell {
+		Shared(JArc::new_cyclic(|w| SharedCell {
 			type_id: type_id_ref::<T>(),
 			borrow: AtomicI32::new(0),
 			value: UnsafeCell::new(f(&WeakShared(w.clone()))),
@@ -98,7 +115,7 @@ impl<T: ?Sized> Shared<T> {
 	/// Exclusive access. Panics if any guard on this object is alive.
 	pub fn get(&self) -> SharedMut<'_, T> {
 		let cell = &*self.0;
-		if cell.borrow.compare_exchange(0, -1, Ordering::Acquire, Ordering::Relaxed).is_err() {
+		if !cell.try_borrow_mut() {
 			cell.conflict("exclusive");
 		}
 		SharedMut { cell }
@@ -107,7 +124,7 @@ impl<T: ?Sized> Shared<T> {
 	/// Exclusive access, or None if any guard on this object is alive.
 	pub fn try_get(&self) -> Option<SharedMut<'_, T>> {
 		let cell = &*self.0;
-		if cell.borrow.compare_exchange(0, -1, Ordering::Acquire, Ordering::Relaxed).is_err() {
+		if !cell.try_borrow_mut() {
 			return None;
 		}
 		Some(SharedMut { cell })
@@ -117,6 +134,14 @@ impl<T: ?Sized> Shared<T> {
 	pub fn get_ref(&self) -> SharedRef<'_, T> {
 		let cell = &*self.0;
 		let mut cur = cell.borrow.load(Ordering::Relaxed);
+		if single_threaded() {
+			// Same check and count as below; only this thread touches the flag.
+			if cur < 0 || cur == i32::MAX {
+				cell.conflict("shared");
+			}
+			cell.borrow.store(cur + 1, Ordering::Relaxed);
+			return SharedRef { cell };
+		}
 		loop {
 			// PORTING.md §32 D3: the counter is an i32; a 2^31st nested guard is treated as a
 			// conflict instead of overflowing into the negative "exclusive" range.
@@ -132,17 +157,17 @@ impl<T: ?Sized> Shared<T> {
 
 	/// Java `a == b`.
 	pub fn ptr_eq(&self, other: &Shared<T>) -> bool {
-		Arc::ptr_eq(&self.0, &other.0)
+		JArc::ptr_eq(&self.0, &other.0)
 	}
 
 	/// Identity key for `IdentityHashMap` / identity sets.
 	pub fn identity(&self) -> usize {
-		Arc::as_ptr(&self.0) as *const () as usize
+		JArc::as_ptr(&self.0) as *const () as usize
 	}
 
 	/// Same object under a wider static type (`coerce` is `|a| a as _`).
 	pub fn upcast<U: ?Sized>(self, coerce: impl FnOnce(Arc<SharedCell<T>>) -> Arc<SharedCell<U>>) -> Shared<U> {
-		Shared(coerce(self.0))
+		Shared(JArc::from_arc(coerce(JArc::into_arc(self.0))))
 	}
 
 	/// Same object under its concrete type `C`, if it is one. Never borrows the object.
@@ -150,11 +175,11 @@ impl<T: ?Sized> Shared<T> {
 		if *self.0.type_id != TypeId::of::<C>() {
 			return None;
 		}
-		let raw = Arc::into_raw(Arc::clone(&self.0));
+		let raw = Arc::into_raw(JArc::into_arc(self.0.clone()));
 		// SAFETY: the allocation was created by `Shared::new`/`new_cyclic` as `SharedCell<C>`
 		// (recorded `type_id` matches) and only unsized-coerced since, so the data pointer is a
 		// valid `*const SharedCell<C>`.
-		Some(Shared(unsafe { Arc::from_raw(raw.cast::<SharedCell<C>>()) }))
+		Some(Shared(JArc::from_arc(unsafe { Arc::from_raw(raw.cast::<SharedCell<C>>()) })))
 	}
 
 	/// Java `x instanceof C` without creating a handle.
@@ -164,7 +189,7 @@ impl<T: ?Sized> Shared<T> {
 
 	/// Weak reference to the same object.
 	pub fn downgrade(&self) -> WeakShared<T> {
-		WeakShared(Arc::downgrade(&self.0))
+		WeakShared(JArc::downgrade(&self.0))
 	}
 }
 
@@ -223,6 +248,11 @@ impl<T: ?Sized> Deref for SharedRef<'_, T> {
 
 impl<T: ?Sized> Drop for SharedRef<'_, T> {
 	fn drop(&mut self) {
+		if single_threaded() {
+			let n = self.cell.borrow.load(Ordering::Relaxed);
+			self.cell.borrow.store(n - 1, Ordering::Relaxed);
+			return;
+		}
 		self.cell.borrow.fetch_sub(1, Ordering::Release);
 	}
 }
@@ -240,11 +270,11 @@ impl<T: ?Sized> WeakShared<T> {
 	/// The object; panics if it is not constructed yet (inside `new_cyclic`) or already freed —
 	/// where Java would read a not-yet-constructed object.
 	pub fn upgrade(&self) -> Shared<T> {
-		Shared(self.0.upgrade().expect("NPE: object not constructed or freed"))
+		Shared(JArc::from_arc(self.0.upgrade().expect("NPE: object not constructed or freed")))
 	}
 
 	pub fn try_upgrade(&self) -> Option<Shared<T>> {
-		self.0.upgrade().map(Shared)
+		self.0.upgrade().map(|a| Shared(JArc::from_arc(a)))
 	}
 
 	pub fn ptr_eq(&self, other: &WeakShared<T>) -> bool {

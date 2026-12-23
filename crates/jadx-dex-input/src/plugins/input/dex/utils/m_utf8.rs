@@ -25,7 +25,8 @@ pub fn decode(in_: &mut SectionReader) -> JStr {
 	let out: &mut [u16] = if n <= stack.len() {
 		&mut stack[..n]
 	} else {
-		heap = vec![0u16; n];
+		// every char takes at least one byte
+		heap = vec![0u16; in_.capacity_for(len, 1)];
 		&mut heap
 	};
 	let mut k: i32 = 0;

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use jadx_input_api::api::plugins::input::i_code_loader::ICodeLoader;
 use jadx_input_api::api::plugins::input::jadx_code_input::JadxCodeInput;
+use jadx_zip::zip::i_zip_entry::IZipEntry;
 use jadx_zip::zip::zip_reader::ZipReader;
 
 use crate::api::i_code_info::ICodeInfo;
@@ -643,12 +644,20 @@ let temp_dir: PathBuf = files_getter.get().get_temp_dir();
 			}
 		}
 		let mut decompile_tasks: Vec<Box<dyn FnOnce() + 'static>> = Vec::with_capacity(batches.len());
+		// Not Java: the resources are saved by now (an earlier executor stage), so the bytes of the
+		// input zips are not needed while classes are decompiled.
+		let mut zip_entries: Vec<Shared<dyn IZipEntry>> =
+			self.resources.iter().flatten().filter_map(|r| r.get_zip_entry().cloned()).collect();
 		for decompile_batch in batches.into_items() {
 			let out_dir: File = out_dir.clone();
+			let release_entries = std::mem::take(&mut zip_entries);
 			// Save tasks run with no decompiler guard held (see `get_save_task_executor`); each class
 			// locks the decompiler to reach `root` (Java reads `cls.getClassNode()` directly).
 			let this = self.this_handle();
 			decompile_tasks.push(Box::new(move || {
+				for entry in release_entries {
+					entry.get_ref().release_zip_memory();
+				}
 				for cls in decompile_batch.iter() {
 					match java_try(|| {
 						let cls_node: ClassId = cls.get_class_node();

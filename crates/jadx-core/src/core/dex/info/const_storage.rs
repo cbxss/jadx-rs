@@ -109,6 +109,10 @@ pub struct ConstStorage {
     // and its `ValuesParser`s (`resMap`); `Arc` keeps that aliasing instead of deep copies.
     // Never mutated after `setResourcesNames`, which replaces the reference as Java does.
     resources_names: Arc<HashMap<i32, JStr>>,
+    /// Not Java: resource fields `get_resource_field` found, by resource id: the class, the index
+    /// in its field list and the field. Valid while the class still has that field there (field
+    /// names never change; a reload of the class replaces its fields).
+    resource_fields: HashMap<i32, (ClassId, u32, FieldId)>,
 }
 
 impl ConstStorage {
@@ -117,7 +121,7 @@ impl ConstStorage {
         let classes = HashMap::new();
         let resources_names = Arc::new(HashMap::new());
         let replace_enabled = args.is_replace_consts();
-        Self { replace_enabled, global_values, classes, resources_names }
+        Self { replace_enabled, global_values, classes, resources_names, resource_fields: HashMap::new() }
     }
 
     // RootNode owns this storage (OWNERSHIP.tsv RootNode.constValues) and every Java
@@ -196,6 +200,11 @@ impl ConstStorage {
     }
 
     fn get_resource_field(value: i32, root: &mut RootNode) -> Option<FieldId> {
+        if let Some(&(cls, idx, field)) = root.get_const_values().resource_fields.get(&value) {
+            if ClassNode::get_fields(root, cls).get(idx as usize) == Some(&field) {
+                return Some(field);
+            }
+        }
         let str_ = root.get_const_values().resources_names.get(&value).cloned();
         if str_.is_none() {
             return None;
@@ -221,7 +230,12 @@ impl ConstStorage {
         let field_name = &parts[1];
         for &inner_class in ClassNode::get_inner_classes(root, app_res_class) {
             if ClassInfo::get_short_name(root, ClassNode::get_class_info(root, inner_class)) == *type_name {
-                return ClassNode::search_field_by_name(root, inner_class, field_name);
+                // JAVA: return innerClass.searchFieldByName(fieldName);
+                let fields = ClassNode::get_fields(root, inner_class);
+                let idx = fields.iter().position(|&f| FieldNode::get_name(root, f) == *field_name)?;
+                let field = fields[idx];
+                root.get_const_values_mut().resource_fields.insert(value, (inner_class, idx as u32, field));
+                return Some(field);
             }
         }
         let mut warn = JStrBuilder::new();
@@ -291,6 +305,7 @@ impl ConstStorage {
 
     pub fn set_resources_names(&mut self, resources_names: HashMap<i32, JStr>) {
         self.resources_names = Arc::new(resources_names);
+        self.resource_fields.clear();
     }
 
     pub fn get_resources_names(&self) -> &Arc<HashMap<i32, JStr>> {

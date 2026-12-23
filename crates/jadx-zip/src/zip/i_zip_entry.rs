@@ -61,4 +61,8 @@ pub trait IZipEntry {
 	fn get_stored_view(&self) -> Option<jadx_java::java::nio::ByteBuffer> {
 		None
 	}
+
+	/// Not Java: lets the implementor drop the zip file's bytes it keeps in memory. Entries stay
+	/// readable; the next read loads the file again.
+	fn release_zip_memory(&self) {}
 }

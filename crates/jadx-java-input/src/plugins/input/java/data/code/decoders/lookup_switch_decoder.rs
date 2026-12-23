@@ -40,13 +40,14 @@ impl LookupSwitchDecoder {
 			if pairs < 0 {
 				jadx_java::jthrow!(exceptions::NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", pairs);
 			}
-			let mut keys = vec![0i32; pairs as usize];
-			let mut targets = vec![0i32; pairs as usize];
+			let capacity = reader.capacity_for(pairs, 8);
+			let mut keys: Vec<i32> = Vec::with_capacity(capacity);
+			let mut targets: Vec<i32> = Vec::with_capacity(capacity);
 			let mut i = 0;
 			while i < pairs {
-				keys[i as usize] = reader.read_s4();
+				keys.push(reader.read_s4());
 				let target = insn_offset.wrapping_add(reader.read_s4());
-				targets[i as usize] = target;
+				targets.push(target);
 				state.register_jump(target);
 				i += 1;
 			}

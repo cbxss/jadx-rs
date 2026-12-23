@@ -8,7 +8,7 @@ use jadx_input_api::api::plugins::input::data::i_class_data::IClassData;
 use jadx_java::java::nio::ByteBuffer;
 use jadx_java::java::JStr;
 use jadx_java::shared::Shared;
-use std::sync::Arc;
+use jadx_java::jarc::JArc;
 
 use crate::plugins::input::dex::sections::annotations::annotations_parser::AnnotationsParser;
 use crate::plugins::input::dex::sections::dex_class_data::DexClassData;
@@ -29,7 +29,7 @@ use crate::plugins::input::dex::sections::section_reader::SectionReader;
 /// is per method. Values read through a clone are the same as through a field-by-field copy.
 #[derive(Clone)]
 pub struct DexReader {
-	fields: Arc<DexReaderFields>,
+	fields: JArc<DexReaderFields>,
 }
 
 /// The final fields of `DexReader` (see the type docs).
@@ -58,14 +58,14 @@ impl DexReader {
 		// `header` is `None` until assigned (resolved question 13c): the `SectionReader` clone taken
 		// here has no header, and `DexHeader`'s constructor only reads bytes through it.
 		let reader = DexReader {
-			fields: Arc::new(DexReaderFields { uniq_id, input_file_name, buf, header: None }),
+			fields: JArc::new(DexReaderFields { uniq_id, input_file_name, buf, header: None }),
 		};
 		let header = DexHeader::new(&mut SectionReader::new_dex_reader_int(&reader, offset));
 		// `this.header = ...`: the reader under construction gets its header; the clone taken
 		// above keeps `None`, as before.
 		let f = &reader.fields;
 		DexReader {
-			fields: Arc::new(DexReaderFields {
+			fields: JArc::new(DexReaderFields {
 				uniq_id: f.uniq_id,
 				input_file_name: f.input_file_name.clone(),
 				buf: f.buf.clone(),
