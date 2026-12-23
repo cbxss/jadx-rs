@@ -1,4 +1,4 @@
-//! Damaged class files, run through the `jadx-rs` process (not Java tests). Java jadx reports what
+//! Damaged input files, run through the `jadx-rs` process (not Java tests). Java jadx reports what
 //! it can't read as comments in the output and decompiles the rest, so one bad class must not stop
 //! the run.
 //!
@@ -34,5 +34,27 @@ fn damaged_classes_do_not_stop_the_run() {
 		let java = std::fs::read(out_dir.join(format!("sources/defpackage/{name}.java"))).unwrap();
 		assert_eq!(String::from_utf8_lossy(&java), expected, "{name}");
 	}
+	std::fs::remove_dir_all(&out_dir).unwrap();
+}
+
+/// Java uses one `BinaryXMLParser` for all XML files, also after a file that failed. In
+/// `xml-after-failure.apk`, `first.xml` ends inside an open element with a resource map of size 0
+/// (`new int[-2]`), so the parser still has that element open when it starts `second.xml`, which is
+/// fine by itself: Java then closes it after the XML header.
+#[test]
+fn xml_parser_state_survives_a_failed_file() {
+	let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/resources/samples/damaged/xml-after-failure.apk");
+	let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("xml-after-failure");
+	let _ = std::fs::remove_dir_all(&out_dir);
+	let out =
+		Command::new(env!("CARGO_BIN_EXE_jadx-rs")).args(["-j", "1", "-d"]).arg(&out_dir).arg(&input).output().unwrap();
+	assert!(out.status.success(), "{out:?}");
+	let read = |name: &str| std::fs::read_to_string(out_dir.join("resources/res/xml").join(name)).unwrap();
+	let first = read("first.xml");
+	assert!(first.starts_with("Error decode xml\njava.lang.NegativeArraySizeException: -2"), "{first}");
+	assert_eq!(
+		read("second.xml"),
+		"<?xml version=\"1.0\" encoding=\"utf-8\"?>>\n<second xmlns:android=\"http://schemas.android.com/apk/res/android\"/>\n"
+	);
 	std::fs::remove_dir_all(&out_dir).unwrap();
 }
