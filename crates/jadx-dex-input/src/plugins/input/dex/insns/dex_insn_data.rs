@@ -174,6 +174,12 @@ impl InsnData for DexInsnData {
 		self.index
 	}
 
+	/// Not Java: the dex file's `uniqId` and the index.
+	fn get_index_key(&self) -> Option<u64> {
+		let dex_id = self.external_reader.get_ref().get_dex_reader().get_uniq_id();
+		Some(((dex_id as u32 as u64) << 32) | self.index as u32 as u64)
+	}
+
 	/// Java `public InsnIndexType getIndexType()`.
 	fn get_index_type(&self) -> InsnIndexType {
 		self.insn_info.expect("NPE: DexInsnData.java:116: insnInfo").get_index_type()

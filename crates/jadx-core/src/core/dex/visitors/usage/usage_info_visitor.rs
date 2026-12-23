@@ -28,7 +28,7 @@ use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::method_node::MethodNode;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
-use crate::core::dex::visitors::usage::usage_info::UsageInfo;
+use crate::core::dex::visitors::usage::usage_info::{ClassList, UsageInfoBuilder};
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::input::insn_data_utils;
 use crate::core::utils::list_utils;
@@ -38,6 +38,7 @@ use crate::java::exceptions::{java_try, throw, JResult, EXCEPTION};
 use crate::java::object;
 use crate::java::{JList, JStr, JStrBuilder, JavaThrowable};
 use crate::java::lang::System;
+use crate::java::util::FxHashMap;
 
 // JAVA:
 // @JadxVisitor(
@@ -120,17 +121,19 @@ fn apply(root: &mut RootNode, usage_info_data: &Shared<dyn IUsageInfoData>) {
 
 /// Java `private static IUsageInfoData buildUsageData(RootNode root)`.
 fn build_usage_data(root: &mut RootNode) -> Shared<dyn IUsageInfoData> {
-	let mut usage_info: UsageInfo = UsageInfo::new(root);
+	let mut usage_info: UsageInfoBuilder = UsageInfoBuilder::new();
+	let mut operands: Operands = Operands::default();
 	// Snapshot of the ID list: the loop body mutates the root (info interning).
 	let classes: Vec<ClassId> = root.get_classes().to_vec();
 	for cls in classes {
-		process_class(root, cls, &mut usage_info);
+		process_class(root, cls, &mut usage_info, &mut operands);
 	}
-	Shared::new(usage_info).upcast(|a| a as _)
+	drop(operands);
+	Shared::new(usage_info.build(root)).upcast(|a| a as _)
 }
 
 /// Java `private static void processClass(ClassNode cls, UsageInfo usageInfo)`.
-fn process_class(root: &mut RootNode, cls: ClassId, usage_info: &mut UsageInfo) {
+fn process_class(root: &mut RootNode, cls: ClassId, usage_info: &mut UsageInfoBuilder, operands: &mut Operands) {
 	// JAVA: cls.getSuperClass() is @Nullable (java.lang.Object); UsageInfo.clsUse takes Option.
 	let super_class: Option<ArgType> = ClassNode::get_super_class(root, cls);
 	usage_info.cls_use_class_node_arg_type(root, cls, super_class.as_ref());
@@ -152,12 +155,12 @@ fn process_class(root: &mut RootNode, cls: ClassId, usage_info: &mut UsageInfo) 
 	process_annotations(root, &CodeNodeRef::Class(cls), usage_info);
 	let methods: Vec<MethodId> = ClassNode::get_methods(root, cls).to_vec();
 	for method_node in methods {
-		process_method(root, method_node, usage_info);
+		process_method(root, method_node, usage_info, operands);
 	}
 }
 
 /// Java `private static void processMethod(MethodNode mth, UsageInfo usageInfo)`.
-fn process_method(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfo) {
+fn process_method(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfoBuilder, operands: &mut Operands) {
 	process_method_annotations(root, mth, usage_info);
 	let return_type: ArgType = MethodNode::get_return_type(root, mth);
 	usage_info.cls_use_method_node_arg_type(root, mth, Some(&return_type));
@@ -167,7 +170,7 @@ fn process_method(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfo
 	}
 	// TODO: process exception classes from 'throws'
 	match java_try(|| {
-		process_instructions(root, mth, usage_info);
+		process_instructions(root, mth, usage_info, operands);
 		Ok(())
 	}) {
 		Ok(()) => {}
@@ -179,7 +182,7 @@ fn process_method(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfo
 }
 
 /// Java `private static void processInstructions(MethodNode mth, UsageInfo usageInfo)`.
-fn process_instructions(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfo) {
+fn process_instructions(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfoBuilder, operands: &mut Operands) {
 	if MethodNode::is_no_code(root, mth) {
 		return;
 	}
@@ -194,7 +197,7 @@ fn process_instructions(root: &mut RootNode, mth: MethodId, usage_info: &mut Usa
 	let result: JResult<()> = java_try(|| {
 		code_reader.visit_instructions(&mut |insn_data: &mut dyn InsnData| {
 			match java_try(|| {
-				process_insn(root, mth, &mut *insn_data, usage_info);
+				process_insn(root, mth, &mut *insn_data, usage_info, operands);
 				Ok(())
 			}) {
 				Ok(()) => {}
@@ -225,23 +228,81 @@ fn process_instructions(root: &mut RootNode, mth: MethodId, usage_info: &mut Usa
 	}
 }
 
+/// Not Java: what the operands of type, field and method instructions stand for, by
+/// `InsnData.getIndexKey`, so that each constant pool entry is read and resolved once.
+#[derive(Default)]
+struct Operands {
+	types: FxHashMap<u64, ClassList>,
+	fields: FxHashMap<u64, Option<FieldId>>,
+	methods: FxHashMap<u64, MethodOperand>,
+}
+
+#[derive(Clone, Copy)]
+enum MethodOperand {
+	Resolved(MethodId),
+	Unresolved(MethodInfoId),
+}
+
+impl MethodOperand {
+	fn of(root: &mut RootNode, mth_ref: &Shared<dyn IMethodRef>) -> MethodOperand {
+		let mth_info: MethodInfoId = method_info::from_ref(root, &mut *mth_ref.get());
+		match root.resolve_method(mth_info) {
+			Some(method_node) => MethodOperand::Resolved(method_node),
+			None => MethodOperand::Unresolved(mth_info),
+		}
+	}
+
+	fn add_use(self, root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfoBuilder) {
+		match self {
+			MethodOperand::Resolved(method_node) => usage_info.method_use(root, mth, method_node),
+			MethodOperand::Unresolved(mth_info) => usage_info.unresolved_method_use(root, mth, mth_info),
+		}
+	}
+}
+
+/// The value of `key` in `cache`; `f` finds it if it is not there yet, or if there is no key.
+fn cached<T: Copy>(cache: &mut FxHashMap<u64, T>, key: Option<u64>, f: impl FnOnce() -> T) -> T {
+	match key {
+		Some(key) => match cache.get(&key) {
+			Some(v) => *v,
+			None => {
+				let v = f();
+				cache.insert(key, v);
+				v
+			}
+		},
+		None => f(),
+	}
+}
+
 /// Java `private static void processInsn(RootNode root, MethodNode mth, InsnData insnData, UsageInfo usageInfo)`.
-fn process_insn(root: &mut RootNode, mth: MethodId, insn_data: &mut dyn InsnData, usage_info: &mut UsageInfo) {
+fn process_insn(
+	root: &mut RootNode,
+	mth: MethodId,
+	insn_data: &mut dyn InsnData,
+	usage_info: &mut UsageInfoBuilder,
+	operands: &mut Operands,
+) {
 	if insn_data.get_opcode() == Opcode::UNKNOWN {
 		return;
 	}
 	match insn_data.get_index_type() {
 		InsnIndexType::TYPE_REF => {
 			insn_data.decode();
-			let used_type: ArgType = arg_type::parse_string(&insn_data.get_index_as_type());
-			usage_info.cls_use_method_node_arg_type(root, mth, Some(&used_type));
+			let classes: ClassList = cached(&mut operands.types, insn_data.get_index_key(), || {
+				let used_type: ArgType = arg_type::parse_string(&insn_data.get_index_as_type());
+				usage_info.collect_classes(root, &[used_type])
+			});
+			usage_info.cls_use_list(root, mth, classes);
 		}
 
 		InsnIndexType::FIELD_REF => {
 			insn_data.decode();
-			let field_ref = insn_data.get_index_as_field();
-			let field_info: FieldInfoId = field_info::from_ref(root, &*field_ref.get());
-			let field_node: Option<FieldId> = root.resolve_field(field_info);
+			let field_node: Option<FieldId> = cached(&mut operands.fields, insn_data.get_index_key(), || {
+				let field_ref = insn_data.get_index_as_field();
+				let field_info: FieldInfoId = field_info::from_ref(root, &*field_ref.get());
+				root.resolve_field(field_info)
+			});
 			if let Some(field_node) = field_node {
 				usage_info.field_use_method_node_field_node(root, mth, field_node);
 			}
@@ -249,24 +310,20 @@ fn process_insn(root: &mut RootNode, mth: MethodId, insn_data: &mut dyn InsnData
 
 		InsnIndexType::METHOD_REF => {
 			insn_data.decode();
-			let mth_ref: Shared<dyn IMethodRef>;
 			let payload: Option<Shared<dyn ICustomPayload>> = insn_data.get_payload();
-			if let Some(payload) = payload {
+			let operand: MethodOperand = if let Some(payload) = payload {
 				// JAVA: mthRef = (IMethodRef) payload;
-				mth_ref = payload
+				let mth_ref: Shared<dyn IMethodRef> = payload
 					.get_ref()
 					.as_method_ref(&payload)
 					.expect("ClassCastException: payload is not IMethodRef in UsageInfoVisitor");
+				MethodOperand::of(root, &mth_ref)
 			} else {
-				mth_ref = insn_data.get_index_as_method();
-			}
-			let mth_info: MethodInfoId = method_info::from_ref(root, &mut *mth_ref.get());
-			let method_node: Option<MethodId> = root.resolve_method(mth_info);
-			if let Some(method_node) = method_node {
-				usage_info.method_use(root, mth, method_node);
-			} else {
-				usage_info.unresolved_method_use(root, mth, mth_info);
-			}
+				cached(&mut operands.methods, insn_data.get_index_key(), || {
+					MethodOperand::of(root, &insn_data.get_index_as_method())
+				})
+			};
+			operand.add_use(root, mth, usage_info);
 		}
 
 		InsnIndexType::CALL_SITE => {
@@ -277,13 +334,7 @@ fn process_insn(root: &mut RootNode, mth: MethodId, insn_data: &mut dyn InsnData
 			if let Some(method_handle) = method_handle {
 				let mth_ref: Option<Shared<dyn IMethodRef>> = method_handle.get().get_method_ref();
 				if let Some(mth_ref) = mth_ref {
-					let mth_info: MethodInfoId = method_info::from_ref(root, &mut *mth_ref.get());
-					let mth_node: Option<MethodId> = root.resolve_method(mth_info);
-					if let Some(mth_node) = mth_node {
-						usage_info.method_use(root, mth, mth_node);
-					} else {
-						usage_info.unresolved_method_use(root, mth, mth_info);
-					}
+					MethodOperand::of(root, &mth_ref).add_use(root, mth, usage_info);
 				}
 			}
 		}
@@ -296,7 +347,7 @@ fn process_insn(root: &mut RootNode, mth: MethodId, insn_data: &mut dyn InsnData
 ///
 /// `ICodeNode` implementors are `ClassNode`, `MethodNode`, `FieldNode`; the node is the closed-sum
 /// `CodeNodeRef`.
-fn process_annotations(root: &mut RootNode, node: &CodeNodeRef, usage_info: &mut UsageInfo) {
+fn process_annotations(root: &mut RootNode, node: &CodeNodeRef, usage_info: &mut UsageInfoBuilder) {
 	let ann_attr: Option<AttrRef<AnnotationsAttr>> = match node {
 		CodeNodeRef::Class(c) => root.arenas.classes[*c].get::<AnnotationsAttr>(&jadx_attr_type::ANNOTATION_LIST),
 		CodeNodeRef::Method(m) => root.arenas.methods[*m].get::<AnnotationsAttr>(&jadx_attr_type::ANNOTATION_LIST),
@@ -307,7 +358,7 @@ fn process_annotations(root: &mut RootNode, node: &CodeNodeRef, usage_info: &mut
 }
 
 /// Java `private static void processMethodAnnotations(MethodNode mth, UsageInfo usageInfo)`.
-fn process_method_annotations(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfo) {
+fn process_method_annotations(root: &mut RootNode, mth: MethodId, usage_info: &mut UsageInfoBuilder) {
 	let node = CodeNodeRef::Method(mth);
 	process_annotations(root, &node, usage_info);
 	let params_attr: Option<AttrRef<AnnotationMethodParamsAttr>> =
@@ -326,7 +377,7 @@ fn process_annotation_attr(
 	root: &mut RootNode,
 	node: &CodeNodeRef,
 	ann_attr: Option<AttrRef<AnnotationsAttr>>,
-	usage_info: &mut UsageInfo,
+	usage_info: &mut UsageInfoBuilder,
 ) {
 	let ann_attr = match ann_attr {
 		Some(a) => a,
@@ -342,7 +393,7 @@ fn process_annotation_attr(
 }
 
 /// Java `private static void processAnnotation(ICodeNode node, IAnnotation ann, UsageInfo usageInfo)`.
-fn process_annotation(root: &mut RootNode, node: &CodeNodeRef, ann: &Shared<dyn IAnnotation>, usage_info: &mut UsageInfo) {
+fn process_annotation(root: &mut RootNode, node: &CodeNodeRef, ann: &Shared<dyn IAnnotation>, usage_info: &mut UsageInfoBuilder) {
 	let ann_guard = ann.get_ref();
 	let ann_type: ArgType = arg_type::parse_string(&ann_guard.get_annotation_class());
 	usage_info.cls_use_i_code_node_arg_type(root, node, Some(&ann_type));
@@ -353,7 +404,7 @@ fn process_annotation(root: &mut RootNode, node: &CodeNodeRef, ann: &Shared<dyn 
 }
 
 /// Java `@SuppressWarnings("unchecked") private static void processAnnotationValue(ICodeNode node, EncodedValue value, UsageInfo usageInfo)`.
-fn process_annotation_value(root: &mut RootNode, node: &CodeNodeRef, value: &EncodedValue, usage_info: &mut UsageInfo) {
+fn process_annotation_value(root: &mut RootNode, node: &CodeNodeRef, value: &EncodedValue, usage_info: &mut UsageInfoBuilder) {
 	let obj: &EncodedVal = value.get_value();
 	match value.get_type() {
 		EncodedType::ENCODED_TYPE => {
