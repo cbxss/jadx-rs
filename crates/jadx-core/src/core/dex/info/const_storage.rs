@@ -10,6 +10,8 @@ use crate::core::dex::nodes::class_node::ClassNode;
 use crate::core::dex::nodes::field_node::FieldNode;
 use crate::core::dex::nodes::i_field_info_ref::FieldInfoRef;
 use crate::core::dex::nodes::root_node::RootNode;
+use crate::core::dex::visitors::prepare::add_android_constants;
+use crate::core::utils::android::android_resources_map;
 use crate::ir::context::Ctx;
 use crate::ir::{ArgId, ClassId, FieldId};
 use crate::java::util::{ConcurrentHashMap, HashMap, HashSet};
@@ -47,6 +49,9 @@ impl std::borrow::Borrow<ArgType> for ClassNodeKey {
 struct ValueStorage {
     values: ConcurrentHashMap<JavaBoxed, FieldInfoRef>,
     duplicates: HashSet<JavaBoxed>,
+    /// Not Java: the Android resource constants (`AndroidResourcesMap`) are values of this storage
+    /// too. They are looked up in the resource map, not stored in `values`.
+    android_constants: bool,
 }
 
 impl ValueStorage {
@@ -55,6 +60,7 @@ impl ValueStorage {
         Self {
             values: ConcurrentHashMap::new(),
             duplicates: HashSet::new(),
+            android_constants: false,
         }
     }
 
@@ -66,10 +72,42 @@ impl ValueStorage {
         self.values.get(key).cloned()
     }
 
+    /// The path (`type/name`) of the Android constant with this value, unless another field has the
+    /// same value (`put` then made it a duplicate).
+    fn get_android_constant(&self, key: &JavaBoxed) -> Option<JStr> {
+        if !self.android_constants {
+            return None;
+        }
+        let JavaBoxed::Integer(id) = key else {
+            return None;
+        };
+        let path = android_resources_map::find_res_name(*id)?;
+        if self.duplicates.contains(key) {
+            return None;
+        }
+        Some(path)
+    }
+
+    /// `put` for every Android constant.
+    fn add_android_constants(&mut self) {
+        self.android_constants = true;
+        // normally empty: `AddAndroidConstants` runs before the passes that add values
+        let same: Vec<JavaBoxed> =
+            self.values.keys().filter(|&value| self.get_android_constant(value).is_some()).cloned().collect();
+        for value in same {
+            self.values.remove(&value);
+            self.duplicates.add(value);
+        }
+    }
+
     /// Returns true if this value is duplicated.
     fn put(&mut self, value: JavaBoxed, fld: FieldInfoRef) -> bool {
         if self.duplicates.contains(&value) {
             self.values.remove(&value);
+            return true;
+        }
+        if self.get_android_constant(&value).is_some() {
+            self.duplicates.add(value);
             return true;
         }
         let prev = self.values.insert(value.clone(), fld);
@@ -84,6 +122,7 @@ impl ValueStorage {
     pub fn contains(&self, value: &JavaBoxed) -> bool {
         self.duplicates.contains(value)
             || self.values.contains_key(value)
+            || self.get_android_constant(value).is_some()
     }
 
     fn remove_for_cls(&mut self, root: &RootNode, cls: ClassId) {
@@ -140,6 +179,21 @@ impl ConstStorage {
         self.global_values.put(value, fld);
     }
 
+    /// Java `AddAndroidConstants.init`: `addGlobalConstField` for every Android constant.
+    pub fn add_android_constants(&mut self) {
+        self.global_values.add_android_constants();
+    }
+
+    /// `globalValues.get(value)`
+    fn get_global_value(root: &mut RootNode, value: &JavaBoxed) -> Option<FieldInfoRef> {
+        let global_values = &root.get_const_values().global_values;
+        if let Some(field) = global_values.get(value) {
+            return Some(field);
+        }
+        let path = global_values.get_android_constant(value)?;
+        Some(FieldInfoRef::FieldInfo(add_android_constants::android_const_field(root, &path)))
+    }
+
     pub fn remove_for_class(root: &mut RootNode, cls: ClassId) {
         let key = ClassNodeKey::new(root, cls);
         root.get_const_values_mut().classes.remove(&key);
@@ -194,7 +248,7 @@ impl ConstStorage {
             current = root.resolve_class_class_info(parent_class.expect("NPE: parentClass"));
         }
         if search_global {
-            return root.get_const_values().global_values.get(value);
+            return Self::get_global_value(root, value);
         }
         None
     }
@@ -312,6 +366,7 @@ impl ConstStorage {
         &self.resources_names
     }
 
+    /// Without the Android constants: every caller only looks for fields of the app.
     pub fn get_global_const_fields(&self) -> &ConcurrentHashMap<JavaBoxed, FieldInfoRef> {
         self.global_values.get_values()
     }

@@ -71,6 +71,11 @@ pub fn get_resource_as_stream(class_fqcn: &str, name: &str) -> Option<Box<dyn In
 	Some(Box::new(ByteArrayInputStream::new(bytes.iter().map(|&b| b as i8).collect())))
 }
 
+/// Not Java: the bytes that `get_resource_as_stream` would read, without a copy.
+pub fn get_resource_bytes(class_fqcn: &str, name: &str) -> Option<&'static [u8]> {
+	lookup(&resolve_name(class_fqcn, name))
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

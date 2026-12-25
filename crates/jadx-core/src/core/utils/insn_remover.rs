@@ -1,5 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/utils/InsnRemover.java
 
+use std::collections::HashMap;
+
 use crate::core::consts;
 use crate::core::dex::attributes::a_flag::AFlag;
 use crate::core::dex::attributes::a_type;
@@ -257,12 +259,39 @@ pub fn unbind_arg_usage(cx: &mut Ctx<'_>, mth: Option<MethodId>, arg: ArgId) {
 	}
 }
 
+/// Sizes from which `remove_all` makes one pass instead of one search per removed instruction.
+const BULK_REMOVE_MIN: usize = 16;
+
+/// Same result as the loop in `remove_all`, in one pass: an instruction listed `n` times in
+/// `to_remove` loses its first `n` occurrences in the block, whatever the order of `to_remove`.
+fn remove_all_bulk(cx: &mut Ctx<'_>, insns: BlockRef, to_remove: &[InsnId]) {
+	let mut counts: HashMap<InsnId, usize> = HashMap::with_capacity(to_remove.len());
+	for &rem in to_remove {
+		*counts.entry(rem).or_insert(0) += 1;
+	}
+	// Java modifies the list only after a match, which matters for lists that can't be modified
+	if !BlockRef::get_instructions(cx, insns.clone()).iter().any(|i| counts.contains_key(i)) {
+		return;
+	}
+	BlockRef::get_instructions_mut(cx, insns).remove_if(|i| match counts.get_mut(i) {
+		Some(left) if *left > 0 => {
+			*left -= 1;
+			true
+		}
+		_ => false,
+	});
+}
+
 // Don't use 'instrList.removeAll(toRemove)' because it will remove instructions by content
 // and here can be several instructions with same content
 fn remove_all(cx: &mut Ctx<'_>, insns: BlockRef, to_remove: &[InsnId]) {
 	// JAVA: toRemove == null unreachable — `&[InsnId]` param; all callers pass non-null List
 	// (InsnRemover.toRemove is final non-null; static callers pass their own lists)
 	if to_remove.is_empty() {
+		return;
+	}
+	if to_remove.len() >= BULK_REMOVE_MIN && BlockRef::get_instructions(cx, insns.clone()).len() >= BULK_REMOVE_MIN {
+		remove_all_bulk(cx, insns, to_remove);
 		return;
 	}
 	for &rem in to_remove {

@@ -28,6 +28,42 @@ pub fn get_map() -> &'static HashMap<i32, JStr> {
 	&RES_MAP
 }
 
+/// Not Java: `getMap().get(resId)` read straight from the bundled file, for callers that ask for
+/// few ids: the map does not have to be built first. The file has one `%08x=type/name` line per id,
+/// in ascending order (`TextResMapFile.write`).
+pub fn find_res_name(res_id: i32) -> Option<JStr> {
+	static FILE: LazyLock<&'static [u8]> = LazyLock::new(|| {
+		resources::get_resource_bytes("jadx.core.utils.android.AndroidResourcesMap", "/android/res-map.txt")
+			.expect("res-map.txt")
+	});
+	let file: &'static [u8] = *FILE;
+	const ID_LEN: usize = 8;
+	let id_at = |line: usize| -> u32 {
+		let digits = std::str::from_utf8(&file[line..line + ID_LEN]).expect("hex id in res-map.txt");
+		u32::from_str_radix(digits, 16).expect("hex id in res-map.txt")
+	};
+	let res_id = res_id as u32;
+	// `low` and `high` are line starts (or the end of the file)
+	let (mut low, mut high) = (0, file.len());
+	if res_id < id_at(low) {
+		return None;
+	}
+	while low < high {
+		let middle = low + (high - low) / 2;
+		let line = file[low..middle].iter().rposition(|&b| b == b'\n').map_or(low, |i| low + i + 1);
+		let line_end = file[line..].iter().position(|&b| b == b'\n').map_or(file.len(), |i| line + i);
+		match id_at(line).cmp(&res_id) {
+			std::cmp::Ordering::Equal => {
+				let name = &file[line + ID_LEN + 1..line_end];
+				return Some(JStr::from(std::str::from_utf8(name).expect("name in res-map.txt")));
+			}
+			std::cmp::Ordering::Less => low = (line_end + 1).min(file.len()),
+			std::cmp::Ordering::Greater => high = line,
+		}
+	}
+	None
+}
+
 /// `private static Map<Integer, String> loadBundled()`
 fn load_bundled() -> HashMap<i32, JStr> {
 	match java_try(|| {
@@ -52,5 +88,24 @@ fn load_bundled() -> HashMap<i32, JStr> {
 			Some(e),
 		)),
 		Err(e) => throw(e),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn find_res_name_agrees_with_the_map() {
+		let map = get_map();
+		for (id, name) in map.iter() {
+			assert_eq!(find_res_name(*id).as_ref(), Some(name), "{id:08x}");
+			for near in [id.wrapping_sub(1), id.wrapping_add(1)] {
+				assert_eq!(find_res_name(near).as_ref(), map.get(&near), "{near:08x}");
+			}
+		}
+		for id in [0, 1, -1, i32::MIN, i32::MAX, 0x0100_ffff, 0x01ff_0001, 0x7f01_0000] {
+			assert_eq!(find_res_name(id).as_ref(), map.get(&id), "{id:08x}");
+		}
 	}
 }
