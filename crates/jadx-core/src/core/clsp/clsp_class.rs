@@ -8,6 +8,7 @@ use crate::core::dex::info::method_info::MethodInfo;
 use crate::core::dex::instructions::args::arg_type::ArgType;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::ir::{ClspClassId, ClspMethodId};
+use crate::java::exceptions::throw;
 use crate::java::util::HashMap;
 use crate::java::{JList, JStr};
 
@@ -25,6 +26,9 @@ pub struct ClspClass {
 	/// JAVA: initialized to `Collections.emptyMap()` (immutable); Java never mutates it before
 	/// `setMethodsMap` replaces it.
 	methods_map: HashMap<JStr, ClspMethodId>,
+	/// Not Java: the position in the classpath file and the number of the methods that are not in
+	/// `methods_map` yet (`load_methods`).
+	methods_in_file: Option<(u32, i32)>,
 	/// Not Java: the values of `methods_map` by method name, in the order of the map's values.
 	/// Built on first use, dropped by `set_methods_map`.
 	methods_by_name: std::cell::OnceCell<Box<MethodsByName>>,
@@ -42,6 +46,7 @@ impl ClspClass {
 			acc_flags,
 			parents: None,
 			methods_map: HashMap::new(),
+			methods_in_file: None,
 			methods_by_name: std::cell::OnceCell::new(),
 			type_parameters: Vec::new(),
 			source,
@@ -80,8 +85,43 @@ impl ClspClass {
 		root.arenas.clsp_classes[this].parents = parents;
 	}
 
+	/// Call `load_methods` first.
 	pub fn get_methods_map(root: &RootNode, this: ClspClassId) -> &HashMap<JStr, ClspMethodId> {
-		&root.arenas.clsp_classes[this].methods_map
+		root.arenas.clsp_classes[this].loaded_methods_map()
+	}
+
+	fn loaded_methods_map(&self) -> &HashMap<JStr, ClspMethodId> {
+		assert!(self.methods_in_file.is_none(), "classpath methods used before load_methods");
+		&self.methods_map
+	}
+
+	/// Not Java: `getMethodsMap().size()`, without loading the methods.
+	pub fn get_methods_count(root: &RootNode, this: ClspClassId) -> i32 {
+		let cls = &root.arenas.clsp_classes[this];
+		cls.methods_in_file.map_or(cls.methods_map.len() as i32, |(_, count)| count)
+	}
+
+	/// Not Java: the class has `count` methods at `pos` of the classpath file, to be read by
+	/// `load_methods`.
+	pub fn set_methods_in_file(root: &mut RootNode, this: ClspClassId, pos: u32, count: i32) {
+		root.arenas.clsp_classes[this].methods_in_file = Some((pos, count));
+	}
+
+	/// Not Java: reads the methods of the class from the classpath file if they were not read yet.
+	/// Every reader of the methods calls this first.
+	#[inline]
+	pub fn load_methods(root: &mut RootNode, this: ClspClassId) {
+		if let Some((pos, _)) = root.arenas.clsp_classes[this].methods_in_file {
+			ClspClass::load_methods_at(root, this, pos);
+		}
+	}
+
+	#[cold]
+	fn load_methods_at(root: &mut RootNode, this: ClspClassId, pos: u32) {
+		let cls_set = root.get_clsp().get_cls_set().expect("class set of the classpath file");
+		if let Err(e) = cls_set.load_methods(root, this, pos) {
+			throw(e);
+		}
 	}
 
 	/// Not Java: the methods of `get_methods_map(..).values()` named `name`, in the same order
@@ -90,7 +130,7 @@ impl ClspClass {
 		let cls = &root.arenas.clsp_classes[this];
 		let index = cls.methods_by_name.get_or_init(|| {
 			let mut index = MethodsByName::default();
-			for &m in cls.methods_map.values() {
+			for &m in cls.loaded_methods_map().values() {
 				if let Some(n) = MethodInfo::get_name_nullable(root, ClspMethod::get_method_info(root, m)) {
 					index.entry(n.clone()).or_default().push(m);
 				}
@@ -101,7 +141,7 @@ impl ClspClass {
 	}
 
 	pub fn get_sorted_methods_list(root: &RootNode, this: ClspClassId) -> JList<ClspMethodId> {
-		let methods_map = &root.arenas.clsp_classes[this].methods_map;
+		let methods_map = ClspClass::get_methods_map(root, this);
 		let mut list: JList<ClspMethodId> = JList::with_capacity(methods_map.len());
 		list.add_all(methods_map.values().copied());
 		// Collections.sort: stable, natural order (ClspMethod.compareTo)
@@ -112,6 +152,7 @@ impl ClspClass {
 	pub fn set_methods_map(root: &mut RootNode, this: ClspClassId, methods_map: HashMap<JStr, ClspMethodId>) {
 		// JAVA: Objects.requireNonNull(methodsMap) — non-null by type
 		root.arenas.clsp_classes[this].methods_map = methods_map;
+		root.arenas.clsp_classes[this].methods_in_file = None;
 		root.arenas.clsp_classes[this].methods_by_name = std::cell::OnceCell::new();
 	}
 

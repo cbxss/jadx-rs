@@ -80,6 +80,13 @@ pub trait InsnData {
 	/// Java `int getIndex()`.
 	fn get_index(&self) -> i32;
 
+	/// Not Java: a key for the constant pool entry `getIndex()` points to (the same key always
+	/// means the same entry of the same input file), or `None` if the input can't give one. Lets a
+	/// scan of all instructions resolve each entry once.
+	fn get_index_key(&self) -> Option<u64> {
+		None
+	}
+
 	/// Java `String getIndexAsString()`.
 	fn get_index_as_string(&self) -> JStr;
 

@@ -485,6 +485,17 @@ impl JadxZipParser {
 }
 
 impl JadxZipParser {
+	/// Not Java: see `IZipEntry::get_first_bytes`. Runs `verifyEntry` as `getBytes` does.
+	pub(crate) fn get_first_bytes(&mut self, entry: &JadxZipEntry, n: usize) -> Option<Vec<i8>> {
+		if self.verify {
+			verify_entry(entry);
+		}
+		if entry.get_compress_method() != 8 {
+			return None;
+		}
+		zip_deflate::decompress_entry_start(self.get_buffer(), entry, n)
+	}
+
 	/// Not Java (PORTING.md §33 E1): for an uncompressed entry of a mapped (big, >= 100 MB) zip, a
 	/// read-only buffer over the entry's bytes in the mapping, instead of the `byte[]` copy
 	/// `getBytes` makes. Same bytes as `getBytes` returns: position 0, limit = capacity = size,

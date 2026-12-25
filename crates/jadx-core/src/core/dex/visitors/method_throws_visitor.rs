@@ -508,10 +508,11 @@ impl MethodThrowsVisitor {
 	/// (OVERLOADS.tsv: `search_overridden_method_clsp_class_string`).
 	fn search_overridden_method_clsp_class_string(
 		&self,
-		root: &RootNode,
+		root: &mut RootNode,
 		cls_details: ClspClassId,
 		signature: &JStr,
 	) -> Option<ClspMethodId> {
+		ClspClass::load_methods(root, cls_details);
 		let methods_map = ClspClass::get_methods_map(root, cls_details);
 		for (mth_short_id, value) in methods_map.iter() {
 			// do not check full signature, classpath methods can be trusted

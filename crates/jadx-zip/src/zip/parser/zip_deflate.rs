@@ -73,6 +73,28 @@ pub(crate) fn decompress_entry_to_bytes(
 	Ok(out.into_boxed_slice())
 }
 
+/// Not Java: the first `n` bytes of the entry, or `None` if they can't be read (then
+/// `decompress_entry_to_bytes` reports the error).
+pub(crate) fn decompress_entry_start(buf: &ByteBuffer, entry: &JadxZipEntry, n: usize) -> Option<Vec<i8>> {
+	/// Compressed bytes to read: the header of a block with its code tables is smaller.
+	const MAX_INPUT: i64 = 4096;
+	let size = entry.get_uncompressed_size();
+	let start = entry.get_data_start();
+	let packed_size = entry.get_compressed_size();
+	if start < 0 || size < 0 || packed_size < 0 || start as i64 + packed_size > buf.limit() as i64 {
+		return None;
+	}
+	let mut input: Vec<i8> = vec![0; packed_size.min(MAX_INPUT) as usize];
+	let mut entry_buf: ByteBuffer = buf.duplicate();
+	entry_buf.position_int(start);
+	entry_buf.get_byte_arr(&mut input);
+	let mut out: Vec<i8> = vec![0; n.min(size as usize)];
+	let mut inflater: Inflater = Inflater::new(true);
+	inflater.set_input(&input);
+	let written: i32 = inflater.inflate(&mut out).ok()?;
+	(written as usize == out.len()).then_some(out)
+}
+
 /// Java `static InputStream decompressEntryToStream(ByteBuffer buf, JadxZipEntry entry)`.
 pub(crate) fn decompress_entry_to_stream(
 	buf: &mut ByteBuffer,

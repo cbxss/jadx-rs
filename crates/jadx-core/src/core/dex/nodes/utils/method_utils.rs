@@ -9,6 +9,7 @@
 //! intern `ClassInfo` (Java `ClassInfo.fromType` cache) and so take `&mut RootNode`.
 
 use crate::core::clsp::clsp_class::ClspClass;
+use crate::core::clsp::clsp_graph::ClspGraph;
 use crate::core::clsp::clsp_method::ClspMethod;
 use crate::core::dex::attributes::a_type;
 use crate::core::dex::attributes::i_attribute_node::IAttributeNode;
@@ -60,7 +61,7 @@ impl MethodUtils {
 		if let Some(mth_node) = mth_node {
 			return Some(MethodDetails::Mth(mth_node));
 		}
-		root.get_clsp().get_method_details(root, call_mth)
+		ClspGraph::get_method_details(root, call_mth)
 	}
 
 	/// Java `@Nullable public MethodNode resolveMethod(BaseInvokeNode invokeNode)`.
@@ -173,6 +174,7 @@ impl MethodUtils {
 				None => return false,
 				Some(cls_details) => cls_details,
 			};
+			ClspClass::load_methods(root, cls_details);
 			// the loop body only reads `root`: iterate the map's values directly, in the same order
 			// (24f C1); only methods with the same name can be overloads
 			let root_ref: &RootNode = root;

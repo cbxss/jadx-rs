@@ -7,6 +7,7 @@ pub mod body_drop;
 pub mod context;
 pub mod ids;
 pub mod insn_tree;
+pub mod process_record;
 pub mod sweep;
 /// `Shared`/`AttrRef` live in the `jadx-java` crate (used by every crate); re-exported here.
 pub use jadx_java::shared;

@@ -111,6 +111,10 @@ impl IZipEntry for JadxZipEntry {
 		self.parser.get().get_stored_view(self)
 	}
 
+	fn get_first_bytes(&self, n: usize) -> Option<Vec<i8>> {
+		self.parser.get().get_first_bytes(self, n)
+	}
+
 	fn release_zip_memory(&self) {
 		self.parser.get().release_memory();
 	}

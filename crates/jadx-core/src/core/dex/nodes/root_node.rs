@@ -56,6 +56,7 @@ use crate::core::xmlgen::manifest_attributes::ManifestAttributes;
 use crate::core::xmlgen::resource_storage::ResourceStorage;
 use crate::core::xmlgen::entry::resource_entry::ResourceEntry;
 use crate::core::xmlgen::entry::values_parser::ValuesParser;
+use crate::ir::process_record::ProcessRecords;
 use crate::ir::context::{Ctx, RootArenas, Unit};
 use crate::ir::{Arena, ChunkArena, IdBitSet, IdVec, ClassId, ClassInfoId, FieldId, FieldInfoId, MethodId, MethodInfoId, PackageId, Shared, UnitId};
 use crate::java::object::{JavaObject, ObjectIdentity};
@@ -181,6 +182,10 @@ pub struct RootNode {
 	/// (`process_class::anonymous_ctor_ancestors`), and the class count when it was built. Built
 	/// once from structural data when the drop is enabled; a class ID past the count is kept.
 	anon_ctor_ancestors: Option<(IdBitSet<ClassId>, usize)>,
+
+	/// Not a Java field: what processing each class left for other classes to read
+	/// (`ir/process_record.rs`). Written only while the K2 body drop is enabled.
+	pub process_records: ProcessRecords,
 }
 
 crate::java_object!(RootNode, "jadx.core.dex.nodes.RootNode", identity = java_identity);
@@ -277,6 +282,7 @@ impl RootNode {
 			java_identity: ObjectIdentity::new(),
 			drop_completed_bodies: false,
 			anon_ctor_ancestors: None,
+			process_records: ProcessRecords::default(),
 		};
 		// JAVA: this.methodUtils = new MethodUtils(this);
 		let method_utils = MethodUtils::new(&root);
@@ -306,6 +312,7 @@ impl RootNode {
 	/// dropped panics.
 	pub fn set_drop_completed_bodies(&mut self, enabled: bool) {
 		self.drop_completed_bodies = enabled;
+		self.process_records.clear();
 		self.anon_ctor_ancestors = if enabled {
 			Some((crate::core::process_class::anonymous_ctor_ancestors(self), self.arenas.classes.len()))
 		} else {

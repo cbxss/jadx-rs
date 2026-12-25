@@ -806,6 +806,16 @@ impl Unit {
 		self.bodies[slot as usize].mark.set(crate::ir::body_drop::DROPPED);
 	}
 
+	/// Not Java (`ir/process_record.rs`): mark the slot of the unloaded method `mth` as a dropped
+	/// body, as `drop_body` leaves it.
+	pub fn mark_dropped(&mut self, column: &IdVec<MethodId, BodySlot>, mth: MethodId) {
+		if let Some(slot) = self.find_slot(column, mth) {
+			let e = &mut self.bodies[slot as usize];
+			debug_assert!(e.body.is_none());
+			e.mark.set(crate::ir::body_drop::DROPPED);
+		}
+	}
+
 	/// Not Java (PORTING.md 27, `JADX_DROP_AUDIT=1`): mark `mth`'s loaded slot with an audit
 	/// `kind` without dropping its body. The body is parked in `BodyPins.audit` so that a read takes
 	/// the marked path of `body` / `body_mut` and is recorded (`body_drop::marked_read`); the sweep

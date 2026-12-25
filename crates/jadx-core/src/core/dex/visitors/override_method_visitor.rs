@@ -161,6 +161,7 @@ impl OverrideMethodVisitor {
 			} else {
 				let cls_details = cx.root.get_clsp().get_cls_details(super_type);
 				if let Some(cls_details) = cls_details {
+					ClspClass::load_methods(&mut *cx.root, cls_details);
 					let methods_map = ClspClass::get_methods_map(&*cx.root, cls_details);
 					let mut found: Option<ClspMethodId> = None;
 					for (mth_short_id, value) in methods_map.iter() {

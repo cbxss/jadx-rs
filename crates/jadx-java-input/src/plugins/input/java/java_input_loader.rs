@@ -194,6 +194,12 @@ impl JavaInputLoader {
 					match java_try(|| {
 						let readers: JList<JavaClassReader>;
 						let prefer_bytes = entry.get_ref().prefer_bytes();
+						// Not Java: most entries are neither classes nor zip files, which their first
+						// bytes and name tell without unpacking them.
+						let first_bytes = if prefer_bytes { entry.get_ref().get_first_bytes(MAX_MAGIC_SIZE as usize) } else { None };
+						if first_bytes.is_some_and(|b| !is_class_or_zip(&b, &entry_name)) {
+							return Ok(JList::empty_list());
+						}
 						if prefer_bytes {
 							let bytes = entry.get_ref().get_bytes();
 							readers = self.load_reader_from_zip_entry(bytes, &entry_name, name)?;
@@ -273,4 +279,13 @@ pub fn is_start_with_bytes(file_magic: &[i8], expected_bytes: &[i8]) -> bool {
 		i += 1;
 	}
 	true
+}
+
+/// Not Java: `loadReaderFromZipEntry` finds nothing in an entry for which this is false.
+/// `content`: at least the first `MAX_MAGIC_SIZE` bytes of the entry.
+fn is_class_or_zip(content: &[i8], name: &JStr) -> bool {
+	is_start_with_bytes(content, &JAVA_CLASS_FILE_MAGIC)
+		|| name.ends_with(&JStr::from(".class"))
+		|| is_start_with_bytes(content, &ZIP_FILE_MAGIC)
+		|| is_zip_file_ext(name)
 }

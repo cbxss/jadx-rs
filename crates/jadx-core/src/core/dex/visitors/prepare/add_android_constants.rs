@@ -3,19 +3,26 @@
 use crate::core::dex::info::class_info;
 use crate::core::dex::info::field_info;
 use crate::core::dex::instructions::args::arg_type;
-use crate::core::dex::nodes::i_field_info_ref::FieldInfoRef;
 use crate::core::dex::nodes::root_node::RootNode;
 use crate::core::dex::visitors::i_dex_tree_visitor::IDexTreeVisitor;
 use crate::core::dex::visitors::jadx_visitor::JadxVisitor;
-use crate::core::utils::android::android_resources_map;
 use crate::ir::context::Ctx;
-use crate::ir::{ClassId, MethodId};
-use crate::java::{JStr, JResult, JavaBoxed};
+use crate::ir::{ClassId, FieldInfoId, MethodId};
+use crate::java::{JStr, JResult};
 
 /// Java `private static final String R_CLS = "android.R";`
 const R_CLS: &str = "android.R";
 /// Java `private static final String R_INNER_CLS = R_CLS + '$';` (compile-time constant).
 const R_INNER_CLS: &str = "android.R$";
+
+/// The body of Java's `getMap().forEach((resId, path) -> {...})`: the field for `path`.
+pub fn android_const_field(root: &mut RootNode, path: &JStr) -> FieldInfoId {
+	let sep = path.index_of_char(u16::from(b'/'));
+	let cls_name = JStr::from(R_INNER_CLS).concat(&path.substring(0, sep));
+	let res_name = path.substring_from(sep.wrapping_add(1));
+	let cls = class_info::from_name(root, &cls_name);
+	field_info::from(root, cls, res_name, (*arg_type::INT).clone())
+}
 
 /// Java annotation on the class:
 /// `@JadxVisitor(name = "AddAndroidConstants", desc = "Insert Android constants from resource mapping file",
@@ -72,20 +79,10 @@ impl IDexTreeVisitor for AddAndroidConstants {
 			// Android R class already loaded
 			return Ok(());
 		}
-		// JAVA: ConstStorage constStorage = root.getConstValues(); is not held across the loop:
-		// each iteration calls root-taking functions (ClassInfo.fromName, FieldInfo.from), so the
-		// storage is re-fetched from root before the insert.
-		// JAVA: AndroidResourcesMap.getMap().forEach((resId, path) -> {...}) — map is static, so
-		// it is not borrowed from root.
-		for (res_id, path) in android_resources_map::get_map().iter() {
-			let sep = path.index_of_char(u16::from(b'/'));
-			let cls_name = JStr::from(R_INNER_CLS).concat(&path.substring(0, sep));
-			let res_name = path.substring_from(sep.wrapping_add(1));
-			let cls = class_info::from_name(root, &cls_name);
-			let field = field_info::from(root, cls, res_name, (*arg_type::INT).clone());
-			root.get_const_values_mut()
-				.add_global_const_field(FieldInfoRef::FieldInfo(field), JavaBoxed::Integer(*res_id));
-		}
+		// JAVA: AndroidResourcesMap.getMap().forEach((resId, path) -> {...}) adds a global const field
+		// for each of the 15,000 constants. Not Java: `ConstStorage` looks them up in the resource map
+		// instead, and calls `android_const_field` for the ones that are used.
+		root.get_const_values_mut().add_android_constants();
 		Ok(())
 	}
 

@@ -88,3 +88,56 @@ fn lambda_of_another_class_is_inlined() {
 	assert_eq!(text(&java), include_str!("resources/samples/inlined-lambda/LambdaUser.expected"));
 	std::fs::remove_dir_all(&out_dir).unwrap();
 }
+
+/// Every file under `dir`, by relative path.
+fn read_tree(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+	let mut files = std::collections::BTreeMap::new();
+	let mut dirs = vec![dir.to_path_buf()];
+	while let Some(d) = dirs.pop() {
+		for entry in std::fs::read_dir(&d).unwrap() {
+			let path = entry.unwrap().path();
+			if path.is_dir() {
+				dirs.push(path);
+			} else {
+				files.insert(path.strip_prefix(dir).unwrap().to_path_buf(), std::fs::read(&path).unwrap());
+			}
+		}
+	}
+	files
+}
+
+/// Not Java (`jadx_core::ir::process_record`): a class that was already generated is not processed
+/// again when another class needs it. The code and the exit code are the same as with Java's
+/// second run (`JADX_REPROCESS=1`).
+#[test]
+fn processing_classes_once_gives_the_same_code() {
+	let inputs_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/inputs");
+	let mut inputs: Vec<_> = read_tree(&inputs_dir)
+		.into_keys()
+		.filter(|p| p.extension().is_some_and(|e| e == "dex"))
+		.map(|p| inputs_dir.join(p))
+		.collect();
+	inputs.sort();
+	assert!(inputs.len() > 100, "{} inputs", inputs.len());
+
+	let run = |name: &str, reprocess: &str| {
+		let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+		let _ = std::fs::remove_dir_all(&out_dir);
+		let out = jadx_rs()
+			.env("JADX_REPROCESS", reprocess)
+			.args(["-j", "1", "--show-bad-code", "-d"])
+			.arg(&out_dir)
+			.args(&inputs)
+			.output()
+			.unwrap();
+		(out.status.code(), read_tree(&out_dir))
+	};
+	let (once_code, once) = run("process-once", "0");
+	let (twice_code, twice) = run("process-twice", "1");
+	assert_eq!(once_code, twice_code);
+	assert!(once.len() > 100, "{} files", once.len());
+	assert!(once.keys().eq(twice.keys()), "different files");
+	for (path, code) in &once {
+		assert!(*code == twice[path], "different code: {}", path.display());
+	}
+}

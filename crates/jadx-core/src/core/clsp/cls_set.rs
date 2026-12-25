@@ -17,9 +17,9 @@ use crate::core::utils::exceptions::decode_exception;
 use crate::core::utils::exceptions::jadx_runtime_exception::JADX_RUNTIME_EXCEPTION;
 use crate::core::utils::files::file_utils;
 use crate::ir::{ClassId, ClassInfoId, ClspClassId, ClspMethodId, MethodId};
-use crate::java::exceptions::{ILLEGAL_ARGUMENT_EXCEPTION, IO_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
+use crate::java::exceptions::{EOF_EXCEPTION, ILLEGAL_ARGUMENT_EXCEPTION, NEGATIVE_ARRAY_SIZE_EXCEPTION};
 use crate::java::nio::file::JPath;
-use crate::java::io::{self, BufferedInputStream, BufferedOutputStream, ByteArrayOutputStream, Charset, DataInputStream, DataOutputStream, InputStream, OutputStream};
+use crate::java::io::{self, BufferedOutputStream, Charset, DataOutputStream, OutputStream};
 use crate::java::lang::{aget, System};
 use crate::java::util::{HashMap, JavaEnum};
 use crate::java::{JList, JResult, JStr, JavaThrowable};
@@ -67,6 +67,10 @@ fn is_object_argtype_array(arr: &[ArgType]) -> bool {
 /// (OWNERSHIP.tsv `/*&RootNode param*/`).
 pub struct ClsSet {
 	android_api_level: i32,
+
+	/// Not Java: the `.jcst` file, kept because the methods of a class are read from it on first
+	/// use (`load_methods`).
+	file: &'static [u8],
 
 	/// JAVA: `ClspClass[] classes` — null until loaded; elements are null until filled (a throw
 	/// mid-fill leaves the partly filled array, as in Java).
@@ -119,7 +123,7 @@ impl TypeEnum {
 impl ClsSet {
 	pub fn new(_root: &RootNode) -> ClsSet {
 		// JAVA: this.root = root; — root is passed to each method instead
-		ClsSet { android_api_level: 0, classes: None }
+		ClsSet { android_api_level: 0, file: &[], classes: None }
 	}
 
 	fn classes(&self) -> &[Option<ClspClassId>] {
@@ -135,8 +139,7 @@ impl ClsSet {
 		let start_time: i64 = System::current_time_millis();
 		{
 			// JAVA: try (InputStream input = ClsSet.class.getResourceAsStream(CLST_PATH)) {
-			let input: Option<Box<dyn InputStream>> =
-				crate::resources::get_resource_as_stream("jadx.core.clsp.ClsSet", CLST_PATH);
+			let input: Option<&'static [u8]> = crate::resources::get_resource_bytes("jadx.core.clsp.ClsSet", CLST_PATH);
 			match input {
 				None => {
 					jthrow!(JADX_RUNTIME_EXCEPTION, "Can't load classpath file: {}", CLST_PATH);
@@ -145,7 +148,6 @@ impl ClsSet {
 					self.load(root, input)?;
 				}
 			}
-			// input closed by load (try-with-resources there); Java's second close is a no-op
 		}
 		if tracing::enabled!(tracing::Level::DEBUG) {
 			let time: i64 = System::current_time_millis().wrapping_sub(start_time);
@@ -154,7 +156,7 @@ impl ClsSet {
 				.iter()
 				.map(|&clsp_class| {
 					let clsp_class = clsp_class.expect("NPE: ClsSet.classes element");
-					ClspClass::get_methods_map(root, clsp_class).len() as i32
+					ClspClass::get_methods_count(root, clsp_class)
 				})
 				.fold(0i32, |a, b| a.wrapping_add(b));
 			tracing::debug!(
@@ -289,60 +291,69 @@ impl ClsSet {
 		}
 	}
 
-	fn load(&mut self, root: &mut RootNode, input: Box<dyn InputStream>) -> JResult<()> {
+	fn load(&mut self, root: &mut RootNode, input: &'static [u8]) -> JResult<()> {
+		self.file = input;
 		// JAVA: try (DataInputStream in = new DataInputStream(new BufferedInputStream(input))) {
-		let mut in_: DataInputStream<'_> = DataInputStream::new(Box::new(BufferedInputStream::new(input)));
-		{
-			let mut header: Vec<i8> = vec![0i8; JADX_CLS_SET_HEADER.len()];
-			let read_header_length: i32 = in_.read_byte_arr(&mut header)?;
-			if read_header_length != JADX_CLS_SET_HEADER.len() as i32
-				|| !(io::new_string(&header, STRING_CHARSET) == JADX_CLS_SET_HEADER)
-			{
-				return Err(decode_exception::new_string(JStr::from("Wrong jadx class set header")));
-			}
-			let version: i32 = in_.read_byte()? as i32;
-			if version != VERSION {
-				return Err(decode_exception::new_string(JStr::from(format!(
-					"Wrong jadx class set version, got: {}, expect: {}",
-					version, VERSION
-				))));
-			}
-			self.android_api_level = in_.read_int()?;
-			let cls_count: i32 = in_.read_int()?;
-			// JAVA: classes = new ClspClass[clsCount];
-			if cls_count < 0 {
-				jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", cls_count);
-			}
-			self.classes = Some(vec![None; cls_count as usize].into_boxed_slice());
-			for i in 0..cls_count {
-				let acc_flags: i32 = in_.read_int()?;
-				let cls_source: ClspClassSource = read_cls_source(&mut in_)?;
-				let name: JStr = read_string_data_input_stream(&mut in_)?;
-				let clsp_class = ClspClass::new(arg_type::object(&name), i, acc_flags, cls_source);
-				let n_class: ClspClassId = root.arenas.clsp_classes.alloc(clsp_class);
-				self.classes.as_mut().expect("NPE: ClsSet.classes")[i as usize] = Some(n_class);
-			}
-			for i in 0..cls_count {
-				let n_class: ClspClassId = self.class_at(i as usize);
-				let cls_type: ArgType = ClspClass::get_cls_type(root, n_class);
-				let cls_info = class_info::from_type(root, &cls_type);
-				let parents: Option<Box<[ArgType]>> = self.read_arg_types_array(root, &mut in_)?;
-				ClspClass::set_parents(root, n_class, parents);
-				let type_parameters: Vec<ArgType> = self.read_arg_types_list(root, &mut in_)?;
-				ClspClass::set_type_parameters(root, n_class, type_parameters);
-				let methods: Vec<ClspMethodId> = self.read_cls_methods(root, &mut in_, cls_info)?;
-				ClspClass::set_methods(root, n_class, &methods);
-			}
-			// JAVA: try-with-resources close
-			in_.close()?;
-			Ok(())
+		let mut in_ = ClstReader { file: input, pos: 0 };
+		let header_len = JADX_CLS_SET_HEADER.len().min(input.len());
+		let header = in_.read_bytes(header_len)?;
+		if header != JADX_CLS_SET_HEADER.as_bytes() {
+			return Err(decode_exception::new_string(JStr::from("Wrong jadx class set header")));
 		}
+		let version: i32 = in_.read_byte()? as i32;
+		if version != VERSION {
+			return Err(decode_exception::new_string(JStr::from(format!(
+				"Wrong jadx class set version, got: {}, expect: {}",
+				version, VERSION
+			))));
+		}
+		self.android_api_level = in_.read_int()?;
+		let cls_count: i32 = in_.read_int()?;
+		// JAVA: classes = new ClspClass[clsCount];
+		if cls_count < 0 {
+			jthrow!(NEGATIVE_ARRAY_SIZE_EXCEPTION, "{}", cls_count);
+		}
+		self.classes = Some(vec![None; cls_count as usize].into_boxed_slice());
+		for i in 0..cls_count {
+			let acc_flags: i32 = in_.read_int()?;
+			let cls_source: ClspClassSource = read_cls_source(&mut in_)?;
+			let name: JStr = in_.read_string()?;
+			let clsp_class = ClspClass::new(arg_type::object(&name), i, acc_flags, cls_source);
+			let n_class: ClspClassId = root.arenas.clsp_classes.alloc(clsp_class);
+			self.classes.as_mut().expect("NPE: ClsSet.classes")[i as usize] = Some(n_class);
+		}
+		for i in 0..cls_count {
+			let n_class: ClspClassId = self.class_at(i as usize);
+			let parents: Option<Box<[ArgType]>> = self.read_arg_types_array(root, &mut in_)?;
+			ClspClass::set_parents(root, n_class, parents);
+			let type_parameters: Vec<ArgType> = self.read_arg_types_list(root, &mut in_)?;
+			ClspClass::set_type_parameters(root, n_class, type_parameters);
+			// Not Java: the methods stay in the file until `load_methods`.
+			let methods_pos = in_.pos;
+			let count = skip_cls_methods(&mut in_)?;
+			if count != 0 {
+				ClspClass::set_methods_in_file(root, n_class, methods_pos as u32, count);
+			}
+		}
+		Ok(())
+	}
+
+	/// Not Java: the second half of `load` for one class, `readClsMethods` and `setMethods`, with
+	/// `methods_pos` from `ClspClass::set_methods_in_file`. Java reads the methods of every class
+	/// at once; most of them are never looked at.
+	pub fn load_methods(&self, root: &mut RootNode, n_class: ClspClassId, methods_pos: u32) -> JResult<()> {
+		let mut in_ = ClstReader { file: self.file, pos: methods_pos as usize };
+		let cls_type: ArgType = ClspClass::get_cls_type(root, n_class);
+		let cls_info = class_info::from_type(root, &cls_type);
+		let methods: Vec<ClspMethodId> = self.read_cls_methods(root, &mut in_, cls_info)?;
+		ClspClass::set_methods(root, n_class, &methods);
+		Ok(())
 	}
 
 	fn read_cls_methods(
 		&self,
 		root: &mut RootNode,
-		in_: &mut DataInputStream<'_>,
+		in_: &mut ClstReader,
 		cls_info: ClassInfoId,
 	) -> JResult<Vec<ClspMethodId>> {
 		let m_count: i32 = in_.read_short()? as i32;
@@ -361,10 +372,10 @@ impl ClsSet {
 	fn read_method(
 		&self,
 		root: &mut RootNode,
-		in_: &mut DataInputStream<'_>,
+		in_: &mut ClstReader,
 		cls_info: ClassInfoId,
 	) -> JResult<ClspMethodId> {
-		let name: JStr = read_string_data_input_stream(in_)?;
+		let name: JStr = in_.read_string()?;
 		let arg_types: Vec<ArgType> = self.read_arg_types_list(root, in_)?;
 		let ret_type: Option<ArgType> = self.read_arg_type(root, in_)?;
 		let mut generic_arg_types: Vec<ArgType> = self.read_arg_types_list(root, in_)?;
@@ -393,7 +404,7 @@ impl ClsSet {
 		Ok(root.arenas.clsp_methods.alloc(clsp_method))
 	}
 
-	fn read_arg_types_list(&self, root: &RootNode, in_: &mut DataInputStream<'_>) -> JResult<Vec<ArgType>> {
+	fn read_arg_types_list(&self, root: &RootNode, in_: &mut ClstReader) -> JResult<Vec<ArgType>> {
 		let count: i32 = in_.read_byte()? as i32;
 		if count == 0 {
 			return Ok(Vec::new());
@@ -410,7 +421,7 @@ impl ClsSet {
 		Ok(list)
 	}
 
-	fn read_arg_types_array(&self, root: &RootNode, in_: &mut DataInputStream<'_>) -> JResult<Option<Box<[ArgType]>>> {
+	fn read_arg_types_array(&self, root: &RootNode, in_: &mut ClstReader) -> JResult<Option<Box<[ArgType]>>> {
 		let count: i32 = in_.read_byte()? as i32;
 		match count {
 			-1 => Ok(None),
@@ -431,7 +442,7 @@ impl ClsSet {
 		}
 	}
 
-	fn read_arg_type(&self, root: &RootNode, in_: &mut DataInputStream<'_>) -> JResult<Option<ArgType>> {
+	fn read_arg_type(&self, root: &RootNode, in_: &mut ClstReader) -> JResult<Option<ArgType>> {
 		let ordinal: i32 = in_.read_byte()? as i32;
 		if ordinal == -1 {
 			return Ok(None);
@@ -468,7 +479,7 @@ impl ClsSet {
 			}
 
 			TypeEnum::GENERIC_TYPE_VARIABLE => {
-				let type_var: JStr = read_string_data_input_stream(in_)?;
+				let type_var: JStr = in_.read_string()?;
 				let extend_types: Vec<ArgType> = self.read_arg_types_list(root, in_)?;
 				Ok(Some(arg_type::generic_type_string_list(&type_var, JList::from(extend_types))))
 			}
@@ -681,7 +692,7 @@ fn write_arg_type<O: OutputStream>(
 	Ok(())
 }
 
-fn read_cls_source(in_: &mut DataInputStream<'_>) -> JResult<ClspClassSource> {
+fn read_cls_source(in_: &mut ClstReader) -> JResult<ClspClassSource> {
 	let source: i32 = read_unsigned_byte(in_)?;
 	let clsp_class_sources: &[ClspClassSource] = ClspClassSource::VALUES;
 	if source < 0 || source > clsp_class_sources.len() as i32 {
@@ -703,25 +714,6 @@ fn write_string<O: OutputStream>(out: &mut DataOutputStream<O>, name: &JStr) -> 
 	Ok(())
 }
 
-fn read_string_data_input_stream(in_: &mut DataInputStream<'_>) -> JResult<JStr> {
-	let len: i32 = read_unsigned_byte(in_)?;
-	read_string_data_input_stream_int(in_, len)
-}
-
-fn read_string_data_input_stream_int(in_: &mut DataInputStream<'_>, len: i32) -> JResult<JStr> {
-	let mut bytes: Vec<i8> = vec![0i8; len as usize];
-	let mut count: i32 = in_.read_byte_arr(&mut bytes)?;
-	while count != len {
-		let res: i32 = in_.read_byte_arr_int_int(&mut bytes, count, len.wrapping_sub(count))?;
-		if res == -1 {
-			return Err(JavaThrowable::new(&IO_EXCEPTION, "String read error"));
-		} else {
-			count = count.wrapping_add(res);
-		}
-	}
-	Ok(io::new_string(&bytes, STRING_CHARSET))
-}
-
 fn write_unsigned_byte<O: OutputStream>(out: &mut DataOutputStream<O>, value: i32) -> JResult<()> {
 	if value < 0 || value >= 0xFF {
 		jthrow!(JADX_RUNTIME_EXCEPTION, "Unsigned byte value is too big: {}", value);
@@ -730,6 +722,119 @@ fn write_unsigned_byte<O: OutputStream>(out: &mut DataOutputStream<O>, value: i3
 	Ok(())
 }
 
-fn read_unsigned_byte(in_: &mut DataInputStream<'_>) -> JResult<i32> {
+fn read_unsigned_byte(in_: &mut ClstReader) -> JResult<i32> {
 	Ok((in_.read_byte()? as i32) & 0xFF)
+}
+
+/// The part of `DataInputStream` that `ClsSet` uses, over the bytes of the file.
+struct ClstReader {
+	file: &'static [u8],
+	pos: usize,
+}
+
+impl ClstReader {
+	#[inline]
+	fn read_bytes(&mut self, len: usize) -> JResult<&'static [u8]> {
+		match self.file.get(self.pos..self.pos + len) {
+			Some(bytes) => {
+				self.pos += len;
+				Ok(bytes)
+			}
+			None => Err(JavaThrowable::without_message(&EOF_EXCEPTION)),
+		}
+	}
+
+	#[inline]
+	fn read_byte(&mut self) -> JResult<i8> {
+		Ok(self.read_bytes(1)?[0] as i8)
+	}
+
+	#[inline]
+	fn read_short(&mut self) -> JResult<i16> {
+		let b = self.read_bytes(2)?;
+		Ok(i16::from_be_bytes([b[0], b[1]]))
+	}
+
+	#[inline]
+	fn read_int(&mut self) -> JResult<i32> {
+		let b = self.read_bytes(4)?;
+		Ok(i32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+	}
+
+	/// Java `readString(DataInputStream)`.
+	fn read_string(&mut self) -> JResult<JStr> {
+		let len: i32 = read_unsigned_byte(self)?;
+		let bytes = self.read_bytes(len as usize)?;
+		if bytes.is_ascii() {
+			// ASCII is UTF-8 with the same characters
+			return Ok(JStr::from(std::str::from_utf8(bytes).expect("ASCII")));
+		}
+		let bytes: Vec<i8> = bytes.iter().map(|&b| b as i8).collect();
+		Ok(io::new_string(&bytes, STRING_CHARSET))
+	}
+
+	#[inline]
+	fn skip(&mut self, len: usize) -> JResult<()> {
+		self.read_bytes(len).map(|_| ())
+	}
+}
+
+/// Not Java: moves over what `read_cls_methods` reads, and returns the number of methods.
+fn skip_cls_methods(in_: &mut ClstReader) -> JResult<i32> {
+	let m_count: i32 = in_.read_short()? as i32;
+	for _ in 0..m_count {
+		skip_string(in_)?; // name
+		skip_arg_types_list(in_)?; // argument types
+		skip_arg_type(in_)?; // return type
+		skip_arg_types_list(in_)?; // generic argument types
+		skip_arg_type(in_)?; // generic return type
+		skip_arg_types_list(in_)?; // type parameters
+		in_.skip(4)?; // access flags
+		skip_arg_types_list(in_)?; // throws
+	}
+	Ok(m_count)
+}
+
+fn skip_string(in_: &mut ClstReader) -> JResult<()> {
+	let len = read_unsigned_byte(in_)?;
+	in_.skip(len as usize)
+}
+
+fn skip_arg_types_list(in_: &mut ClstReader) -> JResult<()> {
+	let count = in_.read_byte()?;
+	for _ in 0..count {
+		skip_arg_type(in_)?;
+	}
+	Ok(())
+}
+
+/// Moves over what `read_arg_type` reads.
+fn skip_arg_type(in_: &mut ClstReader) -> JResult<()> {
+	let ordinal: i32 = in_.read_byte()? as i32;
+	if ordinal == -1 {
+		return Ok(());
+	}
+	match *aget(TypeEnum::VALUES, ordinal) {
+		TypeEnum::WILDCARD => {
+			if WildcardBound::get_by_num(in_.read_byte()? as i32) != WildcardBound::UNBOUND {
+				skip_arg_type(in_)?;
+			}
+		}
+		TypeEnum::GENERIC => {
+			in_.skip(4)?;
+			skip_arg_types_list(in_)?;
+		}
+		TypeEnum::GENERIC_TYPE_VARIABLE => {
+			skip_string(in_)?;
+			skip_arg_types_list(in_)?;
+		}
+		TypeEnum::OUTER_GENERIC => {
+			skip_arg_type(in_)?;
+			skip_arg_type(in_)?;
+		}
+		TypeEnum::OBJECT => in_.skip(4)?,
+		TypeEnum::ARRAY => skip_arg_type(in_)?,
+		TypeEnum::PRIMITIVE => in_.skip(1)?,
+	}
+	Ok(())
 }

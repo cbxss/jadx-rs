@@ -167,6 +167,7 @@ impl ErrorsCounter {
 			this.error_nodes.insert(node);
 			this.errors_count = this.errors_count.wrapping_add(1);
 		}
+		root.process_records.on_error();
 
 		let mut msg = format_msg(root, &node, error.clone());
 		if PRINT_MTH_SIZE {
@@ -218,6 +219,7 @@ impl ErrorsCounter {
 			this.warn_nodes.insert(node);
 			this.warns_count = this.warns_count.wrapping_add(1);
 		}
+		root.process_records.on_warning();
 		tracing::warn!("{}", format_msg(root, &node, warn));
 	}
 
@@ -243,6 +245,12 @@ impl ErrorsCounter {
 		if self.get_warns_count() > 0 {
 			tracing::warn!("{} warnings in {} nodes", self.get_warns_count(), self.warn_nodes.len());
 		}
+	}
+
+	/// Not Java (`ir/process_record.rs`): count again what an earlier run on a class reported.
+	pub fn add_counts(&mut self, errors: i32, warns: i32) {
+		self.errors_count = self.errors_count.wrapping_add(errors);
+		self.warns_count = self.warns_count.wrapping_add(warns);
 	}
 
 	/// Java `public int getErrorCount()`.

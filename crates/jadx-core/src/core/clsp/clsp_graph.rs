@@ -1,6 +1,7 @@
 // Ported from jadx-core/src/main/java/jadx/core/clsp/ClspGraph.java
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use crate::core::clsp::cls_set::{self, ClsSet};
 use crate::core::clsp::clsp_class::ClspClass;
@@ -32,6 +33,8 @@ use crate::jthrow;
 pub struct ClspGraph {
 	name_map: Option<HashMap<JStr, ClspClassId>>,
 	hierarchy: Hierarchy,
+	/// Not Java: the class set of the classpath file, which `ClspClass::load_methods` reads from.
+	cls_set: Option<Arc<ClsSet>>,
 
 	/// JAVA: `private final Set<String> missingClasses = new HashSet<>();`
 	/// `RefCell`: Java mutates it from query methods (`getClspClass`, `getCommonAncestor`) that
@@ -263,7 +266,12 @@ impl EdgeSet {
 impl ClspGraph {
 	pub fn new() -> ClspGraph {
 		// JAVA: this.root = rootNode; (root is a parameter of each method that needs it)
-		ClspGraph { name_map: None, hierarchy: Hierarchy::default(), missing_classes: RefCell::new(HashSet::new()) }
+		ClspGraph {
+			name_map: None,
+			hierarchy: Hierarchy::default(),
+			cls_set: None,
+			missing_classes: RefCell::new(HashSet::new()),
+		}
 	}
 
 	fn name_map(&self) -> &HashMap<JStr, ClspClassId> {
@@ -274,7 +282,12 @@ impl ClspGraph {
 		let mut set: ClsSet = ClsSet::new(root);
 		set.load_from_clst_file(root)?;
 		self.add_classpath(root, &set);
+		self.cls_set = Some(Arc::new(set));
 		Ok(())
+	}
+
+	pub fn get_cls_set(&self) -> Option<Arc<ClsSet>> {
+		self.cls_set.clone()
 	}
 
 	pub fn add_classpath(&mut self, root: &RootNode, set: &ClsSet) {
@@ -447,13 +460,15 @@ impl ClspGraph {
 		self.name_map().get(&type_.get_object()).copied()
 	}
 
-	pub fn get_method_details(&self, root: &RootNode, method_info: MethodInfoId) -> Option<MethodDetails> {
+	/// JAVA: `root.getClsp().getMethodDetails(methodInfo)`. Takes the whole `root`, because the
+	/// methods of a classpath class may have to be loaded.
+	pub fn get_method_details(root: &mut RootNode, method_info: MethodInfoId) -> Option<MethodDetails> {
 		let decl_class = MethodInfo::get_decl_class(root, method_info);
-		let cls = match self.name_map().get(&ClassInfo::get_raw_name(root, decl_class)).copied() {
+		let cls = match root.get_clsp().name_map().get(&ClassInfo::get_raw_name(root, decl_class)).copied() {
 			Some(cls) => cls,
 			None => return None,
 		};
-		let clsp_method = self.get_method_from_class(root, cls, method_info);
+		let clsp_method = ClspGraph::get_method_from_class(root, cls, method_info);
 		if let Some(clsp_method) = clsp_method {
 			return Some(MethodDetails::Clsp(clsp_method));
 		}
@@ -461,9 +476,9 @@ impl ClspGraph {
 		let parents: Vec<ArgType> =
 			ClspClass::get_parents(root, cls).expect("NPE: ClspClass.parents").to_vec();
 		for parent in &parents {
-			let clsp_parent = self.get_clsp_class(parent);
+			let clsp_parent = root.get_clsp().get_clsp_class(parent);
 			if let Some(clsp_parent) = clsp_parent {
-				let method_from_parent = self.get_method_from_class(root, clsp_parent, method_info);
+				let method_from_parent = ClspGraph::get_method_from_class(root, clsp_parent, method_info);
 				if let Some(method_from_parent) = method_from_parent {
 					return Some(MethodDetails::Clsp(method_from_parent));
 				}
@@ -473,7 +488,8 @@ impl ClspGraph {
 		Some(MethodDetails::Simple(AttrRef::new(SimpleMethodDetails::new(method_info))))
 	}
 
-	fn get_method_from_class(&self, root: &RootNode, cls: ClspClassId, method_info: MethodInfoId) -> Option<ClspMethodId> {
+	fn get_method_from_class(root: &mut RootNode, cls: ClspClassId, method_info: MethodInfoId) -> Option<ClspMethodId> {
+		ClspClass::load_methods(root, cls);
 		ClspClass::get_methods_map(root, cls).get(&MethodInfo::get_short_id(root, method_info)).copied()
 	}
 

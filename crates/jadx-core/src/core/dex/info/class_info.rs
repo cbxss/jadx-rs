@@ -116,6 +116,7 @@ impl ClassInfo {
         if let Some(alias) = new_alias.as_mut() {
             Self::fill_alias_full_name(root, this, alias);
         }
+        root.process_records.on_class_alias();
         root.arenas.class_infos[this].alias = new_alias;
     }
 
@@ -132,6 +133,7 @@ impl ClassInfo {
                 Some(Self::get_alias_short_name(root, this)),
             );
             Self::fill_alias_full_name(root, this, &mut new_alias);
+            root.process_records.on_class_alias();
             root.arenas.class_infos[this].alias = Some(new_alias);
         }
     }
@@ -147,6 +149,7 @@ impl ClassInfo {
         }
         let mut new_alias = ClassAliasInfo::new(alias_pkg.cloned(), alias_short_name.cloned());
         Self::fill_alias_full_name(root, this, &mut new_alias);
+        root.process_records.on_class_alias();
         root.arenas.class_infos[this].alias = Some(new_alias);
     }
 
@@ -268,6 +271,7 @@ impl ClassInfo {
     }
 
     pub fn remove_alias(root: &mut RootNode, this: ClassInfoId) {
+        root.process_records.on_class_alias();
         root.arenas.class_infos[this].alias = None;
     }
 
